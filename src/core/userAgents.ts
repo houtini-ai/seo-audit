@@ -34,7 +34,10 @@ export type FetchedAs = 'bot' | 'chrome';
 export function looksBotBlocked(status: number, header: (name: string) => string | null): boolean {
   if (status === 403 || status === 999) return true;
   const server = (header('server') ?? '').toLowerCase();
-  const marker = header('cf-mitigated') === 'challenge' || !!header('x-datadome') || !!header('x-px-block');
+  // Sucuri's JS challenge answers a script with a 3xx and no Location (browsers pass it), which
+  // would otherwise read as a broken redirect.
+  const sucuriChallenge = !!header('x-sucuri-id') && status >= 300 && status < 400 && !header('location');
+  const marker = header('cf-mitigated') === 'challenge' || !!header('x-datadome') || !!header('x-px-block') || sucuriChallenge;
   if (marker) return true;
   return status === 503 && !header('retry-after') && (server.includes('cloudflare') || server.includes('akamaighost'));
 }
