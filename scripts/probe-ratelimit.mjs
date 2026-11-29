@@ -73,6 +73,9 @@ const hdr = (o) => (n) => o[n.toLowerCase()] ?? null;
   check('a 503 + Retry-After from server: cloudflare is a rate limit, not a bot wall', !looksBotBlocked(503, hdr({ server: 'cloudflare', 'retry-after': '5' })));
   check('a challenge marker still makes a 429 a bot wall', looksBotBlocked(429, hdr({ server: 'cloudflare', 'cf-mitigated': 'challenge' })) && looksBotBlocked(429, hdr({ 'x-datadome': '1' })));
   check('403 and 999 are still bot walls', looksBotBlocked(403, hdr({})) && looksBotBlocked(999, hdr({})));
+  check("Sucuri's 3xx challenge (no Location) is a bot wall; a Sucuri redirect with a Location is not",
+    looksBotBlocked(307, hdr({ 'x-sucuri-id': '21012', server: 'Sucuri/Cloudproxy' }))
+    && !looksBotBlocked(301, hdr({ 'x-sucuri-id': '21012', location: 'https://example.com/' })));
   const seen = new Map(); const log = [];
   const srv = http.createServer((req, res) => {
     const p = req.url.split('?')[0];

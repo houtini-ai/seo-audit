@@ -871,15 +871,23 @@ export class Crawler {
     };
 
     if (!signal.aborted && imageRefs.size) {
-      const MAX_IMAGES = 500;
+      // The site's own images are all probed (to a generous bound): the least-used ones - a
+      // one-off image in an old article - are the ones most likely to be broken, so a top-N
+      // sample by use missed exactly the 404s the broken-image check exists to find. Off-host
+      // (CDN) images stay capped at the most-used 500.
+      const MAX_OWN_IMAGES = 5000;
+      const MAX_OFFHOST_IMAGES = 500;
       // Same-host images obey the site's robots rules (same gate as the page crawl). Off-host
       // (CDN) images are kept — the SEO question is what the page loads, not where it's hosted —
       // but they go through the paced pool like everything else.
-      const sample = [...imageRefs.entries()]
-        .filter(([url]) => {
-          try { const u = new URL(url); return !isInternalHost(u.hostname, baseHost) || robots.isAllowed(u.pathname + u.search); } catch { return false; }
-        })
-        .sort((a, b) => b[1] - a[1]).slice(0, MAX_IMAGES);
+      const byUse = [...imageRefs.entries()].sort((a, b) => b[1] - a[1]);
+      const ownHost = (url: string): boolean => { try { return isInternalHost(new URL(url).hostname, baseHost); } catch { return false; } };
+      const own = byUse.filter(([url]) => {
+        if (!ownHost(url)) return false;
+        try { const u = new URL(url); return robots.isAllowed(u.pathname + u.search); } catch { return false; }
+      }).slice(0, MAX_OWN_IMAGES);
+      const offHost = byUse.filter(([url]) => { try { new URL(url); return !ownHost(url); } catch { return false; } }).slice(0, MAX_OFFHOST_IMAGES);
+      const sample = [...own, ...offHost];
       const imgInsert = db.db.prepare(
         `INSERT INTO image_assets (url, bytes, status, content_type, used_on, fetched_at, accept)
          VALUES (?,?,?,?,?,datetime('now'),?) ON CONFLICT(url) DO NOTHING`,

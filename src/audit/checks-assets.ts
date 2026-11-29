@@ -10,7 +10,7 @@
  * Data (#37): `page_resources` (every crawl since 0.15.0: what each page loads, head/body, async/defer/
  * module/preload, media), `resource_assets` (ONLY when the crawl ran with headResources:true: status,
  * content-length, cache-control per CSS/JS/font file, top 500 by use) and `image_assets` (after every
- * crawl: status, content-length, content-type per <img> src, top 500 by use). Bodies are never
+ * crawl: status, content-length, content-type per <img> src: every own-host image to 5,000, the top 500 off-host by use). Bodies are never
  * downloaded. Same contract as checks.ts: a pure read, thresholds stated, missing data = no finding,
  * and each check's collected() says "not collected" (with how to collect it) instead of passing on an
  * empty table. A status of 0 (fetch failed, or the probe was rate-limited) or a 429/503 is unknown.
@@ -31,7 +31,7 @@ export const isBrokenStatus = (s: number | null | undefined): boolean => s != nu
 // ── "Not collected" notes ────────────────────────────────────────────────────────────────────
 const NO_PAGE_RESOURCES = 'not collected: page_resources is empty (the latest crawl predates 0.15.0, which started recording what each page loads). Re-crawl with start_crawl or refresh_property.';
 const NO_RESOURCE_ASSETS = 'not collected: resource_assets is empty. It is only filled by a crawl run with headResources:true (start_crawl headResources:true: a header-only pass over the CSS/JS/font files pages load, top 500 by use).';
-const NO_IMAGE_ASSETS = 'not collected: image_assets is empty. Image headers are sampled after every completed crawl (top 500 <img> srcs by use); re-crawl with start_crawl or refresh_property.';
+const NO_IMAGE_ASSETS = 'not collected: image_assets is empty. Image headers are checked after every completed crawl (every own-host <img> src to 5,000, the top 500 off-host by use); re-crawl with start_crawl or refresh_property.';
 
 function pageResourcesNote(c: CheckContext): string | null {
   return count(c, 'page_resources') > 0 ? null : NO_PAGE_RESOURCES;
@@ -274,7 +274,7 @@ export const ASSET_CHECKS: CheckDef[] = [
   {
     id: 'broken-image', category: 'onpage', severity: 'med', labels: ['D'], certainty: 1, effortBase: 1, fixType: 'per-page', stakeShare: PAGE_EXPERIENCE_STAKE_SHARE,
     title: 'Image returns an error or an HTML page',
-    fix: 'An <img> src answers 4xx/5xx, or answers 200 with an HTML page (a redirect to the homepage, a soft 404), so the image is missing for visitors and for Google Images. Fix the src or restore the file. Each finding is one image with the pages using it. Reads image_assets (the 500 most-used images, sampled after each crawl); a failed or rate-limited probe is unknown, not broken.',
+    fix: 'An <img> src answers 4xx/5xx, or answers 200 with an HTML page (a redirect to the homepage, a soft 404), so the image is missing for visitors and for Google Images. Fix the src or restore the file. Each finding is one image with the pages using it. Reads image_assets (every own-host image to 5,000 and the 500 most-used off-host images, checked after each crawl); a failed or rate-limited probe is unknown, not broken.',
     run: brokenImage, collected: imageAssetsNote,
   },
 ];
