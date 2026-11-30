@@ -10,7 +10,9 @@ published from it.
 
 In short: one person may use the Software free of charge, including for
 their own paid work. Organisations, teams, shared or hosted deployments
-and resale need a commercial licence from Houtini Ltd.
+and resale need a commercial licence from Houtini Ltd. Each version
+becomes open source, under the Apache License 2.0, three years after its
+release.
 
 For licensing, server hosting and customisation enquiries please contact
 hello@houtini.com
@@ -108,22 +110,32 @@ Third-party components that the Software depends on, or that are bundled
 with it, remain under their own licences.
 
 
-7. Trade marks
+7. Conversion to open source
+
+Each version of the Software becomes available under the Apache License,
+Version 2.0, on the third anniversary of the date on which Houtini first
+made that version publicly available. From that date You may use that
+version under either licence. Later versions stay under this licence
+until their own third anniversary. A copy of the Apache License,
+Version 2.0, is in the file LICENSE-APACHE-2.0.
+
+
+8. Trade marks
 
 This licence gives no right to use the names, logos or trade marks of
 Houtini, except to state accurately where the Software comes from.
 
 
-8. Termination
+9. Termination
 
 Your rights under this licence end automatically if You breach it. They
 are reinstated if You stop the breach within 30 days of first becoming
 aware of it, unless Houtini has told You in writing that they are not.
-Houtini's rights under section 5 and the terms of sections 9, 10 and 11
+Houtini's rights under section 5 and the terms of sections 7, 10, 11 and 12
 continue after termination.
 
 
-9. No warranty
+10. No warranty
 
 The Software is provided "as is", without warranty or condition of any
 kind, express or implied, including any implied warranty or condition of
@@ -133,7 +145,7 @@ is suitable for Your use, and for any third-party services You connect
 it to and their charges.
 
 
-10. Limitation of liability
+11. Limitation of liability
 
 To the fullest extent permitted by law, Houtini and the contributors to
 the Software are not liable for any loss or damage arising from this
@@ -144,7 +156,7 @@ loss. Nothing in this licence limits or excludes liability that cannot
 be limited or excluded by law.
 
 
-11. Governing law
+12. Governing law
 
 This licence, and any dispute or claim arising out of it or its subject
 matter, is governed by the law of England and Wales. The courts of
