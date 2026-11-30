@@ -15,10 +15,11 @@
     "!dist/**/*.map",
     "server.json",
     "README.md",
-    "LICENSE"
+    "LICENSE",
+    "LICENSE-APACHE-2.0"
   ],
   "author": "Richard Baxter <hello@houtini.com>",
-  "license": "Apache-2.0",
+  "license": "SEE LICENSE IN LICENSE",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/houtini-ai/seo-audit.git"
