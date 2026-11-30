@@ -12,7 +12,7 @@
 [![Node](https://img.shields.io/badge/node-%E2%89%A522-339933?style=flat-square&logo=node.js&logoColor=white)](https://nodejs.org)
 [![Socket Badge](https://socket.dev/api/badge/npm/package/@houtini/seo-audit-console)](https://socket.dev/npm/package/@houtini/seo-audit-console)
 
-> Free for single users. For licensing, server hosting and customisation enquiries please contact **[hello@houtini.com](mailto:hello@houtini.com)**.
+> Source-available and free for single users; each release becomes open source (Apache-2.0) after three years. For licensing, server hosting and customisation enquiries please contact **[hello@houtini.com](mailto:hello@houtini.com)**.
 
 Almost every technical SEO audit I've been handed in twenty years is a crawler's opinion, and a crawler only ever sees half the picture. It tells you what your site *says*. It has nothing to say about what Google *did* about it: which queries you rank for, which pages earn the impressions, where the clicks land.
 
@@ -464,6 +464,9 @@ Issues and PRs welcome. The check registry (`src/audit/checks.ts`) is built to b
 
 - **One person, free.** Install it, run it and modify it for your own use, including your own paid client work.
 - **Organisations, teams, shared or hosted deployments, and resale need a commercial licence.** Send an enquiry to **hello@houtini.com** with your organisation's name and what you'd like to do.
+- **Open source after three years.** Each version becomes available under Apache-2.0 on the third anniversary of its release.
+
+This is a source-available licence: the code is public, but it is not open source until that conversion.
 
 Full terms in [LICENSE](./LICENSE). Versions 1.1.1 and earlier were published under Apache-2.0 and stay available under it ([LICENSE-APACHE-2.0](./LICENSE-APACHE-2.0)).
 
