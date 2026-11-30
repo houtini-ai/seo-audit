@@ -1,4 +1,4 @@
-# Ship only dist/ + README + LICENSE + package/server.json (pre-publish checklist in CLAUDE.md)
+# Ship only dist/ + README + LICENSE files + package/server.json (pre-publish checklist in CLAUDE.md)
 src/
 scripts/
 research/

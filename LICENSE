@@ -1,204 +1,142 @@
-                                 Apache License
-                           Version 2.0, January 2004
-                        http://www.apache.org/licenses/
+Houtini Single User Licence
+Version 1.0
 
-   TERMS AND CONDITIONS FOR USE, REPRODUCTION, AND DISTRIBUTION
+Copyright (c) 2024-2026 Houtini Ltd. All rights reserved, except as
+granted below.
 
-   1. Definitions.
+This licence covers SEO Audit Console (the "Software"): the source code,
+built packages and documentation in this repository and in the packages
+published from it.
 
-      "License" shall mean the terms and conditions for use, reproduction,
-      and distribution as defined by Sections 1 through 9 of this document.
+In short: one person may use the Software free of charge, including for
+their own paid work. Organisations, teams, shared or hosted deployments
+and resale need a commercial licence from Houtini Ltd. Enquiries:
+hello@houtini.com
 
-      "Licensor" shall mean the copyright owner or entity authorized by
-      the copyright owner that is granting the License.
 
-      "Legal Entity" shall mean the union of the acting entity and all
-      other entities that control, are controlled by, or are under common
-      control with that entity. For the purposes of this definition,
-      "control" means (i) the power, direct or indirect, to cause the
-      direction or management of such entity, whether by contract or
-      otherwise, or (ii) ownership of fifty percent (50%) or more of the
-      outstanding shares, or (iii) beneficial ownership of such entity.
+1. Definitions
 
-      "You" (or "Your") shall mean an individual or Legal Entity
-      exercising permissions granted by this License.
+"Houtini" means Houtini Ltd, the copyright holder.
 
-      "Source" form shall mean the preferred form for making modifications,
-      including but not limited to software source code, documentation
-      source, and configuration files.
+"You" means the person or legal entity exercising rights under this
+licence.
 
-      "Object" form shall mean any form resulting from mechanical
-transformation or translation of a Source form, including but
-      not limited to compiled object code, generated documentation,
-      and conversions to other media types.
+"Single User" means one natural person who installs and operates the
+Software themselves, on devices they control, where that person is the
+only one who operates that installation or uses its data and output
+directly. A Single User may be acting for themselves, as a sole trader,
+or through a company in which they are the only person who works.
 
-      "Work" shall mean the work of authorship, whether in Source or
-      Object form, made available under the License, as indicated by a
-      copyright notice that is included in or attached to the work
-      (an example is provided in the Appendix below).
+"Organisation" means any company, partnership, agency, charity, public
+body or other entity in which more than one person works, whether as
+employee, contractor, partner or volunteer.
 
-      "Derivative Works" shall mean any work, whether in Source or Object
-      form, that is based on (or derived from) the Work and for which the
-      editorial revisions, annotations, elaborations, or other modifications
-      represent, as a whole, an original work of authorship. For the purposes
-      of this License, Derivative Works shall not include works that remain
-      separable from, or merely link (or bind by name) to the interfaces of,
-      the Work and Derivative Works thereof.
+"Commercial Licence" means a separate written agreement with Houtini.
 
-      "Contribution" shall mean any work of authorship, including
-      the original version of the Work and any modifications or additions
-      to that Work or Derivative Works thereof, that is intentionally
-      submitted to Licensor for inclusion in the Work by the copyright owner
-      or by an individual or Legal Entity authorized to submit on behalf of
-      the copyright owner. For the purposes of this definition, "submitted"
-      means any form of electronic, verbal, or written communication sent
-      to the Licensor or its representatives, including but not limited to
-      communication on electronic mailing lists, source code control systems,
-      and issue tracking systems that are managed by, or on behalf of, the
-      Licensor for the purpose of discussing and improving the Work, but
-      excluding communication that is conspicuously marked or otherwise
-      designated in writing by the copyright owner as "Not a Contribution."
 
-      "Contributor" shall mean Licensor and any individual or Legal Entity
-on behalf of whom a Contribution has been received by Licensor and
-      subsequently incorporated within the Work.
+2. Free use by a Single User
 
-   2. Grant of Copyright License. Subject to the terms and conditions of
-      this License, each Contributor hereby grants to You a perpetual,
-      worldwide, non-exclusive, no-charge, royalty-free, irrevocable
-      copyright license to reproduce, prepare Derivative Works of,
-      publicly display, publicly perform, sublicense, and distribute the
-      Work and such Derivative Works in Source or Object form.
+Subject to the terms of this licence, Houtini grants a Single User a
+free, worldwide, non-exclusive, non-transferable licence to:
 
-   3. Grant of Patent License. Subject to the terms and conditions of
-      this License, each Contributor hereby grants to You a perpetual,
-      worldwide, non-exclusive, no-charge, royalty-free, irrevocable
-      (except as stated in this section) patent license to make, have made,
-      use, offer to sell, sell, import, and otherwise transfer the Work,
-      where such license applies only to those patent claims licensable
-      by such Contributor that are necessarily infringed by their
-      Contribution(s) alone or by combination of their Contribution(s)
-      with the Work to which such Contribution(s) was submitted. If You
-      institute patent litigation against any entity (including a
-      cross-claim or counterclaim in a lawsuit) alleging that the Work
-      or a Contribution incorporated within the Work constitutes direct
-      or contributory patent infringement, then any patent licenses
-      granted to You under this License for that Work shall terminate
-      as of the date such litigation is filed.
+  (a) install and run the Software;
+  (b) use it for their own purposes, including their own professional
+      and paid work, such as auditing their own sites or the sites of
+      their own clients, and to share the resulting reports and findings
+      with those clients;
+  (c) modify the Software for their own use under this section; and
+  (d) share copies of the Software, modified or not, free of charge,
+      provided each copy carries this licence and the copyright notice
+      unchanged, modified copies say clearly that they have been
+      changed, and the recipient is told that their use is governed by
+      this licence.
 
-   4. Redistribution. You may reproduce and distribute copies of the
-      Work or Derivative Works thereof in any medium, with or without
-      modifications, and in Source or Object form, provided that You
-      meet the following conditions:
 
-      (a) You must give any other recipients of the Work or
-          Derivative Works a copy of this License; and
+3. Use that needs a Commercial Licence
 
-      (b) You must cause any modified files to carry prominent notices
-          stating that You changed the files; and
+The following are not permitted under section 2 and need a Commercial
+Licence:
 
-      (c) You must retain, in the Source form of any Derivative Works
-          that You distribute, all copyright, patent, trademark, and
-          attribution notices from the Source form of the Work,
-          excluding those notices that do not pertain to any part of
-          the Derivative Works; and
+  (a) use by, for or on behalf of an Organisation, including use by one
+      of its employees or contractors in the course of its business;
+  (b) any installation that more than one person operates or has access
+      to, including shared servers, team deployments and shared
+      databases;
+  (c) offering the Software, or a service that substantially consists of
+      it, to third parties as a hosted, managed or white-labelled
+      product;
+  (d) including the Software, in whole or in part, in a product or
+      service that is sold, licensed or otherwise supplied for a fee;
+      and
+  (e) selling, renting or sublicensing the Software.
 
-      (d) If the Work includes a "NOTICE" text file as part of its
-          distribution, then any Derivative Works that You distribute must
-          include a readable copy of the attribution notices contained
-          within such NOTICE file, excluding those notices that do not
-          pertain to any part of the Derivative Works, in at least one
-          of the following places: within a NOTICE text file distributed
-          as part of the Derivative Works; within the Source form or
-          documentation, if provided along with the Derivative Works; or,
-          within a display generated by the Derivative Works, if and
-          wherever such third-party notices normally appear. The contents
-          of the NOTICE file are for informational purposes only and
-          do not modify the License. You may add Your own attribution
-          notices within Derivative Works that You distribute, alongside
-          or as an addendum to the NOTICE text from the Work, provided
-          that such additional attribution notices cannot be construed
-          as modifying the License.
+To request a Commercial Licence, write to hello@houtini.com with the
+name of your organisation and a short description of the intended use.
+No commercial rights arise until Houtini has agreed them in writing.
 
-      You may add Your own copyright statement to Your modifications and
-      may provide additional or different license terms and conditions
-      for use, reproduction, or distribution of Your modifications, or
-      for any such Derivative Works as a whole, provided Your use,
-      reproduction, and distribution of the Work otherwise complies with
-      the conditions stated in this License.
 
-   5. Submission of Contributions. Unless You explicitly state otherwise,
-      any Contribution intentionally submitted for inclusion in the Work
-      by You to the Licensor shall be under the terms and conditions of
-      this License, without any additional terms or conditions.
-      Notwithstanding the above, nothing herein shall supersede or modify
-      the terms of any separate license agreement you may have executed
-      with Licensor regarding such Contributions.
+4. Evaluation
 
-   6. Trademarks. This License does not grant permission to use the trade
-      names, trademarks, service marks, or product names of the Licensor,
-      except as required for reasonable and customary use in describing the
-      origin of the Work and reproducing the content of the NOTICE file.
+An Organisation may run the Software for up to 30 days, with no more
+than one person operating it, solely to decide whether to request a
+Commercial Licence.
 
-   7. Disclaimer of Warranty. Unless required by applicable law or
-      agreed to in writing, Licensor provides the Work (and each
-      Contributor provides its Contributions) on an "AS IS" BASIS,
-      WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or
-      implied, including, without limitation, any warranties or conditions
-      of TITLE, NON-INFRINGEMENT, MERCHANTABILITY, or FITNESS FOR A
-      PARTICULAR PURPOSE. You are solely responsible for determining the
-      appropriateness of using or redistributing the Work and assume any
-      risks associated with Your exercise of permissions under this License.
 
-   8. Limitation of Liability. In no event and under no legal theory,
-      whether in tort (including negligence), contract, or otherwise,
-      unless required by applicable law (such as deliberate and grossly
-      negligent acts) or agreed to in writing, shall any Contributor be
-      liable to You for damages, including any direct, indirect, special,
-      incidental, or consequential damages of any character arising as a
-      result of this License or out of the use or inability to use the
-      Work (including but not limited to damages for loss of goodwill,
-work stoppage, computer failure or malfunction, or any and all
-      other commercial damages or losses), even if such Contributor
-      has been advised of the possibility of such damages.
+5. Contributions
 
-   9. Accepting Warranty or Additional Liability. While redistributing
-      the Work or Derivative Works thereof, You may choose to offer,
-      and charge a fee for, acceptance of support, warranty, indemnity,
-      or other liability obligations and/or rights consistent with this
-      License. However, in accepting such obligations, You may act only
-      on Your own behalf and on Your sole responsibility, not on behalf
-      of any other Contributor, and only if You agree to indemnify,
-      defend, and hold each Contributor harmless for any liability
-      incurred by, or claims asserted against, such Contributor by reason
-      of your accepting any such warranty or additional liability.
+If You submit a contribution to the Software, such as a pull request,
+You keep the copyright in it and You grant Houtini a perpetual,
+worldwide, non-exclusive, royalty-free, irrevocable licence to use,
+copy, modify, distribute and sublicense it, including under this licence
+and under Commercial Licences. You confirm that You have the right to
+make that grant.
 
-   END OF TERMS AND CONDITIONS
 
-   APPENDIX: How to apply the Apache License to your work.
+6. Earlier versions and third-party material
 
-      To apply the Apache License to your work, attach the following
-      boilerplate notice, with the fields enclosed by brackets "[]"
-      replaced with your own identifying information. (Don't include
-      the brackets!)  The text should be enclosed in the appropriate
-      comment syntax for the file format. We also recommend that a
-      file or class name and description of purpose be included on the
-      same "printed page" as the copyright notice for easier
-      identification within third-party archives.
+Versions of the Software published under the Apache License, Version 2.0
+(1.1.1 and earlier) stay available under that licence. This licence
+applies to every later version.
 
-   Copyright 2024 Houtini Ltd
+Parts of the Software were contributed by third parties under the Apache
+License, Version 2.0, and remain available from their authors under that
+licence. A copy of it is in the file LICENSE-APACHE-2.0.
 
-   Licensed under the Apache License, Version 2.0 (the "License");
-   you may not use this file except in compliance with the License.
-   You may obtain a copy of the License at
+Third-party components that the Software depends on, or that are bundled
+with it, remain under their own licences.
 
-       http://www.apache.org/licenses/LICENSE-2.0
 
-   Unless required by applicable law or agreed to in writing, software
-   distributed under the License is distributed on an "AS IS" BASIS,
-   WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
-   See the License for the specific language governing permissions and
-   limitations under the License.
+7. Trade marks
 
-   For commercial licensing enquiries, please contact:
-   https://houtini.com
+This licence gives no right to use the names, logos or trade marks of
+Houtini, except to state accurately where the Software comes from.
+
+
+8. Termination
+
+Your rights under this licence end automatically if You breach it. They
+are reinstated if You stop the breach within 30 days of first becoming
+aware of it, unless Houtini has told You in writing that they are not.
+Houtini's rights under section 5 and the terms of sections 9 and 10
+continue after termination.
+
+
+9. No warranty
+
+The Software is provided "as is", without warranty or condition of any
+kind, express or implied, including any implied warranty or condition of
+satisfactory quality, fitness for a particular purpose or
+non-infringement. You are responsible for deciding whether the Software
+is suitable for Your use, and for any third-party services You connect
+it to and their charges.
+
+
+10. Limitation of liability
+
+To the fullest extent permitted by law, Houtini and the contributors to
+the Software are not liable for any loss or damage arising from this
+licence or from the use of, or inability to use, the Software, whether
+in contract, tort (including negligence) or otherwise, including loss of
+data, loss of profit, loss of business and any indirect or consequential
+loss. Nothing in this licence limits or excludes liability that cannot
+be limited or excluded by law.
