@@ -7,10 +7,12 @@
 **A technical SEO audit you can hold a conversation with - built from your own Search Console data and a live crawl of your site, run inside Claude.**
 
 [![npm version](https://img.shields.io/npm/v/@houtini/seo-audit-console.svg?style=flat-square)](https://www.npmjs.com/package/@houtini/seo-audit-console)
-[![License: Apache 2.0](https://img.shields.io/badge/License-Apache_2.0-blue.svg?style=flat-square)](./LICENSE)
+[![Licence: Houtini Single User](https://img.shields.io/badge/Licence-Houtini_Single_User-blue.svg?style=flat-square)](./LICENSE)
 [![MCP](https://img.shields.io/badge/Model_Context_Protocol-server-purple?style=flat-square)](https://modelcontextprotocol.io)
 [![Node](https://img.shields.io/badge/node-%E2%89%A522-339933?style=flat-square&logo=node.js&logoColor=white)](https://nodejs.org)
 [![Socket Badge](https://socket.dev/api/badge/npm/package/@houtini/seo-audit-console)](https://socket.dev/npm/package/@houtini/seo-audit-console)
+
+> Source-available and free for single users; each release becomes open source (Apache-2.0) after three years. For licensing, server hosting and customisation enquiries please contact **[hello@houtini.com](mailto:hello@houtini.com)**.
 
 Almost every technical SEO audit I've been handed in twenty years is a crawler's opinion, and a crawler only ever sees half the picture. It tells you what your site *says*. It has nothing to say about what Google *did* about it: which queries you rank for, which pages earn the impressions, where the clicks land.
 
@@ -454,8 +456,20 @@ Built with [better-sqlite3](https://github.com/WiseLibs/better-sqlite3), [cheeri
 
 ## Contributing
 
-Issues and PRs welcome. The check registry (`src/audit/checks.ts`) is built to be extended - each check is a pure read over the joined data that returns findings with evidence, so adding one is fairly self-contained. There's an end-to-end smoke test (`npm run smoke`) and per-feature probes (`npm run probe:*`) to keep you honest. By submitting a PR you agree your contribution is licensed under the project's [LICENSE](./LICENSE) (Apache-2.0).
+Issues and PRs welcome. The check registry (`src/audit/checks.ts`) is built to be extended - each check is a pure read over the joined data that returns findings with evidence, so adding one is fairly self-contained. There's an end-to-end smoke test (`npm run smoke`) and per-feature probes (`npm run probe:*`) to keep you honest. By submitting a PR you keep your copyright and grant Houtini Ltd the right to use and relicense your contribution, as set out in section 5 of the [LICENSE](./LICENSE).
 
 ## License
 
-**Apache License 2.0.** Free to use, modify, and redistribute, including commercially - full terms in [LICENSE](./LICENSE).
+**Houtini Single User Licence 1.0.** Copyright (c) 2024-2026 Houtini Ltd.
+
+- **One person, free.** Install it, run it and modify it for your own use, including your own paid client work.
+- **Organisations, teams, shared or hosted deployments, and resale need a commercial licence.** Send an enquiry to **hello@houtini.com** with your organisation's name and what you'd like to do.
+- **Open source after three years.** Each version becomes available under Apache-2.0 on the third anniversary of its release.
+
+This is a source-available licence: the code is public, but it is not open source until that conversion.
+
+Full terms in [LICENSE](./LICENSE). Versions 1.1.1 and earlier were published under Apache-2.0 and stay available under it ([LICENSE-APACHE-2.0](./LICENSE-APACHE-2.0)).
+
+---
+
+<sub>Copyright (c) 2024-2026 Houtini Ltd. For licensing, server hosting and customisation enquiries please contact [hello@houtini.com](mailto:hello@houtini.com).</sub>

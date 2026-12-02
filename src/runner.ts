@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Copyright (c) 2026 Richard Baxter / Houtini — Apache-2.0 (see LICENSE)
+// Copyright (c) 2024-2026 Houtini Ltd — Houtini Single User Licence (see LICENSE)
 import { runFromEnv } from './core/jobRunner.js';
 
 /**

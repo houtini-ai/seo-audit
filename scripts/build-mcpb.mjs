@@ -7,7 +7,7 @@
  *
  * What it does, reproducibly:
  *   1. wipes mcpb-dist/.staging and copies manifest (mcpb/manifest.json → manifest.json),
- *      dist/, package.json, package-lock.json, README.md, LICENSE into it
+ *      dist/, package.json, package-lock.json, README.md, LICENSE, LICENSE-APACHE-2.0 into it
  *   2. runs `npm ci --omit=dev` in the staging dir (production node_modules only;
  *      install scripts DO run — better-sqlite3/onnxruntime need their prebuilds)
  *   3. runs `npx @anthropic-ai/mcpb pack` on the staging dir
@@ -87,7 +87,7 @@ cpSync(join(root, 'mcpb', 'manifest.json'), join(staging, 'manifest.json'));
 cpSync(join(root, 'dist'), join(staging, 'dist'), { recursive: true });
 // manifest.icon points at this filename at the bundle root — the directory listing uses it.
 if (existsSync(join(root, 'assets', 'icon.png'))) cpSync(join(root, 'assets', 'icon.png'), join(staging, 'icon.png'));
-for (const f of ['package.json', 'package-lock.json', 'README.md', 'LICENSE']) {
+for (const f of ['package.json', 'package-lock.json', 'README.md', 'LICENSE', 'LICENSE-APACHE-2.0']) {
   if (existsSync(join(root, f))) cpSync(join(root, f), join(staging, f));
 }
 
