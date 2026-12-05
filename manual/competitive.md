@@ -6,7 +6,7 @@ That's what the DataForSEO integration is for. Together these tools cover most o
 
 ## Setting up DataForSEO
 
-[DataForSEO](https://dataforseo.com/?aff=213701) is a pay-as-you-go API: no subscription for the core APIs, no seat licence. You register, top up a balance, and calls draw it down at fractions of a cent to a few cents each. Then copy the **API login** and **API password** from the [API Access](https://app.dataforseo.com/api-access) tab of their dashboard (not your dashboard login: DataForSEO generates these) into the MCP config:
+[DataForSEO](https://dataforseo.com/?aff=5a26ffe8-1cee-437e-ac44-b612ed76e955) is a pay-as-you-go API: no subscription for the core APIs, no seat licence. You register, top up a balance, and calls draw it down at fractions of a cent to a few cents each. Then copy the **API login** and **API password** from the [API Access](https://app.dataforseo.com/api-access) tab of their dashboard (not your dashboard login: DataForSEO generates these) into the MCP config:
 
 ```json
 "env": {
