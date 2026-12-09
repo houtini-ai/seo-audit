@@ -41,14 +41,13 @@ export interface RawFinding {
   urlKey?: string | null;
   evidence: Record<string, unknown>;
 }
-export interface CheckDef {
+interface CheckDefBase {
   id: string;
   category: 'crawlability' | 'indexation' | 'onpage' | 'content' | 'schema' | 'security' | 'performance' | 'accessibility' | 'war-stories' | 'merged';
   severity: Severity;
   labels: FindingLabel[];
   certainty: number; // 1.0 deterministic, 0.5 judgement
   effortBase: number; // Fibonacci ≈ effort HOURS: 1 trivial, 3 small, 5 medium, 8 hard, 13 epic
-  fixType: 'global' | 'per-page' | 'automated';
   yieldCoef?: number; // 6e: expected % traffic uplift from the fix (0–1). Omitted → derived from category×severity.
   /**
    * 0.16.1: the share of the keyed page's clicks a finding can plausibly move (0–1). Omitted → 1 for
@@ -74,17 +73,22 @@ export interface CheckDef {
   fix: string;
   run(ctx: CheckContext): RawFinding[];
   /**
-   * Optional Fix generator (src/audit/fixes.ts): writes a Generated fix for one of this Check's
-   * Findings, hands it off to a human, or reports it stale. fix_finding asks for it.
-   */
-  generateFix?: FixGenerator;
-  /**
    * Optional: whether the data this check reads was collected at all. null = collected (zero findings
    * then means "passed"); a string = NOT collected, saying how to collect it, so an empty table is
    * reported as unknown rather than passing silently. Surfaced as AuditResult.notCollected.
    */
   collected?(ctx: CheckContext): string | null;
 }
+/**
+ * A Check. `fixType` is also the effort-model input (engine.ts effortScale). Its Fix generator
+ * (src/audit/fixes.ts) writes a Generated fix for one of the Check's Findings, hands it off to a
+ * human, or reports it stale; fix_finding asks for it. An Automated check must carry one (a
+ * compile error otherwise); a per-page or global check may.
+ */
+export type CheckDef = CheckDefBase & (
+  | { fixType: 'automated'; generateFix: FixGenerator }
+  | { fixType: 'global' | 'per-page'; generateFix?: FixGenerator }
+);
 
 const rows = (ctx: CheckContext, sql: string, ...args: unknown[]): any[] => ctx.db.prepare(sql).all(...args);
 const hostFormOf = (c: CheckContext): 'apex' | 'www' | 'asis' => { try { return ((c.db.prepare(`SELECT host_form h FROM property_meta LIMIT 1`).get() as { h?: string } | undefined)?.h ?? 'asis') as 'apex' | 'www' | 'asis'; } catch { return 'asis'; } };

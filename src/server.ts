@@ -1043,29 +1043,11 @@ Ask the user in chat whether to ${action} ${prune.siteUrl}, and only if they say
           throw new Error('Provide either findingId, or check + url.');
         }
 
-        // The Finding's Check writes the fix when it carries a Fix generator.
-        const viaCheck = checkId ? fixFinding(checkId, { urlKey: affectedKey, evidence }, { db: db.db, siteUrl }, { redirectFormat: redirectFormat ?? 'htaccess' }) : null;
-        if (viaCheck) {
-          return {
-            content: [{ type: 'text', text: `Fix for ${checkId} (${viaCheck.kind})${affectedKey ? ` on ${affectedKey}` : ''}` }],
-            structuredContent: { checkId, urlKey: affectedKey, ...viaCheck } as Record<string, unknown>,
-          };
-        }
-
-        // Checks not yet moved onto their own Fix generator.
-        let kind: string;
-        let fix: unknown;
-        switch (checkId) {
-          default: {
-            const def = listChecks().find(c => c.id === checkId);
-            kind = 'explanation';
-            fix = { explanation: def?.fix ?? 'No automated generator for this check — apply the recommendation manually.', fixType: def?.fixType, title: def?.title };
-          }
-        }
-
+        // The Finding's Check writes the fix, or gives its Fix guidance when it has no Fix generator.
+        const reply = fixFinding(checkId ?? '', { urlKey: affectedKey, evidence }, { db: db.db, siteUrl }, { redirectFormat: redirectFormat ?? 'htaccess' });
         return {
-          content: [{ type: 'text', text: `Fix for ${checkId} (${kind})${affectedKey ? ` on ${affectedKey}` : ''}` }],
-          structuredContent: { checkId, urlKey: affectedKey, kind, fix } as Record<string, unknown>,
+          content: [{ type: 'text', text: `Fix for ${checkId} (${reply.kind})${affectedKey ? ` on ${affectedKey}` : ''}` }],
+          structuredContent: { checkId, urlKey: affectedKey, ...reply } as Record<string, unknown>,
         };
       } finally {
         db.close();

@@ -1,10 +1,9 @@
-// Smoke test for fix_finding generators + tool routing, against a seeded temp DB.
+// fix_finding through the check registry (one case per Fix generator, plus hand-off, stale and Fix guidance), against a seeded temp DB.
 // Run: node scripts/probe-fixfinding.mjs
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { rmSync } from 'node:fs';
 import { AuditDatabase } from '../dist/core/AuditDatabase.js';
-import { generateJsonLd, suggestRedirect, suggestInternalLinks } from '../dist/generators/index.js';
 import { fixFinding } from '../dist/audit/engine.js';
 
 const dbPath = path.join(tmpdir(), `sac-fixfinding-${process.pid}.db`);
@@ -65,56 +64,10 @@ const findings = [
 ].map(f => ({ run_id: 'r1', ...f }));
 db.transaction(rs => rs.forEach(r => insF.run(r)))(findings);
 
-// ── Exercise (mirrors the tool's routing) ───────────────────────────────────
+// ── Exercise ────────────────────────────────────────────────────────────────────────────────────────────────────
 const getF = id => db.prepare('SELECT check_id, url_key, evidence FROM findings WHERE id = ?').get(id);
 let pass = 0, fail = 0;
 const check = (name, cond, detail) => { if (cond) { pass++; console.log(`  ok  ${name}`); } else { fail++; console.log(`FAIL  ${name} :: ${detail}`); } };
-
-// 1) missing-structured-data → JSON-LD
-{
-  const f = getF(1);
-  const page = db.prepare('SELECT url, url_key, title, h1, meta_description, og_tags FROM pages WHERE url_key = ?').get(f.url_key);
-  const r = generateJsonLd(page);
-  console.log('\n[1] missing-structured-data →', r.type);
-  console.log(r.scriptTag);
-  check('json-ld type is Article', r.type === 'Article', r.type);
-  check('headline filled from h1', r.jsonLd.headline === 'The Best Widgets of 2026', r.jsonLd.headline);
-  check('relative og:image absolutised', r.jsonLd.image === 'https://www.example.com/widgets.jpg', r.jsonLd.image);
-  check('scriptTag escapes <', !r.scriptTag.includes('<script type="application/ld+json">\n{\n  "@context": "https://schema.org",\n  "@type": "Article",') === false, 'tag shape');
-  check('todo lists datePublished', r.todo.includes('datePublished'), JSON.stringify(r.todo));
-}
-
-// 2) broken-internal-links → redirect rule
-{
-  const f = getF(2);
-  const live = db.prepare('SELECT url FROM pages WHERE status_code = 200 AND indexable = 1').all();
-  const r = suggestRedirect(f.url_key, live, 'htaccess');
-  console.log('\n[2] broken-internal-links → redirect');
-  console.log('   ', r.rule, '(score', r.score + ')');
-  check('suggests /products/blue-widget (token overlap)', r.suggested === 'https://www.example.com/products/blue-widget', String(r.suggested));
-  check('rule is an exact-match 301', r.rule === 'RedirectMatch 301 ^/products/blue-widgets$ /products/blue-widget', r.rule);
-  const ng = suggestRedirect(f.url_key, live, 'nginx');
-  check('nginx format honoured', ng.rule.startsWith('rewrite '), ng.rule);
-}
-
-// 3) striking-distance → internal-link suggestions
-{
-  const f = getF(3);
-  const evidence = JSON.parse(f.evidence);
-  const r = suggestInternalLinks(db, f.url_key, evidence.query);
-  console.log('\n[3] striking-distance → internal links (anchor:', JSON.stringify(r.anchor) + ')');
-  r.donors.forEach(d => console.log(`    ${d.donorUrl}  inlinks=${d.inlinkCount} rel=${d.relevance}`));
-  check('anchor is the query', r.anchor === 'best widgets', r.anchor);
-  check('returns donors', r.donors.length > 0, String(r.donors.length));
-  check('does not suggest the receiver itself', !r.donors.some(d => d.donorUrl === f.url_key), 'self-link');
-}
-
-// 4) default → explanation (missing-title has no generator)
-{
-  const f = getF(4);
-  console.log('\n[4] missing-title → default explanation path');
-  check('routes to default (no generator)', !['missing-structured-data','broken-internal-links','internal-links-to-redirects','redirect-chain','orphan-with-impressions','striking-distance'].includes(f.check_id), f.check_id);
-}
 
 // ── Through the check registry (what fix_finding calls) ───────────────────────
 // Mirrors fix_finding: the Finding row is looked up here, the Check writes the fix.
@@ -155,6 +108,15 @@ const viaCheck = (id, redirectFormat = 'htaccess') => {
   check('broken-internal-links: fuzzy match + exact-match 301', r?.fix?.suggested === 'https://www.example.com/products/blue-widget' && r?.fix?.score === 0.67 && r?.fix?.rule === 'RedirectMatch 301 ^/products/blue-widgets$ /products/blue-widget', JSON.stringify(r?.fix));
   const ng = viaCheck(2, 'nginx');
   check('broken-internal-links: nginx format honoured', ng?.fix?.rule === 'rewrite ^/products/blue-widgets$ /products/blue-widget permanent;', ng?.fix?.rule);
+}
+
+// 4) a Check with no Fix generator → its Fix guidance, no hand-off, not stale
+{
+  const r = viaCheck(4);
+  console.log('\n[4] missing-title (no generator) → registry', JSON.stringify(r));
+  check('no generator: kind explanation', r?.kind === 'explanation', r?.kind);
+  check('no generator: the Check\'s Fix guidance', typeof r?.fix?.explanation === 'string' && r?.fix?.title && r?.fix?.fixType, JSON.stringify(r?.fix));
+  check('no generator: no hand-off, not stale', !r?.handOff && !r?.stale, JSON.stringify(r));
 }
 
 // 12) ipr-bleed-by-status → the broken-internal-links generator: fuzzy 301 off the dead target
