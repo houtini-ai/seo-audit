@@ -28,6 +28,8 @@ const pages = [
   // redirect-chain: the final page of a 2-hop chain, keyed by itself (pages.redirects).
   { url: 'https://www.example.com/new-widgets', url_key: 'https://www.example.com/new-widgets', status_code: 200, indexable: 1, inlink_count: 2, title: 'New Widgets', h1: 'New Widgets', meta_description: null, og_tags: null, json_ld: null,
     redirects: JSON.stringify([{ from: 'https://www.example.com/a', to: 'https://www.example.com/b', status: 301 }, { from: 'https://www.example.com/b', to: 'https://www.example.com/new-widgets', status: 301 }]) },
+  // redirect-to-non-indexable: a canonical page crawled on the apex host, so its real URL differs from its (www-form) key.
+  { url: 'https://example.com/widgets-canonical', url_key: 'https://www.example.com/widgets-canonical', status_code: 200, indexable: 1, inlink_count: 5, title: 'Widgets (canonical)', h1: 'Widgets', meta_description: null, og_tags: null, json_ld: null },
 ].map(p => ({ crawl_id: 'c1', redirects: null, ...p, content_type: p.status_code === 200 ? 'text/html; charset=utf-8' : null }));
 const tx = db.transaction(rs => rs.forEach(r => insPage.run(r)));
 tx(pages);
@@ -56,6 +58,10 @@ const findings = [
   { check_id: 'orphan-with-impressions', category: 'merged', severity: 'high', url_key: 'https://www.example.com/products/blue-widget', evidence: JSON.stringify({ query: '"blue widget" OR (widget -red)', impressions: 90 }) },
   // 12: ipr-bleed-by-status on the same dead target broken-internal-links flags
   { check_id: 'ipr-bleed-by-status', category: 'crawlability', severity: 'high', url_key: 'https://www.example.com/products/blue-widgets', evidence: '{"status":404,"linkingPages":3,"wastedIpr":7.5}' },
+  // 13: redirect-to-non-indexable landing on a canonicalised page; 14: landing on a 404; 15: canonical page not crawled (stale)
+  { check_id: 'redirect-to-non-indexable', category: 'crawlability', severity: 'high', url_key: 'https://www.example.com/old-widgets', evidence: JSON.stringify({ source: 'https://www.example.com/old-widgets', finalUrl: 'https://www.example.com/widgets-variant', finalStatus: 200, finalReason: 'canonicalised', finalCanonicalisesTo: 'https://www.example.com/widgets-canonical' }) },
+  { check_id: 'redirect-to-non-indexable', category: 'crawlability', severity: 'high', url_key: 'https://www.example.com/old-blue', evidence: JSON.stringify({ source: 'https://www.example.com/old-blue', finalUrl: 'https://www.example.com/products/blue-widgets', finalStatus: 404, finalReason: 'http-404' }) },
+  { check_id: 'redirect-to-non-indexable', category: 'crawlability', severity: 'high', url_key: 'https://www.example.com/old-gone', evidence: JSON.stringify({ source: 'https://www.example.com/old-gone', finalUrl: 'https://www.example.com/variant-gone', finalStatus: 200, finalReason: 'canonicalised', finalCanonicalisesTo: 'https://www.example.com/not-crawled' }) },
 ].map(f => ({ run_id: 'r1', ...f }));
 db.transaction(rs => rs.forEach(r => insF.run(r)))(findings);
 
@@ -157,6 +163,21 @@ const viaCheck = (id, redirectFormat = 'htaccess') => {
   console.log('\n[12] ipr-bleed-by-status → registry', JSON.stringify(r));
   check('ipr-bleed: kind redirect', r?.kind === 'redirect', r?.kind);
   check('ipr-bleed: fuzzy 301 to the closest live, indexable page', r?.fix?.suggested === 'https://www.example.com/products/blue-widget' && r?.fix?.rule === 'RedirectMatch 301 ^/products/blue-widgets$ /products/blue-widget', JSON.stringify(r?.fix));
+}
+
+// 13-15) redirect-to-non-indexable: direct 301 to the canonical's real URL, hand-off on a 404, stale when the canonical isn't crawled
+{
+  const r = viaCheck(13);
+  console.log('\n[13] redirect-to-non-indexable (canonicalised) → registry', JSON.stringify(r));
+  check('non-indexable canonicalised: kind redirect', r?.kind === 'redirect', r?.kind);
+  check('non-indexable canonicalised: 301 to the canonical page\'s real URL, not its key', r?.fix?.suggested === 'https://example.com/widgets-canonical' && r?.fix?.rule === 'RedirectMatch 301 ^/old-widgets$ /widgets-canonical', JSON.stringify(r?.fix));
+  const h = viaCheck(14);
+  console.log('[14] redirect-to-non-indexable (404) → registry', JSON.stringify(h));
+  check('non-indexable 404: hand-off, kind explanation', h?.kind === 'explanation' && typeof h?.handOff?.reason === 'string' && !h?.stale, JSON.stringify(h));
+  check('non-indexable 404: carries the Fix guidance, no fuzzy guess', h?.fix?.title === 'Redirect lands on a non-indexable page' && h?.fix?.fixType === 'per-page' && !h?.fix?.rule, JSON.stringify(h?.fix));
+  const s = viaCheck(15);
+  console.log('[15] redirect-to-non-indexable (canonical not crawled) → registry', JSON.stringify(s));
+  check('non-indexable canonical missing: stale, kind explanation', s?.kind === 'explanation' && typeof s?.stale?.reason === 'string' && !s?.handOff, JSON.stringify(s));
 }
 
 // 7) internal-links-to-redirects → 301 to the recorded real destination (never fuzzy)
