@@ -46,6 +46,9 @@ const findings = [
   // 5: redirect-chain on the chain's final page; 6: redirect-chain whose chain is gone (stale)
   { check_id: 'redirect-chain', category: 'crawlability', severity: 'med', url_key: 'https://www.example.com/new-widgets', evidence: '{"hops":2}' },
   { check_id: 'redirect-chain', category: 'crawlability', severity: 'med', url_key: 'https://www.example.com/gone-chain', evidence: '{"hops":2}' },
+  // 7: internal-links-to-redirects on a hop source (/a, recorded on /new-widgets' chain); 8: one with no recorded destination
+  { check_id: 'internal-links-to-redirects', category: 'crawlability', severity: 'med', url_key: 'https://www.example.com/a', evidence: '{"linkingPages":4}' },
+  { check_id: 'internal-links-to-redirects', category: 'crawlability', severity: 'med', url_key: 'https://www.example.com/unrecorded', evidence: '{"linkingPages":1}' },
 ].map(f => ({ run_id: 'r1', ...f }));
 db.transaction(rs => rs.forEach(r => insF.run(r)))(findings);
 
@@ -102,7 +105,8 @@ const check = (name, cond, detail) => { if (cond) { pass++; console.log(`  ok  $
 
 // ── Through the check registry (what fix_finding calls) ───────────────────────
 // Mirrors fix_finding: the Finding row is looked up here, the Check writes the fix.
-const SITE = 'sc-domain:example.com';
+// The fixture keys are www-form, so the property is the www URL-prefix one (internal-links-to-redirects re-keys hops with its host form).
+const SITE = 'https://www.example.com/';
 const viaCheck = (id, redirectFormat = 'htaccess') => {
   const f = getF(id);
   return fixFinding(f.check_id, { urlKey: f.url_key, evidence: JSON.parse(f.evidence || '{}') }, { db, siteUrl: SITE }, { redirectFormat });
@@ -128,6 +132,26 @@ const viaCheck = (id, redirectFormat = 'htaccess') => {
   check('stale: carries a stale reason', /no longer present/.test(r?.stale?.reason ?? ''), JSON.stringify(r?.stale));
   check('stale: carries the Fix guidance', r?.fix?.explanation === 'Collapse to a single hop to the final URL.' && r?.fix?.fixType === 'automated', JSON.stringify(r?.fix));
   check('stale: no handOff', !r?.handOff, JSON.stringify(r?.handOff));
+}
+
+// 2b) broken-internal-links → fuzzy 301 to the closest live, indexable page
+{
+  const r = viaCheck(2);
+  console.log('\n[2b] broken-internal-links → registry', JSON.stringify(r));
+  check('broken-internal-links: kind redirect', r?.kind === 'redirect', r?.kind);
+  check('broken-internal-links: fuzzy match + exact-match 301', r?.fix?.suggested === 'https://www.example.com/products/blue-widget' && r?.fix?.score === 0.67 && r?.fix?.rule === 'RedirectMatch 301 ^/products/blue-widgets$ /products/blue-widget', JSON.stringify(r?.fix));
+  const ng = viaCheck(2, 'nginx');
+  check('broken-internal-links: nginx format honoured', ng?.fix?.rule === 'rewrite ^/products/blue-widgets$ /products/blue-widget permanent;', ng?.fix?.rule);
+}
+
+// 7) internal-links-to-redirects → 301 to the recorded real destination (never fuzzy)
+{
+  const r = viaCheck(7);
+  console.log('\n[7] internal-links-to-redirects → registry', JSON.stringify(r));
+  check('links-to-redirects: kind redirect', r?.kind === 'redirect', r?.kind);
+  check('links-to-redirects: recorded destination used verbatim', r?.fix?.suggested === 'https://www.example.com/new-widgets' && r?.fix?.score === 1 && r?.fix?.rule === 'RedirectMatch 301 ^/a$ /new-widgets', JSON.stringify(r?.fix));
+  const none = viaCheck(8);
+  check('links-to-redirects: no recorded destination → no guessed target', none?.kind === 'redirect' && none?.fix?.suggested === null && /no confident match/.test(none?.fix?.rule), JSON.stringify(none?.fix));
 }
 
 wrap.close();

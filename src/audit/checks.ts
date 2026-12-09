@@ -19,7 +19,8 @@ import { ASSET_CHECKS } from './checks-assets.js';
 import { PROBE_CHECKS } from './checks-probes.js';
 import { RENDER_CHECKS } from './checks-render.js';
 import { HYGIENE_CHECKS } from './checks-hygiene.js';
-import { urlKey } from '../core/url-key.js';
+import { urlKey, hostFormForProperty } from '../core/url-key.js';
+import { suggestRedirect } from '../generators/index.js';
 import { SITE_PROBE_SOURCE, HOST_FAIL } from '../core/siteProbes.js';
 import { isAffiliateRedirect } from '../core/affiliate.js';
 
@@ -196,6 +197,33 @@ const NEEDS_BACKLINKS = needsRows('page_backlinks', 'no backlink data. Run pull_
 // existing `import { expectedCtr } from './checks.js'` call sites keep working.
 export { expectedCtr };
 
+// ── Fix generators (fixes.ts) for the checks below ──────────────────────────
+/**
+ * internal-links-to-redirects: the flagged key is a redirect SOURCE; the crawler recorded where it
+ * actually goes. Find the chain containing it and use that real destination.
+ */
+const linksToRedirectsFix: FixGenerator = (finding, data, options) => {
+  const hostForm = hostFormForProperty(data.siteUrl) ?? 'asis';
+  let knownTarget: string | null = null;
+  for (const row of data.db.prepare(`SELECT url, redirects FROM pages WHERE redirects IS NOT NULL AND redirects <> ''`).iterate() as IterableIterator<{ url: string; redirects: string }>) {
+    try {
+      const hops = JSON.parse(row.redirects) as { from?: string }[];
+      if (hops.some(h => h.from && urlKey(String(h.from), { hostForm }) === finding.urlKey)) { knownTarget = row.url; break; }
+    } catch { /* skip malformed */ }
+  }
+  return { outcome: 'generated', kind: 'redirect', fix: suggestRedirect(finding.urlKey ?? '', [], options.redirectFormat, knownTarget) };
+};
+/**
+ * broken-internal-links: a genuinely dead target (4xx/5xx). No recorded destination exists, so fall
+ * back to token-overlap fuzzy matching against live, indexable pages.
+ */
+const deadTargetFix: FixGenerator = (finding, data, options) => {
+  const livePages = data.db
+    .prepare('SELECT url FROM pages WHERE status_code = 200 AND indexable = 1')
+    .all() as { url: string }[];
+  return { outcome: 'generated', kind: 'redirect', fix: suggestRedirect(finding.urlKey ?? '', livePages, options.redirectFormat) };
+};
+
 export const CHECKS: CheckDef[] = [
   // ── On-page (crawl, deterministic) ──────────────────────────────────────
   {
@@ -261,6 +289,7 @@ export const CHECKS: CheckDef[] = [
     id: 'broken-internal-links', category: 'crawlability', severity: 'crit', labels: ['D'], certainty: 1, effortBase: 3, fixType: 'automated',
     title: 'Internal links to 4xx/5xx', fix: 'Repoint internal links to a live, canonical URL.',
     run: (c) => rows(c, `SELECT l.target_key urlKey, p.status_code status, COUNT(DISTINCT l.source_key) sources FROM links l JOIN pages p ON p.url_key=l.target_key WHERE l.is_internal=1 AND p.status_code >= 400 AND p.status_code NOT IN (429,503) GROUP BY l.target_key`).map(r => ({ urlKey: r.urlKey, evidence: { status: r.status, linkingPages: r.sources } })),
+    generateFix: deadTargetFix,
   },
   // ── Extractor-dependent (images + canonical shape) ──────────────────────
   {
@@ -583,6 +612,7 @@ export const CHECKS: CheckDef[] = [
         )
         GROUP BY urlKey`).map(r => ({ urlKey: r.urlKey, evidence: { linkingPages: r.sources } }));
     },
+    generateFix: linksToRedirectsFix,
   },
   {
     id: 'missing-structured-data', category: 'schema', severity: 'low', labels: ['D'], certainty: 1, effortBase: 5, fixType: 'per-page',
