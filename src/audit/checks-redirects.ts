@@ -282,8 +282,17 @@ export const redirectToNonIndexableFix: FixGenerator = (finding, data, options) 
   if (!canonicalKey) {
     return { outcome: 'hand-off', reason: `The redirect ends on ${String(ev.finalUrl ?? 'a page')} (${String(ev.finalReason ?? 'non-indexable')}), so there is no live page to point it at. Choose the replacement page, or fix the target.` };
   }
-  const canonical = data.db.prepare('SELECT url FROM pages WHERE url_key = ?').get(canonicalKey) as { url: string } | undefined;
+  // The page canonicalises back to the URL that redirects to it: a 301 would point the source at itself.
+  if (canonicalKey === finding.urlKey) {
+    return { outcome: 'hand-off', reason: `${String(ev.finalUrl ?? 'The final page')} names the redirecting URL as its canonical, so a redirect to the canonical would loop. Fix the canonical tag on the final page, or remove the redirect.` };
+  }
+  const canonical = data.db.prepare('SELECT url, status_code status, indexable FROM pages WHERE url_key = ?').get(canonicalKey) as
+    | { url: string; status: number | null; indexable: number | null } | undefined;
   if (!canonical) return { outcome: 'stale', reason: `Canonical page ${canonicalKey} is not in the latest crawl — re-crawl and re-audit.` };
+  // Only a live, indexable canonical page is a safe destination; anything else repeats the finding one hop on.
+  if (canonical.status !== 200 || canonical.indexable !== 1) {
+    return { outcome: 'hand-off', reason: `The canonical page ${canonical.url} is itself not a live, indexable page (status ${canonical.status ?? 'unknown'}), so there is no safe page to point the redirect at. Choose the replacement page, or fix the canonical.` };
+  }
   const source = typeof ev.source === 'string' ? ev.source : finding.urlKey ?? '';
   return { outcome: 'generated', kind: 'redirect', fix: suggestRedirect(source, [], options.redirectFormat, canonical.url) };
 };

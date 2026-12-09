@@ -61,6 +61,9 @@ const findings = [
   { check_id: 'redirect-to-non-indexable', category: 'crawlability', severity: 'high', url_key: 'https://www.example.com/old-widgets', evidence: JSON.stringify({ source: 'https://www.example.com/old-widgets', finalUrl: 'https://www.example.com/widgets-variant', finalStatus: 200, finalReason: 'canonicalised', finalCanonicalisesTo: 'https://www.example.com/widgets-canonical' }) },
   { check_id: 'redirect-to-non-indexable', category: 'crawlability', severity: 'high', url_key: 'https://www.example.com/old-blue', evidence: JSON.stringify({ source: 'https://www.example.com/old-blue', finalUrl: 'https://www.example.com/products/blue-widgets', finalStatus: 404, finalReason: 'http-404' }) },
   { check_id: 'redirect-to-non-indexable', category: 'crawlability', severity: 'high', url_key: 'https://www.example.com/old-gone', evidence: JSON.stringify({ source: 'https://www.example.com/old-gone', finalUrl: 'https://www.example.com/variant-gone', finalStatus: 200, finalReason: 'canonicalised', finalCanonicalisesTo: 'https://www.example.com/not-crawled' }) },
+  // 16: the final page canonicalises back to the redirecting URL (a loop); 17: the canonical page is itself a 404
+  { check_id: 'redirect-to-non-indexable', category: 'crawlability', severity: 'high', url_key: 'https://www.example.com/old-loop', evidence: JSON.stringify({ source: 'https://www.example.com/old-loop', finalUrl: 'https://www.example.com/loop-variant', finalStatus: 200, finalReason: 'canonicalised', finalCanonicalisesTo: 'https://www.example.com/old-loop' }) },
+  { check_id: 'redirect-to-non-indexable', category: 'crawlability', severity: 'high', url_key: 'https://www.example.com/old-dead-canonical', evidence: JSON.stringify({ source: 'https://www.example.com/old-dead-canonical', finalUrl: 'https://www.example.com/dead-variant', finalStatus: 200, finalReason: 'canonicalised', finalCanonicalisesTo: 'https://www.example.com/products/blue-widgets' }) },
 ].map(f => ({ run_id: 'r1', ...f }));
 db.transaction(rs => rs.forEach(r => insF.run(r)))(findings);
 
@@ -140,6 +143,12 @@ const viaCheck = (id, redirectFormat = 'htaccess') => {
   const s = viaCheck(15);
   console.log('[15] redirect-to-non-indexable (canonical not crawled) → registry', JSON.stringify(s));
   check('non-indexable canonical missing: stale, kind explanation', s?.kind === 'explanation' && typeof s?.stale?.reason === 'string' && !s?.handOff, JSON.stringify(s));
+  const l = viaCheck(16);
+  console.log('[16] redirect-to-non-indexable (canonical is the redirecting URL) -> registry', JSON.stringify(l));
+  check('non-indexable canonical loop: hand-off, no self-redirect rule', l?.kind === 'explanation' && typeof l?.handOff?.reason === 'string' && !l?.stale && !l?.fix?.rule, JSON.stringify(l));
+  const d = viaCheck(17);
+  console.log('[17] redirect-to-non-indexable (canonical page is a 404) -> registry', JSON.stringify(d));
+  check('non-indexable dead canonical: hand-off, no rule to a dead page', d?.kind === 'explanation' && typeof d?.handOff?.reason === 'string' && !d?.stale && !d?.fix?.rule, JSON.stringify(d));
 }
 
 // 7) internal-links-to-redirects → 301 to the recorded real destination (never fuzzy)
