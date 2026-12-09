@@ -52,8 +52,10 @@ findings/
 crawl-tests/
 docs/writer-brief.md
 
-# Docs are maintained outside the public repo
-docs/
+# Docs are maintained outside the public repo, except the agent docs the engineering skills read
+docs/*
+!docs/agents/
+!docs/adr/
 
 # scripts/ — only the public smoke test + documented probes are tracked; internal
 # one-off diagnostics and property-specific QA harnesses stay local

@@ -39,7 +39,7 @@ function browserLink(siteUrl?: string): string {
   // serve_dashboard opens a browser tab locally; export_report writes a shareable HTML file.
   return `\n\n📊 See it in the dashboard — run get_dashboard${siteUrl ? ` for ${siteUrl}` : ''} (interactive, in chat), serve_dashboard (browser tab), or export_report (shareable HTML).`;
 }
-import { runAudit, runSingleCheck, listChecks } from './audit/engine.js';
+import { runAudit, runSingleCheck, listChecks, fixFinding } from './audit/engine.js';
 import { buildAuditMarkdown } from './audit/report.js';
 import { diffLatest, buildDriftMarkdown } from './audit/drift.js';
 import { buildAgentReadinessMarkdown } from './core/agentReadiness.js';
@@ -60,7 +60,6 @@ import { storageSummary, pruneProperty, fmtBytes } from './core/dataStorage.js';
 import { parseSqliteUtc } from './core/sqliteTime.js';
 import { scoreSitePassages } from './core/passageScore.js';
 import { buildDraftBrief } from './core/draftBrief.js';
-import { generateJsonLd, suggestRedirect, suggestInternalLinks, collapseChainRules } from './generators/index.js';
 
 import { urlKey, hostFormForProperty, assertPropertyId } from './core/url-key.js';
 import { GscClient } from './core/GscClient.js';
@@ -1007,7 +1006,7 @@ Ask the user in chat whether to ${action} ${prune.siteUrl}, and only if they say
     'fix_finding',
     {
       title: 'Generate a fix for a finding',
-      description: 'Turn an audit finding into a concrete, paste-ready remediation: JSON-LD for missing structured data, a 301 rule for broken / redirecting internal links, or internal-link suggestions for orphan / striking-distance pages. Other checks return their deterministic fix guidance. Dry-run — returns artifacts, never writes to your site. Identify the finding by findingId (from run_audit) or by check + url.',
+      description: 'Turn an audit finding into a concrete, paste-ready remediation: JSON-LD for missing structured data, a 301 rule for broken / redirecting internal links, or internal-link suggestions for orphan / striking-distance pages. Other checks, and findings with no safe fix (a handOff reason) or gone from the crawl (a stale reason), return fix guidance. Dry-run — returns artifacts, never writes to your site. Identify the finding by findingId (from run_audit) or by check + url.',
       inputSchema: {
         siteUrl: z.string(),
         findingId: z.number().int().optional(),
@@ -1044,94 +1043,11 @@ Ask the user in chat whether to ${action} ${prune.siteUrl}, and only if they say
           throw new Error('Provide either findingId, or check + url.');
         }
 
-        let kind: string;
-        let fix: unknown;
-        switch (checkId) {
-          case 'missing-structured-data':
-          case 'invalid-schema':
-          case 'missing-required-fields': {
-            const page = db.db
-              .prepare('SELECT url, url_key, title, h1, meta_description, og_tags FROM pages WHERE url_key = ?')
-              .get(affectedKey) as Record<string, unknown> | undefined;
-            if (!page) {
-              return { content: [{ type: 'text', text: `No crawled page for ${affectedKey} — crawl the property first.` }], structuredContent: { error: 'no_page', urlKey: affectedKey } };
-            }
-            kind = 'json-ld';
-            fix = generateJsonLd(page);
-            break;
-          }
-          case 'redirect-chain': {
-            // The finding's url_key IS the chain's final page — its row holds the recorded
-            // hops. Collapse each hop straight to the final URL; never fuzzy-match here.
-            const page = db.db.prepare('SELECT url, redirects FROM pages WHERE url_key = ?').get(affectedKey) as
-              | { url: string; redirects: string | null } | undefined;
-            let hops: { from: string; to: string }[] = [];
-            try { hops = page?.redirects ? JSON.parse(page.redirects) : []; } catch { /* malformed chain */ }
-            let finalUrl = page?.url;
-            if (!hops.length) {
-              // A chain whose final page was first reached another way is keyed by its SOURCE url
-              // and lives in redirect_sources, not on a pages row.
-              const src = db.db.prepare('SELECT final_url, chain FROM redirect_sources WHERE url_key = ?').get(affectedKey) as
-                | { final_url: string | null; chain: string | null } | undefined;
-              try { hops = src?.chain ? JSON.parse(src.chain) : []; } catch { /* malformed chain */ }
-              finalUrl = src?.final_url ?? undefined;
-            }
-            kind = 'redirect';
-            fix = finalUrl && hops.length
-              ? { ...collapseChainRules(finalUrl, hops, redirectFormat ?? 'htaccess'), chain: hops }
-              : { explanation: 'Redirect chain no longer present in the latest crawl — re-crawl and re-audit.' };
-            break;
-          }
-          case 'internal-links-to-redirects': {
-            // The flagged key is a redirect SOURCE; the crawler recorded where it actually
-            // goes — find the chain containing it and use that real destination.
-            const hostForm = hostFormForProperty(siteUrl) ?? 'asis';
-            let knownTarget: string | null = null;
-            for (const row of db.db.prepare(`SELECT url, redirects FROM pages WHERE redirects IS NOT NULL AND redirects <> ''`).iterate() as IterableIterator<{ url: string; redirects: string }>) {
-              try {
-                const hops = JSON.parse(row.redirects) as { from?: string }[];
-                if (hops.some(h => h.from && urlKey(String(h.from), { hostForm }) === affectedKey)) { knownTarget = row.url; break; }
-              } catch { /* skip malformed */ }
-            }
-            kind = 'redirect';
-            fix = suggestRedirect(affectedKey ?? '', [], redirectFormat ?? 'htaccess', knownTarget);
-            break;
-          }
-          case 'broken-internal-links': {
-            // Genuinely dead target (4xx/5xx) — no recorded destination exists, so fall back
-            // to token-overlap fuzzy matching against live pages.
-            const livePages = db.db
-              .prepare('SELECT url FROM pages WHERE status_code = 200 AND indexable = 1')
-              .all() as { url: string }[];
-            kind = 'redirect';
-            fix = suggestRedirect(affectedKey ?? '', livePages, redirectFormat ?? 'htaccess');
-            break;
-          }
-          case 'orphan-with-impressions':
-          case 'striking-distance': {
-            const page = db.db.prepare('SELECT h1, title FROM pages WHERE url_key = ?').get(affectedKey) as
-              | { h1: string | null; title: string | null }
-              | undefined;
-            // Prefer the GSC query as anchor, but fall back to H1/title when it's a
-            // boolean/over-long search string (common on job boards) — not usable anchor text.
-            const q = evidence.query as string | undefined;
-            const cleanQuery = q && q.length <= 60 && !/["()]|\bor\b|\bnot\b|\s-\w/i.test(q) ? q : undefined;
-            // Never fall back to the raw q — it was just rejected as unusable anchor text.
-            const anchor = cleanQuery ?? page?.h1 ?? page?.title ?? '';
-            kind = 'internal-links';
-            fix = suggestInternalLinks(db.db, affectedKey ?? '', anchor);
-            break;
-          }
-          default: {
-            const def = listChecks().find(c => c.id === checkId);
-            kind = 'explanation';
-            fix = { explanation: def?.fix ?? 'No automated generator for this check — apply the recommendation manually.', fixType: def?.fixType, title: def?.title };
-          }
-        }
-
+        // The Finding's Check writes the fix, or gives its Fix guidance when it has no Fix generator.
+        const reply = fixFinding(checkId ?? '', { urlKey: affectedKey, evidence }, { db: db.db, siteUrl }, { redirectFormat: redirectFormat ?? 'htaccess' });
         return {
-          content: [{ type: 'text', text: `Fix for ${checkId} (${kind})${affectedKey ? ` on ${affectedKey}` : ''}` }],
-          structuredContent: { checkId, urlKey: affectedKey, kind, fix } as Record<string, unknown>,
+          content: [{ type: 'text', text: `Fix for ${checkId} (${reply.kind})${affectedKey ? ` on ${affectedKey}` : ''}` }],
+          structuredContent: { checkId, urlKey: affectedKey, ...reply } as Record<string, unknown>,
         };
       } finally {
         db.close();
