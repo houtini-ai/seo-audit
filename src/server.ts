@@ -60,7 +60,6 @@ import { storageSummary, pruneProperty, fmtBytes } from './core/dataStorage.js';
 import { parseSqliteUtc } from './core/sqliteTime.js';
 import { scoreSitePassages } from './core/passageScore.js';
 import { buildDraftBrief } from './core/draftBrief.js';
-import { suggestInternalLinks } from './generators/index.js';
 
 import { urlKey, hostFormForProperty, assertPropertyId } from './core/url-key.js';
 import { GscClient } from './core/GscClient.js';
@@ -1057,21 +1056,6 @@ Ask the user in chat whether to ${action} ${prune.siteUrl}, and only if they say
         let kind: string;
         let fix: unknown;
         switch (checkId) {
-          case 'orphan-with-impressions':
-          case 'striking-distance': {
-            const page = db.db.prepare('SELECT h1, title FROM pages WHERE url_key = ?').get(affectedKey) as
-              | { h1: string | null; title: string | null }
-              | undefined;
-            // Prefer the GSC query as anchor, but fall back to H1/title when it's a
-            // boolean/over-long search string (common on job boards) — not usable anchor text.
-            const q = evidence.query as string | undefined;
-            const cleanQuery = q && q.length <= 60 && !/["()]|\bor\b|\bnot\b|\s-\w/i.test(q) ? q : undefined;
-            // Never fall back to the raw q — it was just rejected as unusable anchor text.
-            const anchor = cleanQuery ?? page?.h1 ?? page?.title ?? '';
-            kind = 'internal-links';
-            fix = suggestInternalLinks(db.db, affectedKey ?? '', anchor);
-            break;
-          }
           default: {
             const def = listChecks().find(c => c.id === checkId);
             kind = 'explanation';

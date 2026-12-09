@@ -52,6 +52,8 @@ const findings = [
   // 9: invalid-schema on a page gone from the crawl (stale); 10: missing-required-fields on a crawled page
   { check_id: 'invalid-schema', category: 'schema', severity: 'high', url_key: 'https://www.example.com/not-crawled', evidence: '{"issues":[]}' },
   { check_id: 'missing-required-fields', category: 'schema', severity: 'med', url_key: 'https://www.example.com/products/blue-widget', evidence: '{"issues":[]}' },
+  // 11: orphan-with-impressions whose query is boolean search syntax (unusable as anchor text)
+  { check_id: 'orphan-with-impressions', category: 'merged', severity: 'high', url_key: 'https://www.example.com/products/blue-widget', evidence: JSON.stringify({ query: '"blue widget" OR (widget -red)', impressions: 90 }) },
 ].map(f => ({ run_id: 'r1', ...f }));
 db.transaction(rs => rs.forEach(r => insF.run(r)))(findings);
 
@@ -181,6 +183,24 @@ const viaCheck = (id, redirectFormat = 'htaccess') => {
   console.log('\n[9] invalid-schema (page gone) → registry', JSON.stringify(r));
   check('json-ld stale: kind explanation + stale reason', r?.kind === 'explanation' && /No crawled page for https:\/\/www\.example\.com\/not-crawled/.test(r?.stale?.reason ?? ''), JSON.stringify(r));
   check('json-ld stale: carries the Fix guidance', r?.fix?.title === 'Invalid structured data' && !r?.handOff, JSON.stringify(r?.fix));
+}
+
+// 3b) striking-distance with a usable query → the query is the anchor
+{
+  const r = viaCheck(3);
+  console.log('\n[3b] striking-distance → registry', JSON.stringify(r));
+  check('striking-distance: kind internal-links', r?.kind === 'internal-links', r?.kind);
+  check('striking-distance: anchor is the query', r?.fix?.anchor === 'best widgets', r?.fix?.anchor);
+  check('striking-distance: donors, never the receiver', r?.fix?.donors?.length > 0 && !r.fix.donors.some(d => d.donorUrl === 'https://www.example.com/blog/best-widgets'), JSON.stringify(r?.fix?.donors));
+}
+
+// 11) orphan-with-impressions with an unusable (boolean) query → H1 as the anchor, never the raw query
+{
+  const r = viaCheck(11);
+  console.log('\n[11] orphan-with-impressions (boolean query) → registry', JSON.stringify(r));
+  check('orphan: kind internal-links', r?.kind === 'internal-links', r?.kind);
+  check('orphan: unusable query falls back to the H1', r?.fix?.anchor === 'Blue Widget', r?.fix?.anchor);
+  check('orphan: a page already linking in is not a donor', !r?.fix?.donors?.some(d => d.donorUrl === 'https://www.example.com/'), JSON.stringify(r?.fix?.donors));
 }
 
 wrap.close();
