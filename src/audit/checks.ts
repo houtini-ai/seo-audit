@@ -20,7 +20,7 @@ import { PROBE_CHECKS } from './checks-probes.js';
 import { RENDER_CHECKS } from './checks-render.js';
 import { HYGIENE_CHECKS } from './checks-hygiene.js';
 import { urlKey, hostFormForProperty } from '../core/url-key.js';
-import { generateJsonLd, suggestRedirect } from '../generators/index.js';
+import { generateJsonLd, suggestRedirect, suggestInternalLinks } from '../generators/index.js';
 import { SITE_PROBE_SOURCE, HOST_FAIL } from '../core/siteProbes.js';
 import { isAffiliateRedirect } from '../core/affiliate.js';
 
@@ -230,6 +230,19 @@ const jsonLdFix: FixGenerator = (finding, data) => {
     .get(finding.urlKey) as Record<string, unknown> | undefined;
   if (!page) return { outcome: 'stale', reason: `No crawled page for ${finding.urlKey} — re-crawl and re-audit.` };
   return { outcome: 'generated', kind: 'json-ld', fix: generateJsonLd(page) };
+};
+/** orphan-with-impressions / striking-distance: internal links into the page from strong, related donors. */
+const internalLinksFix: FixGenerator = (finding, data) => {
+  const page = data.db.prepare('SELECT h1, title FROM pages WHERE url_key = ?').get(finding.urlKey) as
+    | { h1: string | null; title: string | null }
+    | undefined;
+  // Prefer the GSC query as anchor, but fall back to H1/title when it's a
+  // boolean/over-long search string (common on job boards) — not usable anchor text.
+  const q = finding.evidence.query as string | undefined;
+  const cleanQuery = q && q.length <= 60 && !/["()]|\bor\b|\bnot\b|\s-\w/i.test(q) ? q : undefined;
+  // Never fall back to the raw q — it was just rejected as unusable anchor text.
+  const anchor = cleanQuery ?? page?.h1 ?? page?.title ?? '';
+  return { outcome: 'generated', kind: 'internal-links', fix: suggestInternalLinks(data.db, finding.urlKey ?? '', anchor) };
 };
 
 export const CHECKS: CheckDef[] = [
@@ -496,6 +509,7 @@ export const CHECKS: CheckDef[] = [
       return rows(c, `SELECT p.url_key urlKey, SUM(sa.impressions) impressions, SUM(sa.clicks) clicks FROM pages p JOIN ${PT(c, 28)} sa ON sa.page_key=p.url_key WHERE p.inlink_count=0 AND p.indexable=1 AND sa.${win(c.gscMaxDate)} GROUP BY p.url_key HAVING SUM(sa.impressions)>0 ORDER BY clicks DESC, impressions DESC`)
         .map(r => { const share = Math.round(r.clicks / total * 1000) / 10; return { urlKey: r.urlKey, evidence: { impressions: r.impressions, clicks: r.clicks, inlinks: 0, trafficShare: share + '%', ...(share >= 5 ? { note: `LOAD-BEARING orphan: drives ${share}% of site clicks with zero internal links — protect before any cleanup/migration` } : {}) } }; });
     },
+    generateFix: internalLinksFix,
   },
   {
     id: 'canonical-ignored', category: 'indexation', severity: 'high', labels: ['D', 'G'], certainty: 1, effortBase: 3, fixType: 'per-page',
@@ -555,6 +569,7 @@ export const CHECKS: CheckDef[] = [
     id: 'striking-distance', category: 'merged', severity: 'high', labels: ['G'], certainty: 1, effortBase: 5, fixType: 'per-page', stakeModel: 'rank-gap',
     title: 'Striking-distance query (page 2)', fix: 'Small on-page + internal-link push could reach page 1.',
     run: (c) => c.gscMaxDate ? rows(c, `SELECT page_key urlKey, query, SUM(position*impressions)*1.0/NULLIF(SUM(impressions),0) position, SUM(impressions) impressions, SUM(clicks) clicks FROM gsc_rows WHERE query IS NOT NULL AND ${win(c.gscMaxDate)} GROUP BY query, page_key HAVING SUM(position*impressions)*1.0/NULLIF(SUM(impressions),0)>10 AND SUM(position*impressions)*1.0/NULLIF(SUM(impressions),0)<=20 AND SUM(impressions)>=20 ORDER BY impressions DESC LIMIT 50`).map(r => ({ urlKey: r.urlKey, evidence: { query: r.query, position: Math.round(r.position * 10) / 10, impressions: r.impressions, clicks: r.clicks } })) : [],
+    generateFix: internalLinksFix,
   },
   // ── Additions from industry checklist review (buildable on current data) ──
   {
