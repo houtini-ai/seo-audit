@@ -60,7 +60,7 @@ import { storageSummary, pruneProperty, fmtBytes } from './core/dataStorage.js';
 import { parseSqliteUtc } from './core/sqliteTime.js';
 import { scoreSitePassages } from './core/passageScore.js';
 import { buildDraftBrief } from './core/draftBrief.js';
-import { generateJsonLd, suggestRedirect, suggestInternalLinks } from './generators/index.js';
+import { generateJsonLd, suggestInternalLinks } from './generators/index.js';
 
 import { urlKey, hostFormForProperty, assertPropertyId } from './core/url-key.js';
 import { GscClient } from './core/GscClient.js';
@@ -1068,31 +1068,6 @@ Ask the user in chat whether to ${action} ${prune.siteUrl}, and only if they say
             }
             kind = 'json-ld';
             fix = generateJsonLd(page);
-            break;
-          }
-          case 'internal-links-to-redirects': {
-            // The flagged key is a redirect SOURCE; the crawler recorded where it actually
-            // goes — find the chain containing it and use that real destination.
-            const hostForm = hostFormForProperty(siteUrl) ?? 'asis';
-            let knownTarget: string | null = null;
-            for (const row of db.db.prepare(`SELECT url, redirects FROM pages WHERE redirects IS NOT NULL AND redirects <> ''`).iterate() as IterableIterator<{ url: string; redirects: string }>) {
-              try {
-                const hops = JSON.parse(row.redirects) as { from?: string }[];
-                if (hops.some(h => h.from && urlKey(String(h.from), { hostForm }) === affectedKey)) { knownTarget = row.url; break; }
-              } catch { /* skip malformed */ }
-            }
-            kind = 'redirect';
-            fix = suggestRedirect(affectedKey ?? '', [], redirectFormat ?? 'htaccess', knownTarget);
-            break;
-          }
-          case 'broken-internal-links': {
-            // Genuinely dead target (4xx/5xx) — no recorded destination exists, so fall back
-            // to token-overlap fuzzy matching against live pages.
-            const livePages = db.db
-              .prepare('SELECT url FROM pages WHERE status_code = 200 AND indexable = 1')
-              .all() as { url: string }[];
-            kind = 'redirect';
-            fix = suggestRedirect(affectedKey ?? '', livePages, redirectFormat ?? 'htaccess');
             break;
           }
           case 'orphan-with-impressions':
