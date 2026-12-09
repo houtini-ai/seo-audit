@@ -60,7 +60,7 @@ import { storageSummary, pruneProperty, fmtBytes } from './core/dataStorage.js';
 import { parseSqliteUtc } from './core/sqliteTime.js';
 import { scoreSitePassages } from './core/passageScore.js';
 import { buildDraftBrief } from './core/draftBrief.js';
-import { generateJsonLd, suggestInternalLinks } from './generators/index.js';
+import { suggestInternalLinks } from './generators/index.js';
 
 import { urlKey, hostFormForProperty, assertPropertyId } from './core/url-key.js';
 import { GscClient } from './core/GscClient.js';
@@ -1057,19 +1057,6 @@ Ask the user in chat whether to ${action} ${prune.siteUrl}, and only if they say
         let kind: string;
         let fix: unknown;
         switch (checkId) {
-          case 'missing-structured-data':
-          case 'invalid-schema':
-          case 'missing-required-fields': {
-            const page = db.db
-              .prepare('SELECT url, url_key, title, h1, meta_description, og_tags FROM pages WHERE url_key = ?')
-              .get(affectedKey) as Record<string, unknown> | undefined;
-            if (!page) {
-              return { content: [{ type: 'text', text: `No crawled page for ${affectedKey} — crawl the property first.` }], structuredContent: { error: 'no_page', urlKey: affectedKey } };
-            }
-            kind = 'json-ld';
-            fix = generateJsonLd(page);
-            break;
-          }
           case 'orphan-with-impressions':
           case 'striking-distance': {
             const page = db.db.prepare('SELECT h1, title FROM pages WHERE url_key = ?').get(affectedKey) as

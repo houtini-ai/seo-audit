@@ -49,6 +49,9 @@ const findings = [
   // 7: internal-links-to-redirects on a hop source (/a, recorded on /new-widgets' chain); 8: one with no recorded destination
   { check_id: 'internal-links-to-redirects', category: 'crawlability', severity: 'med', url_key: 'https://www.example.com/a', evidence: '{"linkingPages":4}' },
   { check_id: 'internal-links-to-redirects', category: 'crawlability', severity: 'med', url_key: 'https://www.example.com/unrecorded', evidence: '{"linkingPages":1}' },
+  // 9: invalid-schema on a page gone from the crawl (stale); 10: missing-required-fields on a crawled page
+  { check_id: 'invalid-schema', category: 'schema', severity: 'high', url_key: 'https://www.example.com/not-crawled', evidence: '{"issues":[]}' },
+  { check_id: 'missing-required-fields', category: 'schema', severity: 'med', url_key: 'https://www.example.com/products/blue-widget', evidence: '{"issues":[]}' },
 ].map(f => ({ run_id: 'r1', ...f }));
 db.transaction(rs => rs.forEach(r => insF.run(r)))(findings);
 
@@ -152,6 +155,32 @@ const viaCheck = (id, redirectFormat = 'htaccess') => {
   check('links-to-redirects: recorded destination used verbatim', r?.fix?.suggested === 'https://www.example.com/new-widgets' && r?.fix?.score === 1 && r?.fix?.rule === 'RedirectMatch 301 ^/a$ /new-widgets', JSON.stringify(r?.fix));
   const none = viaCheck(8);
   check('links-to-redirects: no recorded destination → no guessed target', none?.kind === 'redirect' && none?.fix?.suggested === null && /no confident match/.test(none?.fix?.rule), JSON.stringify(none?.fix));
+}
+
+// 1b) missing-structured-data → JSON-LD filled from the crawled page
+{
+  const r = viaCheck(1);
+  console.log('\n[1b] missing-structured-data → registry', r?.kind, r?.fix?.type);
+  check('json-ld: kind json-ld', r?.kind === 'json-ld', r?.kind);
+  check('json-ld: Article, headline from h1', r?.fix?.type === 'Article' && r?.fix?.jsonLd?.headline === 'The Best Widgets of 2026', JSON.stringify(r?.fix?.jsonLd));
+  check('json-ld: relative og:image absolutised', r?.fix?.jsonLd?.image === 'https://www.example.com/widgets.jpg', r?.fix?.jsonLd?.image);
+  check('json-ld: todo lists datePublished', r?.fix?.todo?.includes('datePublished'), JSON.stringify(r?.fix?.todo));
+  check('json-ld: paste-ready script tag', r?.fix?.scriptTag?.startsWith('<script type="application/ld+json">'), r?.fix?.scriptTag?.slice(0, 40));
+}
+
+// 10) missing-required-fields → the same JSON-LD generator (a product page)
+{
+  const r = viaCheck(10);
+  console.log('\n[10] missing-required-fields → registry', r?.kind, r?.fix?.type);
+  check('missing-required-fields: kind json-ld for its page', r?.kind === 'json-ld' && r?.fix?.type === 'Product' && r?.fix?.jsonLd?.name === 'Blue Widget', JSON.stringify(r?.fix?.jsonLd));
+}
+
+// 9) invalid-schema on a page no longer crawled → Stale finding (was an ad-hoc no_page error)
+{
+  const r = viaCheck(9);
+  console.log('\n[9] invalid-schema (page gone) → registry', JSON.stringify(r));
+  check('json-ld stale: kind explanation + stale reason', r?.kind === 'explanation' && /No crawled page for https:\/\/www\.example\.com\/not-crawled/.test(r?.stale?.reason ?? ''), JSON.stringify(r));
+  check('json-ld stale: carries the Fix guidance', r?.fix?.title === 'Invalid structured data' && !r?.handOff, JSON.stringify(r?.fix));
 }
 
 wrap.close();
