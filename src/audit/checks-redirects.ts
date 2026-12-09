@@ -18,7 +18,7 @@ import type { CheckContext, CheckDef, RawFinding } from './checks.js';
 import type Database from 'better-sqlite3';
 import { isInternalHost } from '../core/extract.js';
 import { hasGscRows } from '../core/gscRows.js';
-import { collapseChainRules } from '../generators/index.js';
+import { collapseChainRules, suggestRedirect } from '../generators/index.js';
 import type { FixGenerator } from './fixes.js';
 
 const rows = (c: CheckContext, sql: string, ...args: unknown[]): any[] => c.db.prepare(sql).all(...args);
@@ -271,6 +271,23 @@ function redirectToNonIndexable(c: CheckContext): RawFinding[] {
   return out.sort((a, b) => equityWeight(b.evidence.equity as Equity) - equityWeight(a.evidence.equity as Equity));
 }
 
+/**
+ * redirect-to-non-indexable's Fix generator. Only a canonicalised final page has a safe destination:
+ * 301 the source straight to the canonical page, resolved from its url_key (www/apex merged) to the
+ * crawled page's real URL. A 4xx or noindex final page is handed to a human; never guess a fuzzy target.
+ */
+export const redirectToNonIndexableFix: FixGenerator = (finding, data, options) => {
+  const ev = finding.evidence;
+  const canonicalKey = ev.finalReason === 'canonicalised' ? ev.finalCanonicalisesTo as string | undefined : undefined;
+  if (!canonicalKey) {
+    return { outcome: 'hand-off', reason: `The redirect ends on ${String(ev.finalUrl ?? 'a page')} (${String(ev.finalReason ?? 'non-indexable')}), so there is no live page to point it at. Choose the replacement page, or fix the target.` };
+  }
+  const canonical = data.db.prepare('SELECT url FROM pages WHERE url_key = ?').get(canonicalKey) as { url: string } | undefined;
+  if (!canonical) return { outcome: 'stale', reason: `Canonical page ${canonicalKey} is not in the latest crawl — re-crawl and re-audit.` };
+  const source = typeof ev.source === 'string' ? ev.source : finding.urlKey ?? '';
+  return { outcome: 'generated', kind: 'redirect', fix: suggestRedirect(source, [], options.redirectFormat, canonical.url) };
+};
+
 // ── redirect-to-homepage ─────────────────────────────────────────────────────────────────────
 function redirectToHomepage(c: CheckContext): RawFinding[] {
   const final = finalPageLookup(c);
@@ -381,10 +398,12 @@ function redirectRetired(c: CheckContext): RawFinding[] {
 
 export const REDIRECT_CHECKS: CheckDef[] = [
   {
-    id: 'redirect-to-non-indexable', category: 'crawlability', severity: 'high', labels: ['D'], certainty: 1, effortBase: 3, fixType: 'automated',
+    id: 'redirect-to-non-indexable', category: 'crawlability', severity: 'high', labels: ['D'], certainty: 1, effortBase: 3, fixType: 'per-page',
     title: 'Redirect lands on a non-indexable page',
     fix: 'This internal redirect ends on a page Google will not index: a 4xx/5xx, a noindex page, or a page canonicalised to another URL. Whatever the old URL earned is thrown away at the last hop. Point the redirect straight at the live, indexable, self-canonical page that replaces it (or fix the target).',
     run: redirectToNonIndexable,
+    // per-page, not automated: a 4xx or noindex final page (most findings) is handed off to a human.
+    generateFix: redirectToNonIndexableFix,
   },
   {
     id: 'redirect-to-homepage', category: 'indexation', severity: 'med', labels: ['D'], certainty: 1, effortBase: 3, fixType: 'per-page',

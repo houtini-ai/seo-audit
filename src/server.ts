@@ -1006,7 +1006,7 @@ Ask the user in chat whether to ${action} ${prune.siteUrl}, and only if they say
     'fix_finding',
     {
       title: 'Generate a fix for a finding',
-      description: 'Turn an audit finding into a concrete, paste-ready remediation: JSON-LD for missing structured data, a 301 rule for broken / redirecting internal links, or internal-link suggestions for orphan / striking-distance pages. Other checks return their deterministic fix guidance. Dry-run — returns artifacts, never writes to your site. Identify the finding by findingId (from run_audit) or by check + url.',
+      description: 'Turn an audit finding into a concrete, paste-ready remediation: JSON-LD for missing structured data, a 301 rule for broken / redirecting internal links, or internal-link suggestions for orphan / striking-distance pages. Other checks, and findings with no safe fix (a handOff reason) or gone from the crawl (a stale reason), return fix guidance. Dry-run — returns artifacts, never writes to your site. Identify the finding by findingId (from run_audit) or by check + url.',
       inputSchema: {
         siteUrl: z.string(),
         findingId: z.number().int().optional(),
