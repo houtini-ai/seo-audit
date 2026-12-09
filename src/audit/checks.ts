@@ -20,7 +20,7 @@ import { PROBE_CHECKS } from './checks-probes.js';
 import { RENDER_CHECKS } from './checks-render.js';
 import { HYGIENE_CHECKS } from './checks-hygiene.js';
 import { urlKey, hostFormForProperty } from '../core/url-key.js';
-import { suggestRedirect } from '../generators/index.js';
+import { generateJsonLd, suggestRedirect } from '../generators/index.js';
 import { SITE_PROBE_SOURCE, HOST_FAIL } from '../core/siteProbes.js';
 import { isAffiliateRedirect } from '../core/affiliate.js';
 
@@ -222,6 +222,14 @@ const deadTargetFix: FixGenerator = (finding, data, options) => {
     .prepare('SELECT url FROM pages WHERE status_code = 200 AND indexable = 1')
     .all() as { url: string }[];
   return { outcome: 'generated', kind: 'redirect', fix: suggestRedirect(finding.urlKey ?? '', livePages, options.redirectFormat) };
+};
+/** The structured-data checks: a JSON-LD block filled from the crawled page. No crawled page = a Stale finding. */
+const jsonLdFix: FixGenerator = (finding, data) => {
+  const page = data.db
+    .prepare('SELECT url, url_key, title, h1, meta_description, og_tags FROM pages WHERE url_key = ?')
+    .get(finding.urlKey) as Record<string, unknown> | undefined;
+  if (!page) return { outcome: 'stale', reason: `No crawled page for ${finding.urlKey} — re-crawl and re-audit.` };
+  return { outcome: 'generated', kind: 'json-ld', fix: generateJsonLd(page) };
 };
 
 export const CHECKS: CheckDef[] = [
@@ -620,17 +628,20 @@ export const CHECKS: CheckDef[] = [
     // Only "no structured data" if there's no JSON-LD AND no Microdata/RDFa either — else a
     // page using valid Microdata (common on older themes) is falsely flagged.
     run: (c) => rows(c, `SELECT url_key urlKey FROM pages WHERE status_code=200 AND indexable=1 AND (json_ld IS NULL OR json_ld='') AND COALESCE(has_microdata,0)=0 AND COALESCE(has_rdfa,0)=0`).map(r => ({ urlKey: r.urlKey, evidence: {} })),
+    generateFix: jsonLdFix,
   },
   // ── Schema validation (validate captured json_ld vs maintained Rich-Results map) ──
   {
     id: 'invalid-schema', category: 'schema', severity: 'high', labels: ['D'], certainty: 1, effortBase: 3, fixType: 'per-page',
     title: 'Invalid structured data', fix: 'Fix the JSON-LD so each block parses and carries @context (https://schema.org) + a valid @type.',
     run: (c) => schemaFindings(c, ['parse', 'context', 'type']),
+    generateFix: jsonLdFix,
   },
   {
     id: 'missing-required-fields', category: 'schema', severity: 'med', labels: ['D'], certainty: 1, effortBase: 3, fixType: 'per-page',
     title: 'Structured data missing required fields', fix: 'Add the Google-required properties for the detected schema type (cited per finding).',
     run: (c) => schemaFindings(c, ['required']),
+    generateFix: jsonLdFix,
   },
   {
     id: 'schema-value-errors', category: 'schema', severity: 'med', labels: ['D'], certainty: 1, effortBase: 1, fixType: 'per-page',
