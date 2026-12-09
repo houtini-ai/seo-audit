@@ -214,7 +214,7 @@ const linksToRedirectsFix: FixGenerator = (finding, data, options) => {
   return { outcome: 'generated', kind: 'redirect', fix: suggestRedirect(finding.urlKey ?? '', [], options.redirectFormat, knownTarget) };
 };
 /**
- * broken-internal-links: a genuinely dead target (4xx/5xx). No recorded destination exists, so fall
+ * broken-internal-links and ipr-bleed-by-status: a genuinely dead target (4xx/5xx). No recorded destination exists, so fall
  * back to token-overlap fuzzy matching against live, indexable pages.
  */
 const deadTargetFix: FixGenerator = (finding, data, options) => {
@@ -1244,6 +1244,8 @@ export const CHECKS: CheckDef[] = [
       WHERE l.is_internal = 1 AND t.status_code >= 400 AND t.status_code NOT IN (429,503)
       GROUP BY l.target_key HAVING SUM(src.ipr) > 0
       ORDER BY wastedIpr DESC`).map(r => ({ urlKey: r.urlKey, evidence: { status: r.st, linkingPages: r.linkingPages, wastedIpr: r.wastedIpr } })),
+    // Same Finding shape as broken-internal-links (a dead internal target), so the same generator.
+    generateFix: deadTargetFix,
   },
   {
     id: 'broken-canonical-target', category: 'indexation', severity: 'high', labels: ['D'], certainty: 1, effortBase: 3, fixType: 'per-page',
