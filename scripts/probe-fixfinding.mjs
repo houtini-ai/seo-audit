@@ -54,6 +54,8 @@ const findings = [
   { check_id: 'missing-required-fields', category: 'schema', severity: 'med', url_key: 'https://www.example.com/products/blue-widget', evidence: '{"issues":[]}' },
   // 11: orphan-with-impressions whose query is boolean search syntax (unusable as anchor text)
   { check_id: 'orphan-with-impressions', category: 'merged', severity: 'high', url_key: 'https://www.example.com/products/blue-widget', evidence: JSON.stringify({ query: '"blue widget" OR (widget -red)', impressions: 90 }) },
+  // 12: ipr-bleed-by-status on the same dead target broken-internal-links flags
+  { check_id: 'ipr-bleed-by-status', category: 'crawlability', severity: 'high', url_key: 'https://www.example.com/products/blue-widgets', evidence: '{"status":404,"linkingPages":3,"wastedIpr":7.5}' },
 ].map(f => ({ run_id: 'r1', ...f }));
 db.transaction(rs => rs.forEach(r => insF.run(r)))(findings);
 
@@ -147,6 +149,14 @@ const viaCheck = (id, redirectFormat = 'htaccess') => {
   check('broken-internal-links: fuzzy match + exact-match 301', r?.fix?.suggested === 'https://www.example.com/products/blue-widget' && r?.fix?.score === 0.67 && r?.fix?.rule === 'RedirectMatch 301 ^/products/blue-widgets$ /products/blue-widget', JSON.stringify(r?.fix));
   const ng = viaCheck(2, 'nginx');
   check('broken-internal-links: nginx format honoured', ng?.fix?.rule === 'rewrite ^/products/blue-widgets$ /products/blue-widget permanent;', ng?.fix?.rule);
+}
+
+// 12) ipr-bleed-by-status → the broken-internal-links generator: fuzzy 301 off the dead target
+{
+  const r = viaCheck(12);
+  console.log('\n[12] ipr-bleed-by-status → registry', JSON.stringify(r));
+  check('ipr-bleed: kind redirect', r?.kind === 'redirect', r?.kind);
+  check('ipr-bleed: fuzzy 301 to the closest live, indexable page', r?.fix?.suggested === 'https://www.example.com/products/blue-widget' && r?.fix?.rule === 'RedirectMatch 301 ^/products/blue-widgets$ /products/blue-widget', JSON.stringify(r?.fix));
 }
 
 // 7) internal-links-to-redirects → 301 to the recorded real destination (never fuzzy)
