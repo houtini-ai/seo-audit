@@ -5,6 +5,7 @@ import path from 'node:path';
 import { rmSync } from 'node:fs';
 import { AuditDatabase } from '../dist/core/AuditDatabase.js';
 import { generateJsonLd, suggestRedirect, suggestInternalLinks } from '../dist/generators/index.js';
+import { fixFinding } from '../dist/audit/engine.js';
 
 const dbPath = path.join(tmpdir(), `sac-fixfinding-${process.pid}.db`);
 rmSync(dbPath, { force: true });
@@ -16,15 +17,18 @@ wrap.upsertProperty('sc-domain:example.com', 'https://www.example.com');
 
 db.prepare(`INSERT INTO crawl_metadata (crawl_id, base_url, base_domain, status) VALUES ('c1','https://www.example.com','example.com','completed')`).run();
 
-const insPage = db.prepare(`INSERT INTO pages (crawl_id,url,url_key,status_code,indexable,inlink_count,title,h1,meta_description,og_tags,json_ld)
-  VALUES (@crawl_id,@url,@url_key,@status_code,@indexable,@inlink_count,@title,@h1,@meta_description,@og_tags,@json_ld)`);
+const insPage = db.prepare(`INSERT INTO pages (crawl_id,url,url_key,status_code,indexable,inlink_count,title,h1,meta_description,og_tags,json_ld,content_type,redirects)
+  VALUES (@crawl_id,@url,@url_key,@status_code,@indexable,@inlink_count,@title,@h1,@meta_description,@og_tags,@json_ld,@content_type,@redirects)`);
 const pages = [
   { url: 'https://www.example.com/', url_key: 'https://www.example.com/', status_code: 200, indexable: 1, inlink_count: 40, title: 'Example Co — Widgets', h1: 'Example Co', meta_description: 'We make widgets.', og_tags: '{"og:image":"https://www.example.com/logo.png"}', json_ld: null },
   { url: 'https://www.example.com/blog/best-widgets', url_key: 'https://www.example.com/blog/best-widgets', status_code: 200, indexable: 1, inlink_count: 0, title: 'Best Widgets 2026', h1: 'The Best Widgets of 2026', meta_description: 'Our pick of widgets.', og_tags: '{"og:image":"/widgets.jpg"}', json_ld: null },
   { url: 'https://www.example.com/products/blue-widget', url_key: 'https://www.example.com/products/blue-widget', status_code: 200, indexable: 1, inlink_count: 12, title: 'Blue Widget', h1: 'Blue Widget', meta_description: 'A blue widget.', og_tags: '{"og:image":"https://www.example.com/blue.jpg"}', json_ld: null },
   { url: 'https://www.example.com/products/blue-widgets', url_key: 'https://www.example.com/products/blue-widgets', status_code: 404, indexable: 0, inlink_count: 3, title: null, h1: null, meta_description: null, og_tags: null, json_ld: null },
   { url: 'https://www.example.com/widgets', url_key: 'https://www.example.com/widgets', status_code: 200, indexable: 1, inlink_count: 25, title: 'Widgets', h1: 'All Widgets', meta_description: 'Browse widgets.', og_tags: null, json_ld: null },
-].map(p => ({ crawl_id: 'c1', ...p }));
+  // redirect-chain: the final page of a 2-hop chain, keyed by itself (pages.redirects).
+  { url: 'https://www.example.com/new-widgets', url_key: 'https://www.example.com/new-widgets', status_code: 200, indexable: 1, inlink_count: 2, title: 'New Widgets', h1: 'New Widgets', meta_description: null, og_tags: null, json_ld: null,
+    redirects: JSON.stringify([{ from: 'https://www.example.com/a', to: 'https://www.example.com/b', status: 301 }, { from: 'https://www.example.com/b', to: 'https://www.example.com/new-widgets', status: 301 }]) },
+].map(p => ({ crawl_id: 'c1', redirects: null, ...p, content_type: p.status_code === 200 ? 'text/html; charset=utf-8' : null }));
 const tx = db.transaction(rs => rs.forEach(r => insPage.run(r)));
 tx(pages);
 
@@ -39,6 +43,9 @@ const findings = [
   { check_id: 'broken-internal-links', category: 'crawlability', severity: 'crit', url_key: 'https://www.example.com/products/blue-widgets', evidence: '{"status":404,"linkingPages":3}' },
   { check_id: 'striking-distance', category: 'merged', severity: 'high', url_key: 'https://www.example.com/blog/best-widgets', evidence: '{"query":"best widgets","position":12.4,"impressions":340}' },
   { check_id: 'missing-title', category: 'onpage', severity: 'crit', url_key: 'https://www.example.com/products/blue-widgets', evidence: '{}' },
+  // 5: redirect-chain on the chain's final page; 6: redirect-chain whose chain is gone (stale)
+  { check_id: 'redirect-chain', category: 'crawlability', severity: 'med', url_key: 'https://www.example.com/new-widgets', evidence: '{"hops":2}' },
+  { check_id: 'redirect-chain', category: 'crawlability', severity: 'med', url_key: 'https://www.example.com/gone-chain', evidence: '{"hops":2}' },
 ].map(f => ({ run_id: 'r1', ...f }));
 db.transaction(rs => rs.forEach(r => insF.run(r)))(findings);
 
@@ -69,7 +76,7 @@ const check = (name, cond, detail) => { if (cond) { pass++; console.log(`  ok  $
   console.log('\n[2] broken-internal-links → redirect');
   console.log('   ', r.rule, '(score', r.score + ')');
   check('suggests /products/blue-widget (token overlap)', r.suggested === 'https://www.example.com/products/blue-widget', String(r.suggested));
-  check('rule is a 301', r.rule.startsWith('Redirect 301'), r.rule);
+  check('rule is an exact-match 301', r.rule === 'RedirectMatch 301 ^/products/blue-widgets$ /products/blue-widget', r.rule);
   const ng = suggestRedirect(f.url_key, live, 'nginx');
   check('nginx format honoured', ng.rule.startsWith('rewrite '), ng.rule);
 }
@@ -91,6 +98,36 @@ const check = (name, cond, detail) => { if (cond) { pass++; console.log(`  ok  $
   const f = getF(4);
   console.log('\n[4] missing-title → default explanation path');
   check('routes to default (no generator)', !['missing-structured-data','broken-internal-links','internal-links-to-redirects','redirect-chain','orphan-with-impressions','striking-distance'].includes(f.check_id), f.check_id);
+}
+
+// ── Through the check registry (what fix_finding calls) ───────────────────────
+// Mirrors fix_finding: the Finding row is looked up here, the Check writes the fix.
+const SITE = 'sc-domain:example.com';
+const viaCheck = (id, redirectFormat = 'htaccess') => {
+  const f = getF(id);
+  return fixFinding(f.check_id, { urlKey: f.url_key, evidence: JSON.parse(f.evidence || '{}') }, { db, siteUrl: SITE }, { redirectFormat });
+};
+
+// 5) redirect-chain → collapse every hop straight to the final URL
+{
+  const r = viaCheck(5);
+  console.log('\n[5] redirect-chain → registry', JSON.stringify(r));
+  check('redirect-chain: kind redirect', r?.kind === 'redirect', r?.kind);
+  check('redirect-chain: one rule per hop, to the final path', JSON.stringify(r?.fix?.rules) === JSON.stringify(['RedirectMatch 301 ^/a$ /new-widgets', 'RedirectMatch 301 ^/b$ /new-widgets']), JSON.stringify(r?.fix?.rules));
+  check('redirect-chain: finalUrl and chain carried', r?.fix?.finalUrl === 'https://www.example.com/new-widgets' && r?.fix?.chain?.length === 2, JSON.stringify(r?.fix));
+  check('redirect-chain: no handOff/stale on a generated fix', !r?.handOff && !r?.stale, JSON.stringify(r));
+  const ng = viaCheck(5, 'nginx');
+  check('redirect-chain: nginx format honoured', ng?.fix?.rules?.[0] === 'rewrite ^/a$ /new-widgets permanent;', JSON.stringify(ng?.fix?.rules));
+}
+
+// 6) redirect-chain whose chain is gone → Stale finding
+{
+  const r = viaCheck(6);
+  console.log('\n[6] redirect-chain (chain gone) → registry', JSON.stringify(r));
+  check('stale: kind explanation', r?.kind === 'explanation', r?.kind);
+  check('stale: carries a stale reason', /no longer present/.test(r?.stale?.reason ?? ''), JSON.stringify(r?.stale));
+  check('stale: carries the Fix guidance', r?.fix?.explanation === 'Collapse to a single hop to the final URL.' && r?.fix?.fixType === 'automated', JSON.stringify(r?.fix));
+  check('stale: no handOff', !r?.handOff, JSON.stringify(r?.handOff));
 }
 
 wrap.close();

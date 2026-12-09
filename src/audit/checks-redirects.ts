@@ -18,6 +18,8 @@ import type { CheckContext, CheckDef, RawFinding } from './checks.js';
 import type Database from 'better-sqlite3';
 import { isInternalHost } from '../core/extract.js';
 import { hasGscRows } from '../core/gscRows.js';
+import { collapseChainRules } from '../generators/index.js';
+import type { FixGenerator } from './fixes.js';
 
 const rows = (c: CheckContext, sql: string, ...args: unknown[]): any[] => c.db.prepare(sql).all(...args);
 const one = (c: CheckContext, sql: string, ...args: unknown[]): any => c.db.prepare(sql).get(...args);
@@ -209,6 +211,30 @@ export function redirectChainFindings(c: CheckContext): RawFinding[] {
   }
   return out;
 }
+
+/**
+ * redirect-chain's Fix generator. The finding's url_key is the chain's final page (pages.redirects
+ * holds the recorded hops) or, for a chain keyed by its source, a redirect_sources row. Collapse each
+ * hop straight to the final URL; never fuzzy-match here. No recorded chain = a Stale finding.
+ */
+export const redirectChainFix: FixGenerator = (finding, data, options) => {
+  const page = data.db.prepare('SELECT url, redirects FROM pages WHERE url_key = ?').get(finding.urlKey) as
+    | { url: string; redirects: string | null } | undefined;
+  let hops: { from: string; to: string }[] = [];
+  try { hops = page?.redirects ? JSON.parse(page.redirects) : []; } catch { /* malformed chain */ }
+  let finalUrl = page?.url;
+  if (!hops.length) {
+    // A chain whose final page was first reached another way is keyed by its SOURCE url
+    // and lives in redirect_sources, not on a pages row.
+    const src = data.db.prepare('SELECT final_url, chain FROM redirect_sources WHERE url_key = ?').get(finding.urlKey) as
+      | { final_url: string | null; chain: string | null } | undefined;
+    try { hops = src?.chain ? JSON.parse(src.chain) : []; } catch { /* malformed chain */ }
+    finalUrl = src?.final_url ?? undefined;
+  }
+  return finalUrl && hops.length
+    ? { outcome: 'generated', kind: 'redirect', fix: { ...collapseChainRules(finalUrl, hops, options.redirectFormat), chain: hops } }
+    : { outcome: 'stale', reason: 'Redirect chain no longer present in the latest crawl — re-crawl and re-audit.' };
+};
 
 // ── redirect-to-non-indexable ────────────────────────────────────────────────────────────────
 /** Why the final page can't be indexed, from its pages row; null = indexable, unknown or out of scope. */

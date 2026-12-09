@@ -39,7 +39,7 @@ function browserLink(siteUrl?: string): string {
   // serve_dashboard opens a browser tab locally; export_report writes a shareable HTML file.
   return `\n\n📊 See it in the dashboard — run get_dashboard${siteUrl ? ` for ${siteUrl}` : ''} (interactive, in chat), serve_dashboard (browser tab), or export_report (shareable HTML).`;
 }
-import { runAudit, runSingleCheck, listChecks } from './audit/engine.js';
+import { runAudit, runSingleCheck, listChecks, fixFinding } from './audit/engine.js';
 import { buildAuditMarkdown } from './audit/report.js';
 import { diffLatest, buildDriftMarkdown } from './audit/drift.js';
 import { buildAgentReadinessMarkdown } from './core/agentReadiness.js';
@@ -60,7 +60,7 @@ import { storageSummary, pruneProperty, fmtBytes } from './core/dataStorage.js';
 import { parseSqliteUtc } from './core/sqliteTime.js';
 import { scoreSitePassages } from './core/passageScore.js';
 import { buildDraftBrief } from './core/draftBrief.js';
-import { generateJsonLd, suggestRedirect, suggestInternalLinks, collapseChainRules } from './generators/index.js';
+import { generateJsonLd, suggestRedirect, suggestInternalLinks } from './generators/index.js';
 
 import { urlKey, hostFormForProperty, assertPropertyId } from './core/url-key.js';
 import { GscClient } from './core/GscClient.js';
@@ -1044,6 +1044,16 @@ Ask the user in chat whether to ${action} ${prune.siteUrl}, and only if they say
           throw new Error('Provide either findingId, or check + url.');
         }
 
+        // The Finding's Check writes the fix when it carries a Fix generator.
+        const viaCheck = checkId ? fixFinding(checkId, { urlKey: affectedKey, evidence }, { db: db.db, siteUrl }, { redirectFormat: redirectFormat ?? 'htaccess' }) : null;
+        if (viaCheck) {
+          return {
+            content: [{ type: 'text', text: `Fix for ${checkId} (${viaCheck.kind})${affectedKey ? ` on ${affectedKey}` : ''}` }],
+            structuredContent: { checkId, urlKey: affectedKey, ...viaCheck } as Record<string, unknown>,
+          };
+        }
+
+        // Checks not yet moved onto their own Fix generator.
         let kind: string;
         let fix: unknown;
         switch (checkId) {
@@ -1058,28 +1068,6 @@ Ask the user in chat whether to ${action} ${prune.siteUrl}, and only if they say
             }
             kind = 'json-ld';
             fix = generateJsonLd(page);
-            break;
-          }
-          case 'redirect-chain': {
-            // The finding's url_key IS the chain's final page — its row holds the recorded
-            // hops. Collapse each hop straight to the final URL; never fuzzy-match here.
-            const page = db.db.prepare('SELECT url, redirects FROM pages WHERE url_key = ?').get(affectedKey) as
-              | { url: string; redirects: string | null } | undefined;
-            let hops: { from: string; to: string }[] = [];
-            try { hops = page?.redirects ? JSON.parse(page.redirects) : []; } catch { /* malformed chain */ }
-            let finalUrl = page?.url;
-            if (!hops.length) {
-              // A chain whose final page was first reached another way is keyed by its SOURCE url
-              // and lives in redirect_sources, not on a pages row.
-              const src = db.db.prepare('SELECT final_url, chain FROM redirect_sources WHERE url_key = ?').get(affectedKey) as
-                | { final_url: string | null; chain: string | null } | undefined;
-              try { hops = src?.chain ? JSON.parse(src.chain) : []; } catch { /* malformed chain */ }
-              finalUrl = src?.final_url ?? undefined;
-            }
-            kind = 'redirect';
-            fix = finalUrl && hops.length
-              ? { ...collapseChainRules(finalUrl, hops, redirectFormat ?? 'htaccess'), chain: hops }
-              : { explanation: 'Redirect chain no longer present in the latest crawl — re-crawl and re-audit.' };
             break;
           }
           case 'internal-links-to-redirects': {
