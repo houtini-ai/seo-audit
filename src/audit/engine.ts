@@ -9,6 +9,7 @@ import { snapshotCrawl } from './drift.js';
 import { checkIdsWithGrain, computeHealth, runScope, serverVersion } from './history.js';
 import { CHECKS, expectedCtr, type CheckContext, type CheckDef, type RawFinding } from './checks.js';
 import { PAGE_EXPERIENCE_STAKE_SHARE } from './stakes.js';
+import { replyFor, type FixData, type FixFinding, type FixOptions, type FixReply } from './fixes.js';
 
 const MAX_PER_CHECK = 500; // bound findings/check so a huge site can't balloon the table
 
@@ -129,8 +130,16 @@ export function compactEvidence(ev: unknown, depth = 0): Record<string, unknown>
 const parseJson = (s: unknown): any => { if (typeof s !== 'string') return s ?? {}; try { return JSON.parse(s); } catch { return {}; } };
 const round1 = (n: unknown): number => Math.round((Number(n) || 0) * 10) / 10;
 
-export function listChecks(): Omit<CheckDef, 'run'>[] {
-  return CHECKS.map(({ run: _run, ...meta }) => meta);
+/** The check catalogue: metadata only (no `run`, no Fix generator). */
+export function listChecks(): Omit<CheckDef, 'run' | 'generateFix'>[] {
+  return CHECKS.map(({ run: _run, generateFix: _generateFix, ...meta }) => meta);
+}
+
+/** Ask a Finding's Check for a fix. null = the Check has no Fix generator (the caller falls back). */
+export function fixFinding(checkId: string, finding: FixFinding, data: FixData, options: FixOptions): FixReply | null {
+  const def = CHECKS.find(c => c.id === checkId);
+  if (!def?.generateFix) return null;
+  return replyFor(def, def.generateFix(finding, data, options));
 }
 
 function effortScale(fixType: CheckDef['fixType'], n: number): number {

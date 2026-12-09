@@ -11,7 +11,8 @@ import { latestTwoCrawls } from './drift.js';
 import { HTML_CT } from '../core/sql.js';
 import { loadBrandQueries, brandPredicate } from '../core/brand.js';
 import { SIGNAL_CHECKS } from './checks-signals.js';
-import { REDIRECT_CHECKS, redirectChainFindings } from './checks-redirects.js';
+import { REDIRECT_CHECKS, redirectChainFindings, redirectChainFix } from './checks-redirects.js';
+import type { FixGenerator } from './fixes.js';
 import { ECOMMERCE_CHECKS } from './checks-ecommerce.js';
 import { HREFLANG_CHECKS, HREFLANG_EXISTING_CHECKS } from './checks-hreflang.js';
 import { ASSET_CHECKS } from './checks-assets.js';
@@ -71,6 +72,11 @@ export interface CheckDef {
   title: string;
   fix: string;
   run(ctx: CheckContext): RawFinding[];
+  /**
+   * Optional Fix generator (src/audit/fixes.ts): writes a Generated fix for one of this Check's
+   * Findings, hands it off to a human, or reports it stale. fix_finding asks for it.
+   */
+  generateFix?: FixGenerator;
   /**
    * Optional: whether the data this check reads was collected at all. null = collected (zero findings
    * then means "passed"); a string = NOT collected, saying how to collect it, so an empty table is
@@ -537,6 +543,7 @@ export const CHECKS: CheckDef[] = [
     // reached through, keyed by that final page) and redirect_sources (every other redirecting URL,
     // keyed by the source). See redirectChainFindings.
     run: redirectChainFindings,
+    generateFix: redirectChainFix,
   },
   {
     id: 'internal-links-to-redirects', category: 'crawlability', severity: 'med', labels: ['D'], certainty: 1, effortBase: 3, fixType: 'automated',
