@@ -10,6 +10,11 @@ Each release is tagged `vX.Y.Z` on the release commit (tagging lapsed between 0.
 
 ## [Unreleased]
 
+## [1.1.2] — 2026-12-13
+
+### Added
+- **Claude plugin options.** Credentials set through the Claude Code plugin's install prompts (`CLAUDE_PLUGIN_OPTION_GOOGLE_CREDENTIALS_FILE`, `_DATAFORSEO_USERNAME`, `_DATAFORSEO_PASSWORD`, `_MAJESTIC_API_KEY`, `_CRUX_API_KEY`) are read at startup and mapped to the usual variables. A real value already set in the usual variable wins; blank or placeholder options are ignored (#129).
+
 ### Changed
 - **Licence: Apache-2.0 to the Houtini Single User Licence 1.0.** One person may use the software free of charge, including for their own paid work. Organisations, teams, shared or hosted deployments and resale need a commercial licence: enquiries to hello@houtini.com. Each version converts to Apache-2.0 three years after its release. The licence is governed by the law of England and Wales. Versions 1.1.1 and earlier stay under Apache-2.0 (`LICENSE-APACHE-2.0`). Copyright is stated as Houtini Ltd, 2024-2026, in `LICENSE` and the source headers.
 
