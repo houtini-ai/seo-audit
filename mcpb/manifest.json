@@ -68,7 +68,7 @@
     "dataforseo_username": {
       "type": "string",
       "title": "DataForSEO username (optional)",
-      "description": "DataForSEO API login, from the API Access tab at app.dataforseo.com/api-access (it may not be your sign-up email). Optional - keyword, rank, backlink, and Labs tools degrade gracefully without it.",
+      "description": "DataForSEO API login, from the API Access tab at app.dataforseo.com/api-access (it may not be your sign-up email). Optional - keyword, rank, backlink, and Labs tools degrade gracefully without it. No account yet? Sign up at https://dataforseo.com/?aff=5a26ffe8-1cee-437e-ac44-b612ed76e955 (affiliate link).",
       "required": false
     },
     "dataforseo_password": {
