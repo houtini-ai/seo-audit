@@ -1,5 +1,6 @@
 // Copyright (c) 2024-2026 Houtini Ltd — Houtini Single User Licence (see LICENSE)
 import type { GscSync } from './GscSync.js';
+import { DATAFORSEO_SIGNUP_HINT } from './partners.js';
 import type { UrlInspector } from './UrlInspector.js';
 import type { Crawler } from './Crawler.js';
 import type { Refresh } from './Refresh.js';
@@ -58,7 +59,7 @@ export interface JobDeps {
 }
 
 const NO_GSC = 'GOOGLE_APPLICATION_CREDENTIALS is not set — required for Search Console access.';
-const NO_DFS = 'DATAFORSEO_USERNAME / DATAFORSEO_PASSWORD not set — required for DataForSEO.';
+const NO_DFS = 'DATAFORSEO_USERNAME / DATAFORSEO_PASSWORD not set — required for DataForSEO.' + DATAFORSEO_SIGNUP_HINT;
 const NO_CRUX = 'CRUX_API_KEY is not set (or still a placeholder) - required for CrUX.';
 const need = <T>(v: T | null, msg: string): T => {
   if (!v) throw new Error(msg);
