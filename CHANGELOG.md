@@ -11,6 +11,7 @@ Each release is tagged `vX.Y.Z` on the release commit (tagging lapsed between 0.
 ## [Unreleased]
 
 ### Changed
+- **`fix_finding`: each check owns its fix generator.** The per-check `switch` in the tool handler is gone; a check's generator sits on its definition next to `run`, and a check marked `automated` without one no longer compiles. Two checks that were marked `automated` but returned only text now answer properly: `ipr-bleed-by-status` writes a 301 (the same generator as `broken-internal-links`), and `redirect-to-non-indexable` writes a direct 301 when the final page is canonicalised to a live, indexable page and otherwise hands the finding to a person with a `handOff` reason. `redirect-to-non-indexable` is now `per-page`, not `automated` (its priority changes slightly with the effort model). A finding whose data has gone from the crawl returns fix guidance with a `stale` reason; for a schema finding with no crawled page this replaces `error: 'no_page'`.
 - **Licence: Apache-2.0 to the Houtini Single User Licence 1.0.** One person may use the software free of charge, including for their own paid work. Organisations, teams, shared or hosted deployments and resale need a commercial licence: enquiries to hello@houtini.com. Each version converts to Apache-2.0 three years after its release. The licence is governed by the law of England and Wales. Versions 1.1.1 and earlier stay under Apache-2.0 (`LICENSE-APACHE-2.0`). Copyright is stated as Houtini Ltd, 2024-2026, in `LICENSE` and the source headers.
 
 ## [1.1.1] — 2026-11-27
