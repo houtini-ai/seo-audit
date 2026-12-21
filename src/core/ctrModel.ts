@@ -1,3 +1,8 @@
+/*! SEO Audit Console. Copyright (c) 2024-2026 Houtini Ltd. All rights reserved, except as granted in LICENSE.
+ *  Licensed under the Houtini Single User Licence: see LICENSE, or https://github.com/houtini-ai/seo-audit
+ *  SPDX-License-Identifier: LicenseRef-Houtini-SUL-1.0
+ */
+
 // Position → expected-CTR curve (desktop+mobile blended). Single source of truth shared by the
 // audit engine (ctr-below-expected check, priority model) and the dashboard (quick-wins matrix),
 // so "expected CTR" means exactly the same thing in findings and in the UI.

@@ -1,3 +1,8 @@
+/*! SEO Audit Console. Copyright (c) 2024-2026 Houtini Ltd. All rights reserved, except as granted in LICENSE.
+ *  Licensed under the Houtini Single User Licence: see LICENSE, or https://github.com/houtini-ai/seo-audit
+ *  SPDX-License-Identifier: LicenseRef-Houtini-SUL-1.0
+ */
+
 // The browser dashboard's shell: one app for every domain. The domain dropdown moves between
 // "All domains" (the domains table), a property's dashboard, and a watched domain's overview; the
 // sidebar actions start free jobs (crawl, Search Console sync, URL inspection, audit, agent

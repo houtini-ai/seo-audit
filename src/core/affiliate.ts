@@ -1,3 +1,8 @@
+/*! SEO Audit Console. Copyright (c) 2024-2026 Houtini Ltd. All rights reserved, except as granted in LICENSE.
+ *  Licensed under the Houtini Single User Licence: see LICENSE, or https://github.com/houtini-ai/seo-audit
+ *  SPDX-License-Identifier: LicenseRef-Houtini-SUL-1.0
+ */
+
 // Affiliate tracking links (myminingrig dev channel, OBS-4). A link through an affiliate network
 // redirects BY DESIGN: the hop is how the network records the click, so "update the link to its
 // final URL" would break attribution. external-redirected leaves these out (and says so in its

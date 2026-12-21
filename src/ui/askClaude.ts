@@ -1,3 +1,8 @@
+/*! SEO Audit Console. Copyright (c) 2024-2026 Houtini Ltd. All rights reserved, except as granted in LICENSE.
+ *  Licensed under the Houtini Single User Licence: see LICENSE, or https://github.com/houtini-ai/seo-audit
+ *  SPDX-License-Identifier: LicenseRef-Houtini-SUL-1.0
+ */
+
 // Rendering for the two kinds of "do this next" prompt (see src/core/prompts.ts):
 //   - clickCta / clickText: point the user at an Actions-panel button by its label.
 //   - askChip / askText: hand the user a natural-language prompt for Claude, with one-click Copy.

@@ -1,3 +1,8 @@
+/*! SEO Audit Console. Copyright (c) 2024-2026 Houtini Ltd. All rights reserved, except as granted in LICENSE.
+ *  Licensed under the Houtini Single User Licence: see LICENSE, or https://github.com/houtini-ai/seo-audit
+ *  SPDX-License-Identifier: LicenseRef-Houtini-SUL-1.0
+ */
+
 // Shared panel renderers for the dashboard: the sidebar
 // freshness block, the crawl-health header and status mix, the Search performance trend and top
 // keyword / page tables, and the network graph. Several of these were the Overview tab's panels;

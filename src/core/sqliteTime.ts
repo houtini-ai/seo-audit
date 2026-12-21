@@ -1,3 +1,8 @@
+/*! SEO Audit Console. Copyright (c) 2024-2026 Houtini Ltd. All rights reserved, except as granted in LICENSE.
+ *  Licensed under the Houtini Single User Licence: see LICENSE, or https://github.com/houtini-ai/seo-audit
+ *  SPDX-License-Identifier: LicenseRef-Houtini-SUL-1.0
+ */
+
 /**
  * SQLite's datetime('now') writes 'YYYY-MM-DD HH:MM:SS' in UTC with no zone marker, and
  * Date.parse reads a zone-less date-time as LOCAL time: a cache age or "N days ago" computed from

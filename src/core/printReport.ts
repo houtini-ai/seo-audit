@@ -1,3 +1,8 @@
+/*! SEO Audit Console. Copyright (c) 2024-2026 Houtini Ltd. All rights reserved, except as granted in LICENSE.
+ *  Licensed under the Houtini Single User Licence: see LICENSE, or https://github.com/houtini-ai/seo-audit
+ *  SPDX-License-Identifier: LicenseRef-Houtini-SUL-1.0
+ */
+
 /**
  * Printable A4 report (#79): the Summary for one property plus the portfolio, as one self-contained
  * HTML document in the Houtini house style. Flowing pages with print CSS (@page A4, sections that
@@ -13,6 +18,7 @@ import type { DashboardData } from './dashboardData.js';
 import type { PortfolioPayload } from './portfolioData.js';
 import { buildVerdict } from './summaryVerdict.js';
 import { CHECKS } from '../audit/checks.js';
+import { generatorString } from './provenance.js';
 
 const esc = (s: unknown): string => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!));
 // House rule: no en or em dashes in anything we render, including stored text.
@@ -234,6 +240,7 @@ export function buildPrintReport(input: PrintReportInput): string {
   const body = [performance(d), fixes(d), portfolioSection(portfolio, domain)].filter(Boolean).join('');
   const empty = body ? '' : '<p class="note">No Search Console, audit or portfolio data yet for this property. Sync it, crawl it and run an audit, then export again.</p>';
   return `<!DOCTYPE html><html lang="en-GB"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="generator" content="${esc(generatorString(version))}">
 <title>${clean(domain)} SEO report</title>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600&family=Schibsted+Grotesk:wght@400;600;700&display=swap" rel="stylesheet">
