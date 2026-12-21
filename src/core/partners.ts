@@ -1,3 +1,8 @@
+/*! SEO Audit Console. Copyright (c) 2024-2026 Houtini Ltd. All rights reserved, except as granted in LICENSE.
+ *  Licensed under the Houtini Single User Licence: see LICENSE, or https://github.com/houtini-ai/seo-audit
+ *  SPDX-License-Identifier: LicenseRef-Houtini-SUL-1.0
+ */
+
 // Partner sign-up links. The only place a provider sign-up URL may be written in server code.
 export const DATAFORSEO_SIGNUP_URL = 'https://dataforseo.com/?aff=5a26ffe8-1cee-437e-ac44-b612ed76e955';
 
