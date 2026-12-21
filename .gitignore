@@ -70,6 +70,7 @@ scripts/*
 !scripts/probe-schema.mjs
 !scripts/probe-schema-parsing.mjs
 !scripts/probe-quick-wins.mjs
+!scripts/probe-provenance.mjs
 !scripts/probe-schema-rules.mjs
 !scripts/probe-drift-fixes.mjs
 !scripts/probe-extract.mjs

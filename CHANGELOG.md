@@ -10,6 +10,10 @@ Each release is tagged `vX.Y.Z` on the release commit (tagging lapsed between 0.
 
 ## [Unreleased]
 
+### Added
+- **Reports say what made them.** HTML reports (the A4 report and the interactive dashboard export) carry `<meta name="generator" content="SEO Audit Console <version> by Houtini Ltd (https://github.com/houtini-ai/seo-audit)">`, and the A4 PDF's Creator field says the same (Chromium always wrote "Chromium" there). The PDF is updated by appending a standard PDF incremental update, so the pages Chromium printed are untouched; a PDF it can't read safely is left as Chromium wrote it. No new dependency.
+- **Licence header in every source file.** Each `.ts`, `.css` and `.html` file under `src/` starts with the copyright notice, a pointer to `LICENSE` and `SPDX-License-Identifier: LicenseRef-Houtini-SUL-1.0`, written as a `/*! ... */` legal comment so it survives into the published `dist/` files (the old `//` headers were stripped by `removeComments`).
+
 ## [1.1.2] — 2026-12-13
 
 ### Added

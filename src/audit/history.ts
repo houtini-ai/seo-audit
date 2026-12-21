@@ -1,3 +1,8 @@
+/*! SEO Audit Console. Copyright (c) 2024-2026 Houtini Ltd. All rights reserved, except as granted in LICENSE.
+ *  Licensed under the Houtini Single User Licence: see LICENSE, or https://github.com/houtini-ai/seo-audit
+ *  SPDX-License-Identifier: LicenseRef-Houtini-SUL-1.0
+ */
+
 // Audit history (summary page, slice 2): the health score per run, the check set each run used,
 // and the opened / resolved / carried deltas between consecutive comparable runs.
 //

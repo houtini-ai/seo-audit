@@ -1,3 +1,8 @@
+/*! SEO Audit Console. Copyright (c) 2024-2026 Houtini Ltd. All rights reserved, except as granted in LICENSE.
+ *  Licensed under the Houtini Single User Licence: see LICENSE, or https://github.com/houtini-ai/seo-audit
+ *  SPDX-License-Identifier: LicenseRef-Houtini-SUL-1.0
+ */
+
 // SSRF guard for fetches of URLs that come from third parties: competitor pages from a SERP, the
 // outbound links a crawled page carries, and every redirect they answer with. Such a URL (or a
 // redirect, or a DNS name) can point at 169.254.169.254, 10.x, 127.0.0.1 or ::1, and the response

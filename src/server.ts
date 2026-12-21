@@ -1,3 +1,8 @@
+/*! SEO Audit Console. Copyright (c) 2024-2026 Houtini Ltd. All rights reserved, except as granted in LICENSE.
+ *  Licensed under the Houtini Single User Licence: see LICENSE, or https://github.com/houtini-ai/seo-audit
+ *  SPDX-License-Identifier: LicenseRef-Houtini-SUL-1.0
+ */
+
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import { registerAppTool, registerAppResource, RESOURCE_MIME_TYPE } from '@modelcontextprotocol/ext-apps/server';
@@ -89,6 +94,7 @@ import { CruxSync, CRUX_DEFAULT_URL_LIMIT } from './core/CruxSync.js';
 import { PortfolioStore, PORTFOLIO_JOB_SCOPE, resolveLocation, LOCATION_LABEL } from './core/PortfolioStore.js';
 import { normaliseDomain, targetForProperty } from './core/portfolioTarget.js';
 import { buildPrintReport } from './core/printReport.js';
+import { generatorString } from './core/provenance.js';
 import { selectEvidenceColumns } from './core/evidenceColumns.js';
 import { versionInfo, versionLine } from './core/versionInfo.js';
 import { pdfFromHtml, RendererUnavailableError } from './core/render.js';
@@ -3093,7 +3099,7 @@ Ask the user in chat whether to ${action} ${prune.siteUrl}, and only if they say
         const pdfFile = htmlFile.replace(/\.html$/, '.pdf');
         let pdf: string | null = null, pdfNote: string;
         try {
-          await pdfFromHtml(html, pdfFile, `${domain} SEO report`);
+          await pdfFromHtml(html, pdfFile, `${domain} SEO report`, { Title: `${domain} SEO report`, Creator: generatorString(SERVER_VERSION) });
           pdf = pdfFile; pdfNote = `PDF saved: ${pdfFile}`;
         } catch (e) {
           pdfNote = e instanceof RendererUnavailableError
