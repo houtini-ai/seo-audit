@@ -1,3 +1,8 @@
+/*! SEO Audit Console. Copyright (c) 2024-2026 Houtini Ltd. All rights reserved, except as granted in LICENSE.
+ *  Licensed under the Houtini Single User Licence: see LICENSE, or https://github.com/houtini-ai/seo-audit
+ *  SPDX-License-Identifier: LicenseRef-Houtini-SUL-1.0
+ */
+
 // Display rules the dashboard applies to every number it shows. Pure and dependency-free: the UI
 // bundles this module (like summaryVerdict.ts) and scripts/probe-dashboard-rules.mjs tests it, so
 // a rule is written once and every tab reads it the same way. Each rule is a stated product

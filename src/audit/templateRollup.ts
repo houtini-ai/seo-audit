@@ -1,3 +1,8 @@
+/*! SEO Audit Console. Copyright (c) 2024-2026 Houtini Ltd. All rights reserved, except as granted in LICENSE.
+ *  Licensed under the Houtini Single User Licence: see LICENSE, or https://github.com/houtini-ai/seo-audit
+ *  SPDX-License-Identifier: LicenseRef-Houtini-SUL-1.0
+ */
+
 /**
  * 0.16.1: roll accessibility findings up per template. A theme's nameless icon links and buttons sit
  * on every page, so a per-page check reported the same two buttons 415 times on a 415-page site. The

@@ -1,8 +1,16 @@
+/*! SEO Audit Console. Copyright (c) 2024-2026 Houtini Ltd. All rights reserved, except as granted in LICENSE.
+ *  Licensed under the Houtini Single User Licence: see LICENSE, or https://github.com/houtini-ai/seo-audit
+ *  SPDX-License-Identifier: LicenseRef-Houtini-SUL-1.0
+ */
+
 // Opt-in headless-Chromium renderer (Playwright) for the "Response vs Render" tier. Playwright is an
 // OPTIONAL dependency: the default install and the HTTP crawler never touch it, and nothing here runs
 // unless the user calls render_pages AND has installed the browser. stdio-safe: Playwright talks to
 // the browser over a pipe (not stdout), and this module never console.log (the MCP owns stdout for
 // JSON-RPC) — any diagnostics go to stderr.
+
+import { writeFileSync } from 'node:fs';
+import { stampPdfInfo, type PdfInfo } from './pdfInfo.js';
 
 let browserP: Promise<any> | null = null;
 
@@ -70,18 +78,23 @@ export async function renderHtml(url: string, ua: string, timeoutMs = 20000): Pr
  * other mid-batch. Throws RendererUnavailableError when Playwright or its browser isn't installed,
  * so the caller can fall back to the HTML file (which prints to PDF from any browser).
  */
-export async function pdfFromHtml(html: string, outPath: string, footerLabel: string): Promise<void> {
+export async function pdfFromHtml(html: string, outPath: string, footerLabel: string, info: PdfInfo = {}): Promise<void> {
   const browser = await launchChromium();
   const ctx = await browser.newContext();
   const page = await ctx.newPage();
   try {
     await page.setContent(html, { waitUntil: 'networkidle', timeout: 30000 });
     const esc = (s: string): string => s.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]!));
-    await page.pdf({
-      path: outPath, format: 'A4', printBackground: true, preferCSSPageSize: true,
+    const pdf = await page.pdf({
+      format: 'A4', printBackground: true, preferCSSPageSize: true,
       displayHeaderFooter: true, headerTemplate: '<span></span>',
       footerTemplate: `<div style="width:100%;font:8px monospace;color:#6B6B73;padding:0 15mm;display:flex;justify-content:space-between"><span>${esc(footerLabel)}</span><span>Page <span class="pageNumber"></span> of <span class="totalPages"></span></span></div>`,
     });
+    // Chromium writes Creator "Chromium" whatever the page says; name the Software instead. A PDF
+    // this can't update is written as Chromium made it.
+    let stamped: Buffer | null = null;
+    try { stamped = stampPdfInfo(pdf, info); } catch { /* keep Chromium's own */ }
+    writeFileSync(outPath, stamped ?? pdf);
   } finally {
     await ctx.close().catch(() => { /* already gone */ });
     await browser.close().catch(() => { /* already gone */ });

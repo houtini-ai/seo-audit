@@ -1,3 +1,8 @@
+/*! SEO Audit Console. Copyright (c) 2024-2026 Houtini Ltd. All rights reserved, except as granted in LICENSE.
+ *  Licensed under the Houtini Single User Licence: see LICENSE, or https://github.com/houtini-ai/seo-audit
+ *  SPDX-License-Identifier: LicenseRef-Houtini-SUL-1.0
+ */
+
 // The Summary tab's one-line verdict (panel 1). A TEMPLATE, not
 // prose: every clause is built only from a payload value, and a clause whose source is missing is
 // omitted, never rendered as zero. Pure and dependency-free, so the UI bundles it and the probe

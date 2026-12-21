@@ -1,3 +1,8 @@
+/*! SEO Audit Console. Copyright (c) 2024-2026 Houtini Ltd. All rights reserved, except as granted in LICENSE.
+ *  Licensed under the Houtini Single User Licence: see LICENSE, or https://github.com/houtini-ai/seo-audit
+ *  SPDX-License-Identifier: LicenseRef-Houtini-SUL-1.0
+ */
+
 /**
  * #55 summary slice 4, group D, item 8: what the crawl's own site probes found (core/siteProbes.ts).
  *   - soft-404-handling   a random non-existent URL answers 200 or redirects to a 200 page (usually the

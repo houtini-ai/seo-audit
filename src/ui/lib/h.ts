@@ -1,3 +1,8 @@
+/*! SEO Audit Console. Copyright (c) 2024-2026 Houtini Ltd. All rights reserved, except as granted in LICENSE.
+ *  Licensed under the Houtini Single User Licence: see LICENSE, or https://github.com/houtini-ai/seo-audit
+ *  SPDX-License-Identifier: LicenseRef-Houtini-SUL-1.0
+ */
+
 // Tiny DOM/string helpers shared by the display library. No framework - the
 // library renders HTML strings (matching the dashboard's innerHTML pipeline)
 // plus a small h() element factory for components that need live wiring.

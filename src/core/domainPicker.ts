@@ -1,3 +1,8 @@
+/*! SEO Audit Console. Copyright (c) 2024-2026 Houtini Ltd. All rights reserved, except as granted in LICENSE.
+ *  Licensed under the Houtini Single User Licence: see LICENSE, or https://github.com/houtini-ai/seo-audit
+ *  SPDX-License-Identifier: LicenseRef-Houtini-SUL-1.0
+ */
+
 // The domain-dropdown's options, as pure data so the UI builds the DOM from it and a probe can
 // test it without a browser (the displayRules.ts pattern). The one bug this fixes: a property
 // opened by its URL that isn't in the lists - a hidden property, say, which list_domains leaves out

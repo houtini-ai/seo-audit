@@ -1,3 +1,8 @@
+/*! SEO Audit Console. Copyright (c) 2024-2026 Houtini Ltd. All rights reserved, except as granted in LICENSE.
+ *  Licensed under the Houtini Single User Licence: see LICENSE, or https://github.com/houtini-ai/seo-audit
+ *  SPDX-License-Identifier: LicenseRef-Houtini-SUL-1.0
+ */
+
 // The Summary tab: the landing view that answers, top
 // to bottom, how fresh is this · how is the site doing · better or worse · what's broken · what
 // to do first · what changed · AI search · what we don't measure.

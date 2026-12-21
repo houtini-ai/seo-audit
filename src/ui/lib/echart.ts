@@ -1,3 +1,8 @@
+/*! SEO Audit Console. Copyright (c) 2024-2026 Houtini Ltd. All rights reserved, except as granted in LICENSE.
+ *  Licensed under the Houtini Single User Licence: see LICENSE, or https://github.com/houtini-ai/seo-audit
+ *  SPDX-License-Identifier: LicenseRef-Houtini-SUL-1.0
+ */
+
 // EChartWrapper - every chart (including stat bars and gauges) goes through
 // here: lifecycle (init/dispose), ResizeObserver, light/dark palette from the
 // CSS tokens, axis discipline (M/k labels, whisper dashed gridlines),
