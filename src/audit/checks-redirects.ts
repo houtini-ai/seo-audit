@@ -18,6 +18,8 @@ import type { CheckContext, CheckDef, RawFinding } from './checks.js';
 import type Database from 'better-sqlite3';
 import { isInternalHost } from '../core/extract.js';
 import { hasGscRows } from '../core/gscRows.js';
+import { collapseChainRules, suggestRedirect } from '../generators/index.js';
+import type { FixGenerator } from './fixes.js';
 
 const rows = (c: CheckContext, sql: string, ...args: unknown[]): any[] => c.db.prepare(sql).all(...args);
 const one = (c: CheckContext, sql: string, ...args: unknown[]): any => c.db.prepare(sql).get(...args);
@@ -210,6 +212,30 @@ export function redirectChainFindings(c: CheckContext): RawFinding[] {
   return out;
 }
 
+/**
+ * redirect-chain's Fix generator. The finding's url_key is the chain's final page (pages.redirects
+ * holds the recorded hops) or, for a chain keyed by its source, a redirect_sources row. Collapse each
+ * hop straight to the final URL; never fuzzy-match here. No recorded chain = a Stale finding.
+ */
+export const redirectChainFix: FixGenerator = (finding, data, options) => {
+  const page = data.db.prepare('SELECT url, redirects FROM pages WHERE url_key = ?').get(finding.urlKey) as
+    | { url: string; redirects: string | null } | undefined;
+  let hops: { from: string; to: string }[] = [];
+  try { hops = page?.redirects ? JSON.parse(page.redirects) : []; } catch { /* malformed chain */ }
+  let finalUrl = page?.url;
+  if (!hops.length) {
+    // A chain whose final page was first reached another way is keyed by its SOURCE url
+    // and lives in redirect_sources, not on a pages row.
+    const src = data.db.prepare('SELECT final_url, chain FROM redirect_sources WHERE url_key = ?').get(finding.urlKey) as
+      | { final_url: string | null; chain: string | null } | undefined;
+    try { hops = src?.chain ? JSON.parse(src.chain) : []; } catch { /* malformed chain */ }
+    finalUrl = src?.final_url ?? undefined;
+  }
+  return finalUrl && hops.length
+    ? { outcome: 'generated', kind: 'redirect', fix: { ...collapseChainRules(finalUrl, hops, options.redirectFormat), chain: hops } }
+    : { outcome: 'stale', reason: 'Redirect chain no longer present in the latest crawl — re-crawl and re-audit.' };
+};
+
 // ── redirect-to-non-indexable ────────────────────────────────────────────────────────────────
 /** Why the final page can't be indexed, from its pages row; null = indexable, unknown or out of scope. */
 function nonIndexableWhy(p: FinalPage): string | null {
@@ -244,6 +270,32 @@ function redirectToNonIndexable(c: CheckContext): RawFinding[] {
   }
   return out.sort((a, b) => equityWeight(b.evidence.equity as Equity) - equityWeight(a.evidence.equity as Equity));
 }
+
+/**
+ * redirect-to-non-indexable's Fix generator. Only a canonicalised final page has a safe destination:
+ * 301 the source straight to the canonical page, resolved from its url_key (www/apex merged) to the
+ * crawled page's real URL. A 4xx or noindex final page is handed to a human; never guess a fuzzy target.
+ */
+export const redirectToNonIndexableFix: FixGenerator = (finding, data, options) => {
+  const ev = finding.evidence;
+  const canonicalKey = ev.finalReason === 'canonicalised' ? ev.finalCanonicalisesTo as string | undefined : undefined;
+  if (!canonicalKey) {
+    return { outcome: 'hand-off', reason: `The redirect ends on ${String(ev.finalUrl ?? 'a page')} (${String(ev.finalReason ?? 'non-indexable')}), so there is no live page to point it at. Choose the replacement page, or fix the target.` };
+  }
+  // The page canonicalises back to the URL that redirects to it: a 301 would point the source at itself.
+  if (canonicalKey === finding.urlKey) {
+    return { outcome: 'hand-off', reason: `${String(ev.finalUrl ?? 'The final page')} names the redirecting URL as its canonical, so a redirect to the canonical would loop. Fix the canonical tag on the final page, or remove the redirect.` };
+  }
+  const canonical = data.db.prepare('SELECT url, status_code status, indexable FROM pages WHERE url_key = ?').get(canonicalKey) as
+    | { url: string; status: number | null; indexable: number | null } | undefined;
+  if (!canonical) return { outcome: 'stale', reason: `Canonical page ${canonicalKey} is not in the latest crawl — re-crawl and re-audit.` };
+  // Only a live, indexable canonical page is a safe destination; anything else repeats the finding one hop on.
+  if (canonical.status !== 200 || canonical.indexable !== 1) {
+    return { outcome: 'hand-off', reason: `The canonical page ${canonical.url} is itself not a live, indexable page (status ${canonical.status ?? 'unknown'}), so there is no safe page to point the redirect at. Choose the replacement page, or fix the canonical.` };
+  }
+  const source = typeof ev.source === 'string' ? ev.source : finding.urlKey ?? '';
+  return { outcome: 'generated', kind: 'redirect', fix: suggestRedirect(source, [], options.redirectFormat, canonical.url) };
+};
 
 // ── redirect-to-homepage ─────────────────────────────────────────────────────────────────────
 function redirectToHomepage(c: CheckContext): RawFinding[] {
@@ -355,10 +407,12 @@ function redirectRetired(c: CheckContext): RawFinding[] {
 
 export const REDIRECT_CHECKS: CheckDef[] = [
   {
-    id: 'redirect-to-non-indexable', category: 'crawlability', severity: 'high', labels: ['D'], certainty: 1, effortBase: 3, fixType: 'automated',
+    id: 'redirect-to-non-indexable', category: 'crawlability', severity: 'high', labels: ['D'], certainty: 1, effortBase: 3, fixType: 'per-page',
     title: 'Redirect lands on a non-indexable page',
     fix: 'This internal redirect ends on a page Google will not index: a 4xx/5xx, a noindex page, or a page canonicalised to another URL. Whatever the old URL earned is thrown away at the last hop. Point the redirect straight at the live, indexable, self-canonical page that replaces it (or fix the target).',
     run: redirectToNonIndexable,
+    // per-page, not automated: a 4xx or noindex final page (most findings) is handed off to a human.
+    generateFix: redirectToNonIndexableFix,
   },
   {
     id: 'redirect-to-homepage', category: 'indexation', severity: 'med', labels: ['D'], certainty: 1, effortBase: 3, fixType: 'per-page',

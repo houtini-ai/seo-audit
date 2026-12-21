@@ -11,14 +11,16 @@ import { latestTwoCrawls } from './drift.js';
 import { HTML_CT } from '../core/sql.js';
 import { loadBrandQueries, brandPredicate } from '../core/brand.js';
 import { SIGNAL_CHECKS } from './checks-signals.js';
-import { REDIRECT_CHECKS, redirectChainFindings } from './checks-redirects.js';
+import { REDIRECT_CHECKS, redirectChainFindings, redirectChainFix } from './checks-redirects.js';
+import type { FixGenerator } from './fixes.js';
 import { ECOMMERCE_CHECKS } from './checks-ecommerce.js';
 import { HREFLANG_CHECKS, HREFLANG_EXISTING_CHECKS } from './checks-hreflang.js';
 import { ASSET_CHECKS } from './checks-assets.js';
 import { PROBE_CHECKS } from './checks-probes.js';
 import { RENDER_CHECKS } from './checks-render.js';
 import { HYGIENE_CHECKS } from './checks-hygiene.js';
-import { urlKey } from '../core/url-key.js';
+import { urlKey, hostFormForProperty } from '../core/url-key.js';
+import { generateJsonLd, suggestRedirect, suggestInternalLinks } from '../generators/index.js';
 import { SITE_PROBE_SOURCE, HOST_FAIL } from '../core/siteProbes.js';
 import { isAffiliateRedirect } from '../core/affiliate.js';
 
@@ -39,14 +41,13 @@ export interface RawFinding {
   urlKey?: string | null;
   evidence: Record<string, unknown>;
 }
-export interface CheckDef {
+interface CheckDefBase {
   id: string;
   category: 'crawlability' | 'indexation' | 'onpage' | 'content' | 'schema' | 'security' | 'performance' | 'accessibility' | 'war-stories' | 'merged';
   severity: Severity;
   labels: FindingLabel[];
   certainty: number; // 1.0 deterministic, 0.5 judgement
   effortBase: number; // Fibonacci ≈ effort HOURS: 1 trivial, 3 small, 5 medium, 8 hard, 13 epic
-  fixType: 'global' | 'per-page' | 'automated';
   yieldCoef?: number; // 6e: expected % traffic uplift from the fix (0–1). Omitted → derived from category×severity.
   /**
    * 0.16.1: the share of the keyed page's clicks a finding can plausibly move (0–1). Omitted → 1 for
@@ -78,6 +79,16 @@ export interface CheckDef {
    */
   collected?(ctx: CheckContext): string | null;
 }
+/**
+ * A Check. `fixType` is also the effort-model input (engine.ts effortScale). Its Fix generator
+ * (src/audit/fixes.ts) writes a Generated fix for one of the Check's Findings, hands it off to a
+ * human, or reports it stale; fix_finding asks for it. An Automated check must carry one (a
+ * compile error otherwise); a per-page or global check may.
+ */
+export type CheckDef = CheckDefBase & (
+  | { fixType: 'automated'; generateFix: FixGenerator }
+  | { fixType: 'global' | 'per-page'; generateFix?: FixGenerator }
+);
 
 const rows = (ctx: CheckContext, sql: string, ...args: unknown[]): any[] => ctx.db.prepare(sql).all(...args);
 const hostFormOf = (c: CheckContext): 'apex' | 'www' | 'asis' => { try { return ((c.db.prepare(`SELECT host_form h FROM property_meta LIMIT 1`).get() as { h?: string } | undefined)?.h ?? 'asis') as 'apex' | 'www' | 'asis'; } catch { return 'asis'; } };
@@ -190,6 +201,54 @@ const NEEDS_BACKLINKS = needsRows('page_backlinks', 'no backlink data. Run pull_
 // existing `import { expectedCtr } from './checks.js'` call sites keep working.
 export { expectedCtr };
 
+// ── Fix generators (fixes.ts) for the checks below ──────────────────────────
+/**
+ * internal-links-to-redirects: the flagged key is a redirect SOURCE; the crawler recorded where it
+ * actually goes. Find the chain containing it and use that real destination.
+ */
+const linksToRedirectsFix: FixGenerator = (finding, data, options) => {
+  const hostForm = hostFormForProperty(data.siteUrl) ?? 'asis';
+  let knownTarget: string | null = null;
+  for (const row of data.db.prepare(`SELECT url, redirects FROM pages WHERE redirects IS NOT NULL AND redirects <> ''`).iterate() as IterableIterator<{ url: string; redirects: string }>) {
+    try {
+      const hops = JSON.parse(row.redirects) as { from?: string }[];
+      if (hops.some(h => h.from && urlKey(String(h.from), { hostForm }) === finding.urlKey)) { knownTarget = row.url; break; }
+    } catch { /* skip malformed */ }
+  }
+  return { outcome: 'generated', kind: 'redirect', fix: suggestRedirect(finding.urlKey ?? '', [], options.redirectFormat, knownTarget) };
+};
+/**
+ * broken-internal-links and ipr-bleed-by-status: a genuinely dead target (4xx/5xx). No recorded destination exists, so fall
+ * back to token-overlap fuzzy matching against live, indexable pages.
+ */
+const deadTargetFix: FixGenerator = (finding, data, options) => {
+  const livePages = data.db
+    .prepare('SELECT url FROM pages WHERE status_code = 200 AND indexable = 1')
+    .all() as { url: string }[];
+  return { outcome: 'generated', kind: 'redirect', fix: suggestRedirect(finding.urlKey ?? '', livePages, options.redirectFormat) };
+};
+/** The structured-data checks: a JSON-LD block filled from the crawled page. No crawled page = a Stale finding. */
+const jsonLdFix: FixGenerator = (finding, data) => {
+  const page = data.db
+    .prepare('SELECT url, url_key, title, h1, meta_description, og_tags FROM pages WHERE url_key = ?')
+    .get(finding.urlKey) as Record<string, unknown> | undefined;
+  if (!page) return { outcome: 'stale', reason: `No crawled page for ${finding.urlKey} — re-crawl and re-audit.` };
+  return { outcome: 'generated', kind: 'json-ld', fix: generateJsonLd(page) };
+};
+/** orphan-with-impressions / striking-distance: internal links into the page from strong, related donors. */
+const internalLinksFix: FixGenerator = (finding, data) => {
+  const page = data.db.prepare('SELECT h1, title FROM pages WHERE url_key = ?').get(finding.urlKey) as
+    | { h1: string | null; title: string | null }
+    | undefined;
+  // Prefer the GSC query as anchor, but fall back to H1/title when it's a
+  // boolean/over-long search string (common on job boards) — not usable anchor text.
+  const q = finding.evidence.query as string | undefined;
+  const cleanQuery = q && q.length <= 60 && !/["()]|\bor\b|\bnot\b|\s-\w/i.test(q) ? q : undefined;
+  // Never fall back to the raw q — it was just rejected as unusable anchor text.
+  const anchor = cleanQuery ?? page?.h1 ?? page?.title ?? '';
+  return { outcome: 'generated', kind: 'internal-links', fix: suggestInternalLinks(data.db, finding.urlKey ?? '', anchor) };
+};
+
 export const CHECKS: CheckDef[] = [
   // ── On-page (crawl, deterministic) ──────────────────────────────────────
   {
@@ -255,6 +314,7 @@ export const CHECKS: CheckDef[] = [
     id: 'broken-internal-links', category: 'crawlability', severity: 'crit', labels: ['D'], certainty: 1, effortBase: 3, fixType: 'automated',
     title: 'Internal links to 4xx/5xx', fix: 'Repoint internal links to a live, canonical URL.',
     run: (c) => rows(c, `SELECT l.target_key urlKey, p.status_code status, COUNT(DISTINCT l.source_key) sources FROM links l JOIN pages p ON p.url_key=l.target_key WHERE l.is_internal=1 AND p.status_code >= 400 AND p.status_code NOT IN (429,503) GROUP BY l.target_key`).map(r => ({ urlKey: r.urlKey, evidence: { status: r.status, linkingPages: r.sources } })),
+    generateFix: deadTargetFix,
   },
   // ── Extractor-dependent (images + canonical shape) ──────────────────────
   {
@@ -453,6 +513,7 @@ export const CHECKS: CheckDef[] = [
       return rows(c, `SELECT p.url_key urlKey, SUM(sa.impressions) impressions, SUM(sa.clicks) clicks FROM pages p JOIN ${PT(c, 28)} sa ON sa.page_key=p.url_key WHERE p.inlink_count=0 AND p.indexable=1 AND sa.${win(c.gscMaxDate)} GROUP BY p.url_key HAVING SUM(sa.impressions)>0 ORDER BY clicks DESC, impressions DESC`)
         .map(r => { const share = Math.round(r.clicks / total * 1000) / 10; return { urlKey: r.urlKey, evidence: { impressions: r.impressions, clicks: r.clicks, inlinks: 0, trafficShare: share + '%', ...(share >= 5 ? { note: `LOAD-BEARING orphan: drives ${share}% of site clicks with zero internal links — protect before any cleanup/migration` } : {}) } }; });
     },
+    generateFix: internalLinksFix,
   },
   {
     id: 'canonical-ignored', category: 'indexation', severity: 'high', labels: ['D', 'G'], certainty: 1, effortBase: 3, fixType: 'per-page',
@@ -512,6 +573,7 @@ export const CHECKS: CheckDef[] = [
     id: 'striking-distance', category: 'merged', severity: 'high', labels: ['G'], certainty: 1, effortBase: 5, fixType: 'per-page', stakeModel: 'rank-gap',
     title: 'Striking-distance query (page 2)', fix: 'Small on-page + internal-link push could reach page 1.',
     run: (c) => c.gscMaxDate ? rows(c, `SELECT page_key urlKey, query, SUM(position*impressions)*1.0/NULLIF(SUM(impressions),0) position, SUM(impressions) impressions, SUM(clicks) clicks FROM gsc_rows WHERE query IS NOT NULL AND ${win(c.gscMaxDate)} GROUP BY query, page_key HAVING SUM(position*impressions)*1.0/NULLIF(SUM(impressions),0)>10 AND SUM(position*impressions)*1.0/NULLIF(SUM(impressions),0)<=20 AND SUM(impressions)>=20 ORDER BY impressions DESC LIMIT 50`).map(r => ({ urlKey: r.urlKey, evidence: { query: r.query, position: Math.round(r.position * 10) / 10, impressions: r.impressions, clicks: r.clicks } })) : [],
+    generateFix: internalLinksFix,
   },
   // ── Additions from industry checklist review (buildable on current data) ──
   {
@@ -537,6 +599,7 @@ export const CHECKS: CheckDef[] = [
     // reached through, keyed by that final page) and redirect_sources (every other redirecting URL,
     // keyed by the source). See redirectChainFindings.
     run: redirectChainFindings,
+    generateFix: redirectChainFix,
   },
   {
     id: 'internal-links-to-redirects', category: 'crawlability', severity: 'med', labels: ['D'], certainty: 1, effortBase: 3, fixType: 'automated',
@@ -576,6 +639,7 @@ export const CHECKS: CheckDef[] = [
         )
         GROUP BY urlKey`).map(r => ({ urlKey: r.urlKey, evidence: { linkingPages: r.sources } }));
     },
+    generateFix: linksToRedirectsFix,
   },
   {
     id: 'missing-structured-data', category: 'schema', severity: 'low', labels: ['D'], certainty: 1, effortBase: 5, fixType: 'per-page',
@@ -583,17 +647,20 @@ export const CHECKS: CheckDef[] = [
     // Only "no structured data" if there's no JSON-LD AND no Microdata/RDFa either — else a
     // page using valid Microdata (common on older themes) is falsely flagged.
     run: (c) => rows(c, `SELECT url_key urlKey FROM pages WHERE status_code=200 AND indexable=1 AND (json_ld IS NULL OR json_ld='') AND COALESCE(has_microdata,0)=0 AND COALESCE(has_rdfa,0)=0`).map(r => ({ urlKey: r.urlKey, evidence: {} })),
+    generateFix: jsonLdFix,
   },
   // ── Schema validation (validate captured json_ld vs maintained Rich-Results map) ──
   {
     id: 'invalid-schema', category: 'schema', severity: 'high', labels: ['D'], certainty: 1, effortBase: 3, fixType: 'per-page',
     title: 'Invalid structured data', fix: 'Fix the JSON-LD so each block parses and carries @context (https://schema.org) + a valid @type.',
     run: (c) => schemaFindings(c, ['parse', 'context', 'type']),
+    generateFix: jsonLdFix,
   },
   {
     id: 'missing-required-fields', category: 'schema', severity: 'med', labels: ['D'], certainty: 1, effortBase: 3, fixType: 'per-page',
     title: 'Structured data missing required fields', fix: 'Add the Google-required properties for the detected schema type (cited per finding).',
     run: (c) => schemaFindings(c, ['required']),
+    generateFix: jsonLdFix,
   },
   {
     id: 'schema-value-errors', category: 'schema', severity: 'med', labels: ['D'], certainty: 1, effortBase: 1, fixType: 'per-page',
@@ -1181,6 +1248,8 @@ export const CHECKS: CheckDef[] = [
       WHERE l.is_internal = 1 AND t.status_code >= 400 AND t.status_code NOT IN (429,503)
       GROUP BY l.target_key HAVING SUM(src.ipr) > 0
       ORDER BY wastedIpr DESC`).map(r => ({ urlKey: r.urlKey, evidence: { status: r.st, linkingPages: r.linkingPages, wastedIpr: r.wastedIpr } })),
+    // Same Finding shape as broken-internal-links (a dead internal target), so the same generator.
+    generateFix: deadTargetFix,
   },
   {
     id: 'broken-canonical-target', category: 'indexation', severity: 'high', labels: ['D'], certainty: 1, effortBase: 3, fixType: 'per-page',

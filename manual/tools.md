@@ -108,7 +108,7 @@ The finding-to-fix step. Give it a finding id from `run_audit` (`findingId`, or 
 > Generate the fix for finding 12
 > Write the redirect rule for /old-page in nginx format
 
-Checks without a generator return their deterministic fix guidance instead, so the tool always answers.
+Checks without a generator return their deterministic fix guidance instead, so the tool always answers. The same guidance comes back with a `handOff` reason when the data is there but no safe fix exists (a redirect that ends on a 404 or a noindex page: you choose the replacement), and with a `stale` reason when the finding's data has gone from the latest crawl (re-crawl and re-audit). `ipr-bleed-by-status` findings get a 301 the same way a broken internal link does, and a `redirect-to-non-indexable` finding gets a direct 301 only when the final page is canonicalised to a live, indexable page.
 
 ## Growth and content
 
