@@ -198,7 +198,7 @@ Don't commit real credential paths to a shared repo unless the team shares the s
 |---|---|---|
 | `GOOGLE_APPLICATION_CREDENTIALS` | yes | Path to the GSC service-account JSON key |
 | `SAC_DATA_DIR` | optional | Where per-property SQLite databases and reports live (default: `~/Documents/seo-audit-console`) |
-| `DATAFORSEO_USERNAME` / `DATAFORSEO_PASSWORD` | optional | Switches on the keyword / SERP / competitor / CWV / backlink tools. Use the **API login and API password** from DataForSEO's [API Access](https://app.dataforseo.com/api-access) tab, not your dashboard login |
+| `DATAFORSEO_USERNAME` / `DATAFORSEO_PASSWORD` | optional | Switches on the keyword / SERP / competitor / CWV / backlink tools. Use the **API login and API password** from DataForSEO's [API Access](https://app.dataforseo.com/api-access) tab, not your dashboard login. No account yet? [Sign up for DataForSEO](https://dataforseo.com/?aff=5a26ffe8-1cee-437e-ac44-b612ed76e955) (affiliate link) |
 | `DATAFORSEO_CACHE_DAYS` | optional | DataForSEO response cache TTL (default 20 days) |
 | `MAJESTIC_API_KEY` | optional | Switches on the **Majestic** tier in `link_intersect`: every prospect gains **Trust Flow** and **Topical Trust Flow**, and the list re-sorts by real editorial authority instead of DataForSEO's link-volume rank. `pull_backlinks` also adds Trust Flow to your own most-backlinked pages (up to 500), for the dashboard's Trapped authority report. Get a key on [Majestic's plans page](https://majestic.com/plans-pricing). Both tools work without it. |
 | `MAJESTIC_CACHE_DAYS` | optional | Majestic response cache TTL (default 30 days). Cache hits cost no Majestic units, so leave this generous. |

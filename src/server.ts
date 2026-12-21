@@ -9,6 +9,7 @@ import { z } from 'zod';
 
 import { startDashboardServer, stopDashboardServer, dashboardServerUrl, dashboardReachable, containerDashboardNote, listLocalProperties, type WebServerOptions } from './core/webServer.js';
 import { buildWebCallHandlers } from './core/webHandlers.js';
+import { DATAFORSEO_SIGNUP_HINT } from './core/partners.js';
 import { getDashboardDataAsync } from './core/dashboardAsync.js';
 import { listFindings } from './core/findingsQuery.js';
 import { computeSerpFootprint, persistSerpFootprint } from './core/serpFootprint.js';
@@ -402,7 +403,7 @@ export function createServer(): { server: McpServer; run: () => Promise<void> } 
     return v;
   };
   const requireDfs = <T>(v: T | null): T => {
-    if (!v) throw new Error('DATAFORSEO_USERNAME / DATAFORSEO_PASSWORD not set (or still a placeholder such as "your-..." or "${...}") — required for DataForSEO (a paid, optional tier). Call seo_audit_help for what is configured.');
+    if (!v) throw new Error('DATAFORSEO_USERNAME / DATAFORSEO_PASSWORD not set (or still a placeholder such as "your-..." or "${...}") — required for DataForSEO (a paid, optional tier). Call seo_audit_help for what is configured.' + DATAFORSEO_SIGNUP_HINT);
     return v;
   };
   // Which optional integrations have a key set — drives the dashboard's key-gated tabs
@@ -2341,7 +2342,7 @@ Ask the user in chat whether to ${action} ${prune.siteUrl}, and only if they say
     async ({ siteUrl, competitors, location, limit }) => {
       if (!dfs) {
         return {
-          content: [{ type: 'text', text: 'topic_gaps needs DataForSEO credentials (set DATAFORSEO_USERNAME / DATAFORSEO_PASSWORD in your MCP config). The rest of the audit works without them — this tool compares competitor keyword footprints, which requires DataForSEO Labs.' }],
+          content: [{ type: 'text', text: 'topic_gaps needs DataForSEO credentials (set DATAFORSEO_USERNAME / DATAFORSEO_PASSWORD in your MCP config). The rest of the audit works without them — this tool compares competitor keyword footprints, which requires DataForSEO Labs.' + DATAFORSEO_SIGNUP_HINT }],
           structuredContent: { error: 'no_dataforseo_credentials' },
         };
       }
