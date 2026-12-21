@@ -1,3 +1,8 @@
+/*! SEO Audit Console. Copyright (c) 2024-2026 Houtini Ltd. All rights reserved, except as granted in LICENSE.
+ *  Licensed under the Houtini Single User Licence: see LICENSE, or https://github.com/houtini-ai/seo-audit
+ *  SPDX-License-Identifier: LicenseRef-Houtini-SUL-1.0
+ */
+
 // Bounded response-body reads. `await res.arrayBuffer()` / `res.text()` buffer whatever the server
 // sends: one 50 MB page (or a gzip sitemap that inflates to gigabytes) exhausted the heap and took
 // the whole MCP process down with every other job in it. Every fetch of a third-party or crawled

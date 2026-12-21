@@ -1,5 +1,9 @@
 #!/usr/bin/env node
-// Copyright (c) 2024-2026 Houtini Ltd — Houtini Single User Licence (see LICENSE)
+/*! SEO Audit Console. Copyright (c) 2024-2026 Houtini Ltd. All rights reserved, except as granted in LICENSE.
+ *  Licensed under the Houtini Single User Licence: see LICENSE, or https://github.com/houtini-ai/seo-audit
+ *  SPDX-License-Identifier: LicenseRef-Houtini-SUL-1.0
+ */
+
 //
 // Capture the README / manual dashboard screenshots from the fictional demo property.
 //

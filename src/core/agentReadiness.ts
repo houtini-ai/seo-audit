@@ -1,3 +1,8 @@
+/*! SEO Audit Console. Copyright (c) 2024-2026 Houtini Ltd. All rights reserved, except as granted in LICENSE.
+ *  Licensed under the Houtini Single User Licence: see LICENSE, or https://github.com/houtini-ai/seo-audit
+ *  SPDX-License-Identifier: LicenseRef-Houtini-SUL-1.0
+ */
+
 /**
  * Agent-readiness checker — is a site ready for AI agents to discover and use it? Models the
  * signals from Cloudflare's "Is Your Site Agent-Ready?" (isitagentready.com): Discoverability,

@@ -1,3 +1,8 @@
+/*! SEO Audit Console. Copyright (c) 2024-2026 Houtini Ltd. All rights reserved, except as granted in LICENSE.
+ *  Licensed under the Houtini Single User Licence: see LICENSE, or https://github.com/houtini-ai/seo-audit
+ *  SPDX-License-Identifier: LicenseRef-Houtini-SUL-1.0
+ */
+
 // What is configured on this machine, read locally (no network): the Search Console key file, the
 // optional keys, the data dir and its properties, the job-runner mode. It reaches the model two
 // ways: one line in the server instructions (the only text a model sees before its first call), and

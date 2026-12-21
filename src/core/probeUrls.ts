@@ -1,3 +1,8 @@
+/*! SEO Audit Console. Copyright (c) 2024-2026 Houtini Ltd. All rights reserved, except as granted in LICENSE.
+ *  Licensed under the Houtini Single User Licence: see LICENSE, or https://github.com/houtini-ai/seo-audit
+ *  SPDX-License-Identifier: LicenseRef-Houtini-SUL-1.0
+ */
+
 /**
  * probe_urls (#30): fetch arbitrary URLs on the property's own host(s) — including ones the model
  * generates to test a hypothesis — and report status, the redirect chain, canonical, robots

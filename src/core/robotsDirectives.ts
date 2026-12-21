@@ -1,3 +1,8 @@
+/*! SEO Audit Console. Copyright (c) 2024-2026 Houtini Ltd. All rights reserved, except as granted in LICENSE.
+ *  Licensed under the Houtini Single User Licence: see LICENSE, or https://github.com/houtini-ai/seo-audit
+ *  SPDX-License-Identifier: LicenseRef-Houtini-SUL-1.0
+ */
+
 /**
  * Robots directives (meta robots / X-Robots-Tag) as they apply to Google. One parse for the crawler's
  * indexability verdict and the page extract, so a header scoped to another crawler

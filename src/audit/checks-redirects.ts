@@ -1,3 +1,8 @@
+/*! SEO Audit Console. Copyright (c) 2024-2026 Houtini Ltd. All rights reserved, except as granted in LICENSE.
+ *  Licensed under the Houtini Single User Licence: see LICENSE, or https://github.com/houtini-ai/seo-audit
+ *  SPDX-License-Identifier: LicenseRef-Houtini-SUL-1.0
+ */
+
 /**
  * #55 summary slice 4, group B, item 3: redirect hygiene.
  *   - redirect-to-non-indexable     an internal redirect that lands on a 4xx/5xx, noindex or canonicalised page
