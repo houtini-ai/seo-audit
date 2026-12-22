@@ -78,7 +78,7 @@ export function pageChoices(adb: AuditDatabase, groups: { name: string; keywords
     for (const k of g.keywords) for (const r of own.get(k) ?? []) shown.set(r.page, (shown.get(r.page) ?? 0) + r.impressions);
     // A page the crawl no longer finds can't be given a job.
     const ranking = [...shown].filter(([p]) => !live.size || live.has(p)).sort((a, b) => b[1] - a[1]).slice(0, 5)
-      .map(([page, n]): PageChoice => ({ page, basis: 'ranking', note: `shown ${n.toLocaleString('en-GB')} times in Google for these searches` }));
+      .map(([page, n]): PageChoice => ({ page, basis: 'ranking', note: `shown ${n === 1 ? 'once' : `${n.toLocaleString('en-GB')} times`} in Google for these searches` }));
     const w = words(g.name);
     const closest = pages.map(p => ({ page: p.page, s: Math.max(wordOverlap(w, p.title), wordOverlap(w, p.h1)) }))
       .filter(p => p.s >= 0.5 && !shown.has(p.page)).sort((a, b) => b.s - a.s || a.page.length - b.page.length).slice(0, 3)
