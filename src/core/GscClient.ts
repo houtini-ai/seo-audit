@@ -122,7 +122,8 @@ export class GscClient {
             startRow,
             dataState: options.dataState || 'all',
             ...(options.searchType ? { type: options.searchType } : {}),
-          },
+            ...(options.scope ? { scope: options.scope } : {}),
+          } as searchconsole_v1.Schema$SearchAnalyticsQueryRequest,
         }),
       );
 
