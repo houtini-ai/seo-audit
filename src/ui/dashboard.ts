@@ -13,7 +13,7 @@ import { shareText, sharePct, quickWinsEmptyReason, trappedEmptyReason, CATEGORY
 import { toCsv } from '../core/csv.js';
 import { toast, copyText, browserDownload, hostDownload, openExternal, routeLinksThroughHost } from './lib/host-io.js';
 import { TITLE_MAX_CHARS, META_DESC_MAX_CHARS } from '../core/onPageLimits.js';
-import { renderSearchTop, renderHealthTop, renderSideFreshness, drawNetwork, isolatedText, pctChg, SEV_ORDER, SEV_LABEL, type OverviewCtx } from './panels.js';
+import { renderSearchTop, renderHealthTop, renderSideFreshness, drawNetwork, pctChg, SEV_ORDER, SEV_LABEL, type OverviewCtx } from './panels.js';
 import { renderSummary, aiSignalsHtml, repaintAges, type SummaryCtx } from './summary.js';
 import { renderFieldCwv } from './cwv.js';
 import { setupCrawl, openCrawlFromAddress } from './crawl.js';
@@ -558,7 +558,7 @@ function renderFindings(fc: DashboardData['findings'], _col: ReturnType<typeof p
     const stack = (k: string, n: number): string => SEV_ORDER.filter(s => bySev[k]?.[s]).map(s =>
       `<span class="${HBC[s]}" style="width:${((bySev[k][s] / maxC) * 100).toFixed(2)}%" title="${esc(SEV_LABEL[s])}: ${fmt(bySev[k][s])}"></span>`).join('') || `<span style="width:${Math.max(2, (n / maxC) * 100).toFixed(1)}%"></span>`;
     const drawArea = (): void => {
-      areaEl.innerHTML = `<h4>By area</h4><div class="hint" style="font-size:11px">Whole run, split by severity; click to scope the list.</div>` + cats.map(([k, n]) =>
+      areaEl.innerHTML = `<h3>By area</h3><div class="hint" style="font-size:13px">Whole run, split by severity; click to scope the list.</div>` + cats.map(([k, n]) =>
         `<button type="button" class="area-row${area === k ? ' active' : ''}" data-area="${esc(k)}" aria-pressed="${area === k}"><div class="ar-top"><span>${esc(categoryLabel(k))}</span><b>${fmt(n)}</b></div>` +
         `<div class="stat-track sev-stack">${stack(k, n)}</div></button>`).join('');
       areaEl.querySelectorAll<HTMLButtonElement>('[data-area]').forEach(b => {
@@ -697,7 +697,7 @@ function render(data: DashboardData): void {
     wrap('mismatchChart').setOption({
       ...ARIA,
       grid: { left: labelW(120) + 14, right: 24, top: 32, bottom: 30 },
-      legend: { top: 0, type: 'scroll', textStyle: { color: col.text, fontSize: 12 } },
+      legend: { top: 0, type: 'scroll', textStyle: { color: col.text, fontSize: 13 } },
       tooltip: { ...tooltipDefaults(col), axisPointer: { type: 'shadow' }, valueFormatter: (v: number) => v + '%' },
       xAxis: { type: 'value', name: '% share', max: 100, ...axis },
       yAxis: { type: 'category', data: labels, ...catAxis(axis, 120) },
@@ -735,7 +735,7 @@ function render(data: DashboardData): void {
         nodeGap: 14,
         emphasis: { focus: 'adjacency' },
         lineStyle: { color: 'gradient', opacity: 0.35 },
-        label: { color: col.text, fontSize: 12 },
+        label: { color: col.text, fontSize: 13 },
         data: nodes,
         links: lf.flows.map(f => ({ source: `${f.source} →`, target: `→ ${f.target}`, value: f.value })),
       }],
@@ -752,7 +752,7 @@ function render(data: DashboardData): void {
     wrap('scatterChart').setOption({
       ...ARIA,
       grid: { left: 60, right: 24, top: 52, bottom: 48 },
-      legend: { top: 0, right: 0, textStyle: { color: col.text, fontSize: 12 } },
+      legend: { top: 0, right: 0, textStyle: { color: col.text, fontSize: 13 } },
       tooltip: { ...tooltipDefaults(col, 'item'), formatter: (p: any) => `${esc(shortPath(p.data.id, 44))}<br/>iPR ${p.value[0]} · ${fmt(p.value[1])} impressions` },
       xAxis: { type: 'value', name: 'internal PageRank', min: 0, max: 100, ...axis },
       yAxis: { type: 'log', name: 'impressions', ...axisNum },
@@ -782,8 +782,8 @@ function render(data: DashboardData): void {
     const broken = sg.nodes.filter((n: any) => n.status == null || n.status >= 300).length;
     const iso: any[] = (sg as any).isolated ?? [];
     $('structureNote').innerHTML = iso.length
-      ? `<b>${iso.length} mapped page${iso.length === 1 ? ' has' : 's have'} no in-content link to or from the other pages here</b> (dashed outline, set apart at the bottom left): ` +
-        iso.slice(0, 6).map(n => `<code>${esc(shortPath(n.id, 40))}</code> ${esc(isolatedText(n).replace(/, so it has no in-content link in this map\.$/, '.'))}`).join(' ') + (iso.length > 6 ? ` And ${iso.length - 6} more.` : '')
+      ? `<div class="net-iso"><h3>Pages with no in-content links to or from the pages above (${iso.length})</h3><ul>${iso.map(n =>
+        `<li><span title="${esc(n.id)}">${esc(shortPath(n.id, 44))}</span><span>${n.inlinks ? `${fmt(n.inlinks)} internal link${n.inlinks === 1 ? '' : 's'} in, ${n.bodyInlinks ? `${fmt(n.bodyInlinks)} in content` : 'menus and footer only'}` : 'no internal links in'}</span></li>`).join('')}</ul></div>`
       : '';
     $('structureSummary').textContent = `Internal link skeleton of the top ${sg.nodes.length} pages by internal PageRank (of ${fmt(sg.totalPages)} crawled); node size = iPR, ${broken} broken or redirected. Scroll to zoom, drag to pan, click a node to open the page.`;
     const networkVisible = !!document.querySelector('.tab-panel.active[data-panel="architecture"]');
@@ -809,7 +809,7 @@ function render(data: DashboardData): void {
       tooltip: { ...tooltipDefaults(col), axisPointer: { type: 'shadow' }, valueFormatter: (v: number) => `${v}% of pages` },
       xAxis: { type: 'value', max: 100, name: '% of pages', ...axis },
       yAxis: { type: 'category', data: hs.map(h => h.label), ...catAxis(axis, 220) },
-      series: [{ type: 'bar', barWidth: 15, data: pct.map(p => ({ value: p, itemStyle: { color: barColor(p) } })), label: { show: true, position: 'right', formatter: (p: any) => sharePct(hs[p.dataIndex].present, sec.total), color: col.muted, fontSize: 11 } }],
+      series: [{ type: 'bar', barWidth: 15, data: pct.map(p => ({ value: p, itemStyle: { color: barColor(p) } })), label: { show: true, position: 'right', formatter: (p: any) => sharePct(hs[p.dataIndex].present, sec.total), color: col.muted, fontSize: 13 } }],
     });
     const missing = sec.headers.filter(h => h.present / sec.total < 0.95).map(h => h.label.replace(/ \(.*\)/, ''));
     $('securitySummary').textContent = (missing.length ? `Missing or partial: ${missing.join(', ')}.` : 'All key security headers present across crawled pages.') + (sec.mixedContent ? ` ${sec.mixedContent} pages load mixed content.` : '');
@@ -827,7 +827,7 @@ function render(data: DashboardData): void {
       tooltip: { ...tooltipDefaults(col), axisPointer: { type: 'shadow' }, valueFormatter: (v: number) => `${fmt(v)} pages` },
       xAxis: { type: 'value', name: 'pages', ...axisNum },
       yAxis: { type: 'category', data: t.map(x => x.type), ...catAxis(axis, 160) },
-      series: [{ type: 'bar', barWidth: 14, itemStyle: { color: col.accent }, data: t.map(x => x.pages), label: { show: true, position: 'right', formatter: (p: any) => fmt(p.value), color: col.muted, fontSize: 11 } }],
+      series: [{ type: 'bar', barWidth: 14, itemStyle: { color: col.accent }, data: t.map(x => x.pages), label: { show: true, position: 'right', formatter: (p: any) => fmt(p.value), color: col.muted, fontSize: 13 } }],
     });
     $('schemaSummary').textContent = `${fmt(sch.pagesWithSchema)} of ${fmt(sch.totalPages)} crawled pages carry structured data, across ${sch.types.length}${sch.types.length >= 12 ? '+' : ''} rich-result types.`;
   }
@@ -847,7 +847,7 @@ function render(data: DashboardData): void {
       tooltip: { ...tooltipDefaults(col), axisPointer: { type: 'shadow' }, valueFormatter: (v: number) => `${fmt(v)} URLs` },
       xAxis: { type: 'value', name: 'URLs', ...axisNum },
       yAxis: { type: 'category', data: s.map(x => x.state), ...catAxis(axis, 290) },
-      series: [{ type: 'bar', barWidth: 15, data: s.map(x => ({ value: x.count, itemStyle: { color: stateColor(x.state) } })), label: { show: true, position: 'right', formatter: (p: any) => fmt(p.value), color: col.muted, fontSize: 11 } }],
+      series: [{ type: 'bar', barWidth: 15, data: s.map(x => ({ value: x.count, itemStyle: { color: stateColor(x.state) } })), label: { show: true, position: 'right', formatter: (p: any) => fmt(p.value), color: col.muted, fontSize: 13 } }],
     });
     $('indexCoverageSummary').textContent = `${fmt(ic.indexed)} of ${fmt(ic.total)} inspected URLs indexed${ic.canonicalMismatch ? `; ${ic.canonicalMismatch} with a Google-vs-declared canonical mismatch` : ''}.`;
   }
@@ -886,7 +886,7 @@ function render(data: DashboardData): void {
       tooltip: { ...tooltipDefaults(col), axisPointer: { type: 'shadow' }, valueFormatter: (v: number) => `${fmt(v)} pages` },
       xAxis: { type: 'value', name: 'pages', ...axisNum },
       yAxis: { type: 'category', data: l.map(x => x.lang), ...catAxis(axis, 90) },
-      series: [{ type: 'bar', barWidth: 14, itemStyle: { color: col.categorical[7] }, data: l.map(x => x.pages), label: { show: true, position: 'right', formatter: (p: any) => fmt(p.value), color: col.muted, fontSize: 11 } }],
+      series: [{ type: 'bar', barWidth: 14, itemStyle: { color: col.categorical[7] }, data: l.map(x => x.pages), label: { show: true, position: 'right', formatter: (p: any) => fmt(p.value), color: col.muted, fontSize: 13 } }],
     });
     $('hreflangSummary').textContent = `${fmt(hl.pagesWithHreflang)} of ${fmt(hl.totalPages)} pages declare hreflang, across ${hl.langs.length} languages.`;
   }
@@ -908,7 +908,7 @@ function render(data: DashboardData): void {
   if (eg && eg.nodes.length) {
     const maxP = Math.max(...eg.nodes.map(n => n.pages), 1);
     const gnodes = eg.nodes.map(n => ({ id: n.qid, name: n.label, symbolSize: 8 + Math.round((n.pages / maxP) * 24), value: n.pages,
-      label: n.pages >= Math.max(2, maxP * 0.5) ? { show: true, formatter: n.label, color: col.muted, fontSize: 10 } : { show: false } }));
+      label: n.pages >= Math.max(2, maxP * 0.5) ? { show: true, formatter: n.label, color: col.muted, fontSize: 13 } : { show: false } }));
     wrap('entitiesChart').setOption({
       ...ARIA,
       tooltip: { ...tooltipDefaults(col, 'item'), formatter: (p: any) => p.dataType === 'edge' ? '' : `${esc(p.data.name)}<br/>${fmt(p.data.value)} pages` },
@@ -928,6 +928,9 @@ function render(data: DashboardData): void {
 
   // 0a) Agent readiness panel (populated by check_agent_readiness; live probe, persisted)
   const ar = data.agentReadiness;
+  // Never checked: the card above already says so.
+  const agentCard = document.getElementById('agentCard');
+  if (agentCard) agentCard.hidden = !ar;
   if (ar) {
     const scoreColor = ar.score >= 80 ? 'var(--color-status-live)' : ar.score >= 50 ? 'var(--color-status-warning)' : 'var(--color-status-error)';
     // SVG score ring - circumference arc proportional to score, colour-graded
@@ -983,7 +986,7 @@ function render(data: DashboardData): void {
       wrap('cannChart').setOption({
         ...ARIA,
         grid: { left: 48, right: 16, top: 60, bottom: 30 },
-        legend: { top: 0, type: 'scroll', textStyle: { color: col.text, fontSize: 11 } },
+        legend: { top: 0, type: 'scroll', textStyle: { color: col.text, fontSize: 13 } },
         tooltip: tooltipDefaults(col),
         xAxis: { type: 'category', data: weeks, boundaryGap: false, ...axis, axisLabel: { ...axis.axisLabel, formatter: (v: string) => fmtWeek(v), hideOverlap: true } },
         yAxis: { type: 'value', name: 'rank (1 = top)', nameLocation: 'start', inverse: true, min: (v: any) => Math.max(1, Math.floor(v.min) - 1), max: (v: any) => Math.ceil(v.max) + 1, ...axis },
@@ -1045,14 +1048,14 @@ function render(data: DashboardData): void {
         yAxis: {
           type: 'category', data: rev.map(r => r.label),
           axisLine: { show: false }, axisTick: { show: false },
-          axisLabel: { color: col.text, fontSize: 12, width: lw, overflow: 'break', lineHeight: 14 },
+          axisLabel: { color: col.text, fontSize: 13, width: lw, overflow: 'break', lineHeight: 14 },
         },
         series: [{
           type: 'bar', barWidth: 8,
           showBackground: true, backgroundStyle: { color: col.grid, borderRadius: 4 },
           itemStyle: { borderRadius: 4, color: (p: any) => toneColor[rev[p.dataIndex].tone ?? ''] ?? col.info },
           label: {
-            show: true, position: 'right', color: col.muted, fontSize: 11,
+            show: true, position: 'right', color: col.muted, fontSize: 13,
             formatter: (p: any) => `${fmt(p.value)} · ${pctOf(p.value)}%`,
           },
           data: rev.map(r => r.count),
@@ -1102,7 +1105,7 @@ function render(data: DashboardData): void {
   wrap('distChart', 'ts').setOption({
     ...ARIA,
     grid: { left: 52, right: 16, top: 36, bottom: 30 },
-    legend: { top: 0, type: 'scroll', textStyle: { color: col.text, fontSize: 12 } },
+    legend: { top: 0, type: 'scroll', textStyle: { color: col.text, fontSize: 13 } },
     tooltip: tooltipDefaults(col),
     xAxis: { type: 'category', data: dist.map(d => d.date), ...axis, axisLabel: { ...axis.axisLabel, formatter: (v: string) => fmtDate(v, true), hideOverlap: true } },
     yAxis: { type: 'value', ...axisNum },
@@ -1129,7 +1132,7 @@ function render(data: DashboardData): void {
       ...ARIA,
       axisPointer: { link: [{ xAxisIndex: 'all' }] },
       grid: [{ left: 52, right: 16, top: 54, height: '46%' }, { left: 52, right: 16, top: '76%', bottom: 26 }],
-      legend: { top: 0, type: 'scroll', textStyle: { color: col.text, fontSize: 12 } },
+      legend: { top: 0, type: 'scroll', textStyle: { color: col.text, fontSize: 13 } },
       tooltip: tooltipDefaults(col),
       xAxis: [
         { type: 'category', gridIndex: 0, data: rh.map(p => p.period), ...axis, axisLabel: { show: false } },
@@ -1202,7 +1205,7 @@ function render(data: DashboardData): void {
     wrap('quickWinsChart').setOption({
       ...ARIA,
       grid: { left: 56, right: 24, top: 40, bottom: 52 },
-      legend: { top: 0, type: 'scroll', textStyle: { color: col.text, fontSize: 12 }, data: [SER_NAME.striking, SER_NAME.snippet, SER_NAME.serp, SER_NAME.ok, 'Expected CTR'] },
+      legend: { top: 0, type: 'scroll', textStyle: { color: col.text, fontSize: 13 }, data: [SER_NAME.striking, SER_NAME.snippet, SER_NAME.serp, SER_NAME.ok, 'Expected CTR'] },
       tooltip: { ...tooltipDefaults(col, 'item'), formatter: (p: any) => Array.isArray(p.value) ? `${esc(String(p.value[5]))}<br/>pos ${p.value[0]} · CTR ${p.value[1]}% (expected ${p.value[3]}%)<br/>${fmt(p.value[2])} impressions${p.value[6] === 'serp' ? '<br/><em>near-zero CTR - likely a SERP feature or cannibalisation; verify before rewriting</em>' : ` · ~${fmt(p.value[4])} clicks recoverable`}` : '' },
       xAxis: { type: 'value', name: 'average position', nameLocation: 'middle', nameGap: 28, min: 0, max: 21, ...axis },
       // A little headroom below 0 so bubbles sitting at 0% CTR don't cover the x-axis labels.
@@ -1240,7 +1243,7 @@ function render(data: DashboardData): void {
     const path = esc(shortPath(d.urlKey || ''));
     return `<tr><td class="url" title="${esc(d.urlKey || '')}">${path}</td>` +
       `<td class="num">${fmt(d.prevClicks)}</td><td class="num">${fmt(d.clicks)}</td>` +
-      `<td class="num"><span class="impact ${d.dropPct >= 60 ? 'impact-xl' : d.dropPct >= 35 ? 'impact-l' : 'impact-m'}">−${d.dropPct}%</span></td>` +
+      `<td class="num"><span class="impact ${d.dropPct >= 50 ? 'impact-xl' : 'impact-l'}">−${d.dropPct}%</span></td>` +
       `<td class="num">${fmt(d.lost)}</td><td class="num">${fmt(d.impressions)}</td><td class="num">${d.position ? d.position.toFixed(1) : '–'}</td></tr>`;
   }).join('');
   $('contentDecayTable').innerHTML = decay.length
@@ -1258,7 +1261,7 @@ function render(data: DashboardData): void {
     wrap('marketSizingChart').setOption({
       ...ARIA,
       grid: { left: labelW(190) + 12, right: 30, top: 30, bottom: 34 },
-      legend: { top: 0, type: 'scroll', textStyle: { color: col.text, fontSize: 12 } },
+      legend: { top: 0, type: 'scroll', textStyle: { color: col.text, fontSize: 13 } },
       tooltip: { ...tooltipDefaults(col), valueFormatter: (v: number) => `${v}% share of voice` },
       xAxis: { type: 'value', max: 100, name: '% share of voice (ETV)', nameLocation: 'middle', nameGap: 24, ...axisNum },
       yAxis: { type: 'category', data: clusters.map(c => `${c.head} (${fmt(c.volume)}/mo)`), ...catAxis(axis, 190) },
@@ -1289,7 +1292,7 @@ function render(data: DashboardData): void {
     wrap('serpFeaturesChart').setOption({
       ...ARIA,
       grid: { left: labelW(150) + 12, right: 40, top: 30, bottom: 34 },
-      legend: { top: 0, type: 'scroll', textStyle: { color: col.text, fontSize: 12 } },
+      legend: { top: 0, type: 'scroll', textStyle: { color: col.text, fontSize: 13 } },
       tooltip: { ...tooltipDefaults(col), valueFormatter: (v: number) => `${v}% of sampled volume` },
       xAxis: { type: 'value', name: '% of sampled search volume', nameLocation: 'middle', nameGap: 24, ...axisNum },
       yAxis: { type: 'category', data: feats.map(f => f.label), ...catAxis(axis, 150) },
@@ -1335,7 +1338,7 @@ function render(data: DashboardData): void {
     yAxis: { type: 'category', data: kw.map(k => k.query), axisLabel: { color: col.text, width: labelW(200), overflow: 'truncate' }, axisLine: { lineStyle: { color: col.border } } },
     series: [{
       type: 'bar',
-      label: { show: true, position: 'right', color: col.muted, fontSize: 11, formatter: (p: any) => (p.value > 0 ? '+' : '') + p.value },
+      label: { show: true, position: 'right', color: col.muted, fontSize: 13, formatter: (p: any) => (p.value > 0 ? '+' : '') + p.value },
       data: kw.map(k => ({ value: k.clicksChange, itemStyle: { color: (k.clicksChange ?? 0) >= 0 ? col.green : col.red } })),
     }],
   });
@@ -1472,22 +1475,26 @@ function markWindow(): void {
 const MONTHLY_TABS = new Set(['market']);
 /** Tabs whose click figures are always the 28 days the audit used. */
 const FIXED_TABS = new Set(['summary', 'issues', 'health']);
+/** Tabs that use no Search Console window at all. */
+const NO_WINDOW_TABS = new Set(['links', 'research']);
 
 /** The window control shows on the tabs it drives; on the Summary a fixed label says what it uses;
  * the Market and AI visibility tabs (monthly DataForSEO data) show neither. */
 function syncRangeControl(): void {
   const ctl = document.getElementById('rangeCtl');
   const tab = document.querySelector('.tab-btn.active')?.getAttribute('data-panel') ?? 'summary';
-  const fixed = FIXED_TABS.has(tab), monthly = MONTHLY_TABS.has(tab);
+  const fixed = FIXED_TABS.has(tab), monthly = MONTHLY_TABS.has(tab), none = NO_WINDOW_TABS.has(tab);
   const hasGsc = !!currentData?.summary;
-  if (ctl) ctl.hidden = !__sacWeb || !hasGsc || fixed || monthly;
+  if (ctl) ctl.hidden = !__sacWeb || !hasGsc || fixed || monthly || none;
   const r = document.getElementById('range');
   const dr = currentData?.dateRange;
   if (!r) return;
   // One group: the window buttons and the end date read as a single control. The Summary says
   // its fixed window; the monthly tabs say what their data is instead of a date range.
   r.classList.toggle('range-joined', !!ctl && !ctl.hidden);
-  if (monthly) r.textContent = 'Monthly DataForSEO data';
+  r.hidden = none;
+  if (none) r.textContent = '';
+  else if (monthly) r.textContent = 'Monthly DataForSEO data';
   else if (dr?.maxDate) r.textContent = fixed ? `${tab === 'summary' ? 'Summary' : 'Clicks'}: 28 days to ${fmtDate(dr.maxDate)}` : !__sacWeb ? `last ${winDays} days to ${fmtDate(dr.maxDate)}` : `to ${fmtDate(dr.maxDate)}`;
 }
 
@@ -1596,7 +1603,7 @@ function setupTabs(): void {
   document.querySelectorAll<HTMLButtonElement>('.tab-btn').forEach(btn => {
     btn.onclick = (ev: MouseEvent): void => {
       const panel = btn.dataset.panel;
-      document.querySelectorAll('.tab-btn').forEach(b => b.classList.toggle('active', b === btn));
+      document.querySelectorAll('.tab-btn').forEach(b => { b.classList.toggle('active', b === btn); if (b === btn) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
       // On a phone the tabs are one sideways strip: bring the open one into it (without moving the page).
       const strip = btn.parentElement;
       if (strip && strip.scrollWidth > strip.clientWidth) strip.scrollLeft = btn.offsetLeft - strip.offsetLeft - 16;
@@ -1689,7 +1696,7 @@ const AFFILIATE: Record<string, string> = {
 function upsellCard(o: { title: string; lead: string; provider: keyof typeof AFFILIATE; cta: string }): string {
   return `<div class="chart-card upsell">
     <div class="upsell-badge">API key needed</div>
-    <h3>${esc(o.title)}</h3>
+    <h2>${esc(o.title)}</h2>
     <div class="hint">${esc(o.lead)}</div>
     <a class="btn btn-primary" href="${AFFILIATE[o.provider]}" target="_blank" rel="noopener noreferrer">${esc(o.cta)} →</a>
   </div>`;
@@ -1727,19 +1734,19 @@ function renderAiSearch(data: DashboardData): void {
     const col = palette(), axis = axisDefaults(col);
     wrap('aiSearchChart').setOption({
       ...ARIA,
-      grid: { left: 48, right: 16, top: 28, bottom: 28 },
-      legend: { top: 0, textStyle: { color: col.text, fontSize: 12 } },
+      grid: { left: 48, right: 16, top: 56, bottom: 28 },
+      legend: { top: 0, left: 0, itemWidth: 14, itemHeight: 10, textStyle: { color: col.text, fontSize: 13 } },
       tooltip: { ...tooltipDefaults(col), axisPointer: { type: 'shadow' } },
       xAxis: { type: 'category', data: a.daily.map(d => d.date), ...axis },
-      yAxis: { type: 'value', name: 'Clicks a day', ...axis },
+      yAxis: { type: 'value', ...axis },
       series: [
-        { name: 'From AI features', type: 'bar', stack: 'c', data: a.daily.map(d => d.ai), itemStyle: { color: col.green } },
+        { name: 'Clicks a day from AI features', type: 'bar', stack: 'c', data: a.daily.map(d => d.ai), itemStyle: { color: col.green } },
         { name: 'Rest of web search', type: 'bar', stack: 'c', data: a.daily.map(d => d.other), itemStyle: { color: col.muted, opacity: 0.45 } },
       ],
     });
   }
   const p = promptTarget(data.siteUrl);
-  pagesEl.innerHTML = a.pages.length ? `<h4>Pages Google's AI features show most</h4><div class="findings-table"><table><thead><tr><th>Page</th><th class="num">AI impressions</th><th class="num">Change</th><th class="num" title="Share of the page's web impressions that were in AI features">Share in AI</th><th class="num">AI clicks</th><th class="num">CTR in AI</th><th class="num">CTR elsewhere</th><th></th></tr></thead><tbody>${
+  pagesEl.innerHTML = a.pages.length ? `<h3>Pages Google's AI features show most</h3><div class="findings-table"><table><thead><tr><th>Page</th><th class="num">AI impressions</th><th class="num">Change</th><th class="num" title="Share of the page's web impressions that were in AI features">Share in AI</th><th class="num">AI clicks</th><th class="num">CTR in AI</th><th class="num">CTR elsewhere</th><th><span class="sr-only">Action</span></th></tr></thead><tbody>${
     a.pages.slice(0, 25).map(x => {
       const share = x.webImpressions ? pc(Math.min(x.aiImpressions, x.webImpressions), x.webImpressions) : '–';
       const out = x.webImpressions != null && x.webClicks != null && x.webImpressions > x.aiImpressions ? pc(Math.max(0, x.webClicks - x.aiClicks), x.webImpressions - x.aiImpressions, 1) : '–';
@@ -1760,7 +1767,7 @@ function renderBacklinkProfile(data: DashboardData): void {
   const noKey = data.apiKeys && !data.apiKeys.dataforseo;
   if (!bp) {
     const lead = 'Not collected yet. Pull your backlink profile - it stores the summary, the backlinked pages with their live status, the referring domains, the anchor mix and twelve months of new/lost history.';
-    top.innerHTML = `<div class="chart-card"><h3>Backlink profile</h3>${noKey ? '<div class="hint">Not collected - DataForSEO isn’t connected, so your own backlink profile hasn’t been pulled.</div>' : askChip(askClaudePrompt.backlinks(promptTarget(data.siteUrl)), lead)}</div>`;
+    top.innerHTML = `<div class="chart-card"><h2>Backlink profile</h2>${noKey ? '<div class="hint">Not collected - DataForSEO isn’t connected, so your own backlink profile hasn’t been pulled.</div>' : askChip(askClaudePrompt.backlinks(promptTarget(data.siteUrl)), lead)}</div>`;
     trendCard.hidden = true; detail.innerHTML = '';
     return;
   }
@@ -1774,7 +1781,7 @@ function renderBacklinkProfile(data: DashboardData): void {
     { label: 'Broken backlinks', value: fmtNum(s.brokenBacklinks) },
     { label: 'Nofollow-only domains', value: bp.referringDomains ? sharePct(bp.referringDomains.quality.nofollowOnly, bp.referringDomains.live) : '–' },
   ]).replace('<div class="metrics">', '<div class="metrics metrics-5">') : nc('Summary');
-  top.innerHTML = `<div class="chart-card"><h3>Backlink profile - your own links</h3>
+  top.innerHTML = `<div class="chart-card"><h2>Backlink profile - your own links</h2>
     <div class="hint">Your backlink profile${s ? `, summary pulled ${when(s.fetchedAt)}` : ''}: ${fmtNum(bp.pagesTotal)} backlinked pages stored${bp.pagesUnchecked ? `, ${fmtNum(bp.pagesUnchecked)} without a live status check` : ''}. Domain Rank is DataForSEO’s 0–1000 authority score.</div>
     ${kpis}</div>`;
 
@@ -1786,8 +1793,8 @@ function renderBacklinkProfile(data: DashboardData): void {
     (document.getElementById('backlinkTrendHint') as HTMLElement).textContent = `${months.length} months of history (pulled ${bp.history?.fetchedAt ? String(bp.history.fetchedAt).slice(0, 10) : 'unknown date'}); a partial first or last month covers only the days DataForSEO reported.`;
     wrap('backlinkTrendChart').setOption({
       ...ARIA,
-      grid: { left: 48, right: 16, top: 28, bottom: 28 },
-      legend: { top: 0, textStyle: { color: col.text, fontSize: 12 } },
+      grid: { left: 48, right: 16, top: 56, bottom: 28 },
+      legend: { top: 0, left: 0, itemWidth: 14, itemHeight: 10, textStyle: { color: col.text, fontSize: 13 } },
       tooltip: { ...tooltipDefaults(col), axisPointer: { type: 'shadow' } },
       xAxis: { type: 'category', data: months.map(m => m.month), ...axis },
       yAxis: { type: 'value', ...axis },
@@ -1808,7 +1815,7 @@ function renderBacklinkProfile(data: DashboardData): void {
   const rd = bp.referringDomains;
   type LinkRow = NonNullable<typeof rd>['gained'][number];
   const linkList = (title: string, rows: LinkRow[], dateLabel: string, date: (d: LinkRow) => string | null, none: string): string =>
-    `<h4>${esc(title)}</h4>` + (rows.length
+    `<h3>${esc(title)}</h3>` + (rows.length
       ? longTbl(rows.length, `<tr><th>Domain</th><th class="num">Rank</th><th class="num">Backlinks</th><th>Link</th><th class="num">Spam</th><th>${esc(dateLabel)}</th></tr>`,
         rows.map(d => `<tr><td>${esc(d.domain)}</td><td class="num">${d.rank ?? '–'}</td><td class="num">${fmtNum(d.backlinks)}</td><td>${d.follow ? 'follow' : 'nofollow'}</td><td class="num">${d.spamScore ?? '–'}</td><td>${esc(date(d) ?? '–')}</td></tr>`).join(''))
       : `<p class="muted">${esc(none)}</p>`);
@@ -1819,7 +1826,7 @@ function renderBacklinkProfile(data: DashboardData): void {
         ['Nofollow only', rd.quality.nofollowOnly, 'Every link from the domain is nofollow'],
         ['High spam score', rd.quality.highSpam, 'DataForSEO spam score 30 or more'],
       ].map(([k, n, why]) => noteTile(String(k), fmtNum(Number(n)), `${sharePct(Number(n), rd.live)} of live domains. ${why}.`)).join('') + `</div>` +
-      `<h4>Strongest referring domains (${rd.top.length < rd.live ? `top ${fmtNum(rd.top.length)} of ${fmtNum(rd.live)}` : fmtNum(rd.live)})</h4>` +
+      `<h3>Strongest referring domains (${rd.top.length < rd.live ? `top ${fmtNum(rd.top.length)} of ${fmtNum(rd.live)}` : fmtNum(rd.live)})</h3>` +
       longTbl(rd.top.length, '<tr><th>Domain</th><th class="num">Rank</th><th class="num">Backlinks</th><th class="num">Pages</th><th>Link</th><th class="num">Spam</th><th>First seen</th></tr>',
         rd.top.map(d => `<tr><td>${esc(d.domain)}</td><td class="num">${d.rank ?? '–'}</td><td class="num">${fmtNum(d.backlinks)}</td><td class="num">${fmtNum(d.referringPages)}</td><td>${d.referringPages > 0 && d.nofollowPages >= d.referringPages ? 'nofollow' : 'follow'}</td><td class="num">${d.spamScore ?? '–'}</td><td>${d.firstSeen ? esc(d.firstSeen) : '–'}</td></tr>`).join('')) +
       linkList(`Gained in the 90 days before the pull (${upTo(rd.gained.length, rd.gainedCount)})`, rd.gained, 'First seen', d => d.firstSeen, 'No new referring domains in that window.') +
@@ -1846,11 +1853,11 @@ function renderBacklinkProfile(data: DashboardData): void {
       tbl('<tr><th>Page</th><th class="num">Status</th><th class="num">Ref. domains</th><th class="num">Backlinks</th></tr>',
         bp.brokenPages.map(p => `<tr><td class="url">${esc(p.url)}</td><td class="num">${statusBadge(p.status)}</td><td class="num">${fmtNum(p.referringDomains)}</td><td class="num">${fmtNum(p.backlinks)}</td></tr>`).join(''))
     : `<div class="hint">${bp.pagesTotal ? `No backlinked page answers 4xx/5xx${bp.pagesUnchecked ? ` (${fmtNum(bp.pagesUnchecked)} unchecked)` : ''}.` : 'Not collected.'}</div>`;
-  detail.innerHTML = `<div class="chart-card"><h3>Referring domains</h3>${rdHtml}</div>
-    <div class="chart-card"><h3>Broken backlinked pages</h3>${brokenHtml}</div>
+  detail.innerHTML = `<div class="chart-card"><h2>Referring domains</h2>${rdHtml}</div>
+    <div class="chart-card"><h2>Broken backlinked pages</h2>${brokenHtml}</div>
     <details class="more-sections" id="moreLinks"><summary>More: anchor text, most-linked pages</summary>
-    <div class="chart-card"><h3>Anchor mix</h3>${anHtml}</div>
-    <div class="chart-card"><h3>Most-linked pages</h3><div class="hint">Your pages by referring domains, with the live HTTP status the backlink pull resolved.</div>${pagesHtml}</div></details>`;
+    <div class="chart-card"><h2>Anchor mix</h2>${anHtml}</div>
+    <div class="chart-card"><h2>Most-linked pages</h2><div class="hint">Your pages by referring domains, with the live HTTP status the backlink pull resolved.</div>${pagesHtml}</div></details>`;
   detail.querySelectorAll<HTMLButtonElement>('[data-show-all]').forEach(b => { b.onclick = (): void => { b.previousElementSibling!.querySelector('table')!.classList.remove('first-25'); b.remove(); }; });
 }
 
@@ -1866,14 +1873,14 @@ function renderLinks(data: DashboardData): void {
   }
   const rows = data.linkProspects ?? [];
   if (!rows.length) {
-    el.innerHTML = `<div class="chart-card"><h3>Link intersect</h3>${askChip(askClaudePrompt.linkIntersect(promptTarget(data.siteUrl)), 'No prospects captured yet. Finds domains linking to your rivals but not you, sorted followed-first then by domain trust (or Majestic Trust Flow when a key is set):')}</div>`;
+    el.innerHTML = `<div class="chart-card"><h2>Link intersect</h2>${askChip(askClaudePrompt.linkIntersect(promptTarget(data.siteUrl)), 'No prospects captured yet. Finds domains linking to your rivals but not you, sorted followed-first then by domain trust (or Majestic Trust Flow when a key is set):')}</div>`;
     return;
   }
   const enriched = rows.some(r => r.trustFlow != null);
   const trustHead = enriched ? 'Trust Flow' : 'Domain trust';
   const trs = rows.map(r => `<tr><td>${esc(r.domain)}</td><td class="num">${r.intersections}</td><td class="num">${enriched ? (r.trustFlow ?? '–') : (r.domainTrust ?? '–')}</td><td>${r.dofollow ? 'follow' : 'nofollow'}</td><td class="num">${r.spamScore ?? '–'}</td>${enriched ? `<td>${esc(r.topTopic ?? '–')}</td>` : ''}</tr>`).join('');
   const comps = rows[0]?.competitors ?? [];
-  el.innerHTML = `<div class="chart-card"><h3>Link intersect - competitors’ links you don’t have</h3>
+  el.innerHTML = `<div class="chart-card"><h2>Link intersect - competitors’ links you don’t have</h2>
     <div class="hint">Domains linking to ${comps.length ? esc(comps.join(', ')) : 'your competitor set'} but not to you. ${enriched ? 'Sorted by Majestic Trust Flow (kills directory noise).' : 'Sorted by DataForSEO domain trust - set a Majestic key to re-sort by Trust Flow.'} ${rows.length} prospects${rows[0]?.fetchedAt ? `, captured ${esc(fmtDate(String(rows[0].fetchedAt)))}` : ''}.</div>
     <div class="findings-table"><table><thead><tr><th>Prospect domain</th><th class="num">Links to</th><th class="num">${trustHead}</th><th>Link</th><th class="num">Spam</th>${enriched ? '<th>Top topic</th>' : ''}</tr></thead><tbody>${trs}</tbody></table></div></div>`;
 }
@@ -1885,7 +1892,7 @@ function renderResearch(data: DashboardData): void {
   // In the browser only the free lookup runs (Google News). The DataForSEO ones spend money, so
   // they start from chat, where paid work is quoted first; the server doesn't offer them here.
   if (__sacWeb) {
-    el.innerHTML = `<div class="chart-card"><h3>Content research</h3>
+    el.innerHTML = `<div class="chart-card"><h2>Content research</h2>
       <div class="hint">News search runs right here, free (Google News). Videos and Google Trends are paid DataForSEO lookups, so ask Claude to run those for a topic.</div>
       <div class="research-bar"><input id="researchKw" type="text" placeholder="Enter a topic or keyword…" aria-label="Research keyword" /><button class="btn" data-research="news">News</button></div>
       <div id="researchOut" class="research-out"></div></div>`;
@@ -1899,7 +1906,7 @@ function renderResearch(data: DashboardData): void {
   // News is the free Google News lookup, so it is offered with or without a DataForSEO key; Videos
   // and Trend are paid DataForSEO lookups and need the key.
   const paid = !(data.apiKeys && !data.apiKeys.dataforseo);
-  el.innerHTML = `<div class="chart-card"><h3>Content research</h3>
+  el.innerHTML = `<div class="chart-card"><h2>Content research</h2>
     <div class="hint">News search is free (Google News). ${paid ? 'Videos and Trend are paid DataForSEO lookups, each a live call cached for 20 days.' : 'Videos and Google Trends need a DataForSEO account.'}</div>
     <div class="research-bar"><input id="researchKw" type="text" placeholder="Enter a topic or keyword…" aria-label="Research keyword" /><button class="btn" data-research="news">News</button>${paid ? '<button class="btn" data-research="youtube">Videos</button><button class="btn" data-research="topic_trend">Trend</button>' : ''}</div>
     <div id="researchOut" class="research-out"></div></div>` +
@@ -2070,11 +2077,11 @@ if (__fixture) {
   if (__isExport) setCtaContext('none', (__fixture as DashboardData).siteUrl);
   currentData = __fixture; render(__fixture);
 } else if (__sacWeb) {
-  // Web mode: a ?theme= deep-link wins (headless capture / shared link), else a saved choice, else the browser's colour scheme.
+  // Web mode: a ?theme= deep-link wins (headless capture / shared link), else a saved choice, else light.
   const urlTheme = new URLSearchParams(location.search).get('theme');
   const bootTheme: 'light' | 'dark' = (urlTheme === 'dark' || urlTheme === 'light')
     ? urlTheme
-    : (savedTheme() ?? (window.matchMedia?.('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'));
+    : (savedTheme() ?? 'light');
   applyHostContext({ theme: bootTheme });
   // One dashboard for every domain: the dropdown moves between All domains, a property and a
   // watched domain; a property also gets the sidebar actions (free jobs).

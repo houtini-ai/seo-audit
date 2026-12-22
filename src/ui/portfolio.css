@@ -36,7 +36,7 @@ button { cursor: pointer; }
 .sidebar-top {
   display: flex; align-items: center; gap: 10px;
   font-family: var(--font-mono); text-transform: uppercase; letter-spacing: 0.08em;
-  font-size: 13px; color: var(--text-primary);
+  font-size: 14px; color: var(--text-primary);
 }
 .wordmark-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--accent); display: inline-block; flex: 0 0 8px; }
 .nav { display: flex; flex-direction: column; gap: 4px; margin-top: 28px; }
@@ -48,7 +48,7 @@ button { cursor: pointer; }
 .nav-item.active { background: var(--bg-surface); color: var(--text-primary); border-color: var(--border-subtle); }
 .sidebar-bottom {
   margin-top: auto; border: 1px solid var(--border-subtle); background: var(--bg-surface);
-  border-radius: var(--radius-sm); padding: 10px; color: var(--text-muted); font-size: 12px; line-height: 1.45;
+  border-radius: var(--radius-sm); padding: 10px; color: var(--text-muted); font-size: 13px; line-height: 1.45;
 }
 .sidebar-bottom strong { color: var(--text-secondary); font-weight: 600; }
 

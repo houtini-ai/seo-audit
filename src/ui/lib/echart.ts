@@ -40,7 +40,7 @@ export function chartPalette(): ChartPalette {
     surface: cssVar('--bg-surface', '#ffffff'),
     success: cssVar('--intent-success', '#1f9d64'),
     danger: cssVar('--intent-danger', '#cf3742'),
-    warning: cssVar('--intent-warning', '#c9821a'),
+    warning: cssVar('--mark-warning', '#c9821a'),
     info: cssVar('--intent-info', '#3f8ecc'),
     categorical: Array.from({ length: 8 }, (_, i) => cssVar(`--chart-categorical-${i + 1}`, '#757c86')),
   };
@@ -54,10 +54,10 @@ export function axisDefaults(col: ChartPalette, opts: { numeric?: boolean } = {}
   return {
     axisLine: { lineStyle: { color: col.border } },
     axisLabel: {
-      color: col.axisText, fontSize: 10.5, fontFamily: monoFont(),
+      color: col.axisText, fontSize: 13, fontFamily: monoFont(),
       ...(opts.numeric ? { formatter: (v: number) => fmtAxis(v) } : {}),
     },
-    nameTextStyle: { color: col.axisText, fontSize: 11 },
+    nameTextStyle: { color: col.axisText, fontSize: 13 },
     splitLine: { lineStyle: { color: col.grid, type: 'solid' as const, width: 1 } },
   };
 }
@@ -70,7 +70,7 @@ export function tooltipDefaults(col: ChartPalette, trigger: 'axis' | 'item' = 'a
     transitionDuration: 0.18,
     backgroundColor: col.surface,
     borderColor: col.border,
-    textStyle: { color: col.text, fontSize: 12 },
+    textStyle: { color: col.text, fontSize: 13 },
     extraCssText: 'box-shadow: var(--shadow-sm); border-radius: 8px;',
   };
 }

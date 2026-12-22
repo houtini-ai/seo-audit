@@ -146,7 +146,7 @@ console.log('empty-state reasons');
 {
   const noRows = quickWinsEmptyReason({ hasGsc: true, plotted: 0, wins: 0 });
   ok(!/sync/i.test(noRows) && /50 impressions/.test(noRows) && /20 or better/.test(noRows), `GSC held, nothing qualifies: names the rule, never "sync Search Console" (${noRows})`);
-  ok(/Click Sync GSC/.test(quickWinsEmptyReason({ hasGsc: false, plotted: 0, wins: 0 })), 'no GSC at all: points to the Sync GSC button');
+  ok(/Click Sync search data/.test(quickWinsEmptyReason({ hasGsc: false, plotted: 0, wins: 0 })), 'no GSC at all: points to the Sync search data button');
   ok(/each of the 7 queries/.test(quickWinsEmptyReason({ hasGsc: true, plotted: 7, wins: 0 })), 'queries plotted but no win: says they click at the expected rate');
   ok(quickWinsEmptyReason({ hasGsc: true, plotted: 7, wins: 3 }) === null, 'with wins there is no empty state');
   const stored = trappedEmptyReason({ backlinkPages: 2, hasKey: false });

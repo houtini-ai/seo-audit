@@ -8,6 +8,21 @@ Each release is tagged `vX.Y.Z` on the release commit (tagging lapsed between 0.
 `package.json`, `server.json` (x2) and `mcpb/manifest.json`, retitle `[Unreleased]` here, commit as
 `chore(release): X.Y.Z`, `git tag -a vX.Y.Z -m "X.Y.Z - <headline>"`, push the tag, `npm publish`.
 
+## [Unreleased]
+
+### Changed
+- **The dashboard opens in light mode**, whatever the computer is set to. The moon button still switches to dark and is remembered.
+- **Larger text.** Text and tables are 14px and nothing is smaller than 13px (most of it was 12px), with taller table rows.
+- **Clearer words.** The action buttons say what they do ("Sync search data", "Check indexing", "Check AI access"), severities are written out in full, and domains show without the `sc-domain:` prefix.
+- **Colours mean one thing.** Priority bars take the colour of the worst issue, and a drop in clicks is amber or red, never blue.
+- **Site structure** lists the pages with no in-content links under the map, instead of stacking them on top of it.
+- **Phones.** The first column of a table stays put while the numbers scroll, a fading edge shows there is more, and chart legends no longer cover the chart.
+
+### Fixed
+- **Accessibility.** An automated scan of every tab found 509 low-contrast texts, headings out of order and pages with no main region. It now finds none, in light or dark.
+- The period buttons no longer show on Links and Content research, which never used them.
+- Two crawls on the same day are told apart by time.
+
 ## [1.2.1] — 2026-12-22
 
 ### Added

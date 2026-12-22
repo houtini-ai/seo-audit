@@ -94,15 +94,15 @@ export async function setupCrawl(ctx: CrawlCtx): Promise<void> {
       const fix = o.groups.flatMap(x => x.views.filter(v => v.tone === 'issue' && v.count).map(v => ({ g: x, v }))).sort((a, b) => b.v.count! - a.v.count!);
       const check = o.groups.flatMap(x => x.views.filter(v => v.tone === 'warn' && v.count).map(v => ({ g: x, v }))).sort((a, b) => b.v.count! - a.v.count!);
       const list = (l: typeof fix): string => `<div class="cx-bars">${l.map(({ g: x, v }) => barRow(v, l[0].v.count!, `${x.label}: ${v.label}`)).join('')}</div>`;
-      main.innerHTML = `<h3>What the crawl says to fix</h3><div class="hint">Counted on ${fmtNum(o.pages)} URLs crawled ${esc((o.crawledAt ?? '').slice(0, 10))}. Click one for the list. Issues &amp; fixes ranks these by the traffic at stake.</div>` +
+      main.innerHTML = `<h2>What the crawl says to fix</h2><div class="hint">Counted on ${fmtNum(o.pages)} URLs crawled ${esc((o.crawledAt ?? '').slice(0, 10))}. Click one for the list. Issues &amp; fixes ranks these by the traffic at stake.</div>` +
         (fix.length ? list(fix) : '<p class="muted">Nothing on the must-fix list.</p>') +
-        (check.length ? `<h4>Worth a look${check.length > 8 ? ` <span class="muted">- the 8 largest of ${check.length}</span>` : ''}</h4>${list(check.slice(0, 8))}` : '');
+        (check.length ? `<h3>Worth a look${check.length > 8 ? ` <span class="muted">- the 8 largest of ${check.length}</span>` : ''}</h3>${list(check.slice(0, 8))}` : '');
       wireBars();
       return;
     }
     const max = Math.max(...g.views.map(v => v.count ?? 0), 1);
     const first = g.views.find(v => v.id === viewId) ?? g.views.find(v => v.tone === 'issue' && v.count) ?? g.views.find(v => v.tone === 'warn' && v.count) ?? g.views.find(v => v.count);
-    main.innerHTML = `<h3>${esc(g.label)}</h3><div class="hint">${esc(g.about)}</div><div class="cx-bars">${g.views.map(v => barRow(v, max)).join('')}</div><div id="cxRows"></div>`;
+    main.innerHTML = `<h2>${esc(g.label)}</h2><div class="hint">${esc(g.about)}</div><div class="cx-bars">${g.views.map(v => barRow(v, max)).join('')}</div><div id="cxRows"></div>`;
     wireBars();
     if (first?.count) void rows(g, first); else { remember(g.id); document.getElementById('cxRows')!.innerHTML = ''; }
   };
@@ -133,7 +133,7 @@ export async function setupCrawl(ctx: CrawlCtx): Promise<void> {
     const site = promptTarget(ctx.siteUrl);
     // The first column of a page table is its URL; examples in the prompt come from the top of the list.
     const examples = r.rows.slice(0, 5).map(x => String(x[0]));
-    el.innerHTML = `<div class="cx-head"><h4 role="status">${esc(v.label)} <span class="muted">${fmtNum(r.total)}</span></h4><span class="cx-tools"><button type="button" class="link-btn" data-csv>Download CSV</button>` +
+    el.innerHTML = `<div class="cx-head"><h3 role="status">${esc(v.label)} <span class="muted">${fmtNum(r.total)}</span></h3><span class="cx-tools"><button type="button" class="link-btn" data-csv>Download CSV</button>` +
       (v.tone === 'info' ? '' : askButton(crawlViewPrompt(site, g.label, v.label, r.total, examples), 'Ask Claude to fix these')) + `</span></div>` +
       `<div class="findings-table cx-table"><table class="grid-virtual"><thead><tr>${r.columns.map(c => `<th${c.kind === 'num' ? ' class="num"' : ''}>${esc(c.label)}</th>`).join('')}</tr></thead><tbody>${body(r.rows)}</tbody></table></div><p class="muted fi-count"></p>`;
     let shown = r.rows.length;
