@@ -33,7 +33,7 @@ import { dataForSeoCredentials, optionalSecret } from './core/secrets.js';
  *     -e SAC_DASHBOARD_BIND=0.0.0.0 -e SAC_DASHBOARD_PORT=8788 -e SAC_DATA_DIR=/data \
  *     -v mcp-sac-data:/data \
  *     --entrypoint node houtini-seo-audit-local:latest dist/dashboard.js
- * then open http://127.0.0.1:8788/. DataForSEO creds (optional) enable the Content-research tab.
+ * then open http://127.0.0.1:8788/. DataForSEO creds (optional) enable Research.
  */
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -68,7 +68,7 @@ async function main(): Promise<void> {
     dataDir,
     uiHtml,
     report: siteUrl => writeA4Report(DATA_DIR, siteUrl, apiKeys(), PACKAGE_VERSION ?? '0.0.0'),
-    call: buildWebCallHandlers({ dataDir, apiKeys, jobs: { pick: pickJobs, all: () => [local, queue], deps: jobDeps, gsc: () => !!jobDeps.sync } }),
+    call: buildWebCallHandlers({ dataDir, apiKeys, dfs: () => dfs, jobs: { pick: pickJobs, all: () => [local, queue], deps: jobDeps, gsc: () => !!jobDeps.sync } }),
     ...(process.env.SAC_DASHBOARD_PORT ? { port: Number(process.env.SAC_DASHBOARD_PORT) } : {}),
   });
   // Never stdout — parity with the MCP's stdio rule (and harmless here). Log the reachable URL.

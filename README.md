@@ -221,6 +221,8 @@ Everything above works with just your Search Console data. But GSC can only desc
 
 It unlocks the competitive layer: the organic visibility overview for any domain, any site's top pages and ranked keywords (including which of them show an **AI Overview**), the content gap, topic gaps, search intent, lab Core Web Vitals and backlinks. It also drives **content recon** - `recon_targets` pulls the live Google SERP for a losing page, reads whether the AI Overview cites you, and tells you *why* you're behind. The full workflows and setup: [competitive.md](manual/competitive.md).
 
+It also runs **Research** in the browser dashboard: look up any keyword or site, compare your keywords with up to four competitors, save the ones worth having, group them by shared Google results and give each group a page. Every lookup shows its price first and nothing is spent until you click it. The topic map and your saved results are free.
+
 It also powers the **portfolio**: one table across your owned properties and any domains you watch. Organic keywords and traffic, referring domains, Domain Rank and AI mentions (Google AI Overviews + ChatGPT) sit next to your measured Search Console clicks and audit health, with a "needs attention" tab and a per-domain overview. Every figure says whether it was measured or estimated, and refreshes quote their cost before anything is spent (8 domains on the weekly tier cost $0.22 on a live run). The detail: [portfolio.md](manual/portfolio.md).
 
 One more thing DataForSEO unlocks gets a section of its own, because the link work has a second, optional service behind it.

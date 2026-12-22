@@ -16,6 +16,8 @@ import path from 'node:path';
 import Database from 'better-sqlite3';
 import { PACKAGE_VERSION, pinnedPackage } from './version.js';
 import { hiddenProperties } from './hiddenProperties.js';
+import { RESEARCH_DB } from './research/store.js';
+import { PAID_CALLS } from './research/types.js';
 
 /**
  * Local dashboard webserver — the "Phase 2" delivery surface. Serves the built dashboard
@@ -116,7 +118,7 @@ export function containerDashboardNote(siteUrl?: string, containerUrl?: string |
   return `Running in a container: this link only works inside it${inner}. Run the dashboard sidecar on the same data volume, then open ${open}. Replace ${VOLUME_PLACEHOLDER} with the volume this MCP server mounts at /data (a process inside the container can't see its name):\n${dashboardSidecarCmd()}\nOr run get_dashboard${target} to see the dashboard in chat.`;
 }
 
-const CACHE_DBS = new Set(['dataforseo-cache.db', '_portfolio.db', '_jobs.db', '_sources.db']);
+const CACHE_DBS = new Set(['dataforseo-cache.db', '_portfolio.db', '_jobs.db', '_sources.db', RESEARCH_DB]);
 
 /**
  * Is this a Search Console property name? GSC names a property `sc-domain:x.com` or a URL prefix
@@ -242,6 +244,7 @@ export async function startDashboardServer(opts: WebServerOptions): Promise<{ ur
         return serve({ siteUrl: '', view: 'domains' });
       }
 
+      if (req.method === 'GET' && route === '/research') return serve({ siteUrl: '', view: 'research', forSite: u.searchParams.get('siteUrl') ?? undefined });
       if (req.method === 'GET' && route === '/settings') return serve({ siteUrl: '', view: 'settings', forSite: u.searchParams.get('siteUrl') ?? undefined });
 
       if (req.method === 'GET' && route === '/api/identity') {
@@ -298,6 +301,8 @@ export async function startDashboardServer(opts: WebServerOptions): Promise<{ ur
         const origin = req.headers.origin;
         if (origin && !isLocalOrigin(origin)) return json(res, 403, { error: 'forbidden origin' });
         const body = JSON.parse((await readBody(req)) || '{}') as { name?: string; arguments?: Record<string, unknown> };
+        // A paid call must prove it comes from this dashboard's page: no Origin, no spending.
+        if (!origin && PAID_CALLS.has(String(body.name))) return json(res, 403, { error: 'forbidden origin' });
         // Own properties only: `constructor`, `toString` and the rest of the prototype chain are not handlers.
         const handler = typeof body.name === 'string' && Object.hasOwn(opts.call, body.name) ? opts.call[body.name] : undefined;
         if (!handler) return json(res, 404, { error: `unknown tool ${body.name ?? ''}` });
