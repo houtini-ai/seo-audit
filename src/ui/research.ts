@@ -10,7 +10,7 @@ import { toast } from './lib/host-io.js';
 import { askChip, askClaudePrompt } from './askClaude.js';
 import { cellText, drawTable } from './result-table.js';
 import type { Payload, ResultTable } from '../core/research/types.js';
-import type { Field, PlanLine } from '../core/research/views.js';
+import type { Field, PlanLine } from '../core/research/base.js';
 import type { ListView } from '../core/research/lists.js';
 import type { ListRow, SavedResult } from '../core/research/store.js';
 
@@ -134,13 +134,13 @@ export async function showResearch(ctx: ResearchCtx): Promise<void> {
       if (f.kind === 'lines') return `<div class="sp-field"><label for="${id}">${esc(f.label)}</label><textarea class="field-in" id="${id}" rows="4" placeholder="${esc(f.example)}">${esc((val ?? []).join('\n'))}</textarea></div>`;
       return `<div class="sp-field"><label for="${id}">${esc(f.label)}</label><input class="field-in" id="${id}" value="${esc(String(val ?? ''))}" placeholder="${esc(f.example)}" autocomplete="off"${f.what === 'domain' ? ' list="rDomains"' : ''}></div>`;
     };
-    form.innerHTML = `<h2>${esc(v.question)}</h2><form class="sp-form"><div class="sp-grid r-form">${v.fields.map(field).join('')}${siteField(v.needsSite, start.siteUrl ?? '')}${v.needsSite ? '' : countryField(start.locationCode)}</div>
+    form.innerHTML = `<h2>${esc(v.question)}</h2><form class="sp-form"><div class="sp-grid r-form">${v.fields.map(field).join('')}${siteField(v.needsSite, start.siteUrl ?? '')}${v.free ? '' : countryField(start.locationCode)}</div>
       <datalist id="rDomains">${[...new Set([...home.sites.flatMap(x => [x.domain, ...x.competitors]), ...home.watched])].map(d => `<option value="${esc(d)}">`).join('')}</datalist>
       <div class="sp-foot"><button class="btn-primary">${v.free ? 'Build it' : 'Check the price'}</button><span class="muted">${v.free ? 'Free: it reads data you already hold.' : 'Nothing is spent until you agree to the price.'}</span></div></form><div class="r-quote" aria-live="polite"></div>`;
     const quoteEl = form.querySelector<HTMLElement>('.r-quote')!;
     const read = (): Input => {
       const el = (id: string): HTMLInputElement => form.querySelector<HTMLInputElement>(`#${id}`)!;
-      const i: Input = { siteUrl: el('rSite').value || null, ...(v.needsSite ? {} : { locationCode: Number(el('rCountry').value) }) };
+      const i: Input = { siteUrl: el('rSite').value || null, ...(v.free ? {} : { locationCode: Number(el('rCountry').value) }) };
       for (const f of v.fields) { const x = el(`rf-${f.id}`); i[f.id] = f.kind === 'tick' ? x.checked : f.kind === 'lines' ? x.value.split(/[\n,]/) : x.value; }
       return i;
     };

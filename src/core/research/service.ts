@@ -15,7 +15,8 @@ import { addKeywords, editList, groupBy, groupByWords, listKeywords, listView, s
 import { everywhere, likeness, topIds, type SerpPage } from './serp.js';
 import { ResearchStore, type KeywordMetrics } from './store.js';
 import { languageFor, type Payload } from './types.js';
-import { fetchMetrics, getSerp, keywordData, metricsPrice, plainSerpPrice, VIEWS, type Ask, type PlanLine, type RunCtx, type View } from './views.js';
+import { fetchMetrics, getSerp, keywordData, metricsPrice, plainSerpPrice, type Ask, type PlanLine, type RunCtx, type View } from './base.js';
+import { VIEWS } from './views.js';
 
 /**
  * Research from the browser. Nothing paid runs without a quote the user has seen: `research_quote`

@@ -11,6 +11,8 @@ Each release is tagged `vX.Y.Z` on the release commit (tagging lapsed between 0.
 ## [Unreleased]
 
 ### Added
+- **Features to win.** In Research: which AI Overviews, videos, product grids, forum threads and other features show for the keywords you rank for, who has them, which suit your kind of site, and what your page is missing. It also counts markup for features Google has ended.
+- **Clicks by result type** (job listings, review stars, videos...) arrive with each Search Console sync, back to the start of Google's 16 months. Free.
 - **Research.** A new section of the dashboard for any keyword or site, whether or not it is yours: keyword overview, keyword ideas, questions, results page, keyword gap, domain overview, competitors, top pages and topic map. Each shows its price before it runs, and every answer is saved and opens again for free.
 - **Keyword lists.** Save keywords from any result, group them by shared Google results or by wording, and give each group the page that should answer it: one of yours, or a new one. Tags, fresh figures, CSV and an outline prompt for Claude.
 - **Site profile.** In Settings, say what kind of site it is, its brand names, competitors, countries and topics. The type is suggested from the crawled pages. Searches with your brand names count as branded, and audits leave out checks made for other kinds of site.
