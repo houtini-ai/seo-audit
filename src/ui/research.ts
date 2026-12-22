@@ -13,12 +13,13 @@ import type { Payload, ResultTable } from '../core/research/types.js';
 import type { Field, PlanLine } from '../core/research/base.js';
 import type { ListView } from '../core/research/lists.js';
 import type { ListRow, SavedResult } from '../core/research/store.js';
+import type { Contact, OutreachList } from '../core/research/outreach.js';
 
 type Call = (name: string, args: Record<string, unknown>) => Promise<any>;
 type Input = Record<string, any>;
 interface ViewInfo { id: string; label: string; question: string; group: string; fields: Field[]; free: boolean; needsSite: boolean }
 interface Site { siteUrl: string; domain: string; locationCode: number; competitors: string[]; topics: string[] }
-interface Home { views: ViewInfo[]; countries: { code: number; label: string }[]; sites: Site[]; watched: string[]; recent: SavedResult[]; lists: (ListRow & { keywords: number; clusters: number })[]; connected: boolean; budget: { cap: number | null; spent: number } }
+interface Home { views: ViewInfo[]; countries: { code: number; label: string }[]; sites: Site[]; watched: string[]; recent: SavedResult[]; lists: (ListRow & { keywords: number; clusters: number })[]; outreach: OutreachList[]; connected: boolean; budget: { cap: number | null; spent: number } }
 interface Quote { quoteId: string; usd: number; lines: PlanLine[]; budget: Home['budget']; connected: boolean; seconds?: number }
 export interface ResearchCtx { root: HTMLElement; call: Call; downloadCsv: (name: string, rows: unknown[][]) => Promise<void>; setTitle: (t: string) => void; forSite?: string }
 
@@ -59,7 +60,7 @@ export async function showResearch(ctx: ResearchCtx): Promise<void> {
   const drawNav = (active: string): void => {
     if (!nav) return;
     nav.hidden = false;
-    nav.innerHTML = [...home.views.map(v => ({ id: v.id, label: v.label, href: href({ view: v.id }) })), { id: 'lists', label: 'Saved lists', href: href({ view: 'lists' }) }]
+    nav.innerHTML = [...home.views.map(v => ({ id: v.id, label: v.label, href: href({ view: v.id }) })), { id: 'lists', label: 'Saved lists', href: href({ view: 'lists' }) }, { id: 'outreach', label: 'Outreach lists', href: href({ view: 'outreach' }) }]
       .map(v => `<a class="nav-item nav-sub${v.id === active ? ' active' : ''}" href="${v.href}"${v.id === active ? ' aria-current="page"' : ''}>${esc(v.label)}</a>`).join('');
     nav.querySelector('.active')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   };
@@ -70,7 +71,9 @@ export async function showResearch(ctx: ResearchCtx): Promise<void> {
     const q = new URLSearchParams(location.search), v = home.views.find(x => x.id === q.get('view'));
     window.scrollTo(0, 0);
     if (q.get('list')) void openList(Number(q.get('list')));
+    else if (q.get('outreach')) void openOutreach(Number(q.get('outreach')));
     else if (q.get('view') === 'lists') lists();
+    else if (q.get('view') === 'outreach') outreach();
     else if (v) void openView(v, q);
     else landing();
   }
@@ -85,7 +88,7 @@ export async function showResearch(ctx: ResearchCtx): Promise<void> {
     root.innerHTML = `${home.connected ? '' : `<div class="chart-card"><h2>Connect DataForSEO to run new research</h2><div class="hint">Saved results, lists and the topic map work without it.</div>${askChip('Help me connect DataForSEO to SEO Audit Console', 'Ask Claude:')}</div>`}
       <div class="chart-card"><h2>Look something up</h2><div class="hint">Any keyword or site, whether or not it is yours. You see the price before anything runs, and every answer is saved.</div>
         <form class="r-quick"><input class="field-in" aria-label="A keyword or a domain" placeholder="A keyword, or a domain such as example.com" autofocus><button class="btn-primary">Look up</button></form></div>
-      ${groups.map(g => `<h2 class="r-group">${esc(g)}</h2><div class="r-cards">${[...home.views.filter(v => v.group === g).map(v => ({ href: href({ view: v.id }), label: v.label, q: v.question, free: v.free })), ...(g === 'Your plan' ? [{ href: href({ view: 'lists' }), label: 'Saved lists', q: 'What am I working on?', free: true }] : [])]
+      ${groups.map(g => `<h2 class="r-group">${esc(g)}</h2><div class="r-cards">${[...home.views.filter(v => v.group === g).map(v => ({ href: href({ view: v.id }), label: v.label, q: v.question, free: v.free })), ...(g === 'Your plan' ? [{ href: href({ view: 'lists' }), label: 'Saved lists', q: 'What am I working on?', free: true }, { href: href({ view: 'outreach' }), label: 'Outreach lists', q: 'Who do I want to contact, and why?', free: true }] : [])]
         .map(v => `<a class="r-card" href="${v.href}"><b>${esc(v.label)}</b><span>${esc(v.q)}</span>${v.free ? '<em>Free</em>' : ''}</a>`).join('')}</div>`).join('')}
       <div class="chart-card"><h2>Saved lists</h2>${listTable()}</div>
       <div class="chart-card"><h2>Recent research</h2>${home.recent.length ? `<div class="findings-table"><table><thead><tr><th>Looked up</th><th>View</th><th>Date</th><th class="num">Cost</th></tr></thead><tbody>${home.recent.map(r => `<tr><td><a class="r-link" href="${href({ view: r.view, id: r.id })}">${esc(r.title)}</a></td><td>${esc(home.views.find(v => v.id === r.view)?.label ?? r.view)}</td><td>${fmtDate(r.createdAt)}</td><td class="num">${r.costUsd ? `$${r.costUsd.toFixed(3)}` : 'Free'}</td></tr>`).join('')}</tbody></table></div>` : '<p class="muted">Nothing yet.</p>'}</div>`;
@@ -107,6 +110,39 @@ export async function showResearch(ctx: ResearchCtx): Promise<void> {
       void call('research_list_add', { name: get('nlName'), siteUrl: get('rSite') || null, locationCode: Number(get('rCountry')), keywords: get('nlKw').split(/\n/).map(x => x.trim()).filter(Boolean) })
         .then(async r => { await refreshHome(); go(href({ list: r.listId })); }).catch(err => { f.querySelector('.set-error')!.textContent = errText(err); });
     };
+  }
+
+  // ── Outreach lists ──
+  function outreach(): void {
+    setTitle('Outreach lists'); drawNav('outreach');
+    root.innerHTML = `<div class="chart-card"><h2>Outreach lists</h2><div class="hint">Sites, podcasts, channels and communities you may want to contact. Nothing is ever sent from here.</div>${home.outreach.length
+      ? `<div class="findings-table"><table><thead><tr><th>List</th><th class="num">Contacts</th><th class="num">Still to contact</th><th>Changed</th></tr></thead><tbody>${home.outreach.map(l => `<tr><td><a class="r-link" href="${href({ outreach: l.id })}">${esc(l.name)}</a></td><td class="num">${fmtNum(l.contacts)}</td><td class="num">${fmtNum(l.toContact)}</td><td>${fmtDate(l.updatedAt)}</td></tr>`).join('')}</tbody></table></div>`
+      : `<p class="muted">None yet. Open <a class="r-link" href="${href({ view: 'audience' })}">Audience</a>, study a topic, tick the rows you like and save them to a list.</p>`}</div>`;
+  }
+  async function openOutreach(id: number): Promise<void> {
+    const my = ++turn;
+    setTitle('Outreach list'); drawNav('outreach');
+    root.innerHTML = '<div class="state">Loading...</div>';
+    try { const d = await call('outreach_list', { id }); if (my === turn) drawOutreach(d); } catch (e) { root.innerHTML = `<div class="state error-state">${esc(errText(e))}</div>`; }
+  }
+  function drawOutreach(d: { list: OutreachList; contacts: Contact[]; statuses: string[] }): void {
+    const my = turn, l = d.list, c = d.contacts;
+    setTitle(l.name);
+    const edit = async (e: object, redraw = true): Promise<void> => { try { const n = await call('outreach_edit', { id: l.id, edit: e }); await refreshHome(); if (my === turn && redraw) drawOutreach(n); } catch (err) { toast(errText(err), 'warn'); } };
+    const url = (u: string | null, t: string): string => (u && /^https?:/.test(u) ? `<a href="${esc(u)}" target="_blank" rel="noopener">${esc(t)}</a>` : '<span class="cell-null">-</span>');
+    const next = c.filter(x => x.status === d.statuses[0]).slice(0, 5);
+    root.innerHTML = `<div class="r-head"><div><h2>${esc(l.name)}</h2><span class="muted">${fmtNum(c.length)} ${c.length === 1 ? 'contact' : 'contacts'}, changed ${fmtDate(l.updatedAt)}</span></div><div class="r-go"><button type="button" class="btn" data-rename>Rename</button><button type="button" class="btn" data-del>Delete list</button></div></div>
+      ${next.length ? `<div class="chart-card"><h2>Write to them</h2><div class="hint">Claude drafts, you check and send. Nothing is sent from here.</div>${askChip(`Draft a short, personal first message to each of these, one at a time, for me to check and send myself. Read their site first and say why it fits them. Do not guess an email address or a name. ${next.map(x => `${x.name} (${x.kind}${x.link ? `, ${x.link}` : ''}): ${x.why}`).join(' | ')}`, 'Ask Claude:')}</div>` : ''}
+      <div class="chart-card"><div class="rt-tools"><button type="button" class="link-btn rt-csv">Download CSV</button></div>${c.length ? `<div class="findings-table r-groups"><table><thead><tr><th>Name</th><th>Kind</th><th>Status</th><th>Why</th><th>Contact page</th><th>Your note</th><th data-nosort></th></tr></thead><tbody>${c.map(x => `<tr data-c="${x.id}"><td>${x.link ? url(x.link, x.name) : esc(x.name)}</td><td>${esc(x.kind)}</td><td><select class="field-in" aria-label="Status of ${esc(x.name)}">${d.statuses.map(s => `<option${s === x.status ? ' selected' : ''}>${esc(s)}</option>`).join('')}</select></td><td class="rt-long">${esc(x.why)}</td><td>${url(x.contact, 'Open')}</td><td><input class="field-in" aria-label="Note on ${esc(x.name)}" maxlength="500" value="${esc(x.note)}"></td><td><button type="button" class="link-btn" data-rm aria-label="Remove ${esc(x.name)}">Remove</button></td></tr>`).join('')}</tbody></table></div>` : '<p class="muted">This list is empty.</p>'}</div>`;
+    root.querySelectorAll<HTMLElement>('tr[data-c]').forEach(tr => {
+      const cid = Number(tr.dataset.c), who = c.find(x => x.id === cid)!;
+      tr.querySelector('select')!.onchange = e => void edit({ status: { id: cid, to: (e.target as HTMLSelectElement).value } });
+      tr.querySelector('input')!.onchange = e => { who.note = (e.target as HTMLInputElement).value; void edit({ note: { id: cid, to: who.note } }, false); };
+      tr.querySelector<HTMLButtonElement>('[data-rm]')!.onclick = () => { if (window.confirm(`Remove ${who.name} from this list?`)) void edit({ remove: [cid] }); };
+    });
+    root.querySelector<HTMLButtonElement>('.rt-csv')!.onclick = () => void ctx.downloadCsv(`${l.name.toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 60) || 'outreach'}.csv`, [['Name', 'Kind', 'Status', 'Why', 'Link', 'Contact page', 'Your note', 'Added'], ...c.map(x => [x.name, x.kind, x.status, x.why, x.link, x.contact, x.note, x.addedAt.slice(0, 10)])]);
+    root.querySelector<HTMLButtonElement>('[data-rename]')!.onclick = () => { const n = window.prompt('Name of the list', l.name); if (n?.trim()) void edit({ rename: n }); };
+    root.querySelector<HTMLButtonElement>('[data-del]')!.onclick = () => { if (window.confirm(`Delete "${l.name}" and its ${c.length} contacts? This cannot be undone.`)) void call('outreach_delete', { id: l.id }).then(async () => { await refreshHome(); go(href({ view: 'outreach' })); }).catch(e => toast(errText(e), 'warn')); };
   }
 
   // ── A view: form, price, run, result ──
@@ -131,7 +167,7 @@ export async function showResearch(ctx: ResearchCtx): Promise<void> {
       const id = `rf-${f.id}`, val = start[f.id], help = f.kind !== 'text' && f.kind !== 'lines' && f.help ? `<span class="sp-help">${esc(f.help)}</span>` : '';
       if (f.kind === 'tick') return `<div class="sp-field r-tick"><label><input type="checkbox" id="${id}"${(val ?? f.on) ? ' checked' : ''}> ${esc(f.label)}</label>${help}</div>`;
       if (f.kind === 'choice') return `<div class="sp-field"><label for="${id}">${esc(f.label)}</label><select class="field-in" id="${id}">${f.options.map(o => `<option value="${o.value}"${String(val) === o.value ? ' selected' : ''}>${esc(o.label)}</option>`).join('')}</select>${help}</div>`;
-      if (f.kind === 'lines') return `<div class="sp-field"><label for="${id}">${esc(f.label)}</label><textarea class="field-in" id="${id}" rows="4" placeholder="${esc(f.example)}">${esc((val ?? []).join('\n'))}</textarea></div>`;
+      if (f.kind === 'lines') return `<div class="sp-field"><label for="${id}">${esc(f.label)}</label><textarea class="field-in" id="${id}" rows="4" placeholder="${esc(f.example)}">${esc((val ?? []).join('\n'))}</textarea>${f.suggest ? '<div class="r-suggest"><button type="button" class="btn" data-suggest>Suggest searches</button><div class="r-sq" aria-live="polite"></div></div>' : ''}</div>`;
       return `<div class="sp-field"><label for="${id}">${esc(f.label)}</label><input class="field-in" id="${id}" value="${esc(String(val ?? ''))}" placeholder="${esc(f.example)}" autocomplete="off"${f.what === 'domain' ? ' list="rDomains"' : ''}></div>`;
     };
     form.innerHTML = `<h2>${esc(v.question)}</h2><form class="sp-form"><div class="sp-grid r-form">${v.fields.map(field).join('')}${siteField(v.needsSite, start.siteUrl ?? '')}${v.free ? '' : countryField(start.locationCode)}</div>
@@ -155,6 +191,22 @@ export async function showResearch(ctx: ResearchCtx): Promise<void> {
       if (d && v.id !== 'domain' && (!d.value || d.value === before?.domain)) d.value = now.domain;
       if (r && (!r.value.trim() || r.value.trim() === before?.competitors.slice(0, 4).join('\n'))) r.value = now.competitors.slice(0, 4).join('\n');
     });
+    const sug = form.querySelector<HTMLButtonElement>('[data-suggest]');
+    if (sug) {
+      const box = sug.closest('.sp-field')!.querySelector('textarea')!, sq = sug.closest<HTMLElement>('.r-suggest')!.querySelector<HTMLElement>('.r-sq')!;
+      const put = (l: string[]): number => { const had = box.value.split('\n').map(x => x.trim()).filter(Boolean), add = l.filter(x => !had.some(h => h.toLowerCase() === x.toLowerCase())).slice(0, Math.max(0, 40 - had.length)); box.value = [...had, ...add].join('\n'); quoteEl.innerHTML = ''; return add.length; };
+      sug.onclick = async () => {
+        sug.disabled = true; sq.innerHTML = '<p class="muted">Looking...</p>';
+        try {
+          const i = read(), r = await call('research_suggest', { input: i });
+          if (my !== turn) return;
+          const n = put(r.lines), told = document.createElement('p'), paid = document.createElement('div'); told.className = 'muted';
+          told.textContent = `${n ? `${n} added from your own Search Console. ` : i.siteUrl ? 'Your Search Console has none about this yet. ' : ''}Take out any that are about something else.`;
+          sq.replaceChildren(told, paid); sq.insertAdjacentHTML('beforeend', askChip(`List 25 different Google searches made by people interested in "${String(i.topic)}". One per line, no numbers, so I can paste them into Research.`, 'Or ask Claude:'));
+          if (r.more.connected) showQuote(paid, r.more, async p => { const a = put((p as { lines?: string[] }).lines ?? []); paid.innerHTML = `<p class="muted">${a} more added.</p>`; }, () => my === turn);
+        } catch (e) { sq.innerHTML = `<p class="set-error" role="alert">${esc(errText(e))}</p>`; } finally { sug.disabled = false; }
+      };
+    }
     form.querySelector('form')!.addEventListener('input', () => { quoteEl.innerHTML = ''; }); // a price for other settings is no price
     const ask = async (fresh: boolean): Promise<void> => {
       quoteEl.innerHTML = '<p class="muted">Working out the price...</p>';
@@ -169,7 +221,7 @@ export async function showResearch(ctx: ResearchCtx): Promise<void> {
     form.querySelector('form')!.onsubmit = e => { e.preventDefault(); void ask(false); };
     if (saved) drawResult(out, v, saved, () => { window.scrollTo({ top: 0, behavior: 'smooth' }); void ask(true); });
     else if (!q.get('id')) form.querySelector<HTMLInputElement>('.r-form input')?.focus();
-    if (q.get('from') === 'map' || (v.free && stored && !saved && !q.get('id'))) void ask(false);
+    if (q.get('from') === 'map' || (v.free && stored && !saved && !q.get('id') && !v.fields.some(f => f.kind === 'choice' && f.saved))) void ask(false);
   }
 
   /** The price, what it is for, and the one button that spends it. */
@@ -231,7 +283,7 @@ export async function showResearch(ctx: ResearchCtx): Promise<void> {
       drawTable(out.querySelector<HTMLElement>('#rTable')!, t, {
         href: link, facetValue, downloadCsv: ctx.downloadCsv, csvName: `${v.id}-${r.title}-${t.id}`.toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 80),
         ...(t.opens ? { onOpen: (x: string) => show(t.opens!.table, x) } : {}),
-        ...(t.keywords ? { bar: saveBar(t, r) } : t.domains ? { bar: rivalBar(t, r) } : {}),
+        ...(t.keywords ? { bar: saveBar(t, r) } : t.domains ? { bar: rivalBar(t, r) } : t.contacts ? { bar: contactBar(t, r) } : {}),
       });
     };
     out.querySelectorAll<HTMLElement>('.r-tab').forEach(b => { b.onclick = () => show(b.dataset.t!); });
@@ -275,6 +327,28 @@ export async function showResearch(ctx: ResearchCtx): Promise<void> {
       bar.querySelector<HTMLButtonElement>('[data-gap]')!.onclick = () => { const p = picked(); if (p.length > 4) { toast('Choose up to 4 sites to compare.', 'warn'); return; } go(href({ view: 'gap', domain: r.title, rivals: p.join(',') })); };
       const keep = bar.querySelector<HTMLButtonElement>('[data-keep]'), s = home.sites.find(x => x.domain === r.title);
       if (keep && s) keep.onclick = () => void call('save_site_profile', { siteUrl: s.siteUrl, profile: { competitors: [...new Set([...s.competitors, ...picked()])] } }).then(async () => { await refreshHome(); toast(`Added to the profile of ${s.domain}.`); }).catch(e => toast(errText(e), 'warn'));
+    },
+  });
+
+  let lastOutreach = 0; // the list saved to last, so the next table goes to the same one
+  const contactBar = (t: ResultTable, r: SavedResult & { input: Input }): ReturnType<typeof saveBar> => ({
+    html: `<select class="field-in" aria-label="Save to"><option value="">New outreach list</option>${home.outreach.map(l => `<option value="${l.id}">${esc(l.name)}</option>`).join('')}</select><input class="field-in" aria-label="Name of the new list" maxlength="100" value="${esc(r.title.slice(0, 100))}"><button type="button" class="btn-primary">Save to outreach list</button>`,
+    wire: (bar, ticked) => {
+      const sel = bar.querySelector('select')!, name = bar.querySelector('input')!, b = bar.querySelector('button')!;
+      sel.onchange = () => { name.hidden = !!sel.value; };
+      if (home.outreach.some(l => l.id === lastOutreach)) { sel.value = String(lastOutreach); name.hidden = true; }
+      b.onclick = () => {
+        b.disabled = true;
+        void call('outreach_add', { names: ticked().map(x => String(x[0])), resultId: r.id, table: t.id, ...(sel.value ? { listId: Number(sel.value) } : { name: name.value }) }).then(async x => {
+          toast(`${fmtNum(x.added)} saved to ${x.name}${x.already ? ` (${x.already} were already there)` : ''}.`);
+          await refreshHome();
+          sel.innerHTML = `<option value="">New outreach list</option>${home.outreach.map(l => `<option value="${l.id}">${esc(l.name)}</option>`).join('')}`;
+          sel.value = String(lastOutreach = x.listId); name.hidden = true; b.disabled = false;
+          let open = bar.querySelector<HTMLAnchorElement>('.r-link');
+          if (!open) { open = document.createElement('a'); open.className = 'r-link'; bar.appendChild(open); }
+          open.href = href({ outreach: x.listId }); open.textContent = `Open ${x.name}`;
+        }).catch(e => { b.disabled = false; toast(errText(e), 'warn'); });
+      };
     },
   });
 

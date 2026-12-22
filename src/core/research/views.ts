@@ -15,6 +15,7 @@ import { aigaps, followups } from './aigaps.js';
 import { facts } from './facts.js';
 import { features } from './features.js';
 import { aipages } from './aipages.js';
+import { audience, compareAudiences } from './audience.js';
 import { next } from './next.js';
 import { type SerpPage } from './serp.js';
 
@@ -351,4 +352,4 @@ const topics: View = {
   },
 };
 
-export const VIEWS: View[] = [overview, ideas, questions, serp, gap, features, domain, competitors, pages, topics, next, facts, aipages, followups, aigaps];
+export const VIEWS: View[] = [overview, ideas, questions, serp, gap, features, domain, competitors, pages, topics, audience, compareAudiences, next, facts, aipages, followups, aigaps];

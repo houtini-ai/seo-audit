@@ -16,6 +16,8 @@ import { SOURCES, sourceDef, type SourceDef, type SourceId } from './registry.js
 /** One honest name for every free service: the product, its version and a page that explains it. Never the user. */
 export const SOURCE_USER_AGENT = `seo-audit-console/${PACKAGE_VERSION ?? '0'} (+https://github.com/houtini-ai/seo-audit)`;
 
+const onHost = (def: SourceDef, url: string): boolean => { const h = new URL(url).hostname; return h === def.host || !!def.also?.test(h); };
+
 export const SOURCES_DB = '_sources.db';
 /** A wait this short is sat out inside the request; a longer one is reported instead. */
 const MAX_WAIT_MS = 10_000;
@@ -151,7 +153,7 @@ export class SourceClient {
   /** A stored answer when it is fresh, else one spaced request. An old answer stands in when the service can't be asked. */
   async get(id: SourceId, url: string, accept = '*/*'): Promise<SourceReply> {
     const def = sourceDef(id);
-    if (new URL(url).hostname !== def.host) throw new Error(`${def.name} is only read from ${def.host}`);
+    if (!onHost(def, url)) throw new Error(`${def.name} is only read from ${def.host}`);
     this.assertOn(id);
     const old = this.cached(id, url);
     if (old && this.now() - parseSqliteUtc(old.fetched_at) < def.cacheDays * 86400_000) return { body: old.body, fetchedAt: old.fetched_at, cached: true, stale: false };
@@ -226,7 +228,7 @@ export class SourceClient {
    */
   async fetch(id: SourceId, url: string, init: RequestInit = {}, fetchImpl: typeof fetch = this.fetchImpl): Promise<Response> {
     const def = sourceDef(id);
-    if (new URL(url).hostname !== def.host) throw new Error(`${def.name} is only read from ${def.host}`);
+    if (!onHost(def, url)) throw new Error(`${def.name} is only read from ${def.host}`);
     return this.inTurn(def.host, () => this.request(def, url, init, fetchImpl));
   }
 
