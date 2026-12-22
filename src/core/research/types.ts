@@ -1,0 +1,40 @@
+/*! SEO Audit Console. Copyright (c) 2024-2026 Houtini Ltd. All rights reserved, except as granted in LICENSE.
+ *  Licensed under the Houtini Single User Licence: see LICENSE, or https://github.com/houtini-ai/seo-audit
+ *  SPDX-License-Identifier: LicenseRef-Houtini-SUL-1.0
+ */
+
+/** What a Research view gives back: shared by the server, the page and the CSV. */
+export type Cell = string | number | null;
+export type ColumnKind = 'keyword' | 'text' | 'num' | 'money' | 'pct' | 'change' | 'position' | 'url' | 'domain';
+export interface Column { key: string; label: string; kind: ColumnKind }
+export interface ResultTable {
+  id: string; label: string; about?: string; columns: Column[]; rows: Cell[][];
+  /** The rows' keywords can be saved to a list. */
+  keywords?: true;
+  /** The rows' sites can be compared or saved as competitors. */
+  domains?: true;
+  /** A column whose values split the table, offered as a filter. */
+  facet?: string;
+  /** Clicking a row's first cell shows another table filtered to it. */
+  opens?: { table: string; column: string };
+  /** What an empty table means. */
+  empty?: string;
+}
+export interface Fact { label: string; value: Cell; kind: ColumnKind; note?: string }
+export interface Payload {
+  verdict?: string | null;
+  facts: Fact[];
+  charts: { label: string; points: { x: string; y: number }[] }[];
+  tables: ResultTable[];
+  /** "People also ask", each question under the one that opened it. */
+  tree?: { question: string; after: string | null }[];
+  notes: string[];
+}
+/** Calls that can spend money: refused unless the browser proves the request came from this dashboard's own page. */
+export const PAID_CALLS: ReadonlySet<string> = new Set(['research_run']);
+export const DASH_NOTE = 'A dash means not measured, never zero.';
+export const AUTHORITY_NOTE = "Site rank is DataForSEO's 0-100 measure of a site's backlinks. It is not a Google score.";
+
+/** The language DataForSEO is asked in, by country. English where a country isn't listed. */
+const LANGUAGE: Record<number, string> = { 2276: 'de', 2040: 'de', 2756: 'de', 2250: 'fr', 2724: 'es', 2484: 'es', 2380: 'it', 2528: 'nl', 2056: 'nl', 2752: 'sv', 2578: 'nb', 2208: 'da', 2246: 'fi', 2616: 'pl', 2620: 'pt', 2076: 'pt', 2392: 'ja' };
+export const languageFor = (locationCode: number): string => LANGUAGE[locationCode] ?? 'en';

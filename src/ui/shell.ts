@@ -6,16 +6,17 @@
 // The browser dashboard's shell: one app for every domain. The domain dropdown moves between
 // "All domains" (the domains table), a property's dashboard, and a watched domain's overview; the
 // sidebar actions start free jobs (crawl, Search Console sync, URL inspection, audit, agent
-// readiness) and show their progress. Paid DataForSEO work is never started here: from chat only,
-// where it is quoted first.
+// readiness) and show their progress. Paid DataForSEO work starts in one place only, Research, after
+// its price is shown; everything else paid runs from chat, where it is quoted first.
 import { esc } from './lib/h.js';
 import { domainPickerOptions, pickerHref, type DomainPickerLists } from '../core/domainPicker.js';
 import { mountPortfolio, refreshPortfolioView } from './portfolio-view.js';
 import { renderDomainOverview } from './portfolio-domain.js';
 import { showSettings } from './settings.js';
+import { showResearch } from './research.js';
 
 export type CallServer = (name: string, args: Record<string, unknown>) => Promise<any>;
-export interface WebBoot { siteUrl: string; properties?: string[]; others?: string[]; view?: 'domains' | 'settings'; domain?: string; locationCode?: number; /** The property Settings opens on. */ forSite?: string }
+export interface WebBoot { siteUrl: string; properties?: string[]; others?: string[]; view?: 'domains' | 'settings' | 'research'; domain?: string; locationCode?: number; /** The property Settings or Research opens on. */ forSite?: string }
 
 const sc = (res: any): any => res?.structuredContent ?? res;
 const errText = (e: unknown): string => (e instanceof Error ? e.message : String(e));
@@ -112,8 +113,8 @@ export function setupAppNav(boot: WebBoot): void {
   const nav = document.getElementById('appNav');
   if (!nav) return;
   nav.hidden = false;
-  // Settings opens on the property the reader came from.
-  if (boot.siteUrl) nav.querySelector<HTMLAnchorElement>('[data-view="settings"]')!.href = `/settings?siteUrl=${encodeURIComponent(boot.siteUrl)}`;
+  // Both open on the property the reader came from.
+  if (boot.siteUrl) nav.querySelectorAll<HTMLAnchorElement>('[data-view]').forEach(a => { a.href = `/${a.dataset.view}?siteUrl=${encodeURIComponent(boot.siteUrl)}`; });
   const here = boot.view ? nav.querySelector(`[data-view="${boot.view}"]`) : null;
   here?.classList.add('active');
   here?.setAttribute('aria-current', 'page');
@@ -123,6 +124,10 @@ export function showSettingsView(boot: WebBoot, callServer: CallServer): void {
   const view = propertyChrome(false);
   setTitle('Settings');
   void showSettings(view, callServer, boot.properties ?? [], boot.forSite);
+}
+
+export function showResearchView(boot: WebBoot, callServer: CallServer, downloadCsv: (name: string, rows: unknown[][]) => Promise<void>): void {
+  void showResearch({ root: propertyChrome(false), call: callServer, downloadCsv, setTitle, forSite: boot.forSite });
 }
 
 /** The properties the user hid, each with a way to show it again. */

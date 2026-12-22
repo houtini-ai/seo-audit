@@ -11,11 +11,14 @@ Each release is tagged `vX.Y.Z` on the release commit (tagging lapsed between 0.
 ## [Unreleased]
 
 ### Added
+- **Research.** A new section of the dashboard for any keyword or site, whether or not it is yours: keyword overview, keyword ideas, questions, results page, keyword gap, domain overview, competitors, top pages and topic map. Each shows its price before it runs, and every answer is saved and opens again for free.
+- **Keyword lists.** Save keywords from any result, group them by shared Google results or by wording, and give each group the page that should answer it: one of yours, or a new one. Tags, fresh figures, CSV and an outline prompt for Claude.
 - **Site profile.** In Settings, say what kind of site it is, its brand names, competitors, countries and topics. The type is suggested from the crawled pages. Searches with your brand names count as branded, and audits leave out checks made for other kinds of site.
 - **Settings page.** See which accounts are connected and which free data sources are on, off or need a key, with the licence of each. Switch off any source you would rather not use.
 - **Ten site-architecture and content methods for Claude**, from topic maps to seasonal calendars, each with its steps and the data it needs. Ask for one by name, such as "make a topic map for this site".
 
 ### Changed
+- **Paid DataForSEO lookups can now start from the dashboard**, in Research only. Each needs a click on its own price, counts towards the monthly budget and is refused unless it comes from the dashboard's own page.
 - **The dashboard opens in light mode**, whatever the computer is set to. The moon button still switches to dark and is remembered.
 - **Larger text.** Text and tables are 14px and nothing is smaller than 13px (most of it was 12px), with taller table rows.
 - **Clearer words.** The action buttons say what they do ("Sync search data", "Check indexing", "Check AI access"), severities are written out in full, and domains show without the `sc-domain:` prefix.

@@ -18,7 +18,7 @@ import { renderSummary, aiSignalsHtml, repaintAges, type SummaryCtx } from './su
 import { renderFieldCwv } from './cwv.js';
 import { setupCrawl, openCrawlFromAddress } from './crawl.js';
 import { renderJobs } from './issues.js';
-import { buildDomainPicker, showDomainsView, showWatchedDomain, showSettingsView, setupAppNav, setupOverviewTabs, setupActions, repaintDomainViews, type WebBoot } from './shell.js';
+import { buildDomainPicker, showDomainsView, showWatchedDomain, showSettingsView, showResearchView, setupAppNav, setupOverviewTabs, setupActions, repaintDomainViews, type WebBoot } from './shell.js';
 import { clickCta, askChip, askText, askButton, askClaudePrompt, promptTarget, actionTo, actionPhrase, setCtaContext, getCtaMode } from './askClaude.js';
 import { diagnosePrompt, lostLinksPrompt, aiPagePrompt } from '../core/prompts.js';
 
@@ -2089,6 +2089,7 @@ if (__fixture) {
   setupAppNav(__sacWeb);
   if (__sacWeb.view === 'domains') showDomainsView(__sacWeb, callServer);
   else if (__sacWeb.view === 'settings') showSettingsView(__sacWeb, callServer);
+  else if (__sacWeb.view === 'research') showResearchView(__sacWeb, callServer, downloadCsv);
   else if (__sacWeb.domain) void showWatchedDomain(__sacWeb.domain, callServer, __sacWeb.locationCode);
   else {
     // A read-only dashboard has no Actions panel: its "do this next" prompts ask Claude instead.
