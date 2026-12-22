@@ -20,6 +20,18 @@ export function kindByName(host: string): SiteKind | null {
   return OFFICIAL.test(host) ? 'Official' : REFERENCE.test(host) ? 'Reference' : COMMUNITY.test(host) ? 'Community' : null;
 }
 
+/** Addresses on a front page that look like single stories, in page order. */
+export function storyLinks(html: string, url: string): string[] {
+  const $ = cheerio.load(html), host = new URL(url).hostname.replace(/^www\./, ''), out = new Set<string>();
+  $('a[href]').each((_, a) => {
+    let u: URL; try { u = new URL($(a).attr('href')!, url); } catch { return; }
+    const p = u.pathname, last = p.split('/').filter(Boolean).pop() ?? '';
+    if (!/^https?:$/.test(u.protocol) || u.hostname.replace(/^www\./, '') !== host || /\/(tag|tags|category|categories|author|authors|topics?|page|products?|collections|shop|login|account|search|about|contact)\//i.test(`${p}/`) || /\.(jpe?g|png|webp|gif|pdf|xml)$/i.test(p)) return;
+    if (last.split('-').length > 3 || /\/20\d\d\/\d/.test(p)) { u.hash = ''; u.search = ''; out.add(u.href); }
+  });
+  return [...out];
+}
+
 const NEWS_TYPE = /"@type"\s*:\s*(\[[^\]]*)?"(NewsMediaOrganization|Newspaper|Periodical|Blog|NewsArticle|BlogPosting)"/;
 const SHOP_TYPE = /"@type"\s*:\s*(\[[^\]]*)?"(OnlineStore|Store|ComputerStore|ElectronicsStore|SportingGoodsStore|ClothingStore|HobbyShop|AutoPartsStore|Product)"/;
 export function readSite(html: string, url: string): SiteFacts {
