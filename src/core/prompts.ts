@@ -100,8 +100,8 @@ export function lostLinksPrompt(p: string, lost: { domain: string; lostDate: str
 }
 
 /** One page as Google's AI features see it: why it is or isn't earning clicks there. */
-export function aiPagePrompt(p: string, f: { url: string; aiImpressions: number; aiClicks: number; aiShare: string; ctrOutside: string }): string {
+export function aiPagePrompt(p: string, f: { url: string; aiImpressions: number; aiClicks: number; aiShare: string; ctrOutside: string; days: number }): string {
   return `Look at how ${f.url} on ${p} performs in Google's AI Overviews and AI Mode.\n\n`
-    + `Search Console, last 28 days: ${f.aiImpressions.toLocaleString('en-GB')} impressions and ${f.aiClicks.toLocaleString('en-GB')} clicks from AI features (${f.aiShare} of the page's impressions); click-through rate outside AI features ${f.ctrOutside}.\n\n`
+    + `Search Console, last ${f.days} days: ${f.aiImpressions.toLocaleString('en-GB')} impressions and ${f.aiClicks.toLocaleString('en-GB')} clicks from AI features (${f.aiShare} of the page's impressions); click-through rate outside AI features ${f.ctrOutside}.\n\n`
     + `Use the stored data first: which searches the page ranks for, what it says and how it is structured. Then tell me whether the AI answer satisfies the reader without a click, what this page could offer that the answer can't, the specific changes to make, and how to check in four weeks whether they worked. Quote any paid lookup before running it.`;
 }

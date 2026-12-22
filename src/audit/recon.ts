@@ -123,7 +123,7 @@ export function crawlRealityOverride(
   const equity = `${state.inlinkCount ?? 0} internal link(s), iPR ${state.ipr ?? 0}`;
   return {
     verdict: 'page-cannot-rank',
-    note: `This URL cannot rank as it stands: ${why} (${equity}). Its Search Console history is legacy — the SERP read ("${v.verdict}") describes whoever Google actually ranks, not this URL. Resolve the duplicate first; content work here is wasted.`,
+    note: `This URL cannot rank as it stands: ${why} (${equity}). Its Search Console history is legacy - the SERP read ("${v.verdict}") describes whoever Google actually ranks, not this URL. Resolve the duplicate first; content work here is wasted.`,
   };
 }
 

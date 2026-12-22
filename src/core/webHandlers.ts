@@ -16,7 +16,7 @@ import { liveJobTypes, runnerAlive, type JobManager, type Job } from './JobManag
 import { submitJob, type JobDeps } from './jobKinds.js';
 import { jobScopeFor } from './paths.js';
 import { liveCrawlKind } from './auditGuard.js';
-import { runAudit } from '../audit/engine.js';
+import { runAuditAsync } from '../audit/runAuditAsync.js';
 import { checkAndSaveAgentReadiness } from './agentReadinessStore.js';
 import { setPropertyHidden } from './hiddenProperties.js';
 import { probeUrls } from './probeUrls.js';
@@ -135,12 +135,13 @@ export function buildWebCallHandlers(deps: WebHandlerDeps): WebCallHandlers {
     list_findings: async (a) => {
       const want = requireProperty(a);
       const str = (v: unknown): string | undefined => (typeof v === 'string' && v ? v : undefined);
-      return listFindings(dataDir(), want, { severity: str(a.severity), category: str(a.category), checkId: str(a.checkId), offset: Number(a.offset) || 0, limit: Number(a.limit) || 100 }) as unknown as Record<string, unknown>;
+      return listFindings(dataDir(), want, { severity: str(a.severity), category: str(a.category), checkId: str(a.checkId), offset: Number(a.offset) || 0, limit: Number(a.limit) || 100, sort: str(a.sort), desc: a.desc === true }) as unknown as Record<string, unknown>;
     },
 
     // The Crawl tab: every group's counts, or a page of one count's rows.
     crawl_explorer: async (a) => crawlExplorer(dataDir(), requireProperty(a), {
       view: typeof a.view === 'string' && a.view ? a.view : undefined, offset: Number(a.offset) || 0, limit: Number(a.limit) || 100,
+      ...(typeof a.sort === 'string' && a.sort ? { sort: { column: a.sort, desc: a.desc === true } } : {}),
     }) as unknown as Record<string, unknown>,
 
     // Hide or unhide a property: out of the dropdown and the portfolio; the database is untouched.
@@ -197,7 +198,7 @@ export function buildWebCallHandlers(deps: WebHandlerDeps): WebCallHandlers {
       requireJobs();
       const siteUrl = requireProperty(a);
       // runAudit itself refuses while a crawl or refresh is replacing the pages (auditGuard.ts).
-      const r = runAudit(dataDir(), siteUrl, { includeJudgement: a.includeJudgement === true, topLimit: 1 });
+      const r = await runAuditAsync(dataDir(), siteUrl, { includeJudgement: a.includeJudgement === true, topLimit: 1 });
       void getDashboardDataAsync(dataDir(), siteUrl).catch(() => { /* warm the next load */ });
       return { runId: r.runId, total: r.total, bySeverity: r.bySeverity };
     },

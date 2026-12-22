@@ -54,9 +54,14 @@ export async function buildDomainPicker(boot: WebBoot, callServer: CallServer): 
     el.value = o.value; el.textContent = o.label; el.selected = o.selected;
     groupEl(o.group).appendChild(el);
   }
-  sel.addEventListener('change', () => {
-    location.href = pickerHref(sel.value);
-  });
+  // With the keyboard each arrow press is a change: wait for Enter (or leaving the box) to open the domain.
+  const from = sel.value;
+  let typing = false;
+  const go = (): void => { if (sel.value !== from) location.href = pickerHref(sel.value, new URLSearchParams(location.search).get('tab')); };
+  sel.addEventListener('pointerdown', () => { typing = false; });
+  sel.addEventListener('keydown', ev => { if (ev.key === 'Enter') go(); else if (ev.key !== 'Tab') typing = true; });
+  sel.addEventListener('change', () => { if (!typing) go(); });
+  sel.addEventListener('blur', go);
   holder.appendChild(sel);
   document.getElementById('site')?.setAttribute('hidden', ''); // the dropdown names the domain
 }

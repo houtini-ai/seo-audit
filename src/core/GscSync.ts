@@ -23,18 +23,21 @@ export const FULL_DIMENSIONS = ['date', 'query', 'page', 'device', 'country'];
 /** Days re-pulled (and replaced) before the last stored date: GSC restates the most recent days. */
 export const LAG_DAYS = 4;
 
-/** Where an incremental sync resumes: last stored date minus LAG_DAYS, never before the requested start. */
+/** Where an incremental sync resumes: last stored date minus LAG_DAYS. */
 export function incrementalStart(maxStoredDate: string | null, requestedStart: string): string {
   return planIncremental(maxStoredDate, requestedStart, '9999-12-31').startDate;
 }
 
 /** The one incremental rule, shared by run() and plannedRange(): the range to fetch, whether the
- *  re-pulled lag days are replaced (from replaceFrom), and whether there is nothing to fetch. */
+ *  re-pulled lag days are replaced (from replaceFrom), and whether there is nothing to fetch.
+ *  It resumes from the last stored day even when the request starts later (a 90-day sync after a
+ *  four-month break): starting at the request left the days between out for good, because every
+ *  later plan reads the stored history as one unbroken range. */
 export function planIncremental(maxStoredDate: string | null, start: string, end: string): { startDate: string; replaceFrom: string | null; noop: boolean } {
   if (!maxStoredDate) return { startDate: start, replaceFrom: null, noop: false };
   const resume = new Date(Date.parse(maxStoredDate) - LAG_DAYS * 86400000).toISOString().slice(0, 10);
   if (resume > end) return { startDate: start, replaceFrom: null, noop: true }; // already synced past the requested window
-  return resume > start ? { startDate: resume, replaceFrom: resume, noop: false } : { startDate: start, replaceFrom: null, noop: false };
+  return { startDate: resume, replaceFrom: resume, noop: false };
 }
 
 /**

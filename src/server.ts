@@ -45,7 +45,8 @@ function browserLink(siteUrl?: string): string {
   // serve_dashboard opens a browser tab locally; export_report writes a shareable HTML file.
   return `\n\n📊 See it in the dashboard — run get_dashboard${siteUrl ? ` for ${siteUrl}` : ''} (interactive, in chat), serve_dashboard (browser tab), or export_report (shareable HTML).`;
 }
-import { runAudit, runSingleCheck, listChecks, fixFinding } from './audit/engine.js';
+import { runSingleCheck, listChecks, fixFinding } from './audit/engine.js';
+import { runAuditAsync } from './audit/runAuditAsync.js';
 import { buildAuditMarkdown } from './audit/report.js';
 import { diffLatest, buildDriftMarkdown } from './audit/drift.js';
 import { buildAgentReadinessMarkdown } from './core/agentReadiness.js';
@@ -670,7 +671,7 @@ Ask the user in chat whether to ${action} ${prune.siteUrl}, and only if they say
       },
     },
     async ({ siteUrl, scope, categories, includeJudgement, topLimit }) => {
-      const result = runAudit(dataDir(), siteUrl, { scope, categories, includeJudgement, topLimit });
+      const result = await runAuditAsync(dataDir(), siteUrl, { scope, categories, includeJudgement, topLimit });
       await autoServeDashboard(); // spin up the browser dashboard so browserLink() hands over a live URL
       return {
         content: [{ type: 'text', text: buildAuditMarkdown(result, siteUrl)
@@ -1670,7 +1671,7 @@ Ask the user in chat whether to ${action} ${prune.siteUrl}, and only if they say
       },
     },
     async ({ siteUrl, urlKey: rawUrl, todos }) => {
-      const db = new AuditDatabase(dbPathFor(dataDir(), siteUrl));
+      const db = new AuditDatabase(requireStoredProperty(dataDir(), siteUrl));
       try {
         const key = urlKey(rawUrl, { hostForm: hostFormForProperty(siteUrl) ?? 'asis' });
         const page = db.db.prepare(`SELECT query, organic_rank, aio_cites_us, gsc_position, gsc_impressions, verdict FROM recon_page WHERE url_key=?`).get(key) as
@@ -1816,6 +1817,7 @@ Ask the user in chat whether to ${action} ${prune.siteUrl}, and only if they say
     },
     async ({ keywords, siteUrl }) => {
       const client = requireDfs(dfs);
+      if (siteUrl) requireStoredProperty(dataDir(), siteUrl); // before paying: a mistyped property has nowhere to save to
       const r = await client.searchIntent(keywords);
       const items = (r.tasks[0]?.result?.[0]?.items ?? []).map((it: any) => ({
         keyword: it.keyword,
@@ -1847,6 +1849,7 @@ Ask the user in chat whether to ${action} ${prune.siteUrl}, and only if they say
       inputSchema: { url: z.string().url(), forMobile: z.boolean().optional(), siteUrl: z.string().optional() },
     },
     async ({ url, forMobile, siteUrl }) => {
+      if (siteUrl) requireStoredProperty(dataDir(), siteUrl); // before paying
       const client = requireDfs(dfs);
       const mobile = forMobile ?? true;
       const r = await client.lighthouse(url, mobile);
@@ -3142,7 +3145,7 @@ Ask the user in chat whether to ${action} ${prune.siteUrl}, and only if they say
       // update (the previous set ages as competitors keep earning links). Read-only, cheap.
       let priorNote = '';
       {
-        const d = new AuditDatabase(dbPathFor(dataDir(), siteUrl));
+        const d = new AuditDatabase(requireStoredProperty(dataDir(), siteUrl)); // before paying
         try {
           const prior = d.db.prepare('SELECT COUNT(*) n, MAX(fetched_at) t FROM link_prospects').get() as { n: number; t: string | null };
           if (prior?.n > 0 && prior.t) {
