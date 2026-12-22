@@ -239,7 +239,8 @@ export class DataForSeoClient {
       {
         keyword, ...this.loc(location), language_code: languageCode, depth,
         ...(opts.loadAsyncAiOverview ? { load_async_ai_overview: true } : {}),
-        ...(opts.resolvePoisonedResults ? { resolve_poisoned_results: true } : {}),
+        // Always explicit: since 21 Dec 2026 DataForSEO defaults this to true, which bills an extra page.
+        resolve_poisoned_results: !!opts.resolvePoisonedResults,
         ...(opts.resolveGotoUrls ? { resolve_goto_urls: true } : {}),
       },
     ], {
@@ -496,7 +497,7 @@ export class DataForSeoClient {
 
   /** Backlinks — overall profile for a domain (total backlinks, referring domains, spam). Cheap. */
   async backlinksSummary(target: string): Promise<DfsResponse> {
-    return this.call('/v3/backlinks/summary/live', [{ target, internal_list_limit: 1, backlinks_status_type: 'live' }]);
+    return this.call('/v3/backlinks/summary/live', [{ target, internal_list_limit: 100, backlinks_status_type: 'live' }]);
   }
 
   /** Backlinks — per-page backlink/referring-domain counts for a domain (top pages by backlinks). */
@@ -551,12 +552,12 @@ export class DataForSeoClient {
 
   /**
    * Labs — classify the search intent of keywords (informational / navigational /
-   * commercial / transactional) with a probability + secondary intents. Language-only
-   * (no location), up to 1000 keywords per call. Cheap (~50 credits).
+   * commercial / transactional) with a probability + secondary intents. Keywords only
+   * (no language or location field), up to 1000 per call. Cheap (~50 credits).
    */
-  async searchIntent(keywords: string[], languageCode = 'en'): Promise<DfsResponse> {
+  async searchIntent(keywords: string[]): Promise<DfsResponse> {
     return this.call('/v3/dataforseo_labs/google/search_intent/live', [
-      { keywords: keywords.slice(0, 1000), language_code: languageCode },
+      { keywords: keywords.slice(0, 1000) },
     ]);
   }
 

@@ -93,12 +93,10 @@ import type { FetchOptions } from './core/types.js';
 import { dataForSeoCredentials, optionalSecret, cruxApiKey } from './core/secrets.js';
 import { CruxSync, CRUX_DEFAULT_URL_LIMIT } from './core/CruxSync.js';
 import { PortfolioStore, PORTFOLIO_JOB_SCOPE, resolveLocation, LOCATION_LABEL } from './core/PortfolioStore.js';
-import { normaliseDomain, targetForProperty } from './core/portfolioTarget.js';
-import { buildPrintReport } from './core/printReport.js';
-import { generatorString } from './core/provenance.js';
+import { normaliseDomain } from './core/portfolioTarget.js';
+import { writeA4Report } from './core/reportA4.js';
 import { selectEvidenceColumns } from './core/evidenceColumns.js';
 import { versionInfo, versionLine } from './core/versionInfo.js';
-import { pdfFromHtml, RendererUnavailableError } from './core/render.js';
 import { quotePortfolioRefresh } from './core/PortfolioRefresh.js';
 import { getPortfolioData, getDomainOverview, readSchedule } from './core/portfolioData.js';
 import { previewSchedule, saveSchedule, disableSchedule, startPortfolioScheduler } from './core/portfolioSchedule.js';
@@ -425,6 +423,7 @@ export function createServer(): { server: McpServer; run: () => Promise<void> } 
   const buildWebOpts = (port?: number): WebServerOptions => ({
     dataDir,
     uiHtml: () => readFileSync(path.join(__dirname, 'src', 'ui', 'dashboard.html'), 'utf8'),
+    report: siteUrl => writeA4Report(dataDir(), siteUrl, apiKeysStatus(), SERVER_VERSION),
     // Dashboard actions run on this server's own job manager: queued for the runner in external mode.
     call: buildWebCallHandlers({ dataDir, apiKeys: apiKeysStatus, jobs: { pick: () => jobs, deps: jobDeps, gsc: () => !!sync } }),
     ...(port != null ? { port } : {}),
@@ -1812,11 +1811,11 @@ Ask the user in chat whether to ${action} ${prune.siteUrl}, and only if they say
     {
       title: 'Search intent classification (DataForSEO Labs)',
       description: '[Paid: Labs, cheap, cached 20d, up to 1000 kw/call | Use for: intent mapping before content planning] Classify the search intent (informational / navigational / commercial / transactional) of keywords — primary label + probability + secondary intents. Use it to spot intent mismatch: e.g. a transactional product page ranking for an informational query (a common cause of high impressions / low CTR). Pass siteUrl to persist the intents so run_audit can surface intent-vs-pagetype-mismatch. Labs call, cached 20 days, up to 1000 keywords. Language-only (no location).',
-      inputSchema: { keywords: z.array(z.string()).min(1).max(1000), languageCode: z.string().optional(), siteUrl: z.string().optional() },
+      inputSchema: { keywords: z.array(z.string()).min(1).max(1000), siteUrl: z.string().optional() },
     },
-    async ({ keywords, languageCode, siteUrl }) => {
+    async ({ keywords, siteUrl }) => {
       const client = requireDfs(dfs);
-      const r = await client.searchIntent(keywords, languageCode);
+      const r = await client.searchIntent(keywords);
       const items = (r.tasks[0]?.result?.[0]?.items ?? []).map((it: any) => ({
         keyword: it.keyword,
         intent: it.keyword_intent?.label ?? null,
@@ -3002,33 +3001,17 @@ Ask the user in chat whether to ${action} ${prune.siteUrl}, and only if they say
       inputSchema: { siteUrl: z.string(), theme: z.enum(['light', 'dark']).optional(), format: z.enum(['interactive', 'a4']).optional() },
     },
     async ({ siteUrl, theme, format }) => {
+      if (format === 'a4') {
+        const r = await writeA4Report(dataDir(), siteUrl, apiKeysStatus(), SERVER_VERSION);
+        if (!r) return { content: [{ type: 'text', text: `No synced data for ${siteUrl} — run refresh_property first.` }], structuredContent: { error: 'empty', siteUrl } };
+        return {
+          content: [{ type: 'text', text: `A4 report saved: ${r.htmlFile}\n${r.note}` + browserLink(siteUrl) }],
+          structuredContent: { path: r.htmlFile, pdf: r.pdfFile, siteUrl, format: 'a4', findings: r.findings },
+        };
+      }
       const data = { ...(await getDashboardDataAsync(dataDir(), siteUrl)), apiKeys: apiKeysStatus() };
       if (data.empty) {
         return { content: [{ type: 'text', text: `No synced data for ${siteUrl} — run refresh_property first.` }], structuredContent: { error: 'empty', siteUrl } };
-      }
-      if (format === 'a4') {
-        let portfolio: ReturnType<typeof getPortfolioData> | null = null;
-        try { portfolio = getPortfolioData(dataDir()); } catch (e) { console.error('[export_report] portfolio left out:', e instanceof Error ? e.message : String(e)); }
-        const domain = targetForProperty(siteUrl);
-        const html = buildPrintReport({ data, portfolio, domain, version: SERVER_VERSION });
-        const dir = path.join(dataDir(), 'reports');
-        mkdirSync(dir, { recursive: true });
-        const htmlFile = path.join(dir, `${sanitizeProperty(siteUrl)}-report-a4.html`);
-        writeFileSync(htmlFile, html);
-        const pdfFile = htmlFile.replace(/\.html$/, '.pdf');
-        let pdf: string | null = null, pdfNote: string;
-        try {
-          await pdfFromHtml(html, pdfFile, `${domain} SEO report`, { Title: `${domain} SEO report`, Creator: generatorString(SERVER_VERSION) });
-          pdf = pdfFile; pdfNote = `PDF saved: ${pdfFile}`;
-        } catch (e) {
-          pdfNote = e instanceof RendererUnavailableError
-            ? `No PDF: ${e.message} Until then, open the HTML in a browser and use Print > Save as PDF (it is laid out for A4).`
-            : `No PDF (${e instanceof Error ? e.message.slice(0, 160) : String(e)}). Open the HTML and use Print > Save as PDF.`;
-        }
-        return {
-          content: [{ type: 'text', text: `A4 report saved: ${htmlFile}\n${pdfNote}` + browserLink(siteUrl) }],
-          structuredContent: { path: htmlFile, pdf, siteUrl, format: 'a4', findings: data.findings?.total ?? 0 },
-        };
       }
       const tpl = readFileSync(path.join(__dirname, 'src', 'ui', 'dashboard.html'), 'utf8');
       const json = JSON.stringify(data).replace(/</g, '\\u003c'); // prevent </script> breakout

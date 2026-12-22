@@ -109,6 +109,9 @@ body {
 }
 .theme-toggle:hover { color: var(--text-primary); box-shadow: var(--shadow-sm); }
 .theme-toggle:active { transform: translateY(1px); }
+.link-quality { grid-template-columns: repeat(3, minmax(0, 1fr)); margin: 10px 0 14px; }
+@media (max-width: 700px) { .link-quality { grid-template-columns: 1fr; } }
+.ask-row { margin: 8px 0 14px; }
 .theme-toggle svg { width: 16px; height: 16px; }
 
 /* Icons (inline Lucide glyphs from lib/icons.ts) */
