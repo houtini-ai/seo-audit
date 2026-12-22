@@ -7,6 +7,7 @@
 // whether each is on. A key is only ever reported as set or not set.
 import { esc, fmtDate, fmtNum } from './lib/index.js';
 import { askChip } from './askClaude.js';
+import { showSiteProfile } from './siteProfile.js';
 import type { SourceStatus } from '../core/sources/SourceClient.js';
 
 type Call = (name: string, args: Record<string, unknown>) => Promise<any>;
@@ -27,8 +28,10 @@ function sourceState(s: SourceStatus): string {
   return badge('ok', 'On');
 }
 
-export async function showSettings(root: HTMLElement, call: Call): Promise<void> {
-  root.innerHTML = '<div class="state">Loading settings...</div>';
+export async function showSettings(page: HTMLElement, call: Call, properties: string[], forSite?: string): Promise<void> {
+  page.innerHTML = '<div class="chart-card" id="setProfile" hidden></div><div id="setMain"><div class="state">Loading settings...</div></div>';
+  const root = document.getElementById('setMain')!;
+  if (properties.length) void showSiteProfile(document.getElementById('setProfile')!, call, properties, forSite && properties.includes(forSite) ? forSite : properties[0]);
   let d: SettingsData;
   try { d = (await call('settings', {})).structuredContent as SettingsData; } catch (e) {
     root.innerHTML = `<div class="state error-state">Couldn't load the settings: ${esc(e instanceof Error ? e.message : String(e))}</div>`;

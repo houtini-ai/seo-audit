@@ -83,21 +83,8 @@ export function collectTypedNodes(col: string | null): any[] {
   return scanTypedNodes(col).nodes;
 }
 
-/**
- * Organization and its schema.org subtree, lowercased (schema.org v29, including the LocalBusiness
- * and MedicalBusiness trees). A homepage "has an Organization" if any owned typed node carries one:
- * a solicitor is a LegalService, a shop a ClothingStore, a cafe a CafeOrCoffeeShop.
- */
-export const ORGANIZATION_TYPES = new Set<string>([
-  'organization', 'airline', 'consortium', 'corporation', 'cooperative',
-  'educationalorganization', 'collegeoruniversity', 'elementaryschool', 'highschool', 'middleschool', 'preschool', 'school',
-  'fundingscheme', 'governmentorganization', 'librarysystem',
-  'medicalorganization', 'diagnosticlab', 'hospital', 'medicalclinic', 'pharmacy', 'physician', 'individualphysician', 'physiciansoffice', 'veterinarycare',
-  'ngo', 'newsmediaorganization', 'onlinebusiness', 'onlinestore',
-  'performinggroup', 'dancegroup', 'musicgroup', 'theatergroup',
-  'politicalparty', 'project', 'fundingagency', 'researchproject', 'researchorganization', 'searchrescueorganization',
-  'sportsorganization', 'sportsteam', 'workersunion',
-  // LocalBusiness and its subtree
+/** LocalBusiness and its subtree, lower case. */
+export const LOCAL_BUSINESS_TYPES = new Set<string>([
   'localbusiness', 'animalshelter', 'archiveorganization', 'childcare', 'drycleaningorlaundry',
   'emergencyservice', 'firestation', 'policestation',
   'employmentagency', 'governmentoffice', 'postoffice', 'internetcafe', 'library',
@@ -116,6 +103,23 @@ export const ORGANIZATION_TYPES = new Set<string>([
   'primarycare', 'psychiatric', 'publichealth',
   'sportsactivitylocation', 'bowlingalley', 'exercisegym', 'golfcourse', 'publicswimmingpool', 'sportsclub', 'stadiumorarena', 'tenniscomplex',
   'store', 'autopartsstore', 'bikestore', 'bookstore', 'clothingstore', 'computerstore', 'conveniencestore', 'departmentstore', 'electronicsstore', 'florist', 'furniturestore', 'gardenstore', 'grocerystore', 'hardwarestore', 'hobbyshop', 'homegoodsstore', 'jewelrystore', 'liquorstore', 'mensclothingstore', 'mobilephonestore', 'movierentalstore', 'musicstore', 'officeequipmentstore', 'outletstore', 'pawnshop', 'petstore', 'shoestore', 'sportinggoodsstore', 'tireshop', 'toystore', 'wholesalestore',
+]);
+
+/**
+ * Organization and its schema.org subtree, lowercased (schema.org v29, including the LocalBusiness
+ * and MedicalBusiness trees). A homepage "has an Organization" if any owned typed node carries one:
+ * a solicitor is a LegalService, a shop a ClothingStore, a cafe a CafeOrCoffeeShop.
+ */
+export const ORGANIZATION_TYPES = new Set<string>([
+  'organization', 'airline', 'consortium', 'corporation', 'cooperative',
+  'educationalorganization', 'collegeoruniversity', 'elementaryschool', 'highschool', 'middleschool', 'preschool', 'school',
+  'fundingscheme', 'governmentorganization', 'librarysystem',
+  'medicalorganization', 'diagnosticlab', 'hospital', 'medicalclinic', 'pharmacy', 'physician', 'individualphysician', 'physiciansoffice', 'veterinarycare',
+  'ngo', 'newsmediaorganization', 'onlinebusiness', 'onlinestore',
+  'performinggroup', 'dancegroup', 'musicgroup', 'theatergroup',
+  'politicalparty', 'project', 'fundingagency', 'researchproject', 'researchorganization', 'searchrescueorganization',
+  'sportsorganization', 'sportsteam', 'workersunion',
+  ...LOCAL_BUSINESS_TYPES,
 ]);
 
 /** WebSite, any casing (matching is lowercase). */

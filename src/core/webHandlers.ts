@@ -13,9 +13,12 @@ import { PortfolioStore, resolveLocation, LOCATION_LABEL, LOCATION_ISO } from '.
 import { targetForProperty } from './portfolioTarget.js';
 import { fetchGoogleNews } from './googleNews.js';
 import { sourcesFor } from './sources/SourceClient.js';
+import { saveSiteProfile, siteProfileView } from './siteProfile.js';
+import { SITE_TYPES, SITE_TYPE_LABEL } from './siteProfileStore.js';
+import { AuditDatabase } from './AuditDatabase.js';
 import { liveJobTypes, runnerAlive, type JobManager, type Job } from './JobManager.js';
 import { submitJob, type JobDeps } from './jobKinds.js';
-import { jobScopeFor } from './paths.js';
+import { jobScopeFor, dbPathFor } from './paths.js';
 import { liveCrawlKind } from './auditGuard.js';
 import { runAuditAsync } from '../audit/runAuditAsync.js';
 import { checkAndSaveAgentReadiness } from './agentReadinessStore.js';
@@ -226,6 +229,16 @@ export function buildWebCallHandlers(deps: WebHandlerDeps): WebCallHandlers {
       sources: sourcesFor(dataDir()).list(),
       accounts: { searchConsole: !!deps.jobs?.gsc(), ...deps.apiKeys() },
     }) as unknown as Record<string, unknown>,
+    site_profile: async (a) => ({
+      ...siteProfileView(dataDir(), requireProperty(a)),
+      types: SITE_TYPES.map(id => ({ id, label: SITE_TYPE_LABEL[id] })),
+      countries: Object.entries(LOCATION_LABEL).map(([code, label]) => ({ code: Number(code), label })),
+    }) as unknown as Record<string, unknown>,
+    save_site_profile: async (a) => {
+      const siteUrl = requireProperty(a);
+      const adb = new AuditDatabase(dbPathFor(dataDir(), siteUrl));
+      try { return { profile: saveSiteProfile(adb, siteUrl, (a.profile ?? {}) as object) }; } finally { adb.close(); }
+    },
     set_source_enabled: async (a) => {
       const c = sourcesFor(dataDir());
       c.setEnabled(String(a.id ?? ''), a.enabled === true);

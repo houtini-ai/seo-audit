@@ -134,15 +134,18 @@ function merchantListingIncomplete(c: CheckContext): RawFinding[] {
   return out;
 }
 
+/** General and local sites can have a shop too; job, travel and news sites are asked nothing about products. */
+const SHOPS = ['ecommerce', 'general', 'local'] as const;
+
 export const ECOMMERCE_CHECKS: CheckDef[] = [
   {
-    id: 'product-gone-404', category: 'indexation', severity: 'high', labels: ['D', 'G'], certainty: 1, effortBase: 3, fixType: 'per-page',
+    id: 'product-gone-404', category: 'indexation', severity: 'high', labels: ['D', 'G'], certainty: 1, effortBase: 3, fixType: 'per-page', siteTypes: SHOPS,
     title: 'Product page removed (200 then 404/410)',
     fix: 'A product URL that answered 200 in an earlier crawl now answers 404/410, and it had search clicks, impressions or links. If the product is replaced, 301 it to the replacement (or the closest variant). If it is only out of stock, keep the page live at 200 and mark it OutOfStock. If it is discontinued but still earns traffic, keep it live with the alternatives, or 301 it to the parent category. Ranked by the clicks the URL earned. Needs two crawls on different dates.',
     run: productGone404,
   },
   {
-    id: 'merchant-listing-incomplete', category: 'schema', severity: 'low', labels: ['N'], certainty: 0.5, effortBase: 3, fixType: 'per-page',
+    id: 'merchant-listing-incomplete', category: 'schema', severity: 'low', labels: ['N'], certainty: 0.5, effortBase: 3, fixType: 'per-page', siteTypes: SHOPS,
     title: 'Product markup incomplete for merchant listings',
     fix: 'Product structured data on this store page is missing fields Google\'s merchant listings use. Required: image, an Offer (not only an AggregateOffer) with price and priceCurrency (directly or in priceSpecification). Recommended: availability and itemCondition on each Offer. Fix it once in the product template. Judgement: if the page shows no price (quote-only), it cannot be a merchant listing and this finding can be ignored.',
     run: merchantListingIncomplete,

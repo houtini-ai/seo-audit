@@ -242,7 +242,7 @@ export async function startDashboardServer(opts: WebServerOptions): Promise<{ ur
         return serve({ siteUrl: '', view: 'domains' });
       }
 
-      if (req.method === 'GET' && route === '/settings') return serve({ siteUrl: '', view: 'settings' });
+      if (req.method === 'GET' && route === '/settings') return serve({ siteUrl: '', view: 'settings', forSite: u.searchParams.get('siteUrl') ?? undefined });
 
       if (req.method === 'GET' && route === '/api/identity') {
         const nonce = u.searchParams.get('nonce') ?? '';

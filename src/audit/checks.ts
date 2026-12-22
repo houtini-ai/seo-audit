@@ -7,6 +7,7 @@ import { CHUNK_CHARS, MAX_CHUNKS } from '../core/extract.js';
 import { pageRowsFor } from '../core/gscPageTotals.js';
 import { rollupA11y } from './templateRollup.js';
 import type Database from 'better-sqlite3';
+import type { SiteType } from '../core/siteProfileStore.js';
 import { TITLE_MAX_CHARS, META_DESC_MAX_CHARS } from '../core/onPageLimits.js';
 import type { FindingLabel, Severity } from '../core/AuditDatabase.js';
 import { validateJsonLdColumn, type SchemaIssueKind } from './schema-validate.js';
@@ -77,6 +78,8 @@ interface CheckDefBase {
    * oversized image — 75× its real clicks on a page with a SERP-feature CTR gap).
    */
   stakeModel?: 'clicks' | 'ctr-gap' | 'rank-gap' | 'lost-clicks';
+  /** An industry check: skipped when the user has said the site is another type. Omitted = every site. */
+  siteTypes?: readonly SiteType[];
   title: string;
   fix: string;
   run(ctx: CheckContext): RawFinding[];
