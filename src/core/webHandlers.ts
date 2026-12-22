@@ -8,12 +8,13 @@ import { listLocalProperties } from './webServer.js';
 import { getDashboardDataAsync } from './dashboardAsync.js';
 import { listFindings } from './findingsQuery.js';
 import { getPortfolioData, getDomainOverview } from './portfolioData.js';
-import { PortfolioStore, resolveLocation, LOCATION_LABEL } from './PortfolioStore.js';
+import { PortfolioStore, resolveLocation, LOCATION_LABEL, LOCATION_ISO } from './PortfolioStore.js';
 import { targetForProperty } from './portfolioTarget.js';
 import { fetchGoogleNews } from './googleNews.js';
 import { liveJobTypes, runnerAlive, type JobManager, type Job } from './JobManager.js';
 import { submitJob, type JobDeps } from './jobKinds.js';
 import { jobScopeFor } from './paths.js';
+import { liveCrawlKind } from './auditGuard.js';
 import { runAudit } from '../audit/engine.js';
 import { checkAndSaveAgentReadiness } from './agentReadinessStore.js';
 import { setPropertyHidden } from './hiddenProperties.js';
@@ -32,9 +33,10 @@ export interface WebHandlerDeps {
    * Dashboard actions (free work only: crawl, Search Console sync, URL inspection, audit, agent
    * readiness). `pick` chooses the manager for each job: the MCP passes its own; the sidecar
    * queues for the job runner when one is alive (it holds the credentials under the gateway) and
-   * runs the job itself otherwise. Absent = the dashboard is read-only.
+   * runs the job itself otherwise. Absent = the dashboard is read-only. `all`: every manager `pick`
+   * can return, so a job started through one can still be cancelled after `pick` switches to another.
    */
-  jobs?: { pick: () => JobManager; deps: JobDeps; gsc: () => boolean };
+  jobs?: { pick: () => JobManager; all?: () => JobManager[]; deps: JobDeps; gsc: () => boolean };
 }
 
 /** Job kinds the dashboard may start. All free: nothing here calls a paid API. */
@@ -43,7 +45,7 @@ type WebJobKind = typeof WEB_JOB_KINDS[number];
 const isWebJobKind = (k: unknown): k is WebJobKind => typeof k === 'string' && (WEB_JOB_KINDS as readonly string[]).includes(k);
 
 /** A job as the dashboard shows it: no result blob, a one-line progress summary. */
-function jobView(j: Job): Record<string, unknown> {
+function jobView(j: Job, cancellable: boolean): Record<string, unknown> {
   const p = j.progress ?? {};
   const bits: string[] = [];
   if (typeof p.stage === 'string') bits.push(p.stage.replace(/-/g, ' '));
@@ -57,7 +59,7 @@ function jobView(j: Job): Record<string, unknown> {
   return {
     id: j.id, type: j.type, state: j.noRunner ? 'queued-no-runner' : j.state, pct,
     startedAt: j.startedAt, updatedAt: j.updatedAt, progress: bits.join(', '),
-    error: j.error ?? null, note: j.note ?? null,
+    error: j.error ?? null, note: j.note ?? null, cancellable,
   };
 }
 
@@ -67,6 +69,7 @@ export function buildWebCallHandlers(deps: WebHandlerDeps): WebCallHandlers {
     if (!deps.jobs) throw new Error('This dashboard is read-only: start jobs from chat.');
     return deps.jobs;
   };
+  const managers = (): JobManager[] => (deps.jobs ? [...new Set([deps.jobs.pick(), ...(deps.jobs.all?.() ?? [])])] : []);
   // Only act on properties that exist locally: the job and audit code would otherwise CREATE an
   // empty database for any siteUrl posted at the API.
   const requireProperty = (a: Record<string, unknown>): string => {
@@ -87,7 +90,7 @@ export function buildWebCallHandlers(deps: WebHandlerDeps): WebCallHandlers {
     list_domains: async () => {
       const props = listLocalProperties(dataDir());
       const watched = withStore(store => store.list().filter(d => d.kind === 'watched')
-        .map(d => ({ domain: d.domain, group: d.groupLabel, locationCode: d.locationCode })));
+        .map(d => ({ domain: d.domain, group: d.groupLabel, locationCode: d.locationCode, country: LOCATION_ISO[d.locationCode] ?? String(d.locationCode) })));
       const shown = props.filter(p => !p.hidden);
       return { properties: shown.filter(p => p.gsc).map(p => p.siteUrl), others: shown.filter(p => !p.gsc).map(p => p.siteUrl), hidden: props.filter(p => p.hidden).map(p => p.siteUrl), watched };
     },
@@ -142,7 +145,8 @@ export function buildWebCallHandlers(deps: WebHandlerDeps): WebCallHandlers {
     action_status: async (a) => {
       const jobs = deps.jobs;
       const scope = a.siteUrl ? jobScopeFor(dataDir(), String(a.siteUrl)) : null;
-      const recent = jobs ? jobs.pick().list().filter(j => !scope || j.scope === scope).slice(0, 8).map(jobView) : [];
+      const recent = jobs ? jobs.pick().list().filter(j => !scope || j.scope === scope).slice(0, 8)
+        .map(j => jobView(j, managers().some(m => m.canCancel(j.id)))) : [];
       return { enabled: !!jobs, gsc: jobs?.gsc() ?? false, runner: runnerAlive(dataDir()), jobs: recent };
     },
     start_job: async (a) => {
@@ -159,7 +163,9 @@ export function buildWebCallHandlers(deps: WebHandlerDeps): WebCallHandlers {
       // A queued job with no runner alive yet (queuedNoRunner) is still waiting to run: a second one
       // would run straight after it.
       if (live && (live.has(kind) || live.queued?.has(kind) || live.queuedNoRunner?.has(kind))) throw new Error(`A ${kind} job is already running or queued for ${siteUrl}.`);
-      if (kind !== 'crawl' && live?.has('crawl')) throw new Error(`A crawl is running for ${siteUrl}: wait for it to finish.`);
+      // A refresh crawls, syncs and inspects, so nothing else that writes those tables may start beside it.
+      const busy = liveCrawlKind(dataDir(), siteUrl);
+      if (busy) throw new Error(`A ${busy} is running for ${siteUrl}: wait for it to finish.`);
       let jobId: string;
       if (kind === 'crawl') {
         const maxPages = Number(a.maxPages);
@@ -174,12 +180,15 @@ export function buildWebCallHandlers(deps: WebHandlerDeps): WebCallHandlers {
       }
       return { jobId, kind, queued: manager.external };
     },
-    cancel_job: async (a) => ({ cancelled: requireJobs().pick().cancel(String(a.id ?? '')) }),
+    cancel_job: async (a) => {
+      requireJobs();
+      const id = String(a.id ?? '');
+      return { cancelled: managers().some(m => m.cancel(id)) };
+    },
     run_audit: async (a) => {
       requireJobs();
       const siteUrl = requireProperty(a);
-      const live = liveJobTypes(dataDir(), jobScopeFor(dataDir(), siteUrl));
-      if (live?.has('crawl')) throw new Error(`A crawl is running for ${siteUrl}: audit once it finishes.`);
+      // runAudit itself refuses while a crawl or refresh is replacing the pages (auditGuard.ts).
       const r = runAudit(dataDir(), siteUrl, { includeJudgement: a.includeJudgement === true, topLimit: 1 });
       void getDashboardDataAsync(dataDir(), siteUrl).catch(() => { /* warm the next load */ });
       return { runId: r.runId, total: r.total, bySeverity: r.bySeverity };
@@ -191,7 +200,8 @@ export function buildWebCallHandlers(deps: WebHandlerDeps): WebCallHandlers {
       const seed = siteUrl.startsWith('sc-domain:') ? `https://${siteUrl.slice('sc-domain:'.length)}/` : siteUrl;
       const [r] = await probeUrls([{ url: String(a.url ?? '') }], new URL(seed).hostname, { budgetMs: 20000 });
       return { url: r.url, status: r.status, finalUrl: r.finalUrl, finalStatus: r.finalStatus, redirects: r.redirectChain.length,
-        canonical: r.canonical, metaRobots: r.metaRobots, xRobotsTag: r.xRobotsTag, title: r.title, ms: r.ms, fetchedAs: r.fetchedAs } as unknown as Record<string, unknown>;
+        canonical: r.canonical, metaRobots: r.metaRobots, xRobotsTag: r.xRobotsTag, title: r.title, ms: r.ms, fetchedAs: r.fetchedAs,
+        error: r.error ?? null, rateLimited: !!r.rateLimited } as unknown as Record<string, unknown>;
     },
     check_agent_readiness: async (a) => {
       requireJobs();

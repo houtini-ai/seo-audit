@@ -56,6 +56,7 @@ import { suggestPages } from './audit/opportunities.js';
 import { computeTopicGaps, type GapKeywordRow } from './audit/topicGaps.js';
 import { AuditDatabase } from './core/AuditDatabase.js';
 import { setupStatus, setupStatusLine, setupStatusText } from './core/setupStatus.js';
+import { requireStoredProperty } from './core/auditGuard.js';
 import { dbPathFor, sanitizeProperty, jobScopeFor, CONFIG_PATH, DEFAULT_DATA_DIR, resolveDataDir } from './core/paths.js';
 import { npxInContainerWarning } from './core/startupHints.js';
 import { fmtDuration, crawlNotes } from './core/crawlProgress.js';
@@ -92,12 +93,10 @@ import type { FetchOptions } from './core/types.js';
 import { dataForSeoCredentials, optionalSecret, cruxApiKey } from './core/secrets.js';
 import { CruxSync, CRUX_DEFAULT_URL_LIMIT } from './core/CruxSync.js';
 import { PortfolioStore, PORTFOLIO_JOB_SCOPE, resolveLocation, LOCATION_LABEL } from './core/PortfolioStore.js';
-import { normaliseDomain, targetForProperty } from './core/portfolioTarget.js';
-import { buildPrintReport } from './core/printReport.js';
-import { generatorString } from './core/provenance.js';
+import { normaliseDomain } from './core/portfolioTarget.js';
+import { writeA4Report } from './core/reportA4.js';
 import { selectEvidenceColumns } from './core/evidenceColumns.js';
 import { versionInfo, versionLine } from './core/versionInfo.js';
-import { pdfFromHtml, RendererUnavailableError } from './core/render.js';
 import { quotePortfolioRefresh } from './core/PortfolioRefresh.js';
 import { getPortfolioData, getDomainOverview, readSchedule } from './core/portfolioData.js';
 import { previewSchedule, saveSchedule, disableSchedule, startPortfolioScheduler } from './core/portfolioSchedule.js';
@@ -424,6 +423,7 @@ export function createServer(): { server: McpServer; run: () => Promise<void> } 
   const buildWebOpts = (port?: number): WebServerOptions => ({
     dataDir,
     uiHtml: () => readFileSync(path.join(__dirname, 'src', 'ui', 'dashboard.html'), 'utf8'),
+    report: siteUrl => writeA4Report(dataDir(), siteUrl, apiKeysStatus(), SERVER_VERSION),
     // Dashboard actions run on this server's own job manager: queued for the runner in external mode.
     call: buildWebCallHandlers({ dataDir, apiKeys: apiKeysStatus, jobs: { pick: () => jobs, deps: jobDeps, gsc: () => !!sync } }),
     ...(port != null ? { port } : {}),
@@ -481,7 +481,7 @@ export function createServer(): { server: McpServer; run: () => Promise<void> } 
       inputSchema: { siteUrl: z.string(), minMembers: z.number().int().min(2).max(100).optional() },
     },
     async ({ siteUrl, minMembers }) => {
-      const db = new AuditDatabase(dbPathFor(dataDir(), siteUrl));
+      const db = new AuditDatabase(requireStoredProperty(dataDir(), siteUrl));
       try {
         const clusters = detectTemplates(db.db, minMembers != null ? { minMembers } : {});
         const summary = clusters.slice(0, 20).map(c => `• ${c.morphology} [${c.schemaType}] — ${c.count} pages (e.g. ${c.exemplarUrl})`).join('\n');
@@ -975,7 +975,7 @@ Ask the user in chat whether to ${action} ${prune.siteUrl}, and only if they say
       inputSchema: { siteUrl: z.string(), limit: z.number().int().min(1).max(500).optional() },
     },
     async ({ siteUrl, limit }) => {
-      const adb = new AuditDatabase(dbPathFor(dataDir(), siteUrl));
+      const adb = new AuditDatabase(requireStoredProperty(dataDir(), siteUrl));
       try {
         const d = diffLatest(adb.db);
         // Cap the changes array in structuredContent to `limit` — the full diff can be tens of
@@ -1023,7 +1023,7 @@ Ask the user in chat whether to ${action} ${prune.siteUrl}, and only if they say
       },
     },
     async ({ siteUrl, findingId, check, url, redirectFormat }) => {
-      const db = new AuditDatabase(dbPathFor(dataDir(), siteUrl));
+      const db = new AuditDatabase(requireStoredProperty(dataDir(), siteUrl));
       try {
         // Resolve the finding → checkId, affected url_key, evidence.
         let checkId: string | undefined = check;
@@ -1157,7 +1157,8 @@ Ask the user in chat whether to ${action} ${prune.siteUrl}, and only if they say
         dimensions: z.array(z.string()).optional(),
         segments: z.boolean().optional(),
         full: z.boolean().optional(),
-        searchType: z.enum(['web', 'discover', 'googleNews', 'image', 'video']).optional(),
+        // Not discover or googleNews: Google refuses to group those by query, which the stored rows need.
+        searchType: z.enum(['web', 'image', 'video']).optional(),
       },
     },
     async ({ siteUrl, startDate, endDate, dimensions, segments, full, searchType }) => {
@@ -1299,7 +1300,7 @@ Ask the user in chat whether to ${action} ${prune.siteUrl}, and only if they say
       },
     },
     async ({ siteUrl, minImpressions, minScore, limit, verify }) => {
-      const db = new AuditDatabase(dbPathFor(dataDir(), siteUrl));
+      const db = new AuditDatabase(requireStoredProperty(dataDir(), siteUrl));
       let rows: ReturnType<typeof triage404s>;
       try {
         rows = triage404s(db.db, { minImpressions, minScore, limit });
@@ -1546,7 +1547,7 @@ Ask the user in chat whether to ${action} ${prune.siteUrl}, and only if they say
       inputSchema: { siteUrl: z.string(), minImpressions: z.number().int().min(1).optional(), maxProposals: z.number().int().min(1).max(200).optional() },
     },
     async ({ siteUrl, minImpressions, maxProposals }) => {
-      const db = new AuditDatabase(dbPathFor(dataDir(), siteUrl));
+      const db = new AuditDatabase(requireStoredProperty(dataDir(), siteUrl));
       try {
         const r = suggestPages(db.db, { ...(minImpressions != null ? { minImpressions } : {}), ...(maxProposals != null ? { maxProposals } : {}) });
         const top = r.proposals.slice(0, 15).map(p => `• "${p.headTerm}" — ${p.totalImpressions} impr, currently pos ${p.bestPosition}${p.intent ? `, ${p.intent}` : ''} (${p.queries.length} queries)`).join('\n');
@@ -1574,7 +1575,7 @@ Ask the user in chat whether to ${action} ${prune.siteUrl}, and only if they say
     },
     async ({ siteUrl, limit }) => {
       const n = limit ?? 10;
-      const db = new AuditDatabase(dbPathFor(dataDir(), siteUrl));
+      const db = new AuditDatabase(requireStoredProperty(dataDir(), siteUrl));
       let proposals: ReturnType<typeof suggestPages>['proposals'];
       let weak: ReturnType<typeof clusterKeywordList>['clusters'];
       let crawling: ReturnType<typeof suggestPages>['crawlInProgress'];
@@ -1705,7 +1706,7 @@ Ask the user in chat whether to ${action} ${prune.siteUrl}, and only if they say
       },
     },
     async ({ siteUrl, urlKey: rawUrl, status, id, note, remeasure, location }) => {
-      const db = new AuditDatabase(dbPathFor(dataDir(), siteUrl));
+      const db = new AuditDatabase(requireStoredProperty(dataDir(), siteUrl));
       try {
         if (id != null) {
           const row = db.db.prepare(`SELECT * FROM recon_todo WHERE id=?`).get(id) as any;
@@ -1784,7 +1785,7 @@ Ask the user in chat whether to ${action} ${prune.siteUrl}, and only if they say
       },
     },
     async ({ siteUrl, keywords, limit }) => {
-      const db = new AuditDatabase(dbPathFor(dataDir(), siteUrl));
+      const db = new AuditDatabase(requireStoredProperty(dataDir(), siteUrl));
       try {
         const fresh = gscFreshness(db.db);
         const r = clusterKeywordList(db.db, keywords, { maxDate: fresh.effectiveMax });
@@ -1810,11 +1811,11 @@ Ask the user in chat whether to ${action} ${prune.siteUrl}, and only if they say
     {
       title: 'Search intent classification (DataForSEO Labs)',
       description: '[Paid: Labs, cheap, cached 20d, up to 1000 kw/call | Use for: intent mapping before content planning] Classify the search intent (informational / navigational / commercial / transactional) of keywords — primary label + probability + secondary intents. Use it to spot intent mismatch: e.g. a transactional product page ranking for an informational query (a common cause of high impressions / low CTR). Pass siteUrl to persist the intents so run_audit can surface intent-vs-pagetype-mismatch. Labs call, cached 20 days, up to 1000 keywords. Language-only (no location).',
-      inputSchema: { keywords: z.array(z.string()).min(1).max(1000), languageCode: z.string().optional(), siteUrl: z.string().optional() },
+      inputSchema: { keywords: z.array(z.string()).min(1).max(1000), siteUrl: z.string().optional() },
     },
-    async ({ keywords, languageCode, siteUrl }) => {
+    async ({ keywords, siteUrl }) => {
       const client = requireDfs(dfs);
-      const r = await client.searchIntent(keywords, languageCode);
+      const r = await client.searchIntent(keywords);
       const items = (r.tasks[0]?.result?.[0]?.items ?? []).map((it: any) => ({
         keyword: it.keyword,
         intent: it.keyword_intent?.label ?? null,
@@ -2610,7 +2611,7 @@ Ask the user in chat whether to ${action} ${prune.siteUrl}, and only if they say
       });
       const text = `Portfolio: ${p.counts.owned} owned, ${p.counts.watched} watched, ${p.counts.attention} need attention. Changes compare ${L} with ${P} (last complete months).\n\n`
         + `| Domain | Kind | Country | Clicks 28d (GSC, measured) | Organic keywords | Organic traffic (est.) | Referring domains | Domain Rank (DataForSEO) | AI mentions (AIO + ChatGPT) | Audit health | Needs attention |\n|---|---|---|---|---|---|---|---|---|---|---|\n${lines.join('\n')}`
-        + `\n\nRefresh: weekly data ${p.refresh.weeklyCapturedAt ?? 'never'}, monthly history ${p.refresh.monthlyCapturedAt ?? 'never'}; spent ${p.refresh.spentThisMonth} this month${p.refresh.schedule?.enabled ? `; scheduled, budget ${p.refresh.schedule.budgetUsd}/month` : '; no schedule'}.`
+        + `\n\nRefresh: weekly data ${p.refresh.weeklyCapturedAt ?? 'never'}, monthly history ${p.refresh.monthlyCapturedAt ?? 'never'}; spent ${usd(p.refresh.spentThisMonth)} this month${p.refresh.schedule?.enabled ? `; scheduled, budget ${p.refresh.schedule.budgetUsd}/month` : '; no schedule'}.`
         + (p.notes.length ? `\n${p.notes.join('\n')}` : '') + portfolioLink() + portfolioNudge();
       return { content: [{ type: 'text' as const, text }], structuredContent: { counts: p.counts, months: p.months, rows: p.rows.length } };
     },
@@ -2635,18 +2636,18 @@ Ask the user in chat whether to ${action} ${prune.siteUrl}, and only if they say
       let sched: ReturnType<typeof readSchedule> = null, spent = 0;
       if (st) { try { sched = readSchedule(st.db); spent = st.spentThisMonth(); } finally { st.close(); } }
       const cap = sched?.enabled ? sched.budgetUsd : null;
-      const famLines = q.families.map(f => `| ${f.label} | ${f.calls} | ${f.usd.toFixed(3)} |`).join('\n');
-      const quoteMd = `Quote for a ${tier} refresh of ${q.domains} domain${q.domains === 1 ? '' : 's'}: ${q.calls} calls, about ${q.usd.toFixed(2)}.\n\n| Family | Calls | Estimate |\n|---|---|---|\n${famLines}\n\n${q.note}`
+      const famLines = q.families.map(f => `| ${f.label} | ${f.calls} | $${f.usd.toFixed(3)} |`).join('\n');
+      const quoteMd = `Quote for a ${tier} refresh of ${q.domains} domain${q.domains === 1 ? '' : 's'}: ${q.calls} calls, about ${usd(q.usd)}.\n\n| Family | Calls | Estimate |\n|---|---|---|\n${famLines}\n\n${q.note}`
         + (cap != null ? `\nBudget: ${cap}/month, ${spent.toFixed(2)} spent so far this month.` : '');
       if (!confirm) return { content: [{ type: 'text' as const, text: `${quoteMd}\n\nNothing has been spent. Ask the user to confirm, then call refresh_portfolio again with confirm:true.` }], structuredContent: { quote: q, confirmed: false } };
       requireDfs(dfs);
       const live = liveJobTypes(dataDir(), PORTFOLIO_JOB_SCOPE);
       if (live && (live.has('portfolio') || live.queued?.has('portfolio'))) throw new Error('A portfolio refresh is already running or queued: poll check_sync_status.');
       if (cap != null && spent + q.usd > cap && !overBudget) {
-        return { content: [{ type: 'text' as const, text: `${quoteMd}\n\nNot started: ${spent.toFixed(2)} spent + ${q.usd.toFixed(2)} would exceed the ${cap} monthly budget. Refresh fewer domains or tier "weekly", raise the budget with schedule_portfolio_refresh, or pass overBudget:true if the user explicitly agrees.` }], structuredContent: { quote: q, confirmed: false, overBudget: true } };
+        return { content: [{ type: 'text' as const, text: `${quoteMd}\n\nNot started: ${usd(spent)} spent + ${usd(q.usd)} would exceed the $${cap} monthly budget. Refresh fewer domains or tier "weekly", raise the budget with schedule_portfolio_refresh, or pass overBudget:true if the user explicitly agrees.` }], structuredContent: { quote: q, confirmed: false, overBudget: true } };
       }
       const jobId = submitJob(jobs, 'portfolio', { tier, trigger: 'manual', domains, budgetUsd: overBudget ? null : cap }, jobDeps, PORTFOLIO_JOB_SCOPE);
-      return jobStarted({ jobId, status: 'running', tier, quotedUsd: q.usd }, `Portfolio ${tier} refresh started (job ${jobId}), quoted about ${q.usd.toFixed(2)}. Poll check_sync_status; then portfolio or get_portfolio shows the table.`);
+      return jobStarted({ jobId, status: 'running', tier, quotedUsd: q.usd }, `Portfolio ${tier} refresh started (job ${jobId}), quoted about ${usd(q.usd)}. Poll check_sync_status; then portfolio or get_portfolio shows the table.`);
     },
   );
 
@@ -2996,37 +2997,21 @@ Ask the user in chat whether to ${action} ${prune.siteUrl}, and only if they say
     'export_report',
     {
       title: 'Export a shareable report (interactive HTML, or a printable A4 PDF)',
-      description: 'Write a report for a property to the reports folder and return the file path. format "interactive" (default): a self-contained dashboard HTML (all data and charts inlined) to open in any browser or send to a client. format "a4": a printable A4 report - the Summary (verdict, headline numbers, monthly clicks, page movers, the top fixes, findings by area) plus the portfolio (this domain in its market, and every domain) - as HTML and, when the optional Playwright browser is installed, a PDF. Without Playwright, open the HTML and use Print > Save as PDF. Run refresh_property (and run_audit for findings) first.',
+      description: 'Write a report for a property to the reports folder and return the file path. format "interactive" (default): a self-contained dashboard HTML (all data and charts inlined) to open in any browser or send to a client. format "a4": a printable A4 report - the Summary (verdict, headline numbers, monthly clicks, page movers, the top fixes, findings by area) plus this domain in its market (no other domain is named) - as HTML and, when the optional Playwright browser is installed, a PDF. Without Playwright, open the HTML and use Print > Save as PDF. Run refresh_property (and run_audit for findings) first.',
       inputSchema: { siteUrl: z.string(), theme: z.enum(['light', 'dark']).optional(), format: z.enum(['interactive', 'a4']).optional() },
     },
     async ({ siteUrl, theme, format }) => {
+      if (format === 'a4') {
+        const r = await writeA4Report(dataDir(), siteUrl, apiKeysStatus(), SERVER_VERSION);
+        if (!r) return { content: [{ type: 'text', text: `No synced data for ${siteUrl} — run refresh_property first.` }], structuredContent: { error: 'empty', siteUrl } };
+        return {
+          content: [{ type: 'text', text: `A4 report saved: ${r.htmlFile}\n${r.note}` + browserLink(siteUrl) }],
+          structuredContent: { path: r.htmlFile, pdf: r.pdfFile, siteUrl, format: 'a4', findings: r.findings },
+        };
+      }
       const data = { ...(await getDashboardDataAsync(dataDir(), siteUrl)), apiKeys: apiKeysStatus() };
       if (data.empty) {
         return { content: [{ type: 'text', text: `No synced data for ${siteUrl} — run refresh_property first.` }], structuredContent: { error: 'empty', siteUrl } };
-      }
-      if (format === 'a4') {
-        let portfolio: ReturnType<typeof getPortfolioData> | null = null;
-        try { portfolio = getPortfolioData(dataDir()); } catch (e) { console.error('[export_report] portfolio left out:', e instanceof Error ? e.message : String(e)); }
-        const domain = targetForProperty(siteUrl);
-        const html = buildPrintReport({ data, portfolio, domain, version: SERVER_VERSION });
-        const dir = path.join(dataDir(), 'reports');
-        mkdirSync(dir, { recursive: true });
-        const htmlFile = path.join(dir, `${sanitizeProperty(siteUrl)}-report-a4.html`);
-        writeFileSync(htmlFile, html);
-        const pdfFile = htmlFile.replace(/\.html$/, '.pdf');
-        let pdf: string | null = null, pdfNote: string;
-        try {
-          await pdfFromHtml(html, pdfFile, `${domain} SEO report`, { Title: `${domain} SEO report`, Creator: generatorString(SERVER_VERSION) });
-          pdf = pdfFile; pdfNote = `PDF saved: ${pdfFile}`;
-        } catch (e) {
-          pdfNote = e instanceof RendererUnavailableError
-            ? `No PDF: ${e.message} Until then, open the HTML in a browser and use Print > Save as PDF (it is laid out for A4).`
-            : `No PDF (${e instanceof Error ? e.message.slice(0, 160) : String(e)}). Open the HTML and use Print > Save as PDF.`;
-        }
-        return {
-          content: [{ type: 'text', text: `A4 report saved: ${htmlFile}\n${pdfNote}` + browserLink(siteUrl) }],
-          structuredContent: { path: htmlFile, pdf, siteUrl, format: 'a4', findings: data.findings?.total ?? 0, portfolioDomains: portfolio?.rows.length ?? 0 },
-        };
       }
       const tpl = readFileSync(path.join(__dirname, 'src', 'ui', 'dashboard.html'), 'utf8');
       const json = JSON.stringify(data).replace(/</g, '\\u003c'); // prevent </script> breakout

@@ -4,7 +4,7 @@
  */
 
 /**
- * Printable A4 report (#79): the Summary for one property plus the portfolio, as one self-contained
+ * Printable A4 report (#79): the Summary for one property and its place in its market, as one self-contained
  * HTML document in the Houtini house style. Flowing pages with print CSS (@page A4, sections that
  * avoid breaking) rather than fixed-height sheets, because the data varies by property and a fixed
  * sheet silently clips whatever overflows. export_report writes it, and prints it to PDF when the
@@ -44,15 +44,13 @@ const AREA: Record<string, string> = { crawlability: 'Crawlability', indexation:
 const SEV: Record<string, string> = { crit: 'Critical', high: 'High', med: 'Medium', low: 'Low', info: 'Info' };
 const checkTitle = (id: string): string => CHECKS.find(c => c.id === id)?.title ?? id;
 
-/** Rows shown in the portfolio table before it says how many it left out. */
-export const PRINT_PORTFOLIO_ROWS = 30;
 const TOP_FINDINGS = 10;
 
 export interface PrintReportInput {
   data: DashboardData;
-  /** The portfolio payload, or null when the portfolio is empty or unreadable. */
+  /** The portfolio payload (only this property's row is printed), or null when it is empty or unreadable. */
   portfolio: PortfolioPayload | null;
-  /** The property's bare domain, to find and highlight its portfolio row. */
+  /** The property's bare domain, to find its portfolio row. */
   domain: string;
   version: string;
   now?: Date;
@@ -86,12 +84,12 @@ section { margin-top: 22px; }
 section.page { break-before: page; }
 section.first { break-before: auto; }
 .block { break-inside: avoid; margin-bottom: 14px; }
+h2, h3 { break-after: avoid; }
 table { width: 100%; border-collapse: collapse; font-size: 9pt; }
 th { text-align: left; font: 600 7pt 'JetBrains Mono', ui-monospace, monospace; letter-spacing: .06em; text-transform: uppercase; border-top: 1.5px solid var(--ink); border-bottom: 1px solid var(--ink); padding: 5px 6px 5px 0; }
 td { border-bottom: 1px solid var(--hair); padding: 5px 6px 5px 0; vertical-align: top; }
 tr { break-inside: avoid; }
 td.n, th.n { text-align: right; font-family: 'JetBrains Mono', ui-monospace, monospace; white-space: nowrap; }
-tr.hl td { background: var(--wash); }
 .src { font: 7pt 'JetBrains Mono', ui-monospace, monospace; color: var(--muted); margin-top: 4px; }
 .sev { font: 600 7pt 'JetBrains Mono', ui-monospace, monospace; text-transform: uppercase; }
 .sev.crit { color: var(--crit); } .sev.high { color: var(--warn); }
@@ -187,9 +185,13 @@ function fixes(d: DashboardData): string {
   return parts.length ? `<section class="page first"><h2>02. What to fix first</h2>${parts.join('')}</section>` : '';
 }
 
-function portfolioSection(p: PortfolioPayload | null, domain: string): string {
-  if (!p || !p.rows.length) return '';
-  const mine = p.rows.find(r => r.domain === domain) ?? null;
+/**
+ * This domain in its market. Only this domain: the report goes to its owner, and the rest of the
+ * portfolio can be other companies' sites, so no other domain is named here.
+ */
+function marketSection(p: PortfolioPayload | null, domain: string): string {
+  const mine = p?.rows.find(r => r.domain === domain);
+  if (!mine) return '';
   // Each series' change carries its OWN months (Labs and backlink history lag the calendar), so the
   // window is printed beside the change rather than claimed once for the whole table.
   const chg = (m: { month: { from: string; to: string; mode: 'pct' | 'abs'; value: number } | null } | undefined): string => {
@@ -197,7 +199,7 @@ function portfolioSection(p: PortfolioPayload | null, domain: string): string {
     return ` <span class="src">${c.value >= 0 ? '+' : ''}${c.mode === 'pct' ? `${Math.round(c.value)}%` : num(c.value)} (${monthLabel(c.to.slice(0, 7))} vs ${monthLabel(c.from.slice(0, 7))})</span>`;
   };
   const parts: string[] = [];
-  if (mine) {
+  {
     const att = mine.attention.length ? `<div class="note"><b>Needs attention</b><ul class="att">${mine.attention.map(a => `<li>${clean(a)}</li>`).join('')}</ul></div>` : '';
     parts.push(`<div class="block"><h3>${clean(mine.domain)} in its market (${clean(mine.countryName)})</h3><table><thead><tr><th>Measure</th><th class="n">Latest</th><th>Source</th></tr></thead><tbody>
       ${mine.clicks28 ? `<tr><td>Clicks, last 28 days</td><td class="n">${num(mine.clicks28.value)}</td><td>Search Console (measured)</td></tr>` : ''}
@@ -208,12 +210,7 @@ function portfolioSection(p: PortfolioPayload | null, domain: string): string {
       <tr><td>AI mentions</td><td class="n">${num(mine.aiMentions.value)}${chg(mine.aiMentions)}</td><td>DataForSEO LLM Mentions (AI Overviews and ChatGPT)</td></tr>
     </tbody></table><div class="src">Latest is the most recent value held; the change beside it compares the two months named, each series' own latest complete month with the one before. A dash means not fetched.</div></div>${att}`);
   }
-  const rows = p.rows.slice(0, PRINT_PORTFOLIO_ROWS);
-  const more = p.rows.length - rows.length;
-  parts.push(`<div class="block"><h3>All domains</h3><table><thead><tr><th>Domain</th><th>Type</th><th class="n">Clicks 28d</th><th class="n">Organic traffic (est.)</th><th class="n">Referring domains</th><th class="n">AI mentions</th><th class="n">Alerts</th></tr></thead><tbody>${
-    rows.map(r => `<tr${r.domain === domain ? ' class="hl"' : ''}><td>${clean(r.domain)} <span class="src">${esc(r.country)}</span></td><td>${r.kind === 'owned' ? 'Owned' : 'Watched'}</td><td class="n">${r.clicks28 ? num(r.clicks28.value) : '-'}</td><td class="n">${num(r.organicTraffic.value)}</td><td class="n">${num(r.referringDomains.value)}</td><td class="n">${num(r.aiMentions.value)}</td><td class="n">${r.attention.length || '-'}</td></tr>`).join('')
-  }</tbody></table><div class="src">${num(p.counts.owned)} owned, ${num(p.counts.watched)} watched.${more > 0 ? ` Showing ${rows.length} of ${p.rows.length} domains; the dashboard lists them all.` : ''} Clicks are measured by Search Console; traffic, links and mentions are DataForSEO estimates for each row's country.</div></div>`);
-  return `<section class="page first"><h2>03. Portfolio</h2>${parts.join('')}</section>`;
+  return `<section class="page first"><h2>03. In its market</h2>${parts.join('')}</section>`;
 }
 
 // On the cover, under the headline numbers: provenance belongs with the numbers, and a footer at the
@@ -237,7 +234,7 @@ export function buildPrintReport(input: PrintReportInput): string {
     <div class="meta">${clean(d.siteUrl)}${d.dateRange ? `, Search Console to ${dateLabel(d.dateRange.maxDate)}` : ''}</div>
     ${tiles(d, row)}
     ${colophon(d, version, now)}`;
-  const body = [performance(d), fixes(d), portfolioSection(portfolio, domain)].filter(Boolean).join('');
+  const body = [performance(d), fixes(d), marketSection(portfolio, domain)].filter(Boolean).join('');
   const empty = body ? '' : '<p class="note">No Search Console, audit or portfolio data yet for this property. Sync it, crawl it and run an audit, then export again.</p>';
   return `<!DOCTYPE html><html lang="en-GB"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="generator" content="${esc(generatorString(version))}">

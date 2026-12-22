@@ -3,6 +3,7 @@
  *  SPDX-License-Identifier: LicenseRef-Houtini-SUL-1.0
  */
 
+import type { A4Report } from './reportA4.js';
 import http from 'node:http';
 import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import { readdirSync, existsSync, readFileSync, writeFileSync } from 'node:fs';
@@ -34,12 +35,16 @@ export interface WebServerOptions {
   /** Returns the built dashboard.html template (read per-request so rebuilds show without restart). */
   uiHtml: () => string;
   call: WebCallHandlers;
+  /** Write the A4 report for one property (GET /report). Null = no data. Omitted = no report button. */
+  report?: (siteUrl: string) => Promise<A4Report | null>;
   port?: number;
 }
 
 /** `server` is null when we adopted a dashboard another process already serves on the fixed port. */
 interface RunningServer { server: http.Server | null; port: number; url: string }
 let running: RunningServer | null = null;
+/** Reports being written, by property. */
+const reports = new Map<string, Promise<A4Report | null>>();
 let starting: Promise<{ url: string; port: number }> | null = null;
 
 /** DNS-rebinding / CSRF guard: only ever answer requests addressed to localhost itself.
@@ -219,7 +224,9 @@ export async function startDashboardServer(opts: WebServerOptions): Promise<{ ur
         const siteUrl = u.searchParams.get('siteUrl');
         const domain = u.searchParams.get('domain');
         if (siteUrl) return serve({ siteUrl });
-        if (domain) return serve({ siteUrl: '', domain });
+        // A domain can be watched in several countries: `loc` says which one's row to open.
+        const loc = Number(u.searchParams.get('loc'));
+        if (domain) return serve({ siteUrl: '', domain, ...(Number.isInteger(loc) && loc > 0 ? { locationCode: loc } : {}) });
         const owned = listLocalProperties(opts.dataDir()).filter(p => p.gsc && !p.hidden);
         if (route === '/' && owned.length === 1 && !u.searchParams.has('all')) return redirect(`/dashboard?siteUrl=${encodeURIComponent(owned[0].siteUrl)}`);
         return serve({ siteUrl: '', view: 'domains' });
@@ -229,6 +236,24 @@ export async function startDashboardServer(opts: WebServerOptions): Promise<{ ur
         const nonce = u.searchParams.get('nonce') ?? '';
         if (!/^[0-9a-f]{32}$/.test(nonce)) return json(res, 400, { error: 'nonce must be 32 hex characters' });
         return json(res, 200, { app: 'seo-audit-dashboard', version: PACKAGE_VERSION, proof: identityProof(opts.dataDir(), nonce) });
+      }
+
+      // The A4 report for the property on screen, as a download. It starts a browser and writes a file,
+      // so another site's page may not trigger it (an <img src> to this address would).
+      if (req.method === 'GET' && route === '/report') {
+        const from = req.headers['sec-fetch-site'];
+        if (from && from !== 'same-origin' && from !== 'none') return json(res, 403, { error: 'forbidden' });
+        const siteUrl = u.searchParams.get('siteUrl') ?? '';
+        if (!opts.report || !listLocalProperties(opts.dataDir()).some(p => p.siteUrl === siteUrl)) return json(res, 404, { error: 'No such property here.' });
+        let job = reports.get(siteUrl); // two clicks share one report
+        if (!job) { job = opts.report(siteUrl).finally(() => reports.delete(siteUrl)); reports.set(siteUrl, job); }
+        const r = await job;
+        if (!r) return json(res, 409, { error: 'This property holds no data to report on yet: sync or crawl it first.' });
+        if (!r.pdfFile) return json(res, 503, { error: r.note });
+        const pdf = readFileSync(r.pdfFile);
+        res.writeHead(200, { 'content-type': 'application/pdf', 'content-length': pdf.length, 'cache-control': 'no-store', 'content-disposition': `attachment; filename="${r.domain.replace(/[^a-z0-9.-]/gi, '-')}-seo-report-${new Date().toISOString().slice(0, 10)}.pdf"` });
+        res.end(pdf);
+        return;
       }
 
       if (req.method === 'GET' && route === '/api/properties') {

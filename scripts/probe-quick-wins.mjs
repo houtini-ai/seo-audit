@@ -14,7 +14,7 @@ import { newCriticalFindings } from '../dist/core/portfolioData.js';
 import { PortfolioStore } from '../dist/core/PortfolioStore.js';
 import { extractPage } from '../dist/core/extract.js';
 import { storeTls, tlsTwin } from '../dist/core/tlsProbe.js';
-import { buildPrintReport, PRINT_PORTFOLIO_ROWS } from '../dist/core/printReport.js';
+import { buildPrintReport } from '../dist/core/printReport.js';
 import { isOwnedGscProperty } from '../dist/core/webServer.js';
 import { selectEvidenceColumns } from '../dist/core/evidenceColumns.js';
 import { ensureExternalSchema } from '../dist/core/externalLinks.js';
@@ -232,8 +232,8 @@ withDb(() => {}, db => t('tls: never probed -> collected() asks for a re-crawl',
   const evil = buildPrintReport({ data: { siteUrl: 'sc-domain:<b>x</b>' }, portfolio: null, domain: '<script>x</script>', version: '1', now: new Date('2026-11-11T00:00:00Z') });
   t('print: domain and siteUrl are escaped', !evil.includes('<script>x') && evil.includes('&lt;script&gt;'));
   const withPf = buildPrintReport({ data: { siteUrl: 'sc-domain:x.test', clickWindows: { current: 120, prior: 100 } }, portfolio, domain: 'x.test', version: '1', now: new Date('2026-11-11T00:00:00Z') });
-  t('print: portfolio capped with the cap stated', new RegExp(`Showing ${PRINT_PORTFOLIO_ROWS} of 35 domains`).test(withPf) && (withPf.match(/rival\d+\.test/g) ?? []).length === PRINT_PORTFOLIO_ROWS - 1);
-  t('print: own row highlighted, click change with its window', /class="hl"><td>x\.test/.test(withPf) && /\+20% vs the prior 28/.test(withPf));
+  t('print: this domain in its market, and no other domain named (a client report must not list the others)', /x\.test in its market/.test(withPf) && !/rival\d+\.test/.test(withPf) && !/All domains|34 watched/.test(withPf));
+  t('print: click change with its window', /\+20% vs the prior 28/.test(withPf));
   t('print: no en or em dashes', !/[–—]/.test(withPf + empty));
 }
 

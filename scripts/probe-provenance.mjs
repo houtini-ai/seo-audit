@@ -6,7 +6,7 @@ import { stampPdfInfo } from '../dist/core/pdfInfo.js';
 import { generatorString } from '../dist/core/provenance.js';
 import { buildPrintReport } from '../dist/core/printReport.js';
 import { pdfFromHtml, RendererUnavailableError } from '../dist/core/render.js';
-import { readFileSync, mkdtempSync, rmSync } from 'node:fs';
+import { readFileSync, readdirSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
@@ -61,6 +61,13 @@ const data = { siteUrl: 'sc-domain:example.com' };
 let html = '';
 try { html = buildPrintReport({ data, portfolio: null, domain: 'example.com', version: '9.9.9' }); } catch (e) { html = `threw: ${e.message}`; }
 check('the A4 report HTML carries the generator meta tag', html.includes(`<meta name="generator" content="${gen}">`), html.slice(0, 400));
+
+// Every source file opens with the licence header, so a new file can't ship without it.
+const srcDir = new URL('../src/', import.meta.url);
+const bare = readdirSync(srcDir, { recursive: true }).map(f => String(f).replace(/\\/g, '/'))
+  .filter(f => /\.(ts|css|html)$/.test(f))
+  .filter(f => !readFileSync(new URL(f, srcDir), 'utf8').slice(0, 600).includes('SPDX-License-Identifier: LicenseRef-Houtini-SUL-1.0'));
+check('every .ts, .css and .html file under src/ has the licence header', bare.length === 0, bare.join(', '));
 
 // End to end through real Chromium, when the optional browser is installed (skipped otherwise).
 const dir = mkdtempSync(path.join(tmpdir(), 'sac-prov-'));

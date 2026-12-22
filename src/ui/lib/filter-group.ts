@@ -19,7 +19,7 @@ export function filterGroup(
   chips: FilterChip[],
   onSelect: (key: string) => void,
   initial = chips[0]?.key ?? '',
-): void {
+): { select: (key: string) => void } {
   let active = initial;
   const draw = (): void => {
     container.innerHTML = chips.map(c =>
@@ -29,4 +29,6 @@ export function filterGroup(
       b.addEventListener('click', () => { active = b.dataset.key!; draw(); onSelect(active); }));
   };
   draw();
+  // For a filter set from elsewhere: move the highlight without calling onSelect.
+  return { select: key => { active = key; draw(); } };
 }
