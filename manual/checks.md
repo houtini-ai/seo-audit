@@ -1,6 +1,6 @@
 # The check registry
 
-All 169 checks `run_audit` evaluates, grouped by category. This list is generated from the registry in `src/audit/checks.ts` - if the code and this page ever disagree, the code wins, and `list_checks` always returns the live list.
+All 191 checks `run_audit` evaluates, grouped by category. This list is generated from the registry in `src/audit/checks.ts` - if the code and this page ever disagree, the code wins, and `list_checks` always returns the live list.
 
 ## Reading the labels
 
@@ -57,7 +57,7 @@ Most thresholds here are Google's (Core Web Vitals bands, snippet rules, redirec
 | `robots-txt-health` | D | One site-level finding listing robots.txt problems with line numbers: at or over Google's 500 KiB limit, lines that aren't `field: value`, unknown or misspelt directives (`Content-Signal` is known), `noindex` (unsupported since 2019), rules before any User-agent, an empty User-agent, a user-agent split across groups, a path both allowed and disallowed, a relative or missing `Sitemap:` line | Fix the listed lines and declare the sitemap with its full URL. |
 | `meta-refresh-redirect` | D | A page that sends visitors elsewhere with a meta refresh (one that only reloads the page is left alone) | Use a 301 on the server. |
 
-## Indexation (35)
+## Indexation (39)
 
 | Check | Labels | What it catches | The fix, in one line |
 |---|---|---|---|
@@ -98,6 +98,10 @@ Most thresholds here are Google's (Core Web Vitals bands, snippet rules, redirec
 | `hreflang-missing-x-default` | D | A real language cluster (two or more alternates besides the page) with no `x-default`. One site-level finding when no cluster on the site uses x-default; per-page findings only when the site uses it on some sets and not others. Low severity: Google recommends x-default but doesn't require it | Add an x-default pointing at the page for unmatched languages (a picker or the main market). |
 | `head-tag-in-body` | D | A canonical or hreflang tag the parser found in the `<body>`, where Google ignores it. Usually an element that isn't allowed in the head closed it early | Move that element into the body, below the tags. |
 | `canonical-header-conflict` | D | The HTTP `Link` header and the canonical tag name different addresses | Keep one, or make them match. |
+| `expired-jobs-still-listed` | D | **One site-level finding.** Jobs past their `validThrough` date that are still in the sitemap or linked from your pages | Drop a job from both on the day it expires. |
+| `empty-listing-indexable` | N (0.6) | Short, indexable pages that say "0 jobs found", "no results found" and the like | While the list is empty, noindex it or show the nearest items. |
+| `currency-pages-indexable` | D | **One site-level finding.** Copies of pages with `?currency=USD` and similar that Google can index | Point the canonical at the plain page. |
+| `news-sitemap-rules` | D | News sitemaps with articles over two days old, over 1,000 articles, or lacking a required tag. Needs a crawl with 1.4.0 or later | List only the last two days of articles, with every required tag. |
 
 ## On-page (28)
 
@@ -132,7 +136,7 @@ Most thresholds here are Google's (Core Web Vitals bands, snippet rules, redirec
 | `multiple-title` | D | More than one `<title>` tag (labels inside inline SVGs don't count) | Leave one; the theme and an SEO plugin are often both printing it. |
 | `multiple-meta-description` | D | More than one meta description | Leave one. |
 
-## Content (9)
+## Content (10)
 
 | Check | Labels | What it catches | The fix, in one line |
 |---|---|---|---|
@@ -145,8 +149,9 @@ Most thresholds here are Google's (Core Web Vitals bands, snippet rules, redirec
 | `ai-slop-signals` | N (0.5) | Copy tripping statistical tells of generic AI text (stock filler, uniform sentence lengths, identical section openers) | Rewrite the flagged sections with specifics only you can supply - and verify by reading first; competent human writing can trip these tells. |
 | `exact-duplicate-content` | D | Indexable pages with word-for-word the same main text, 50 words or more. One finding per group | Redirect or canonicalise to the one that earns the clicks, or write what makes them different. |
 | `placeholder-text` | D | "Lorem ipsum" left on an indexable page | Replace it, or noindex the page until it is finished. |
+| `location-pages-alike` | D+N (0.8) | Three or more local business pages at least 85% the same once place names, addresses and phone numbers are taken out. Compares up to 400 pages and says how many it left | Give each place what is true only there, or join them up. |
 
-## Structured data (18)
+## Structured data (33)
 
 | Check | Labels | What it catches | The fix, in one line |
 |---|---|---|---|
@@ -168,6 +173,21 @@ Most thresholds here are Google's (Core Web Vitals bands, snippet rules, redirec
 | `review-markup-opportunity` | N (0.6) | A page whose title or H1 calls it a review of one thing, with no Review, rating or `review` property in its JSON-LD. Roundups ("best", "top 10") and comparisons ("vs") are skipped. FAQPage and HowTo are not suggested, since Google retired those rich results for most sites in 2023 | Add a Review with `reviewRating` on the reviewed Product, using only a rating the page states. |
 | `org-entity-incomplete` | D | The homepage's own Organization (any subtype, nested included) has no `logo`, no `sameAs`, or no contact route (`contactPoint`, `telephone` or `email`). A field counts if any of its own Organization nodes carries it, so a Yoast-style `@id` reference plus full declaration is fine. Silent when there's no Organization at all (`homepage-missing-org-schema` covers that) | Add the missing fields to the homepage Organization. |
 | `schema-only-rendered` | D | JSON-LD @types differ between the raw HTML and the rendered DOM: JavaScript adds the markup, or removes what the server sent. Google reads JS-injected structured data only after rendering, and warns that JS-generated Product markup makes Shopping crawls less reliable | Output the JSON-LD in the server HTML; needs `render_pages` |
+| `product-price-not-on-page` | N (0.6) | Product pages that show a price, but not the one in the markup. Amounts on most product pages (a delivery banner) do not count. Needs a crawl with 1.4.0 or later | Read both from the same place. |
+| `gtin-invalid` | D | Barcode numbers (GTIN) with the wrong length, a wrong check digit, or that are not numbers | Copy it from the barcode, or leave it out. |
+| `gtin-duplicate` | D (0.9) | One barcode number on differently named products on different pages | Give each product its own number. |
+| `variant-markup-incomplete` | D | ProductGroup with no `productGroupID` or `variesBy`, or one ID shared by two different products | Add both. Never share an ID. |
+| `delivery-returns-not-marked-up` | N (0.5) | **One site-level finding.** No product, and not the shop itself, carries delivery or returns markup. Settings in Search Console or Merchant Center cannot be seen | Set them once for the whole shop. |
+| `self-serving-reviews` | D+N (0.8) | Star ratings on the Organization or LocalBusiness that owns the site. Google shows no stars for these | Take the rating out. |
+| `job-closed-still-marked-up` | D+N (0.8) | A page says the job is closed, but its JobPosting markup has no past `validThrough`. Google can penalise this by hand | Set a past date, take out the markup, or remove the page. |
+| `job-title-extra-words` | N (0.7) | Job titles in the markup that hold a salary, a job code, the company name or advertising words | Leave only the title. |
+| `jobs-marked-up-on-a-list` | D | More than one different JobPosting on a page | Mark up jobs only on their own pages. |
+| `job-remote-markup` | D (0.9) | Remote jobs with no country, hybrid jobs marked as remote, and fully remote jobs not marked | Use TELECOMMUTE only for fully remote jobs, with a country. |
+| `job-markup-not-on-page` | N (0.6) | A job title or salary in the markup that the page does not show. The salary part needs a crawl with 1.4.0 or later | Show the same on both. |
+| `past-events-open` | D | **One site-level finding.** Indexable pages whose events all ended over a week ago | Put the next date on the same address, or say it is over. |
+| `vacation-rental-incomplete` | D | VacationRental markup lacking what Google requires: identifier, sleeps, 8 photos, exact position | Add what is missing. |
+| `paywall-markup-incomplete` | D | Articles marked as not free without a valid `hasPart` and `cssSelector` for the paid section | Name the paid section by its class. |
+| `article-authors-unclear` | D | **One site-level finding.** Articles with no author, or authors with a job title in the name, two people in one name, a name such as "admin", or no link saying who they are | One entry per person, name only, with a link. |
 
 ## Security (5)
 
@@ -214,7 +234,7 @@ A deterministic subset of the [axe-core](https://github.com/dequelabs/axe-core) 
 | `a11y-positive-tabindex` | D | Elements with `tabindex` greater than 0 | Use `tabindex="0"`/`-1` and order the DOM instead - positive values break keyboard focus order (axe tabindex). |
 | `image-empty-alt-content` | N (0.5) | Images with `alt=""` inside the main content (main/article/figure, outside nav/header/footer) | Give content images descriptive alt text; keep `alt=""` only for genuinely decorative ones. |
 
-## The merged checks (24)
+## The merged checks (26)
 
 These are the ones that need both datasets - your crawl (what the site says) joined to Search Console (what Google did about it). In my experience this family is where most of the recoverable traffic hides.
 
@@ -244,6 +264,8 @@ These are the ones that need both datasets - your crawl (what the site says) joi
 | `weak-passage-answer` | G+N (0.8) | Pages where the local reranker finds no passage that confidently answers the top query (needs `score_passages`) | Add a focused passage: a heading that states the question and a direct ~50-word answer. |
 | `answer-not-front-loaded` | G+N (0.6) | Pages that answer their query, but buried below the fold | Move a short, direct answer into the opening section, where readers look first. |
 | `intent-vs-pagetype-mismatch` | G+N (0.7) | Page templates that don't match their query's intent - a product page ranking for a how-to, an article for a "buy" query (needs `search_intent`) | Reformat or retarget the page. |
+| `out-of-stock-with-clicks` | D+G | Products with every offer out of stock that still got 10 or more clicks in 28 days | Show the nearest product in stock, and restock these first. |
+| `clicks-down-on-last-year` | G | Pages with at least 30% fewer clicks than in the same 28 days a year before, ranking at least one place lower. Needs 13 months of page totals | Refresh the page. The season is not the reason. |
 
 ## Extending the registry
 

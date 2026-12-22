@@ -27,6 +27,7 @@ import { PROBE_CHECKS } from './checks-probes.js';
 import { RENDER_CHECKS } from './checks-render.js';
 import { HYGIENE_CHECKS } from './checks-hygiene.js';
 import { HTML_CHECKS } from './checks-html.js';
+import { INDUSTRY_CHECKS } from './checks-industry.js';
 import { urlKey, hostFormForProperty } from '../core/url-key.js';
 import { aiByPage } from '../core/gscSurfaces.js';
 import { generateJsonLd, suggestRedirect, suggestInternalLinks } from '../generators/index.js';
@@ -1900,6 +1901,8 @@ export const CHECKS: CheckDef[] = [
   ...HYGIENE_CHECKS,
   // Page detail recorded from 1.2.0: duplicate and misplaced head tags, identical pages, forms.
   ...HTML_CHECKS,
+  // Shops, job sites, travel and local, publishers: each fires only where its markup or wording is present.
+  ...INDUSTRY_CHECKS,
 ];
 
 // ── Google Discover helpers (article-eligibility + directive/schema parsing) ──
