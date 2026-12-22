@@ -69,7 +69,8 @@ export function contentArchitecture(db: Database.Database, opts: Opts = {}): { c
     const toks = new Set(tokenize(query));
     if (!toks.size) continue;
     const topPage = q.pages.reduce((a, b) => (b.impr > a.impr ? b : a));           // page that earns the most for this query
-    const bestPos = Math.min(...q.pages.map(p => p.pos ?? 999));                     // our best position (a null impression-weighted pos can't count as rank 0)
+    // Our position is the leading page's. The best of every page would be 1 for a page shown once.
+    const bestPos = topPage.pos ?? 999;
     queries.push({ query, toks, impr: q.impr, topPage: topPage.key, bestPos });
   }
   if (!queries.length) return { clusters: [], totalClusters: 0 };

@@ -160,3 +160,4 @@ review-screenshots/
 !scripts/probe-audit-guard.mjs
 !scripts/probe-dfs-client.mjs
 !scripts/probe-ai-search.mjs
+!scripts/probe-crawl-explorer.mjs

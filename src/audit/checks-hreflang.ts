@@ -312,12 +312,12 @@ const LOCALIZED_DOCS = 'https://developers.google.com/search/docs/specialty/inte
 export const HREFLANG_EXISTING_CHECKS: CheckDef[] = [
   {
     id: 'broken-hreflang-target', category: 'indexation', severity: 'high', labels: ['D'], certainty: 1, effortBase: 3, fixType: 'per-page',
-    title: 'hreflang points to a broken/non-indexable URL', fix: 'Point each hreflang alternate at a live, indexable URL — Google drops the whole cluster if an alternate is 4xx/5xx/redirect/noindex.',
+    title: 'hreflang points to a broken/non-indexable URL', fix: 'Point each hreflang alternate at a live, indexable URL - Google drops the whole cluster if an alternate is 4xx/5xx/redirect/noindex.',
     run: brokenHreflangTarget,
   },
   {
     id: 'hreflang-no-return-tag', category: 'indexation', severity: 'high', labels: ['D'], certainty: 1, effortBase: 3, fixType: 'per-page',
-    title: 'hreflang missing return tag (not reciprocated)', fix: 'Add the reciprocal hreflang on the target page — Google ignores one-way hreflang annotations that don’t link back.',
+    title: 'hreflang missing return tag (not reciprocated)', fix: 'Add the reciprocal hreflang on the target page - Google ignores one-way hreflang annotations that don’t link back.',
     run: hreflangNoReturnTag,
   },
 ];

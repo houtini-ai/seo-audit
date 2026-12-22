@@ -17,7 +17,7 @@ import { ensureGscRows, hasGscRows, GSC_ROWS, GSC_COUNTRY_ROWS, GSC_DEVICE_ROWS 
 
 export const QUERYABLE_TABLES = [
   'pages', 'links', 'search_analytics', 'gsc_page_totals', 'gsc_surface_totals', 'url_inspection', 'sitemap_urls',
-  'findings', 'image_assets', 'page_backlinks', 'redirect_sources', 'probes', 'page_resources', 'resource_assets', 'external_link_status',
+  'findings', 'image_assets', 'page_images', 'page_backlinks', 'redirect_sources', 'probes', 'page_resources', 'resource_assets', 'external_link_status',
   'referring_domains', 'backlink_anchors', 'backlink_history',
 ] as const;
 export type QueryTable = (typeof QUERYABLE_TABLES)[number];
@@ -64,6 +64,7 @@ const DEFAULT_ROW_COLUMNS: Record<QueryTable, string[]> = {
   sitemap_urls: ['url', 'lastmod'],
   findings: ['id', 'run_id', 'check_id', 'category', 'severity', 'url_key', 'priority'],
   image_assets: ['url', 'bytes', 'status', 'content_type', 'used_on'],
+  page_images: ['page_key', 'url', 'kind', 'alt', 'width', 'height', 'loading', 'in_content', 'position'],
   page_backlinks: ['url', 'backlinks', 'referring_domains', 'dofollow', 'status_code'],
   referring_domains: ['snapshot_at', 'domain', 'rank', 'backlinks', 'referring_pages', 'nofollow_pages', 'spam_score', 'first_seen', 'lost_date'],
   backlink_anchors: ['snapshot_at', 'anchor', 'kind', 'backlinks', 'referring_domains', 'nofollow_pages', 'first_seen', 'lost_date'],

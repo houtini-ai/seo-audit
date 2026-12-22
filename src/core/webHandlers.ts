@@ -7,6 +7,7 @@ import type { WebCallHandlers } from './webServer.js';
 import { listLocalProperties } from './webServer.js';
 import { getDashboardDataAsync } from './dashboardAsync.js';
 import { listFindings } from './findingsQuery.js';
+import { crawlExplorer } from './crawlExplorer.js';
 import { getPortfolioData, getDomainOverview } from './portfolioData.js';
 import { PortfolioStore, resolveLocation, LOCATION_LABEL, LOCATION_ISO } from './PortfolioStore.js';
 import { targetForProperty } from './portfolioTarget.js';
@@ -51,6 +52,8 @@ function jobView(j: Job, cancellable: boolean): Record<string, unknown> {
   if (typeof p.stage === 'string') bits.push(p.stage.replace(/-/g, ' '));
   // "of max" only while fetching: the post-crawl stages count extra fetches past the cap.
   if (typeof p.crawled === 'number') bits.push(`${p.crawled}${p.stage === 'fetching' && typeof p.maxPages === 'number' ? ` of ${p.maxPages}` : ''} pages`);
+  // The slow stages after fetching count their own work.
+  if (typeof p.checked === 'number' && typeof p.total === 'number') bits.push(`${p.checked} of ${p.total} checked`);
   if (typeof p.rowsFetched === 'number') bits.push(`${p.rowsFetched} rows`);
   if (typeof p.inspected === 'number') bits.push(`${p.inspected} inspected`);
   // A share for the progress bar, only where it's a true fraction: crawl pages while fetching.
@@ -134,6 +137,11 @@ export function buildWebCallHandlers(deps: WebHandlerDeps): WebCallHandlers {
       const str = (v: unknown): string | undefined => (typeof v === 'string' && v ? v : undefined);
       return listFindings(dataDir(), want, { severity: str(a.severity), category: str(a.category), checkId: str(a.checkId), offset: Number(a.offset) || 0, limit: Number(a.limit) || 100 }) as unknown as Record<string, unknown>;
     },
+
+    // The Crawl tab: every group's counts, or a page of one count's rows.
+    crawl_explorer: async (a) => crawlExplorer(dataDir(), requireProperty(a), {
+      view: typeof a.view === 'string' && a.view ? a.view : undefined, offset: Number(a.offset) || 0, limit: Number(a.limit) || 100,
+    }) as unknown as Record<string, unknown>,
 
     // Hide or unhide a property: out of the dropdown and the portfolio; the database is untouched.
     set_property_hidden: async (a) => {

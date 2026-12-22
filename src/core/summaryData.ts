@@ -150,14 +150,18 @@ function clicksBetween(db: Database.Database, table: string, a: string, b: strin
 
 /** Clicks for the last 28 days and the prior 28, each day counted once (see GscShape). `prior` is
  *  null when the prior window isn't held (priorHeld): missing, never 0. */
-export interface ClickWindows { current: number; prior: number | null; currentDays: number; priorDays: number; window: { start: string; end: string }; priorWindow: { start: string; end: string } }
+/** One 28-day window's impressions and average position, to say why clicks moved. */
+export interface WindowSearch { impressions: number; position: number | null }
+export interface ClickWindows { current: number; prior: number | null; search?: { current: WindowSearch; prior: WindowSearch | null }; currentDays: number; priorDays: number; window: { start: string; end: string }; priorWindow: { start: string; end: string } }
 export function clickWindows(db: Database.Database, maxDate: string): ClickWindows {
   const start = iso(ms(maxDate) - 27 * DAY), pEnd = iso(ms(maxDate) - 28 * DAY), pStart = iso(ms(maxDate) - 55 * DAY);
   const src = pageRowsFor(db, maxDate, 56).table; // site totals (#118), one source for both windows
   const cur = clicksBetween(db, src, start, maxDate), prior = clicksBetween(db, src, pStart, pEnd);
   const minDate = (db.prepare(`SELECT MIN(date) d FROM ${src}`).get() as { d: string | null }).d;
+  const search = (from: string, to: string): WindowSearch => db.prepare(`SELECT COALESCE(SUM(impressions), 0) impressions, SUM(position * impressions) / NULLIF(SUM(impressions), 0) position FROM ${src} WHERE date BETWEEN ? AND ?`).get(from, to) as WindowSearch;
+  const held = priorHeld(minDate, pStart, cur.days, prior.days);
   return {
-    current: cur.clicks, prior: priorHeld(minDate, pStart, cur.days, prior.days) ? prior.clicks : null,
+    current: cur.clicks, prior: held ? prior.clicks : null, search: { current: search(start, maxDate), prior: held ? search(pStart, pEnd) : null },
     currentDays: cur.days, priorDays: prior.days,
     window: { start, end: maxDate }, priorWindow: { start: pStart, end: pEnd },
   };
@@ -201,6 +205,8 @@ export interface DriftSummary {
   total: number;
   /** When set, a newer completed crawl is NOT in the diff: the UI shows this instead of the counts. */
   staleness: DriftResult['staleness'] | null;
+  /** The previous crawl held so many more or fewer pages that it was left out of the comparison. */
+  sizeJump: DriftResult['sizeJump'] | null;
 }
 
 const isNoindex = (v: unknown, field: string): boolean => (field === 'x_robots_tag' ? headerNoindex : metaNoindex)(v == null ? null : String(v));
@@ -210,7 +216,7 @@ export function driftSummary(db: Database.Database): DriftSummary {
   const d = diffLatest(db);
   const base = {
     snapshots, baselineCrawl: d.baselineCrawl, currentCrawl: d.currentCrawl, baselineAt: d.baselineAt, currentAt: d.currentAt,
-    staleness: d.staleness ?? null,
+    staleness: d.staleness ?? null, sizeJump: d.sizeJump ?? null,
   };
   if (!d.baselineCrawl) return { ...base, counts: null, top: [], total: 0 };
   let nowErroring = 0, noindexAdded = 0, canonicalChanged = 0, titleChanged = 0;

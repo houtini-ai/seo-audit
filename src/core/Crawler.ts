@@ -140,6 +140,8 @@ interface FetchOutcome {
   body: string;
   redirects: RedirectHop[];
   xRobotsTag: string | null;
+  /** The HTTP Link header: it can carry a canonical. */
+  link?: string | null;
   bytes: number | null;
   /** The HTML body was longer than MAX_HTML_BYTES and was read only up to it. */
   truncated?: boolean;
@@ -331,6 +333,7 @@ async function fetchWithRedirects(url: string, ua: string, dispatcher: Agent, ga
       body,
       redirects,
       xRobotsTag: h('x-robots-tag'),
+      link: h('link'),
       // For HTML (body read) always the DECODED size — content-length on a compressed
       // response is the wire size, and downstream transfer estimates (×0.22) assume raw.
       // Non-HTML: content-length when given, else null (body isn't read; 0 would mislead).
@@ -421,7 +424,7 @@ export class Crawler {
     const ensureWiped = (): void => {
       if (wipedPrior) return;
       // One transaction, so the FTS indexes are cleared exactly when the rows they index are (#35).
-      db.db.transaction(() => db.db.exec(`DELETE FROM links; DELETE FROM pages; DELETE FROM redirect_sources; DELETE FROM page_resources; ${CLEAR_CRAWL_FTS}`))();
+      db.db.transaction(() => db.db.exec(`DELETE FROM links; DELETE FROM pages; DELETE FROM redirect_sources; DELETE FROM page_resources; DELETE FROM page_images; ${CLEAR_CRAWL_FTS}`))();
       wipedPrior = true;
     };
 
@@ -460,7 +463,8 @@ export class Crawler {
          json_ld, og_tags, hreflang, redirects, internal_links, external_links,
          image_count, images_without_alt, images_empty_alt, images_empty_alt_content, fetched_as, images_missing_dimensions, canonical_count, canonical_relative,
          h2_count, heading_skips, rel_next, rel_prev, rel_amphtml, mixed_content_count, twitter_tags,
-         has_microdata, has_rdfa, has_favicon, has_analytics, non_crawlable_links, nosnippet, body_chunks, security_headers,
+         has_microdata, has_rdfa, has_favicon, has_analytics, non_crawlable_links, nosnippet,
+         title_count, meta_description_count, meta_keywords, h1_second, h2_first, headings, meta_refresh, rel_next_url, rel_prev_url, canonical_http, head_tags_in_body, text_ratio, content_hash, sentence_count, reading_ease, iframe_count, insecure_forms, placeholder_text, body_chunks, security_headers,
          a11y_links_no_name, a11y_buttons_no_name, a11y_inputs_no_label, a11y_viewport_zoom_disabled, a11y_positive_tabindex, a11y_duplicate_ids, a11y_samples)
        VALUES (@crawl_id,@url,@url_key,@status_code,@content_type,@content_encoding,@cache_control,
          @last_modified,@etag,@vary,@bytes,@response_time_ms,@depth,
@@ -469,7 +473,8 @@ export class Crawler {
          @json_ld,@og_tags,@hreflang,@redirects,@internal_links,@external_links,
          @image_count,@images_without_alt,@images_empty_alt,@images_empty_alt_content,@fetched_as,@images_missing_dimensions,@canonical_count,@canonical_relative,
          @h2_count,@heading_skips,@rel_next,@rel_prev,@rel_amphtml,@mixed_content_count,@twitter_tags,
-         @has_microdata,@has_rdfa,@has_favicon,@has_analytics,@non_crawlable_links,@nosnippet,@body_chunks,@security_headers,
+         @has_microdata,@has_rdfa,@has_favicon,@has_analytics,@non_crawlable_links,@nosnippet,
+         @title_count,@meta_description_count,@meta_keywords,@h1_second,@h2_first,@headings,@meta_refresh,@rel_next_url,@rel_prev_url,@canonical_http,@head_tags_in_body,@text_ratio,@content_hash,@sentence_count,@reading_ease,@iframe_count,@insecure_forms,@placeholder_text,@body_chunks,@security_headers,
          @a11y_links_no_name,@a11y_buttons_no_name,@a11y_inputs_no_label,@a11y_viewport_zoom_disabled,@a11y_positive_tabindex,@a11y_duplicate_ids,@a11y_samples)
        ON CONFLICT(url_key) DO NOTHING`,
     );
@@ -481,8 +486,8 @@ export class Crawler {
        ON CONFLICT(url_key) DO NOTHING`,
     );
     const linkInsert = db.db.prepare(
-      `INSERT INTO links (crawl_id, source_url, source_key, target_url, target_key, anchor_text, is_internal, placement, rel, href_form)
-       VALUES (@crawl_id,@source_url,@source_key,@target_url,@target_key,@anchor_text,@is_internal,@placement,@rel,@href_form)`,
+      `INSERT INTO links (crawl_id, source_url, source_key, target_url, target_key, anchor_text, img_alt, is_internal, placement, rel, href_form)
+       VALUES (@crawl_id,@source_url,@source_key,@target_url,@target_key,@anchor_text,@img_alt,@is_internal,@placement,@rel,@href_form)`,
     );
     const errorInsert = db.db.prepare(
       `INSERT INTO errors (crawl_id, url, error_type, error_message) VALUES (?, ?, ?, ?)`,
@@ -499,6 +504,12 @@ export class Crawler {
       `INSERT INTO page_resources (crawl_id, page_key, resource_url, type, party, position, is_async, is_defer, is_preload, is_module, crossorigin, media)
        VALUES (@crawl_id,@page_key,@resource_url,@type,@party,@position,@is_async,@is_defer,@is_preload,@is_module,@crossorigin,@media)`,
     );
+    const imageInsert = db.db.prepare(
+      `INSERT INTO page_images (crawl_id, page_key, url, kind, alt, width, height, loading, has_srcset, in_content, linked, position)
+       VALUES (@crawl_id,@page_key,@url,@kind,@alt,@width,@height,@loading,@has_srcset,@in_content,@linked,@position)`,
+    );
+    const flushImages = db.db.transaction((rows: Record<string, unknown>[]) => { for (const r of rows) imageInsert.run(r); });
+    const imageBuf: Record<string, unknown>[] = [];
     const flushResources = db.db.transaction((rows: Record<string, unknown>[]) => { for (const r of rows) resourceInsert.run(r); });
     const resourceBuf: Record<string, unknown>[] = [];
     const resourceRefs = new Map<string, { type: string; usedOn: number }>(); // for the optional HEAD pass
@@ -583,6 +594,7 @@ export class Crawler {
       if (pageBuf.length && (final || pageBuf.length >= FLUSH_EVERY)) { flushPages(pageBuf.splice(0)); }
       if (linkBuf.length && (final || linkBuf.length >= FLUSH_EVERY)) { flushLinks(linkBuf.splice(0)); }
       if (resourceBuf.length && (final || resourceBuf.length >= FLUSH_EVERY)) { ensureWiped(); flushResources(resourceBuf.splice(0)); }
+      if (imageBuf.length && (final || imageBuf.length >= FLUSH_EVERY)) { ensureWiped(); flushImages(imageBuf.splice(0)); }
     };
     // Progress the client can read (#52): counts, pages/sec and an ETA for the fetch stage, then a
     // stage name for each post-crawl phase so a long run never looks stalled.
@@ -706,7 +718,7 @@ export class Crawler {
         if (r.truncated) errorInsert.run(crawlId, r.finalUrl, 'body-truncated', `HTML body over ${MAX_HTML_BYTES / 1024 / 1024} MB: read and extracted up to that size only`);
         const status = offsite ? (r.redirects[0]?.status ?? r.status) : r.status;
         const isHtml = !offsite && isHtmlContentType(r.contentType);
-        const ex = isHtml && r.status === 200 ? extractPage(r.body, r.finalUrl, baseHost, keyOpts, r.xRobotsTag) : null;
+        const ex = isHtml && r.status === 200 ? extractPage(r.body, r.finalUrl, baseHost, keyOpts, r.xRobotsTag, r.link) : null;
         // Only HTML 200s are indexable; otherwise capture WHY not (status/type/directive/canonical).
         const { indexable, reason } = offsite
           ? { indexable: 0, reason: 'redirect' as const }
@@ -741,6 +753,13 @@ export class Crawler {
           // Always written for an extracted page (an empty summary when none), so NULL means "not measured".
           non_crawlable_links: ex ? JSON.stringify(ex.nonCrawlableLinks ?? { total: 0, items: [] }) : null,
           nosnippet: ex ? JSON.stringify(ex.nosnippet ?? { elements: 0 }) : null,
+          title_count: ex?.detail.titleCount ?? null, meta_description_count: ex?.detail.metaDescriptionCount ?? null, meta_keywords: ex?.detail.metaKeywords ?? null,
+          h1_second: ex?.detail.h1Second ?? null, h2_first: ex?.detail.h2First ?? null, headings: ex ? JSON.stringify(ex.detail.headings) : null,
+          meta_refresh: ex?.detail.metaRefresh ?? null, rel_next_url: ex?.detail.relNextUrl ?? null, rel_prev_url: ex?.detail.relPrevUrl ?? null,
+          canonical_http: ex?.detail.canonicalHttp ?? null, head_tags_in_body: ex ? ex.detail.headTagsInBody.join(', ') : null,
+          text_ratio: ex?.detail.textRatio ?? null, content_hash: ex?.detail.contentHash ?? null, sentence_count: ex?.detail.sentenceCount ?? null,
+          reading_ease: ex?.detail.readingEase ?? null, iframe_count: ex?.detail.iframeCount ?? null, insecure_forms: ex?.detail.insecureForms ?? null,
+          placeholder_text: ex ? (ex.detail.placeholderText ? 1 : 0) : null,
           body_chunks: ex?.bodyChunks?.length ? JSON.stringify(ex.bodyChunks) : null,
           security_headers: r.securityHeaders,
           // Accessibility (static axe subset) — NULL when the page wasn't HTML-extracted, so checks skip it.
@@ -755,6 +774,10 @@ export class Crawler {
 
         if (ex) {
           for (const src of ex.imageSrcs) imageRefs.set(src, (imageRefs.get(src) ?? 0) + 1);
+          for (const im of ex.detail.images) {
+            imageBuf.push({ crawl_id: crawlId, page_key: finalKey, url: im.url, kind: im.kind, alt: im.alt, width: im.width, height: im.height, loading: im.loading,
+              has_srcset: im.srcset ? 1 : 0, in_content: im.inContent ? 1 : 0, linked: im.linked ? 1 : 0, position: im.position });
+          }
           for (const res of ex.resources) {
             resourceBuf.push({ crawl_id: crawlId, page_key: finalKey, resource_url: res.url, type: res.type, party: res.party, position: res.position,
               is_async: res.async ? 1 : 0, is_defer: res.defer ? 1 : 0, is_preload: res.preload ? 1 : 0, is_module: res.module ? 1 : 0, crossorigin: res.crossorigin, media: res.media });
@@ -764,7 +787,7 @@ export class Crawler {
             linksSeen++;
             linkBuf.push({
               crawl_id: crawlId, source_url: r.finalUrl, source_key: finalKey,
-              target_url: l.targetUrl, target_key: l.targetKey, anchor_text: l.anchor,
+              target_url: l.targetUrl, target_key: l.targetKey, anchor_text: l.anchor, img_alt: l.imgAlt,
               is_internal: l.isInternal ? 1 : 0, placement: l.placement, rel: l.rel, href_form: l.hrefForm,
             });
             if (l.isInternal && !skipUrl(l.targetUrl, excludeRes) && item.depth + 1 <= maxDepth && (crawled + running + frontier.length) < maxPages) {
@@ -906,6 +929,7 @@ export class Crawler {
           const len = Number(r.header('content-length'));
           rows.push([url, Number.isFinite(len) && len > 0 ? len : null, r.status, (r.header('content-type') ?? '').split(';')[0].trim(), usedOn, IMAGE_ACCEPT]);
         } else rows.push([url, null, 0, '', usedOn, IMAGE_ACCEPT]);
+        if (rows.length % 25 === 0) stage('image-weights', { checked: rows.length, total: sample.length });
       });
       db.db.transaction(() => { for (const r of rows) imgInsert.run(...r); })();
     }
