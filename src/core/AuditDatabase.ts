@@ -514,6 +514,13 @@ export class AuditDatabase {
         lastmod TEXT,                    -- the sitemap's <lastmod> claim (freshness-honesty check)
         fetched_at TEXT DEFAULT (datetime('now'))
       );
+      -- What the user says the site is (siteProfile.ts). Keyed by property: an old file can hold two.
+      CREATE TABLE IF NOT EXISTS site_profile (
+        site_url TEXT PRIMARY KEY,
+        site_type TEXT,                -- the user's choice; NULL = only a suggestion exists
+        brand_names TEXT, competitors TEXT, markets TEXT, topics TEXT,  -- JSON lists
+        updated_at TEXT
+      );
       -- One row per sitemap DOCUMENT the latest crawl requested (sitemap-invalid / sitemap-too-large, #79).
       CREATE TABLE IF NOT EXISTS sitemap_files (
         url TEXT PRIMARY KEY,

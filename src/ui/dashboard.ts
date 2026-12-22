@@ -2088,7 +2088,7 @@ if (__fixture) {
   void buildDomainPicker(__sacWeb, callServer);
   setupAppNav(__sacWeb);
   if (__sacWeb.view === 'domains') showDomainsView(__sacWeb, callServer);
-  else if (__sacWeb.view === 'settings') showSettingsView(callServer);
+  else if (__sacWeb.view === 'settings') showSettingsView(__sacWeb, callServer);
   else if (__sacWeb.domain) void showWatchedDomain(__sacWeb.domain, callServer, __sacWeb.locationCode);
   else {
     // A read-only dashboard has no Actions panel: its "do this next" prompts ask Claude instead.

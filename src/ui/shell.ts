@@ -15,7 +15,7 @@ import { renderDomainOverview } from './portfolio-domain.js';
 import { showSettings } from './settings.js';
 
 export type CallServer = (name: string, args: Record<string, unknown>) => Promise<any>;
-export interface WebBoot { siteUrl: string; properties?: string[]; others?: string[]; view?: 'domains' | 'settings'; domain?: string; locationCode?: number }
+export interface WebBoot { siteUrl: string; properties?: string[]; others?: string[]; view?: 'domains' | 'settings'; domain?: string; locationCode?: number; /** The property Settings opens on. */ forSite?: string }
 
 const sc = (res: any): any => res?.structuredContent ?? res;
 const errText = (e: unknown): string => (e instanceof Error ? e.message : String(e));
@@ -112,15 +112,17 @@ export function setupAppNav(boot: WebBoot): void {
   const nav = document.getElementById('appNav');
   if (!nav) return;
   nav.hidden = false;
+  // Settings opens on the property the reader came from.
+  if (boot.siteUrl) nav.querySelector<HTMLAnchorElement>('[data-view="settings"]')!.href = `/settings?siteUrl=${encodeURIComponent(boot.siteUrl)}`;
   const here = boot.view ? nav.querySelector(`[data-view="${boot.view}"]`) : null;
   here?.classList.add('active');
   here?.setAttribute('aria-current', 'page');
 }
 
-export function showSettingsView(callServer: CallServer): void {
+export function showSettingsView(boot: WebBoot, callServer: CallServer): void {
   const view = propertyChrome(false);
   setTitle('Settings');
-  void showSettings(view, callServer);
+  void showSettings(view, callServer, boot.properties ?? [], boot.forSite);
 }
 
 /** The properties the user hid, each with a way to show it again. */
