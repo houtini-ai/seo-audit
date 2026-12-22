@@ -35,7 +35,7 @@ One tab for how the site shows up in AI search:
 - **Readiness and access** (free, from your own probes): the agent-readiness score by category, which AI crawlers robots.txt lets in (search and citation crawlers apart from training ones), and AI Overview presence on the queries content recon checked.
 - **AI mentions** (DataForSEO LLM Mentions, monthly, from a portfolio refresh): mentions and AI search volume per platform - Google AI Overviews, and ChatGPT (US data only) - over 15 months, the pages cited, joined to your crawl status and Search Console clicks, the sources cited alongside, and for owned sites the rank-and-citation table from content recon.
 - **Agent readiness** - the 0-100 score and category checklist from `check_agent_readiness`, once you've run it.
-- **AI answerability** - a local cross-encoder scores whether each ranking page carries a dense, extractable answer for its top query (run `score_passages`). Weakest first; a score under 3 means there's no clear passage an AI can lift. No other tool checks this.
+- **Clear answers** - a model on your computer scores how plainly each ranking page answers its top query in one passage (run `score_passages`). Weakest first; under 3 means no passage does. It is our own measure for readers, not a Google score.
 - **Not measured**, and said so: Perplexity, Gemini, AI Mode, and any single 0 to 100 "visibility score".
 
 

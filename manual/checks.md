@@ -139,9 +139,9 @@ Most thresholds here are Google's (Core Web Vitals bands, snippet rules, redirec
 | `thin-content` | D+N (0.6) | Pages under ~200 words of body text | Expand or consolidate. |
 | `hydration-content-loss` | D | The rendered main content (`<main>` or `[role=main]`, else the body without nav/header/footer/aside) keeps at most 50% of the raw main content's words, where the raw had at least 200. The threshold is ours; Google publishes none. Rows rendered before 0.16.0 use whole-body words, labelled. Needs `render_pages` | Fix the client so it keeps the server's content (look for hydration errors, failed client fetches, a script that replaces the copy). |
 | `near-duplicate-content` | N (0.7) | Pages that are semantically near-identical (local embedding cosine ≥ threshold) | Consolidate to one canonical page or genuinely differentiate them. Populate with `find_duplicates` first; verify each pair before merging. |
-| `poor-chunkability` | D | 400+ words with no heading structure | Break the copy into headed sections - AI search and snippets lift self-contained passages, and a wall of text gives them nothing to quote. |
-| `low-extractability` | D+N (0.5) | Sections that open with "it / this / they" and never name their subject | Open key sections by naming the entity - lifted out of context, these passages read as meaningless. |
-| `content-bloat` | D+N (0.6) | Very long unbroken sections | Split into focused, headed passages - AI grounding has sharp diminishing returns past a certain length, and density beats length. |
+| `poor-chunkability` | D | 400+ words with no heading structure | Add subheadings where the subject changes, for readers. Google does not ask for content cut into small pieces for AI. |
+| `low-extractability` | D+N (0.5) | Sections that open with "it / this / they" and never name their subject | Name the subject in the first sentence of key sections, so a reader who lands mid-page can follow. Not a Google requirement. |
+| `content-bloat` | D+N (0.6) | Very long unbroken sections | Add subheadings where the subject changes, or tighten the text. |
 | `ai-slop-signals` | N (0.5) | Copy tripping statistical tells of generic AI text (stock filler, uniform sentence lengths, identical section openers) | Rewrite the flagged sections with specifics only you can supply - and verify by reading first; competent human writing can trip these tells. |
 | `exact-duplicate-content` | D | Indexable pages with word-for-word the same main text, 50 words or more. One finding per group | Redirect or canonicalise to the one that earns the clicks, or write what makes them different. |
 | `placeholder-text` | D | "Lorem ipsum" left on an indexable page | Replace it, or noindex the page until it is finished. |
@@ -154,8 +154,8 @@ Most thresholds here are Google's (Core Web Vitals bands, snippet rules, redirec
 | `invalid-schema` | D | JSON-LD that doesn't parse or lacks @context/@type | Fix it so each block parses with a valid type (`fix_finding` writes the block from your own page data). |
 | `missing-required-fields` | D | Schema missing Google-required properties for its type | Add the cited properties - the validator covers ~30 rich-result types and flags required fields only, never optional noise. |
 | `schema-value-errors` | D | Relative URLs, malformed dates, bad currency or price values in JSON-LD | Use absolute URLs, ISO-8601 dates and ISO-4217 currency codes. |
-| `forbidden-schema` | D+N (0.7) | FAQPage/HowTo markup on pages that no longer qualify | Remove it unless the page fits the narrow remaining eligibility - it risks no benefit or a manual action. |
-| `homepage-missing-org-schema` | D | Homepage (the root URL) without its own Organization-family or WebSite schema. Nested entities (`mainEntity`, `isPartOf`, `publisher`...), subtypes and full-IRI types count; another company's Organization under `offers`, `brand` or `review` doesn't | Add it - it underpins the knowledge panel, logo and sitelinks search box. |
+| `forbidden-schema` | D+N (0.7) | FAQPage or HowTo markup. Google stopped showing FAQ results on 7 May 2026 and How-to results in September 2023 | Remove it when you next edit the template, and don't add more. It earns nothing in Google. |
+| `homepage-missing-org-schema` | D | Homepage (the root URL) without its own Organization-family or WebSite schema. Nested entities (`mainEntity`, `isPartOf`, `publisher`...), subtypes and full-IRI types count; another company's Organization under `offers`, `brand` or `review` doesn't | Add it - it tells Google the site name, logo and who is behind the site. |
 | `breadcrumb-schema-inconsistent` | D | Breadcrumb schema on most of the site but missing from some pages | Add BreadcrumbList to the stragglers. |
 | `rich-result-issues` | D+G | Rich-result issues Google itself reports via URL Inspection | Fix the listed issues - this is Google's own validation, not ours, so it's authoritative. |
 | `article-date-illogical` | D | Article dateModified earlier than datePublished | Fix the dates - an impossible pair undermines trust in the markup. |
@@ -240,9 +240,9 @@ These are the ones that need both datasets - your crawl (what the site says) joi
 | `underlinked-high-demand` | D+G | Pages with real search demand but little internal PageRank | Add links from your high-authority pages. |
 | `underlinked-editorial` | D+G | Pages with demand reached mainly via nav/footer links | Add descriptive in-content links - body links pass more topical context than templated ones. |
 | `high-ipr-no-traffic` | D+G | High internal authority spent on pages that earn impressions but zero clicks | Fix the snippet or the page, or repoint the authority somewhere that converts it. |
-| `rag-answer-gap` | G+N (0.6) | Multi-term queries whose terms exist on the page but never together in one passage | Add one self-contained passage that answers the query directly - AI answers lift a single chunk. |
+| `rag-answer-gap` | G+N (0.6) | Multi-term queries whose terms exist on the page but never together in one passage | Add one short passage that answers the query directly. Not a Google requirement. |
 | `weak-passage-answer` | G+N (0.8) | Pages where the local reranker finds no passage that confidently answers the top query (needs `score_passages`) | Add a focused passage: a heading that states the question and a direct ~50-word answer. |
-| `answer-not-front-loaded` | G+N (0.6) | Pages that answer their query, but buried below the fold | Move a direct answer into the first section - Google weights the opening, and AI answers front-load. |
+| `answer-not-front-loaded` | G+N (0.6) | Pages that answer their query, but buried below the fold | Move a short, direct answer into the opening section, where readers look first. |
 | `intent-vs-pagetype-mismatch` | G+N (0.7) | Page templates that don't match their query's intent - a product page ranking for a how-to, an article for a "buy" query (needs `search_intent`) | Reformat or retarget the page. |
 
 ## Extending the registry

@@ -128,7 +128,7 @@ The crawl records every redirecting URL with every hop in `redirect_sources`; UR
 
 ### 11. AI Overview sources versus your content
 
-`recon_targets` with `scrapeCompetitors:true` fetches the pages the AI Overview cites as text, after the organic results above you (raise `competitorLimit` if the cited pages land in the skipped list); compare them against your page's body sections: is the answer Google lifts from them on your page at all, and is it in one extractable chunk? (Recon reads the Overview's citations, not its wording, so the comparison is against the sources it quotes.)
+`recon_targets` with `scrapeCompetitors:true` fetches the pages the AI Overview cites as text, after the organic results above you (raise `competitorLimit` if the cited pages land in the skipped list); compare them against your page's body sections: is the answer Google lifts from them on your page at all, and is it in one clear passage? (Recon reads the Overview's citations, not its wording, so the comparison is against the sources it quotes.)
 
 > Run content recon on my "best sim racing wheel" page with the competitors fetched, and tell me whether my page holds the answer the AI Overview's sources give, in one passage
 

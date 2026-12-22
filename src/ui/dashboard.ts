@@ -898,7 +898,7 @@ function render(data: DashboardData): void {
   if (ans && ans.pages.length) {
     const rows = ans.pages.map(p => `<tr><td class="url">${esc(shortPath(p.url, 38))}</td><td>${esc(p.query ?? '-')}</td><td class="num" style="color:${p.score < 3 ? 'var(--intent-danger)' : 'var(--intent-success)'}">${p.score.toFixed(2)}</td><td class="num">${fmt(p.impr)}</td></tr>`);
     $('answerabilityTable').innerHTML = tableHtml(['Page', 'Top query', 'Passage score', 'Impr'], rows);
-    $('answerabilitySummary').textContent = `${fmt(ans.scored)} pages scored; ${fmt(ans.weak)} weak (score under 3 - no dense extractable answer).`;
+    $('answerabilitySummary').textContent = `${fmt(ans.scored)} pages scored; ${fmt(ans.weak)} weak (score under 3: no passage answers the query plainly).`;
   }
 
   // 0k) Entity & topic graph (V2) - Wikidata entities + subclass/part-of edges (force graph).
