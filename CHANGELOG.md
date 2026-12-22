@@ -8,7 +8,7 @@ Each release is tagged `vX.Y.Z` on the release commit (tagging lapsed between 0.
 `package.json`, `server.json` (x2) and `mcpb/manifest.json`, retitle `[Unreleased]` here, commit as
 `chore(release): X.Y.Z`, `git tag -a vX.Y.Z -m "X.Y.Z - <headline>"`, push the tag, `npm publish`.
 
-## [Unreleased]
+## [1.2.0] — 2026-12-22
 
 ### Fixed
 - **Impressions no longer count jump links.** When Google shows links to a page's sections under its result, Search Console returns a row for each that repeats the page's impressions. They were added to the page's own, which overstated impressions (by 29% to 67% on three sites checked against Google's totals) and understated click-through rate, so some low click-through findings were false. Every report now leaves them out; the rows stay stored. Traffic findings raised or cleared by this are left out of the opened / resolved counts between audits.
@@ -24,7 +24,6 @@ Each release is tagged `vX.Y.Z` on the release commit (tagging lapsed between 0.
 - **Portfolio quotes show their currency.** `refresh_portfolio` and `portfolio` printed amounts as bare numbers ("about 9.83").
 - **The A4 report covers one domain only.** It ended with a table of every domain in the portfolio, so a report for one client named the others and their clicks. That table is gone; the section shows this domain in its market. A section heading is no longer left alone at the foot of a page.
 - **CSV exports neutralise formulas.** Queries, titles and URLs starting with `=`, `+`, `-` or `@` get a leading apostrophe, so a spreadsheet doesn't run them. Numbers are unchanged.
-
 - **Crawls of very different sizes are no longer compared page by page.** A crawl stopped early made hundreds of pages look removed. The comparison uses the last crawl of a similar size, and says so when the page count jumped.
 - **Smaller dashboard numbers.** Redirects are no longer counted as errors or as a share of the pages crawled; a topic cluster's position is its leading page's, not the best of any page shown once.
 - **Faster on very large properties.** Finding the newest complete Search Console day no longer reads the whole history.
