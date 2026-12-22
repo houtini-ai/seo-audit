@@ -6,6 +6,7 @@
 // Issues & fixes, grouped: jobs (Fix broken pages, Win more clicks...) holding issues, each opening to its
 // fix and its pages. An audit of thousands of findings reads as about ten decisions; the flat list of
 // every finding is one click away.
+import { showSort, type SortChange, type SortDir } from './lib/data-grid.js';
 import type { DashboardData } from '../core/dashboardData.js';
 import { WORKSTREAMS, workstreamOf } from '../audit/workstreams.js';
 import { issuePrompt } from '../core/prompts.js';
@@ -66,18 +67,49 @@ export function renderJobs(el: HTMLElement, fc: Findings, ctx: IssuesCtx): (chec
       (ctx.live ? '<button type="button" class="fi-btn" data-csv>Download CSV</button>' : '') + '</div><div class="findings-table" data-list></div><p class="muted fi-count"></p>';
     const list = body.querySelector<HTMLElement>('[data-list]')!, foot = body.querySelector<HTMLElement>('.fi-count')!;
     let rows: FindingRow[] = [];
+    let sort: { key: string; column: number; dir: SortDir } | null = null;
+    let asked = 0; // only the newest request draws
     const draw = (total: number): void => {
       list.innerHTML = ctx.table(rows); ctx.wireTable(list);
-      foot.innerHTML = total > rows.length ? `Showing ${fmtNum(rows.length)} of ${fmtNum(total)}, most valuable first.${ctx.live ? ' <button type="button" class="link-btn">Show more</button>' : ' Open the live dashboard for the rest.'}` : '';
+      const table = list.querySelector('table');
+      if (table) {
+        // Until every finding is here, the server sorts the whole list.
+        table.toggleAttribute('data-paged', ctx.live && total > rows.length);
+        if (sort) showSort(table, sort.column, sort.dir);
+        table.addEventListener('sortchange', e => {
+          const { column, dir } = (e as CustomEvent<SortChange>).detail;
+          sort = { key: ['url', '', 'clicks', 'impressions', 'impact'][column], column, dir };
+          void load(true);
+        });
+      }
+      foot.innerHTML = total > rows.length ? `Showing ${fmtNum(rows.length)} of ${fmtNum(total)}${sort ? '' : ', most valuable first'}.${ctx.live ? ' <button type="button" class="link-btn">Show more</button>' : ' Open the live dashboard for the rest.'}` : '';
       const b = foot.querySelector('button'); if (b) b.onclick = (): void => { b.disabled = true; void load(); };
     };
     const read = async (offset: number, limit: number): Promise<{ total: number; rows: FindingRow[] }> => {
-      const res = await ctx.call('list_findings', { siteUrl: ctx.siteUrl, checkId: id, offset, limit });
+      const res = await ctx.call('list_findings', { siteUrl: ctx.siteUrl, checkId: id, offset, limit, ...(sort ? { sort: sort.key, desc: sort.dir === 'descending' } : {}) });
       return res?.structuredContent ?? res;
     };
-    const load = async (): Promise<void> => {
+    const load = async (again = false): Promise<void> => {
+      const my = ++asked;
       if (!rows.length) list.innerHTML = '<p class="muted">Loading...</p>';
-      try { const p = await read(rows.length, PAGE); rows = rows.concat(p.rows); draw(p.total); } catch (e) { list.innerHTML = `<p class="muted">Couldn't load the findings: ${esc(e instanceof Error ? e.message : String(e))}</p>`; }
+      try {
+        const p = await read(again ? 0 : rows.length, PAGE);
+        if (my !== asked) return;
+        const open = [...list.querySelectorAll('tr.fi-row')].flatMap((r, i) => (r.getAttribute('aria-expanded') === 'true' ? [i] : []));
+        rows = again ? p.rows : rows.concat(p.rows); draw(p.total);
+        if (!again) { const now = list.querySelectorAll<HTMLElement>('tr.fi-row'); open.forEach(i => now[i]?.click()); }
+      } catch (e) {
+        if (my !== asked) return;
+        const why = e instanceof Error ? e.message : String(e);
+        if (rows.length) {
+          // Keep what is on screen; the button works again.
+          toast(`Couldn't load more: ${why}`, 'warn');
+          const b = foot.querySelector('button'); if (b) b.disabled = false;
+          return;
+        }
+        list.innerHTML = `<p class="muted">Couldn't load the findings: ${esc(why)} <button type="button" class="link-btn">Try again</button></p>`;
+        list.querySelector('button')!.onclick = (): void => void load();
+      }
     };
     if (ctx.live) void load();
     else { rows = fc.top.filter(f => f.check_id === id); if (rows.length) draw(count); else list.innerHTML = examples.map(u => `<div class="rec-ex"><a class="rec-url" href="${esc(u)}" target="_blank" rel="noopener">${esc(u)}</a></div>`).join(''); }

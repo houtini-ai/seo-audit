@@ -14,7 +14,7 @@ import { dbPathFor, jobScopeFor } from './paths.js';
 import { gscFreshness } from './gscFreshness.js';
 import { expectedCtr } from './ctrModel.js';
 import { loadBrandQueries, brandPredicate } from './brand.js';
-import { TITLE_MAX_CHARS, TITLE_MIN_CHARS, META_DESC_MAX_CHARS, META_DESC_MIN_CHARS } from './onPageLimits.js';
+import { TITLE_MAX_CHARS, TITLE_MIN_CHARS, META_DESC_MAX_CHARS, META_DESC_MIN_CHARS, HEAVY_IMAGE_BYTES } from './onPageLimits.js';
 import { indexReasonLabel, SMALL_BASE_MIN, QUICK_WIN_MIN_IMPRESSIONS, QUICK_WIN_MAX_POSITION, TRAPPED_MIN_REF_DOMAINS, TRAPPED_MIN_DEPTH } from './displayRules.js';
 import { HTML_CT } from './sql.js';
 import { gscMixedShape, segmentsMaxDate } from './gscRows.js';
@@ -44,7 +44,7 @@ export interface BacklinkProfile {
   referringDomains: { snapshotAt: string; live: number; lost: number;
     /** Live domains. good = ranked, follow, spam below SPAM_HIGH; the other two can overlap. */
     quality: { good: number; nofollowOnly: number; highSpam: number };
-    /** First seen in the 90 days before the pull, and lost ones: strongest first, up to 25 each. */
+    /** First seen in the 90 days before the pull, and lost ones: strongest first, up to 500 each (and the 250 strongest of all). */
     gainedCount: number; gained: LinkDomain[]; lostList: LinkDomain[]; top: { domain: string; rank: number | null; backlinks: number; referringPages: number; nofollowPages: number; spamScore: number | null; firstSeen: string | null }[] } | null;
   anchors: { snapshotAt: string; mix: { kind: string; anchors: number; backlinks: number; referringDomains: number }[]; top: { anchor: string; kind: string; backlinks: number; referringDomains: number }[] } | null;
   history: { fetchedAt: string | null; months: MonthRow[] } | null;
@@ -83,8 +83,8 @@ export interface DashboardData {
     position: number;
     prevPosition: number | null;
   }[];
-  deviceBreakdown?: { device: string; clicks: number; prevClicks: number; impressions: number; ctr: number; position: number }[];
-  countryBreakdown?: { country: string; clicks: number; prevClicks: number; impressions: number }[];
+  deviceBreakdown?: { device: string; clicks: number; prevClicks: number | null; impressions: number; ctr: number; position: number }[];
+  countryBreakdown?: { country: string; clicks: number; prevClicks: number | null; impressions: number }[];
   /** The last day with device / country rows (null: never synced with segments). When it is before
    *  the 28-day window, the breakdowns are empty and the UI says why instead of hiding them. */
   segmentsLastDate?: string | null;
@@ -92,7 +92,7 @@ export interface DashboardData {
   pageTotalsSource?: 'page-totals' | 'query-attributed';
   /** The first day of the 28-day window the breakdowns cover (the same window as the KPIs). */
   breakdownWindowStart?: string;
-  pagePerformance?: { urlKey: string; clicks: number; prevClicks: number; clicksChangePct: number | null; impressions: number; position: number; category: string }[];
+  pagePerformance?: { urlKey: string; clicks: number; prevClicks: number | null; clicksChangePct: number | null; impressions: number; position: number; category: string }[];
   keywordMovement?: { query: string; firstPos: number; lastPos: number; delta: number; firstDate: string; lastDate: string; category: string }[];
   // Equity vs reality: per-page internal PageRank (x) vs GSC impressions (y), bucketed by template.
   equityScatter?: { x: number; y: number; t: string; u: string }[];
@@ -255,7 +255,7 @@ interface Totals { clicks: number; impressions: number; position: number }
 // 31: auditDeltas[].excluded and findings.byCategory[].regrouped (regrouped checks left out of the counts).
 // 32: segmentsLastDate + breakdownWindowStart (the device / country panels' empty state, the coverage chip).
 // 33: page/site totals read GSC page totals (date × page, #118); pageTotalsSource names the source.
-const PAYLOAD_VERSION = '39'; // 39: drift size jump. 38: why clicks moved, comparable crawls, cluster positions. 37: jump links left out. 36: aiSearch. 34: link quality, gained and lost domain lists
+const PAYLOAD_VERSION = '40'; // 40: full link lists. 39: drift size jump. 38: why clicks moved, comparable crawls, cluster positions. 37: jump links left out. 36: aiSearch. 34: link quality, gained and lost domain lists
 
 /** Build the dashboard payload for a property from its synced GSC history. */
 /** The Search Console window lengths the dashboard offers; 28 is the default and the only one cached. */
@@ -301,14 +301,15 @@ export function getDashboardData(dataDir: string, siteUrl: string, opts: { days?
               -- Written by page_lighthouse / resolve_entities / score_passages on their own paths (an
               -- UPDATE of pages.max_passage_* never moves MAX(rowid)): without them the panels stayed stale.
               (SELECT COUNT(*)||':'||COALESCE(MAX(fetched_at),'') FROM page_cwv)||'/'||(SELECT COUNT(*)||':'||COALESCE(MAX(fetched_at),'') FROM page_entity)||'/'||(SELECT COUNT(*) FROM entity_edge)||'/'||(SELECT COUNT(max_passage_at)||':'||COALESCE(MAX(max_passage_at),'') FROM pages) en`).get() as { sa: string | null; run: string | null; pg: number; ar: string | null; rh: string | null; sf: number; ms: number; pb: string | null; lp: string | null; cr: string | null; rp: string | null; ui: string | null; bp: string | null; en: string | null };
-    const version = `${PAYLOAD_VERSION}|${ver.sa ?? 'none'}|${ver.run ?? 'none'}|${ver.pg}|${ver.ar ?? ''}|${ver.rh ?? ''}|${ver.sf}|${ver.ms}|${ver.pb ?? ''}|${ver.lp ?? ''}|${ver.cr ?? ''}|${ver.rp ?? ''}|${ver.ui ?? ''}|${ver.bp ?? ''}|${ver.en ?? ''}`;
+    const fresh = gscFreshness(db.db);
+    // The finalised end date moves with the calendar, not only with a sync: it is part of the version.
+    const version = `${PAYLOAD_VERSION}|${fresh.effectiveMax ?? ''}|${ver.sa ?? 'none'}|${ver.run ?? 'none'}|${ver.pg}|${ver.ar ?? ''}|${ver.rh ?? ''}|${ver.sf}|${ver.ms}|${ver.pb ?? ''}|${ver.lp ?? ''}|${ver.cr ?? ''}|${ver.rp ?? ''}|${ver.ui ?? ''}|${ver.bp ?? ''}|${ver.en ?? ''}`;
     const hit = cacheable ? db.db.prepare('SELECT payload FROM dashboard_cache WHERE id=1 AND version=?').get(version) as { payload: string } | undefined : undefined;
     // A corrupt/truncated cache row must fall through to a rebuild, not throw forever.
     if (hit) { try { return { ...(JSON.parse(hit.payload) as DashboardData), freshness: getDataFreshness(db.db, liveJobTypes(dataDir, jobScopeFor(dataDir, siteUrl))), cwvField: cwvFieldPayload(db.db) }; } catch { /* rebuild below */ } }
 
     // Use the finalised date (trailing partial GSC days trimmed) for ALL windows + charts, so the
     // dashboard never shows the "traffic tanking" cliff of unfinalised data.
-    const fresh = gscFreshness(db.db);
     const maxDate = fresh.effectiveMax;
     // No GSC data yet: still carry freshness, so a crawled-but-unsynced property shows its job status.
     if (!maxDate) {
@@ -331,9 +332,11 @@ export function getDashboardData(dataDir: string, siteUrl: string, opts: { days?
     const UB = `date <= '${maxDate}'`;
     // Page and site totals (tiles, the daily trend, page tables, decay, equity) read the GSC page
     // totals (#118): the query rows miss anonymised traffic (58-65% of clicks on two live sites).
-    // ONE source for the whole payload, covering its longest page-total window, so tiles, trend
-    // and tables always agree; a database without page totals falls back and says so.
-    const PT = pageRowsFor(db.db, maxDate, Math.max(days * 2, 90));
+    // ONE source for the whole payload, so tiles, trend and tables always agree; a database without
+    // page totals falls back and says so. Only the window on screen must be covered: asking for the
+    // prior one too sent a 180-day view with 217 days held to the query rows, a fifth of the clicks.
+    // A prior window that isn't held is left out below (hasPrior).
+    const PT = pageRowsFor(db.db, maxDate, days);
     const PTT = PT.table;
 
     const totals = (start: string, end?: string): Totals => {
@@ -485,14 +488,23 @@ export function getDashboardData(dataDir: string, siteUrl: string, opts: { days?
     const gscMin = (db.db.prepare('SELECT MIN(date) d FROM gsc_rows').get() as { d: string | null }).d;
     const dateAlignment = reconcileRanges(gscMin, maxDate, rankHistory ?? []);
 
-    // Device breakdown (current vs prior 28d)
-    const devCur = db.db.prepare(`SELECT device, SUM(clicks) clicks, SUM(impressions) impressions, SUM(position*impressions)*1.0/NULLIF(SUM(impressions),0) position FROM gsc_device_rows WHERE device <> '' AND ${UB} AND date > date(?, '${W1}') GROUP BY device`).all(maxDate) as any[];
-    const devPrior = new Map((db.db.prepare(`SELECT device, SUM(clicks) clicks FROM gsc_device_rows WHERE device <> '' AND date > date(?, '${W2}') AND date <= date(?, '${W1}') GROUP BY device`).all(maxDate, maxDate) as any[]).map(d => [d.device, d.clicks]));
-    const deviceBreakdown = devCur.map(d => ({ device: d.device, clicks: d.clicks, prevClicks: (devPrior.get(d.device) as number) ?? 0, impressions: d.impressions, ctr: d.impressions ? d.clicks / d.impressions : 0, position: Math.round(d.position * 10) / 10 }));
+    // Device and country rows come from their own sync, which can end earlier than the totals. Both
+    // windows end at its last day: part of a window against a whole one read as a fall.
+    const segLast = segmentsMaxDate(db.db);
+    const winFrom = new Date(Date.parse(`${maxDate}T00:00:00Z`) - (days - 1) * 86_400_000).toISOString().slice(0, 10);
+    const segEnd = segLast && segLast < maxDate && segLast >= winFrom ? segLast : maxDate; // older than the whole window: none, with the reason
+    const segStart = new Date(Date.parse(`${segEnd}T00:00:00Z`) - (days * 2 - 1) * 86_400_000).toISOString().slice(0, 10);
+    const segDays = (table: string, a: string, b: string): number => (db.db.prepare(`SELECT COUNT(DISTINCT date) n FROM ${table} WHERE date > date(?, '${a}') AND date <= date(?, '${b}')`).get(segEnd, segEnd) as { n: number }).n;
+    const segPrior = (table: string): boolean => priorHeld((db.db.prepare(`SELECT MIN(date) d FROM ${table}`).get() as { d: string | null }).d, segStart, segDays(table, W1, '-0 days'), segDays(table, W2, W1));
+    const devHeld = segPrior('gsc_device_rows'), ctyHeld = segPrior('gsc_country_rows');
+    // Device breakdown (current vs prior window)
+    const devCur = db.db.prepare(`SELECT device, SUM(clicks) clicks, SUM(impressions) impressions, SUM(position*impressions)*1.0/NULLIF(SUM(impressions),0) position FROM gsc_device_rows WHERE device <> '' AND date <= date(?) AND date > date(?, '${W1}') GROUP BY device`).all(segEnd, segEnd) as any[];
+    const devPrior = new Map((db.db.prepare(`SELECT device, SUM(clicks) clicks FROM gsc_device_rows WHERE device <> '' AND date > date(?, '${W2}') AND date <= date(?, '${W1}') GROUP BY device`).all(segEnd, segEnd) as any[]).map(d => [d.device, d.clicks]));
+    const deviceBreakdown = devCur.map(d => ({ device: d.device, clicks: d.clicks, prevClicks: devHeld ? (devPrior.get(d.device) as number) ?? 0 : null, impressions: d.impressions, ctr: d.impressions ? d.clicks / d.impressions : 0, position: Math.round(d.position * 10) / 10 }));
 
     // Country breakdown (top 10 current, with prior clicks)
-    const ctyPrior = new Map((db.db.prepare(`SELECT country, SUM(clicks) clicks FROM gsc_country_rows WHERE country <> '' AND date > date(?, '${W2}') AND date <= date(?, '${W1}') GROUP BY country`).all(maxDate, maxDate) as any[]).map(c => [c.country, c.clicks]));
-    const countryBreakdown = (db.db.prepare(`SELECT country, SUM(clicks) clicks, SUM(impressions) impressions FROM gsc_country_rows WHERE country <> '' AND ${UB} AND date > date(?, '${W1}') GROUP BY country ORDER BY clicks DESC LIMIT 10`).all(maxDate) as any[]).map(c => ({ country: c.country, clicks: c.clicks, prevClicks: (ctyPrior.get(c.country) as number) ?? 0, impressions: c.impressions }));
+    const ctyPrior = new Map((db.db.prepare(`SELECT country, SUM(clicks) clicks FROM gsc_country_rows WHERE country <> '' AND date > date(?, '${W2}') AND date <= date(?, '${W1}') GROUP BY country`).all(segEnd, segEnd) as any[]).map(c => [c.country, c.clicks]));
+    const countryBreakdown = (db.db.prepare(`SELECT country, SUM(clicks) clicks, SUM(impressions) impressions FROM gsc_country_rows WHERE country <> '' AND date <= date(?) AND date > date(?, '${W1}') GROUP BY country ORDER BY clicks DESC LIMIT 10`).all(segEnd, segEnd) as any[]).map(c => ({ country: c.country, clicks: c.clicks, prevClicks: ctyHeld ? (ctyPrior.get(c.country) as number) ?? 0 : null, impressions: c.impressions }));
 
     // Page performance + categorisation (current vs prior 28d)
     const pagePrior = new Map((db.db.prepare(`SELECT page_key, SUM(clicks) clicks, SUM(impressions) impressions FROM ${PTT} WHERE page_key IS NOT NULL AND date > date(?, '${W2}') AND date <= date(?, '${W1}') GROUP BY page_key`).all(maxDate, maxDate) as any[]).map(p => [p.page_key, p]));
@@ -500,7 +512,7 @@ export function getDashboardData(dataDir: string, siteUrl: string, opts: { days?
       const prev = (pagePrior.get(p.page_key) as any) ?? { clicks: 0, impressions: 0 };
       // The small-base rule (displayRules): no % on a prior under SMALL_BASE_MIN clicks (0 -> 1 is not +100%).
       const pct = prev.clicks >= SMALL_BASE_MIN ? Math.round(((p.clicks - prev.clicks) / prev.clicks) * 100) : null;
-      return { urlKey: p.page_key, clicks: p.clicks, prevClicks: prev.clicks, clicksChangePct: pct, impressions: p.impressions, position: Math.round(p.position * 10) / 10, category: pageCategory(p, prev) };
+      return { urlKey: p.page_key, clicks: p.clicks, prevClicks: hasPrior ? prev.clicks : null, clicksChangePct: hasPrior ? pct : null, impressions: p.impressions, position: Math.round(p.position * 10) / 10, category: hasPrior ? pageCategory(p, prev) : 'no earlier period' };
     });
 
     // Content decay & refresh ROI — pages that earned ≥10 clicks last period and have since fallen
@@ -869,7 +881,7 @@ export function getDashboardData(dataDir: string, siteUrl: string, opts: { days?
         const serverErrors = (db.db.prepare(`SELECT url_key url, status_code status FROM pages WHERE status_code BETWEEN 500 AND 599 ORDER BY inlink_count DESC LIMIT 15`).all() as { url: string; status: number }[]);
         const slowPages = (db.db.prepare(`SELECT url_key url, response_time_ms ms FROM pages WHERE ${HTML_CT} AND status_code=200 AND response_time_ms >= 1000 ORDER BY response_time_ms DESC LIMIT 15`).all() as { url: string; ms: number }[]);
         const imgSampled = one(`SELECT COUNT(*) n FROM image_assets WHERE bytes IS NOT NULL`);
-        const largeImages = (db.db.prepare(`SELECT url, bytes, used_on FROM image_assets WHERE bytes >= 100000 ORDER BY bytes DESC LIMIT 15`).all() as { url: string; bytes: number; used_on: number }[])
+        const largeImages = (db.db.prepare(`SELECT url, bytes, used_on FROM image_assets WHERE bytes > ${HEAVY_IMAGE_BYTES} ORDER BY bytes DESC LIMIT 15`).all() as { url: string; bytes: number; used_on: number }[])
           .map(r => ({ url: r.url, kb: Math.round(r.bytes / 1024), usedOn: r.used_on }));
         // Canonical / redirect / not-found breakdown (the crawl-health "where do URLs leak" view),
         // with the most-linked example URL per bucket.
@@ -916,7 +928,7 @@ export function getDashboardData(dataDir: string, siteUrl: string, opts: { days?
           responseCodes, indexability, speed, htmlSize, depth, titles, metas, onPage, serverErrors, slowPages, largeImages,
           imageStats: imgSampled > 0 ? {
             sampled: imgSampled,
-            over100kb: one(`SELECT COUNT(*) n FROM image_assets WHERE bytes >= 100000`),
+            over100kb: one(`SELECT COUNT(*) n FROM image_assets WHERE bytes > ${HEAVY_IMAGE_BYTES}`),
             over300kb: one(`SELECT COUNT(*) n FROM image_assets WHERE bytes >= 300000`),
           } : null,
           totalPages,
@@ -1241,9 +1253,10 @@ function templateBucket(urlKey: string): string {
 
 /** Categorise a page by period-over-period performance (per the agency-report idiom). */
 function pageCategory(cur: { clicks: number; impressions: number }, prev: { clicks: number; impressions: number }): string {
+  if (Math.max(cur.clicks, prev.clicks) < SMALL_BASE_MIN) return 'few clicks';
   const pct = prev.clicks ? ((cur.clicks - prev.clicks) / prev.clicks) * 100 : (cur.clicks > 0 ? 100 : 0);
-  if (pct >= 15) return 'top performer';
-  if (pct <= -30) return 'low performer';
+  if (pct >= 15) return 'growing';
+  if (pct <= -30) return 'falling';
   if (prev.impressions && ((cur.impressions - prev.impressions) / prev.impressions) * 100 <= -20) return 'declining visibility';
   const curCtr = cur.impressions ? cur.clicks / cur.impressions : 0;
   const prevCtr = prev.impressions ? prev.clicks / prev.impressions : 0;
@@ -1271,8 +1284,8 @@ function reconcileRanges(
   const dfs = rankHistory.length
     ? { start: rankHistory[0].period, end: rankHistory[rankHistory.length - 1].period }
     : null;
-  if (!dfs) return { gsc, dataforseo: null, overlap: null, note: 'No DataForSEO rank history yet — ask Claude to track rankings to add the over-time sequence.' };
-  if (!gsc) return { gsc: null, dataforseo: dfs, overlap: null, note: 'No Search Console data yet — click Sync GSC in Actions.' };
+  if (!dfs) return { gsc, dataforseo: null, overlap: null, note: 'No DataForSEO rank history yet - ask Claude to track rankings to add the over-time sequence.' };
+  if (!gsc) return { gsc: null, dataforseo: dfs, overlap: null, note: 'No Search Console data yet - click Sync GSC in Actions.' };
   const gsM = gsc.start.slice(0, 7);
   const geM = gsc.end.slice(0, 7);
   const oStart = gsM > dfs.start ? gsM : dfs.start;
@@ -1313,7 +1326,7 @@ export function buildBacklinkProfile(db: Database.Database, siteUrl: string): Ba
     const rdSnap = (db.prepare('SELECT MAX(snapshot_at) s FROM referring_domains').get() as { s: string | null }).s;
     if (rdSnap) {
       const counts = db.prepare('SELECT SUM(lost_date IS NULL) live, SUM(lost_date IS NOT NULL) lost FROM referring_domains WHERE snapshot_at=?').get(rdSnap) as { live: number | null; lost: number | null };
-      const top = db.prepare(`SELECT domain, rank, backlinks, referring_pages rp, nofollow_pages np, spam_score ss, first_seen fs FROM referring_domains WHERE snapshot_at=? AND lost_date IS NULL ORDER BY rank DESC, backlinks DESC LIMIT 25`).all(rdSnap) as
+      const top = db.prepare(`SELECT domain, rank, backlinks, referring_pages rp, nofollow_pages np, spam_score ss, first_seen fs FROM referring_domains WHERE snapshot_at=? AND lost_date IS NULL ORDER BY rank DESC, backlinks DESC LIMIT 250`).all(rdSnap) as
         { domain: string; rank: number | null; backlinks: number; rp: number; np: number; ss: number | null; fs: string | null }[];
       const q = db.prepare(`SELECT SUM(nofollow_pages >= referring_pages AND nofollow_pages > 0) nf, SUM(spam_score >= ${SPAM_HIGH}) spam,
           SUM(rank > 0 AND COALESCE(spam_score,0) < ${SPAM_HIGH} AND NOT (nofollow_pages >= referring_pages AND nofollow_pages > 0)) good
@@ -1325,7 +1338,7 @@ export function buildBacklinkProfile(db: Database.Database, siteUrl: string): Ba
       const lostRows = db.prepare(`SELECT ${cols} FROM referring_domains WHERE snapshot_at=? AND lost_date IS NOT NULL ORDER BY rank DESC, backlinks DESC, lost_date DESC`).all(rdSnap) as Row[];
       referringDomains = { snapshotAt: rdSnap, live: counts.live ?? 0, lost: counts.lost ?? 0,
         quality: { good: q.good ?? 0, nofollowOnly: q.nf ?? 0, highSpam: q.spam ?? 0 },
-        gainedCount: gained.length, gained: gained.slice(0, 25).map(shape), lostList: lostRows.slice(0, 25).map(shape), top: top.map(t => ({ domain: t.domain, rank: t.rank, backlinks: t.backlinks ?? 0, referringPages: t.rp ?? 0, nofollowPages: t.np ?? 0, spamScore: t.ss, firstSeen: t.fs })) };
+        gainedCount: gained.length, gained: gained.slice(0, 500).map(shape), lostList: lostRows.slice(0, 500).map(shape), top: top.map(t => ({ domain: t.domain, rank: t.rank, backlinks: t.backlinks ?? 0, referringPages: t.rp ?? 0, nofollowPages: t.np ?? 0, spamScore: t.ss, firstSeen: t.fs })) };
     }
 
     let anchors: BacklinkProfile['anchors'] = null;

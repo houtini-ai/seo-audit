@@ -7,9 +7,11 @@
 // portfolio-view.ts, shared with the browser dashboard's "All domains" view.
 import { App, applyDocumentTheme, applyHostStyleVariables } from '@modelcontextprotocol/ext-apps';
 import { hostDownload, routeLinksThroughHost } from './lib/host-io.js';
+import { sortableTables } from './lib/data-grid.js';
 import { mountPortfolio, loadPortfolio, openDomain, refreshPortfolioView, backToTable } from './portfolio-view.js';
 
 const app = new App({ name: 'SEO Console - Portfolio', version: '0.1.0' });
+sortableTables();
 const fixture = (window as any).__PORTFOLIO_FIXTURE__ as unknown;
 const overviewFixture = (window as any).__DOMAIN_FIXTURE__ as unknown;
 

@@ -23,60 +23,103 @@ export interface GridOpts {
   emptyHtml?: string;
 }
 
-/** Build the table HTML. Call attachSort(container) after inserting it. */
+/** Build the table HTML. */
 export const dataGrid = (o: GridOpts): string => {
   if (!o.rowsHtml.length) return o.emptyHtml ?? '<p class="muted">–</p>';
   const head = o.columns.map(c => `<th${c.numeric ? ' class="num"' : ''}${c.sortable === false ? ' data-nosort=""' : ''}>${esc(c.label)}</th>`).join('');
   return `<table class="data-grid${o.virtual ? ' grid-virtual' : ''}"><thead><tr>${head}</tr></thead><tbody>${o.rowsHtml.join('')}</tbody></table>`;
 };
 
-/** Wire click-to-sort on every table inside the container. Numeric columns are
- * detected from the header's .num class or the first row's cells; blanks and
- * dashes sink to the bottom. Detail-row pairs (tr.fi-detail-row) travel with
- * their parent row. */
-export function attachSort(container: HTMLElement | null): void {
-  if (!container) return;
-  container.querySelectorAll('table').forEach(table => {
-    const tbody = table.querySelector('tbody');
-    if (!tbody) return;
-    const ths = [...table.querySelectorAll('thead th')] as HTMLElement[];
-    const first = tbody.querySelector('tr');
-    const toNum = (raw: string): number => {
-      const m = raw.replace(/[−–]/g, '-').match(/-?\d[\d,]*\.?\d*/);
-      return m ? parseFloat(m[0].replace(/,/g, '')) : NaN;
-    };
-    ths.forEach((th, i) => {
-      if (th.hasAttribute('data-nosort') || th.classList.contains('nosort')) return;
-      const numeric = th.classList.contains('num')
-        || !!(first && (first.children[i] as HTMLElement | undefined)?.classList.contains('num'));
-      th.classList.add('sortable-th');
-      th.addEventListener('click', () => {
-        const dir = th.getAttribute('aria-sort') === 'ascending' ? 'descending' : 'ascending';
-        ths.forEach(x => { x.removeAttribute('aria-sort'); x.classList.remove('sort-asc', 'sort-desc'); });
-        th.setAttribute('aria-sort', dir);
-        th.classList.add(dir === 'ascending' ? 'sort-asc' : 'sort-desc');
-        const val = (tr: Element): string =>
-          (tr.children[i] as HTMLElement | undefined)?.getAttribute('data-sort')
-          ?? ((tr.children[i] as HTMLElement | undefined)?.textContent ?? '').trim();
-        // Pair each sortable row with its detail row (if any) so pairs move together.
-        const rows = [...tbody.querySelectorAll(':scope > tr')].filter(r => !r.classList.contains('fi-detail-row'));
-        rows.sort((a, b) => {
-          if (numeric) {
-            const x = toNum(val(a)), y = toNum(val(b)), ax = isNaN(x), ay = isNaN(y);
-            if (ax && ay) return 0; if (ax) return 1; if (ay) return -1;
-            return dir === 'ascending' ? x - y : y - x;
-          }
-          const x = val(a).toLowerCase(), y = val(b).toLowerCase(), c = x < y ? -1 : x > y ? 1 : 0;
-          return dir === 'ascending' ? c : -c;
-        });
-        rows.forEach(r => {
-          const det = r.nextElementSibling;
-          tbody.appendChild(r);
-          if (det?.classList.contains('fi-detail-row')) tbody.appendChild(det);
-        });
-      });
+const dirClass = { ascending: 'sort-asc', descending: 'sort-desc' } as const;
+export type SortDir = keyof typeof dirClass;
+/** What a table that loads its rows in pages is asked for: dispatched from it as a `sortchange` event. */
+export interface SortChange { column: number; dir: SortDir }
+
+const headsOf = (table: HTMLTableElement): HTMLElement[] => (table.tHead?.rows.length === 1 ? [...table.tHead.rows[0].cells] : []);
+const isNum = (el: Element | undefined): boolean => !!el && (el.classList.contains('num') || el.classList.contains('n'));
+const raw = (tr: Element, i: number): string => {
+  const td = tr.children[i] as HTMLElement | undefined;
+  return td?.getAttribute('data-sort') ?? (td?.textContent ?? '').trim();
+};
+
+/** The number a cell shows: "1,234", "-12%", "#4", "12.3k". NaN when it shows none. */
+export function cellNumber(text: string): number {
+  const m = text.replace(/[\u2212\u2013]/g, '-').match(/(-?\d[\d,]*\.?\d*)\s*([kmb]\b)?/i);
+  if (!m) return NaN;
+  return parseFloat(m[1].replace(/,/g, '')) * ({ k: 1e3, m: 1e6, b: 1e9 }[(m[2] ?? '').toLowerCase()] ?? 1);
+}
+
+/** Order two cells. A blank or a dash goes last whichever way the column runs. */
+export function compareCells(a: string, b: string, numeric: boolean, dir: SortDir): number {
+  const sign = dir === 'ascending' ? 1 : -1;
+  if (numeric) {
+    const x = cellNumber(a), y = cellNumber(b);
+    if (isNaN(x) || isNaN(y)) return (isNaN(x) ? 1 : 0) - (isNaN(y) ? 1 : 0);
+    return sign * (x - y);
+  }
+  const none = (s: string): boolean => /^[-\u2013\u2014]?$/.test(s);
+  if (none(a) || none(b)) return (none(a) ? 1 : 0) - (none(b) ? 1 : 0);
+  // "27 Nov 2026" by date, not by its first digit
+  const day = (s: string): number => (/^\d{1,2} [A-Z][a-z]{2} \d{4}$/.test(s) ? Date.parse(s) : NaN);
+  const da = day(a), db = day(b);
+  if (!isNaN(da) && !isNaN(db)) return sign * (da - db);
+  return sign * a.localeCompare(b, 'en', { sensitivity: 'base', numeric: true });
+}
+
+/** Show which column a table is sorted by. */
+export function showSort(table: HTMLTableElement, column: number, dir: SortDir): void {
+  headsOf(table).forEach((th, i) => {
+    th.classList.remove('sort-asc', 'sort-desc'); th.removeAttribute('aria-sort');
+    if (i === column) { th.classList.add(dirClass[dir]); th.setAttribute('aria-sort', dir); }
+  });
+}
+
+function sortBy(th: HTMLElement): void {
+  const table = th.closest('table')!, tbody = table.tBodies[0];
+  const column = headsOf(table).indexOf(th);
+  if (!tbody || column < 0) return;
+  // A detail row (tr.fi-detail-row) travels with the row above it.
+  const rows = [...tbody.rows].filter(r => !r.classList.contains('fi-detail-row'));
+  const numeric = isNum(th) || rows.some(r => isNum(r.children[column]) || r.children[column]?.hasAttribute('data-sort'));
+  // Numbers start with the biggest, text with A.
+  const now = th.getAttribute('aria-sort');
+  const dir: SortDir = now ? (now === 'ascending' ? 'descending' : 'ascending') : numeric ? 'descending' : 'ascending';
+  // Only some of the rows are here: whoever loaded them must sort the whole list.
+  if (table.hasAttribute('data-paged')) { table.dispatchEvent(new CustomEvent<SortChange>('sortchange', { detail: { column, dir } })); return; }
+  showSort(table, column, dir);
+  rows.map(r => ({ r, detail: r.nextElementSibling, key: raw(r, column) }))
+    .sort((a, b) => compareCells(a.key, b.key, numeric, dir))
+    .forEach(({ r, detail }) => { tbody.appendChild(r); if (detail?.classList.contains('fi-detail-row')) tbody.appendChild(detail); });
+}
+
+/** Mark the headers that sort. A table with grouped headers, merged cells or one row is left alone. */
+function markHeads(root: ParentNode): void {
+  root.querySelectorAll('table').forEach(table => {
+    const heads = headsOf(table);
+    if (!heads.length || table.hasAttribute('data-nosort') || heads.some(h => (h as HTMLTableCellElement).colSpan > 1 || h.classList.contains('clickable'))) return;
+    if (table.querySelector('tbody [rowspan]') || (table.tBodies[0]?.rows.length ?? 0) < 2) return;
+    heads.forEach(th => {
+      if (th.classList.contains('sortable-th') || th.hasAttribute('data-nosort') || !th.textContent?.trim()) return;
+      th.classList.add('sortable-th'); th.tabIndex = 0; th.title ||= 'Sort by this column';
     });
   });
+}
+
+/** Every table on the page sorts by any column, by click or keyboard, whenever it is drawn. */
+export function sortableTables(root: HTMLElement = document.body): void {
+  const headOf = (e: Event): HTMLElement | null => (e.target as Element | null)?.closest?.<HTMLElement>('th.sortable-th') ?? null;
+  root.addEventListener('click', e => { const th = headOf(e); if (th) sortBy(th); });
+  root.addEventListener('keydown', e => {
+    const th = (e.key === 'Enter' || e.key === ' ') && headOf(e);
+    if (th) { e.preventDefault(); sortBy(th); }
+  });
+  markHeads(root);
+  let queued = false;
+  new MutationObserver(() => {
+    if (queued) return;
+    queued = true;
+    requestAnimationFrame(() => { queued = false; markHeads(root); });
+  }).observe(root, { childList: true, subtree: true });
 }
 
 /* --- Cell formatters --- */

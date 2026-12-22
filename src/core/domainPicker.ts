@@ -43,9 +43,9 @@ export function currentPickerValue(ctx: DomainPickerContext, watched: WatchedEnt
 }
 
 /** The dashboard address an option's value opens. */
-export function pickerHref(value: string): string {
+export function pickerHref(value: string, tab?: string | null): string {
   if (value === '__all') return '/?all=1';
-  if (!value.startsWith('d:')) return `/dashboard?siteUrl=${encodeURIComponent(value.slice(2))}`;
+  if (!value.startsWith('d:')) return `/dashboard?siteUrl=${encodeURIComponent(value.slice(2))}${tab ? `&tab=${encodeURIComponent(tab)}` : ''}`;
   const [domain, loc] = value.slice(2).split('|');
   return `/dashboard?domain=${encodeURIComponent(domain)}${loc ? `&loc=${encodeURIComponent(loc)}` : ''}`;
 }
