@@ -466,7 +466,7 @@ export class Crawler {
          image_count, images_without_alt, images_empty_alt, images_empty_alt_content, fetched_as, images_missing_dimensions, canonical_count, canonical_relative,
          h2_count, heading_skips, rel_next, rel_prev, rel_amphtml, mixed_content_count, twitter_tags,
          has_microdata, has_rdfa, has_favicon, has_analytics, non_crawlable_links, nosnippet,
-         title_count, meta_description_count, meta_keywords, h1_second, h2_first, headings, meta_refresh, rel_next_url, rel_prev_url, canonical_http, head_tags_in_body, text_ratio, content_hash, sentence_count, reading_ease, iframe_count, insecure_forms, placeholder_text, body_chunks, security_headers,
+         title_count, meta_description_count, meta_keywords, h1_second, h2_first, headings, meta_refresh, rel_next_url, rel_prev_url, canonical_http, head_tags_in_body, text_ratio, content_hash, sentence_count, reading_ease, iframe_count, insecure_forms, placeholder_text, shown_amounts, body_chunks, security_headers,
          a11y_links_no_name, a11y_buttons_no_name, a11y_inputs_no_label, a11y_viewport_zoom_disabled, a11y_positive_tabindex, a11y_duplicate_ids, a11y_samples)
        VALUES (@crawl_id,@url,@url_key,@status_code,@content_type,@content_encoding,@cache_control,
          @last_modified,@etag,@vary,@bytes,@response_time_ms,@depth,
@@ -476,7 +476,7 @@ export class Crawler {
          @image_count,@images_without_alt,@images_empty_alt,@images_empty_alt_content,@fetched_as,@images_missing_dimensions,@canonical_count,@canonical_relative,
          @h2_count,@heading_skips,@rel_next,@rel_prev,@rel_amphtml,@mixed_content_count,@twitter_tags,
          @has_microdata,@has_rdfa,@has_favicon,@has_analytics,@non_crawlable_links,@nosnippet,
-         @title_count,@meta_description_count,@meta_keywords,@h1_second,@h2_first,@headings,@meta_refresh,@rel_next_url,@rel_prev_url,@canonical_http,@head_tags_in_body,@text_ratio,@content_hash,@sentence_count,@reading_ease,@iframe_count,@insecure_forms,@placeholder_text,@body_chunks,@security_headers,
+         @title_count,@meta_description_count,@meta_keywords,@h1_second,@h2_first,@headings,@meta_refresh,@rel_next_url,@rel_prev_url,@canonical_http,@head_tags_in_body,@text_ratio,@content_hash,@sentence_count,@reading_ease,@iframe_count,@insecure_forms,@placeholder_text,@shown_amounts,@body_chunks,@security_headers,
          @a11y_links_no_name,@a11y_buttons_no_name,@a11y_inputs_no_label,@a11y_viewport_zoom_disabled,@a11y_positive_tabindex,@a11y_duplicate_ids,@a11y_samples)
        ON CONFLICT(url_key) DO NOTHING`,
     );
@@ -548,13 +548,13 @@ export class Crawler {
         const sm = await fetchSitemapUrls(origin, ua, keyOpts, { signal, chromeFallback: uaState.fallback });
         sitemaps = { declared: sm.sources, undeclared: sm.undeclared, fetched: sm.sitemapsFetched, urls: sm.urls.length, ...(sm.oversized.length ? { oversized: sm.oversized } : {}) };
         const smInsert = db.db.prepare(`INSERT INTO sitemap_urls (url_key, url, lastmod, fetched_at) VALUES (?,?,?,datetime('now')) ON CONFLICT(url_key) DO NOTHING`);
-        const smFile = db.db.prepare(`INSERT OR REPLACE INTO sitemap_files (url, source, outcome, http_status, kind, entries, bytes, invalid_locs, walk_capped, fetched_at)
-          VALUES (?,?,?,?,?,?,?,?,?,datetime('now'))`);
+        const smFile = db.db.prepare(`INSERT OR REPLACE INTO sitemap_files (url, source, outcome, http_status, kind, entries, bytes, invalid_locs, news, walk_capped, fetched_at)
+          VALUES (?,?,?,?,?,?,?,?,?,?,datetime('now'))`);
         db.db.transaction(() => {
           db.db.exec('DELETE FROM sitemap_urls');
           for (const u of sm.urls) smInsert.run(u.urlKey, u.url, u.lastmod);
           db.db.exec('DELETE FROM sitemap_files');
-          for (const f of sm.files) smFile.run(f.url, f.source, f.outcome, f.httpStatus, f.kind, f.entries, f.bytes, f.invalidLocs, sm.capped ? 1 : 0);
+          for (const f of sm.files) smFile.run(f.url, f.source, f.outcome, f.httpStatus, f.kind, f.entries, f.bytes, f.invalidLocs, f.news ? JSON.stringify(f.news) : null, sm.capped ? 1 : 0);
         })();
         for (const u of sm.urls) {
           if (discovered >= maxPages) break;
@@ -762,6 +762,7 @@ export class Crawler {
           text_ratio: ex?.detail.textRatio ?? null, content_hash: ex?.detail.contentHash ?? null, sentence_count: ex?.detail.sentenceCount ?? null,
           reading_ease: ex?.detail.readingEase ?? null, iframe_count: ex?.detail.iframeCount ?? null, insecure_forms: ex?.detail.insecureForms ?? null,
           placeholder_text: ex ? (ex.detail.placeholderText ? 1 : 0) : null,
+          shown_amounts: ex?.detail.shown ? JSON.stringify(ex.detail.shown) : null,
           body_chunks: ex?.bodyChunks?.length ? JSON.stringify(ex.bodyChunks) : null,
           security_headers: r.securityHeaders,
           // Accessibility (static axe subset) — NULL when the page wasn't HTML-extracted, so checks skip it.
