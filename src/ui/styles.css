@@ -382,7 +382,7 @@ table.first-25 tbody tr:nth-child(n+26) { display: none; }
 /* "Ask Claude" prompt chip: a ready-to-paste prompt for work the dashboard can't do itself. */
 .ask-claude { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; padding: 9px 11px; border: 1px dashed var(--border-standard); border-radius: var(--radius-sm); background: var(--bg-surface); font-size: 14px; }
 .ask-claude .ask-lead { color: var(--text-muted); }
-.ask-claude .ask-prompt { flex: 1 1 200px; min-width: 0; color: var(--text-primary); }
+.ask-claude .ask-prompt { flex: 1 1 200px; min-width: 0; overflow-wrap: anywhere; color: var(--text-primary); }
 .ask-claude .ask-prompt::before { content: '\201C'; } .ask-claude .ask-prompt::after { content: '\201D'; }
 .ask-copy { font: inherit; font-size: 14px; font-weight: 500; white-space: nowrap; padding: 4px 10px; border: 1px solid var(--accent); border-radius: var(--radius-sm); background: var(--accent-bg); color: var(--accent); cursor: pointer; }
 .ask-copy:hover { background: var(--accent); color: #fff; }
@@ -1259,3 +1259,7 @@ textarea.field-in { resize: vertical; line-height: 1.5; }
   .rt-tools .rt-find { width: 100%; }
   .r-quick { flex-direction: column; }
 }
+.nav-group { padding: 10px 12px 2px 38px; font-size: 13px; color: var(--text-muted); }
+.r-never { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: 14px; }
+@media (max-width: 900px) { .nav-group { display: none; } }
+.r-groups [data-never], .r-groups [data-rm] { white-space: nowrap; }
