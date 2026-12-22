@@ -155,9 +155,10 @@ export class DataForSeoClient {
         body: JSON.stringify(body),
         signal: AbortSignal.timeout(timeoutMs),
       });
-      const json: any = await res.json();
-      if (!res.ok || json?.status_code >= 40000) {
-        throw new Error(`DataForSEO ${endpoint} failed: ${res.status} ${json?.status_message ?? ''}`.trim());
+      // A gateway error page is HTML: report its HTTP status, not "Unexpected token '<'".
+      const json: any = await res.json().catch(() => null);
+      if (!res.ok || !json || json.status_code >= 40000) {
+        throw new Error(`DataForSEO ${endpoint} failed: ${res.status} ${json ? json.status_message ?? '' : 'the reply was not JSON'}`.trim());
       }
       const tasks = json.tasks ?? [];
       // Task-level failures (40xxx inside tasks[0]) must be LOUD — swallowed, they surface as a
@@ -175,14 +176,20 @@ export class DataForSeoClient {
       // all-null results must not be cached for the TTL; let a later call retry.
       const taskOk = tasks.length > 0 && (tasks[0]?.status_code ?? 20000) < 40000 && tasks.some((t: any) => t?.result != null);
       if (taskOk) {
-        this.cache
-          .prepare(
-            `INSERT INTO dataforseo_cache (cache_key, endpoint, request_json, response_json, cost, fetched_at)
-             VALUES (?, ?, ?, ?, ?, datetime('now'))
-             ON CONFLICT(cache_key) DO UPDATE SET response_json=excluded.response_json,
-               cost=excluded.cost, fetched_at=datetime('now')`,
-          )
-          .run(key, endpoint, JSON.stringify(body), JSON.stringify(tasks), cost);
+        // The answer is already paid for: a cache that can't be written (locked by another process, a
+        // full disk) must not lose it, or the retry pays a second time.
+        try {
+          this.cache
+            .prepare(
+              `INSERT INTO dataforseo_cache (cache_key, endpoint, request_json, response_json, cost, fetched_at)
+               VALUES (?, ?, ?, ?, ?, datetime('now'))
+               ON CONFLICT(cache_key) DO UPDATE SET response_json=excluded.response_json,
+                 cost=excluded.cost, fetched_at=datetime('now')`,
+            )
+            .run(key, endpoint, JSON.stringify(body), JSON.stringify(tasks), cost);
+        } catch (e) {
+          console.error(`[dataforseo] ${endpoint}: paid response returned but not cached: ${e instanceof Error ? e.message : String(e)}`);
+        }
       }
       return { tasks, cached: false, cost };
     });

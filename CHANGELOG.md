@@ -18,6 +18,10 @@ Each release is tagged `vX.Y.Z` on the release commit (tagging lapsed between 0.
 - **A domain watched in several countries opens the right one.** Its row and the domain dropdown always opened the same country.
 - **In-chat widgets: copy, CSV and links work in the sandbox.** "Copy fix" failed where the clipboard API is blocked, the portfolio's CSV button did nothing, and outside links were blocked; they now use the host's download and open-link requests, with the clipboard as a fallback.
 - **Smaller dashboard faults.** The severity highlight follows an area or check link; Verify live URL says why there was no answer; a failed "Show" on a hidden property is reported; the add-domain form keeps what was typed when a domain is refused; removing the last domain of a filtered group no longer leaves an empty table; the crawl-only Summary no longer links to a disabled tab; no sideways scrolling on a phone.
+- **A paid DataForSEO answer is never lost to a busy cache.** When another process held the cache file, the answer was thrown away after it had been paid for, and the retry paid again. It is now returned, and only the caching is skipped. An HTML error page from the vendor is reported by its HTTP status.
+- **`sync_gsc` no longer offers `discover` and `googleNews`.** Google refuses to group either by query, so those syncs always failed.
+- **Portfolio quotes show their currency.** `refresh_portfolio` and `portfolio` printed amounts as bare numbers ("about 9.83").
+- **The A4 report covers one domain only.** It ended with a table of every domain in the portfolio, so a report for one client named the others and their clicks. That table is gone; the section shows this domain in its market. A section heading is no longer left alone at the foot of a page.
 - **CSV exports neutralise formulas.** Queries, titles and URLs starting with `=`, `+`, `-` or `@` get a leading apostrophe, so a spreadsheet doesn't run them. Numbers are unchanged.
 
 ### Security

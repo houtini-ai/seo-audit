@@ -1158,7 +1158,8 @@ Ask the user in chat whether to ${action} ${prune.siteUrl}, and only if they say
         dimensions: z.array(z.string()).optional(),
         segments: z.boolean().optional(),
         full: z.boolean().optional(),
-        searchType: z.enum(['web', 'discover', 'googleNews', 'image', 'video']).optional(),
+        // Not discover or googleNews: Google refuses to group those by query, which the stored rows need.
+        searchType: z.enum(['web', 'image', 'video']).optional(),
       },
     },
     async ({ siteUrl, startDate, endDate, dimensions, segments, full, searchType }) => {
@@ -2611,7 +2612,7 @@ Ask the user in chat whether to ${action} ${prune.siteUrl}, and only if they say
       });
       const text = `Portfolio: ${p.counts.owned} owned, ${p.counts.watched} watched, ${p.counts.attention} need attention. Changes compare ${L} with ${P} (last complete months).\n\n`
         + `| Domain | Kind | Country | Clicks 28d (GSC, measured) | Organic keywords | Organic traffic (est.) | Referring domains | Domain Rank (DataForSEO) | AI mentions (AIO + ChatGPT) | Audit health | Needs attention |\n|---|---|---|---|---|---|---|---|---|---|---|\n${lines.join('\n')}`
-        + `\n\nRefresh: weekly data ${p.refresh.weeklyCapturedAt ?? 'never'}, monthly history ${p.refresh.monthlyCapturedAt ?? 'never'}; spent ${p.refresh.spentThisMonth} this month${p.refresh.schedule?.enabled ? `; scheduled, budget ${p.refresh.schedule.budgetUsd}/month` : '; no schedule'}.`
+        + `\n\nRefresh: weekly data ${p.refresh.weeklyCapturedAt ?? 'never'}, monthly history ${p.refresh.monthlyCapturedAt ?? 'never'}; spent ${usd(p.refresh.spentThisMonth)} this month${p.refresh.schedule?.enabled ? `; scheduled, budget ${p.refresh.schedule.budgetUsd}/month` : '; no schedule'}.`
         + (p.notes.length ? `\n${p.notes.join('\n')}` : '') + portfolioLink() + portfolioNudge();
       return { content: [{ type: 'text' as const, text }], structuredContent: { counts: p.counts, months: p.months, rows: p.rows.length } };
     },
@@ -2636,18 +2637,18 @@ Ask the user in chat whether to ${action} ${prune.siteUrl}, and only if they say
       let sched: ReturnType<typeof readSchedule> = null, spent = 0;
       if (st) { try { sched = readSchedule(st.db); spent = st.spentThisMonth(); } finally { st.close(); } }
       const cap = sched?.enabled ? sched.budgetUsd : null;
-      const famLines = q.families.map(f => `| ${f.label} | ${f.calls} | ${f.usd.toFixed(3)} |`).join('\n');
-      const quoteMd = `Quote for a ${tier} refresh of ${q.domains} domain${q.domains === 1 ? '' : 's'}: ${q.calls} calls, about ${q.usd.toFixed(2)}.\n\n| Family | Calls | Estimate |\n|---|---|---|\n${famLines}\n\n${q.note}`
+      const famLines = q.families.map(f => `| ${f.label} | ${f.calls} | $${f.usd.toFixed(3)} |`).join('\n');
+      const quoteMd = `Quote for a ${tier} refresh of ${q.domains} domain${q.domains === 1 ? '' : 's'}: ${q.calls} calls, about ${usd(q.usd)}.\n\n| Family | Calls | Estimate |\n|---|---|---|\n${famLines}\n\n${q.note}`
         + (cap != null ? `\nBudget: ${cap}/month, ${spent.toFixed(2)} spent so far this month.` : '');
       if (!confirm) return { content: [{ type: 'text' as const, text: `${quoteMd}\n\nNothing has been spent. Ask the user to confirm, then call refresh_portfolio again with confirm:true.` }], structuredContent: { quote: q, confirmed: false } };
       requireDfs(dfs);
       const live = liveJobTypes(dataDir(), PORTFOLIO_JOB_SCOPE);
       if (live && (live.has('portfolio') || live.queued?.has('portfolio'))) throw new Error('A portfolio refresh is already running or queued: poll check_sync_status.');
       if (cap != null && spent + q.usd > cap && !overBudget) {
-        return { content: [{ type: 'text' as const, text: `${quoteMd}\n\nNot started: ${spent.toFixed(2)} spent + ${q.usd.toFixed(2)} would exceed the ${cap} monthly budget. Refresh fewer domains or tier "weekly", raise the budget with schedule_portfolio_refresh, or pass overBudget:true if the user explicitly agrees.` }], structuredContent: { quote: q, confirmed: false, overBudget: true } };
+        return { content: [{ type: 'text' as const, text: `${quoteMd}\n\nNot started: ${usd(spent)} spent + ${usd(q.usd)} would exceed the $${cap} monthly budget. Refresh fewer domains or tier "weekly", raise the budget with schedule_portfolio_refresh, or pass overBudget:true if the user explicitly agrees.` }], structuredContent: { quote: q, confirmed: false, overBudget: true } };
       }
       const jobId = submitJob(jobs, 'portfolio', { tier, trigger: 'manual', domains, budgetUsd: overBudget ? null : cap }, jobDeps, PORTFOLIO_JOB_SCOPE);
-      return jobStarted({ jobId, status: 'running', tier, quotedUsd: q.usd }, `Portfolio ${tier} refresh started (job ${jobId}), quoted about ${q.usd.toFixed(2)}. Poll check_sync_status; then portfolio or get_portfolio shows the table.`);
+      return jobStarted({ jobId, status: 'running', tier, quotedUsd: q.usd }, `Portfolio ${tier} refresh started (job ${jobId}), quoted about ${usd(q.usd)}. Poll check_sync_status; then portfolio or get_portfolio shows the table.`);
     },
   );
 
@@ -2997,7 +2998,7 @@ Ask the user in chat whether to ${action} ${prune.siteUrl}, and only if they say
     'export_report',
     {
       title: 'Export a shareable report (interactive HTML, or a printable A4 PDF)',
-      description: 'Write a report for a property to the reports folder and return the file path. format "interactive" (default): a self-contained dashboard HTML (all data and charts inlined) to open in any browser or send to a client. format "a4": a printable A4 report - the Summary (verdict, headline numbers, monthly clicks, page movers, the top fixes, findings by area) plus the portfolio (this domain in its market, and every domain) - as HTML and, when the optional Playwright browser is installed, a PDF. Without Playwright, open the HTML and use Print > Save as PDF. Run refresh_property (and run_audit for findings) first.',
+      description: 'Write a report for a property to the reports folder and return the file path. format "interactive" (default): a self-contained dashboard HTML (all data and charts inlined) to open in any browser or send to a client. format "a4": a printable A4 report - the Summary (verdict, headline numbers, monthly clicks, page movers, the top fixes, findings by area) plus this domain in its market (no other domain is named) - as HTML and, when the optional Playwright browser is installed, a PDF. Without Playwright, open the HTML and use Print > Save as PDF. Run refresh_property (and run_audit for findings) first.',
       inputSchema: { siteUrl: z.string(), theme: z.enum(['light', 'dark']).optional(), format: z.enum(['interactive', 'a4']).optional() },
     },
     async ({ siteUrl, theme, format }) => {
@@ -3026,7 +3027,7 @@ Ask the user in chat whether to ${action} ${prune.siteUrl}, and only if they say
         }
         return {
           content: [{ type: 'text', text: `A4 report saved: ${htmlFile}\n${pdfNote}` + browserLink(siteUrl) }],
-          structuredContent: { path: htmlFile, pdf, siteUrl, format: 'a4', findings: data.findings?.total ?? 0, portfolioDomains: portfolio?.rows.length ?? 0 },
+          structuredContent: { path: htmlFile, pdf, siteUrl, format: 'a4', findings: data.findings?.total ?? 0 },
         };
       }
       const tpl = readFileSync(path.join(__dirname, 'src', 'ui', 'dashboard.html'), 'utf8');
