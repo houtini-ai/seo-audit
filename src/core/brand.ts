@@ -42,6 +42,9 @@
  * click flips its spaced spelling back to brand; a brand nobody types as one word reads as
  * non-brand until they do. The variants that matched are returned so the UI shows what was counted.
  *
+ * Names from the site profile (a product line, a former name, a short form) are the user's word that
+ * they mean the brand: any spelling of one is branded, with no exact-match-domain test.
+ *
  * SQL side: the branded queries are collected once per connection into `temp.brand_query`, AS
  * STORED (the raw query text, every case variant that matched), and readers test
  * `query IN (SELECT q FROM temp.brand_query)` (see `brandPredicate`). Matching happens once, in JS
@@ -52,6 +55,7 @@
 import type Database from 'better-sqlite3';
 import { gscTotalsSource } from './gscRows.js';
 import { brandToken } from './url-key.js';
+import { brandNamesFor, brandTokenOf } from './siteProfileStore.js';
 
 /** The run of consecutive whole words in `query` that, joined, spells `token` (lower-cased, single-spaced), or null. */
 export function brandRun(query: string, token: string): string | null {
@@ -108,31 +112,36 @@ const loaded = new WeakMap<Database.Database, { token: string | null; match: Bra
  * and return what matched. Null when the domain gives no usable token (under 3 characters).
  */
 export function loadBrandQueries(db: Database.Database, siteUrl: string): BrandMatch | null {
-  const token = brandToken(siteUrl);
+  const stem = brandToken(siteUrl);
+  const names = [...new Set(brandNamesFor(db, siteUrl).map(brandTokenOf).filter((t): t is string => !!t && t !== stem))];
+  const token = stem ?? names[0] ?? null;
+  const key = [stem ?? '', ...names].join('|');
   const prev = loaded.get(db);
-  if (prev && prev.token === token) return prev.match;
-  if (!token) { loaded.set(db, { token, match: null }); return null; }
+  if (prev && prev.token === key) return prev.match;
+  if (!token) { loaded.set(db, { token: key, match: null }); return null; }
   // Candidates: distinct queries that contain the token once separators are stripped (cheap
   // prefilter over the distinct values), then the exact whole-word-run rule in JS.
   const strip = `REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(LOWER(q),' ',''),'-',''),'.',''),'_',''),'''','')`;
-  const cands = db.prepare(`SELECT q FROM (SELECT DISTINCT query q FROM search_analytics WHERE query IS NOT NULL) WHERE INSTR(${strip}, ?) > 0`)
-    .all(token) as { q: string }[];
+  const tokens = [...(stem ? [stem] : []), ...names];
+  const cands = db.prepare(`SELECT q FROM (SELECT DISTINCT query q FROM search_analytics WHERE query IS NOT NULL) WHERE ${tokens.map(() => `INSTR(${strip}, ?) > 0`).join(' OR ')}`)
+    .all(...tokens) as { q: string }[];
   // Totals per matched query over the held history (an index lookup per query on query).
   // Totals read the gsc_rows view: a day stored in two row shapes counts once.
   const sums = db.prepare(`SELECT COALESCE(SUM(clicks),0) c, COALESCE(SUM(impressions),0) i FROM ${gscTotalsSource(db)} WHERE query = ?`);
-  type Hit = { q: string; raw: string; run: string; spaced: boolean; c: number; i: number };
+  type Hit = { q: string; raw: string; run: string; spaced: boolean; named: boolean; c: number; i: number };
   const matched: Hit[] = [];
   for (const { q } of cands) {
-    const run = brandRun(q, token);
+    const named = names.reduce<string | null>((hit, n) => hit ?? brandRun(q, n), null);
+    const run = named ?? (stem ? brandRun(q, stem) : null);
     if (!run) continue;
     const t = sums.get(q) as { c: number; i: number };
-    matched.push({ q: q.toLowerCase(), raw: q, run, spaced: run.includes(' '), c: t.c, i: t.i });
+    matched.push({ q: q.toLowerCase(), raw: q, run, spaced: !named && run.includes(' '), named: !!named, c: t.c, i: t.i });
   }
   const tot = (xs: Hit[]): { impressions: number; clicks: number } => ({ impressions: xs.reduce((s, x) => s + x.i, 0), clicks: xs.reduce((s, x) => s + x.c, 0) });
-  const spacedHits = matched.filter(m => m.spaced), joinedHits = matched.filter(m => !m.spaced);
+  const spacedHits = matched.filter(m => m.spaced), joinedHits = matched.filter(m => !m.spaced && !m.named), namedHits = matched.filter(m => m.named);
   const joined = tot(joinedHits);
   const setAside = spacedHits.length > 0 && spacedIsUncertain(tot(spacedHits), joined);
-  const counted = setAside ? joinedHits : matched;
+  const counted = setAside ? [...joinedHits, ...namedHits] : matched;
   const bySpelling = (xs: Hit[]): string[] => {
     const m = new Map<string, number>();
     for (const x of xs) m.set(x.run, (m.get(x.run) ?? 0) + 1);
@@ -148,7 +157,7 @@ export function loadBrandQueries(db: Database.Database, siteUrl: string): BrandM
   // The raw text of every counted query: the predicate compares the column as stored.
   db.transaction(() => { db.exec(`DELETE FROM temp.brand_query`); for (const m of counted) ins.run(m.raw); })();
   const match: BrandMatch = { token, queries: hits.size, variants: bySpelling(counted), uncertain };
-  loaded.set(db, { token, match });
+  loaded.set(db, { token: key, match });
   return match;
 }
 
