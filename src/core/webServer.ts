@@ -219,7 +219,9 @@ export async function startDashboardServer(opts: WebServerOptions): Promise<{ ur
         const siteUrl = u.searchParams.get('siteUrl');
         const domain = u.searchParams.get('domain');
         if (siteUrl) return serve({ siteUrl });
-        if (domain) return serve({ siteUrl: '', domain });
+        // A domain can be watched in several countries: `loc` says which one's row to open.
+        const loc = Number(u.searchParams.get('loc'));
+        if (domain) return serve({ siteUrl: '', domain, ...(Number.isInteger(loc) && loc > 0 ? { locationCode: loc } : {}) });
         const owned = listLocalProperties(opts.dataDir()).filter(p => p.gsc && !p.hidden);
         if (route === '/' && owned.length === 1 && !u.searchParams.has('all')) return redirect(`/dashboard?siteUrl=${encodeURIComponent(owned[0].siteUrl)}`);
         return serve({ siteUrl: '', view: 'domains' });

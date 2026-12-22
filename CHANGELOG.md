@@ -10,6 +10,19 @@ Each release is tagged `vX.Y.Z` on the release commit (tagging lapsed between 0.
 
 ## [Unreleased]
 
+### Fixed
+- **An audit can no longer run while its pages are being replaced.** A crawl deletes the previous pages on its first write, so an audit started before it finished saw a handful of pages and was stored as the latest result (266 findings became 1 in a test). `run_audit` in chat had no guard and the dashboard's ignored a refresh; both now refuse until the crawl or refresh ends. The dashboard also won't start a crawl, sync or inspection beside a refresh.
+- **A mistyped property is an error, not a clean site.** `run_audit`, `query_audit`, `list_templates`, `detect_changes`, `fix_finding`, `triage_404s`, `suggest_pages`, `content_opportunities`, `recon_todos` and `keyword_list` answered "0 findings" (or similar) and left an empty database behind. They now say nothing is stored for that name; `get_dashboard` and `export_report` still say there is no data, without creating a database.
+- **Dashboard: the open tab stays open.** A `?tab=` address was applied again on every redraw, so changing the theme jumped back to it. It is now read once, and the address follows the tab, so a reload or shared link returns to it.
+- **Dashboard: cancelling says what will happen.** Cancelling a crawl warns that the previous crawl's pages go once it starts fetching. A job started by another app shows where to cancel it instead of a button that did nothing, and a queued job with no runner can be cancelled.
+- **A domain watched in several countries opens the right one.** Its row and the domain dropdown always opened the same country.
+- **In-chat widgets: copy, CSV and links work in the sandbox.** "Copy fix" failed where the clipboard API is blocked, the portfolio's CSV button did nothing, and outside links were blocked; they now use the host's download and open-link requests, with the clipboard as a fallback.
+- **Smaller dashboard faults.** The severity highlight follows an area or check link; Verify live URL says why there was no answer; a failed "Show" on a hidden property is reported; the add-domain form keeps what was typed when a domain is refused; removing the last domain of a filtered group no longer leaves an empty table; the crawl-only Summary no longer links to a disabled tab; no sideways scrolling on a phone.
+- **CSV exports neutralise formulas.** Queries, titles and URLs starting with `=`, `+`, `-` or `@` get a leading apostrophe, so a spreadsheet doesn't run them. Numbers are unchanged.
+
+### Security
+- Non-breaking dependency updates from `npm audit fix` (lockfile only).
+
 ### Changed
 - **Licence: no third-party contributions.** Section 6 of `LICENSE` no longer says that parts of the Software were contributed by third parties under Apache-2.0: all of it is Houtini's own. Versions 1.1.1 and earlier stay under Apache-2.0, and section 7's conversion to Apache-2.0 is unchanged.
 

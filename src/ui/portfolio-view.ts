@@ -8,6 +8,8 @@
 // in-chat get_portfolio widget (portfolio.ts). Paid refreshes are never started here: from chat only.
 import { esc, fmtNum, fmtCompact, fmtDate, fmtMonth } from './lib/h.js';
 import { renderDomainOverview } from './portfolio-domain.js';
+import { copyText, browserDownload } from './lib/host-io.js';
+import { toCsv } from '../core/csv.js';
 
 interface Change { from: string; to: string; mode: 'pct' | 'abs'; value: number; diff: number }
 interface Metric { value: number | null; source: 'snapshot' | 'history' | null; asOf: string | null; month: Change | null; year: Change | null; spark: (number | null)[]; partial: number | null; empty?: string }
@@ -50,6 +52,8 @@ export interface PortfolioHost {
   sendMessage?: (text: string) => Promise<{ isError?: boolean } | undefined>;
   /** In chat there is no page to reload: offer a Refresh that re-reads the (free) stored data. */
   canRefresh?: boolean;
+  /** Save a CSV where a plain download is blocked (the chat sandbox). Absent = a browser download. */
+  saveCsv?: (filename: string, csv: string) => void | Promise<void>;
   /** After a watched domain is added or removed (the dashboard rebuilds its domain dropdown). */
   onChanged?: () => void;
 }
@@ -76,26 +80,21 @@ let loadPromise: Promise<PortfolioPayload | null> | null = null;
 const root = (): HTMLElement => host!.root;
 let adding = false;
 let addError: string | null = null;
+/** What is typed in the add form: every render rebuilds it, and a refused domain must not be lost. */
+const EMPTY_DRAFT = { domain: '', group: '', location: '' };
+let addDraft = { ...EMPTY_DRAFT };
 // UI copy rule: no en/em dashes anywhere, even in server-provided text.
 const clean = (text: string): string => text.replace(/–|—/g, ' - ');
 const attr = (value: string): string => esc(clean(value));
 const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 
-function copyFallback(text: string): boolean {
-  const ta = document.createElement('textarea');
-  ta.value = text; ta.style.position = 'fixed'; ta.style.opacity = '0';
-  document.body.appendChild(ta); ta.select();
-  try { return document.execCommand('copy'); } catch { return false; } finally { ta.remove(); }
-}
 function flashCopied(button: HTMLButtonElement): void {
   const original = button.textContent ?? '';
   button.textContent = 'Copied'; button.classList.add('copied');
   window.setTimeout(() => { button.textContent = original; button.classList.remove('copied'); }, 2000);
 }
 async function copyRefreshPrompt(button: HTMLButtonElement): Promise<void> {
-  let ok = false;
-  try { await navigator.clipboard.writeText(REFRESH_PROMPT); ok = true; } catch { ok = copyFallback(REFRESH_PROMPT); }
-  if (ok) flashCopied(button);
+  if (await copyText(REFRESH_PROMPT)) flashCopied(button);
 }
 // The prompt never carries "confirm": the model must quote the cost and ask first.
 async function askToRefresh(button: HTMLButtonElement): Promise<void> {
@@ -191,10 +190,10 @@ function auditCell(row: PortfolioRow): string {
 
 /** Where a domain opens in the browser dashboard: an owned site's property dashboard, else the
  * watched domain's own page (its overview). */
-export function domainHref(row: { kind: string; domain: string; siteUrls: string[] }): string {
+export function domainHref(row: { kind: string; domain: string; siteUrls: string[]; locationCode: number }): string {
   return row.kind === 'owned' && row.siteUrls[0]
     ? `/dashboard?siteUrl=${encodeURIComponent(row.siteUrls[0])}`
-    : `/dashboard?domain=${encodeURIComponent(row.domain)}`;
+    : `/dashboard?domain=${encodeURIComponent(row.domain)}&loc=${row.locationCode}`;
 }
 
 /** Country options for a select, with `selected` marked. US first when it's the default. */
@@ -258,12 +257,12 @@ function addForm(): string {
   if (!host!.web) return '';
   const groups = payload?.groups ?? [];
   return `<form class="add-domain" id="add-domain" autocomplete="off">
-    <label><span>Domain</span><input name="domain" required placeholder="rival.com" spellcheck="false"></label>
-    <label><span>Group</span><input name="group" list="pf-groups" placeholder="competitors"></label>
+    <label><span>Domain</span><input name="domain" required placeholder="rival.com" spellcheck="false" value="${esc(addDraft.domain)}"></label>
+    <label><span>Group</span><input name="group" list="pf-groups" placeholder="competitors" value="${esc(addDraft.group)}"></label>
     <datalist id="pf-groups">${groups.map(g => `<option value="${attr(g)}">`).join('')}</datalist>
     ${payload?.locations?.length
-      ? `<label><span>Country</span><select name="location">${locationOptions(2840)}</select></label>`
-      : '<label><span>Country</span><input name="location" placeholder="United States"></label>'}
+      ? `<label><span>Country</span><select name="location">${locationOptions(Number(addDraft.location) || 2840)}</select></label>`
+      : '<label><span>Country</span><input name="location" placeholder="United States" value="${esc(addDraft.location)}"></label>'}
     <button class="btn primary" type="submit" ${adding ? 'disabled' : ''}>${adding ? 'Adding...' : 'Watch domain'}</button>
     <span class="add-note">${addError ? `<span class="add-error">${esc(clean(addError))}</span>` : 'Free to add. Its numbers arrive with the next portfolio refresh.'}</span>
   </form>`;
@@ -304,32 +303,25 @@ const arrow = (col: SortColumn): string => (sortColumn !== col ? '' : `<span cla
 const th = (col: SortColumn, label: string, extra = ''): string =>
   `<th class="clickable num ${sortColumn === col ? 'active' : ''}" data-sort="${col}" aria-sort="${sortColumn === col ? (sortDir === 1 ? 'ascending' : 'descending') : 'none'}">${label}${extra}${arrow(col)}</th>`;
 
-function csvCell(v: unknown): string {
-  const s = v == null ? '' : String(v);
-  return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
-}
-
 function exportCSV(): void {
   if (!payload) return;
   const headers = ['domain', 'country', 'kind', 'group', 'clicks_28d_measured', 'organic_keywords', 'organic_traffic_est', 'paid_keywords', 'paid_traffic_est',
     'referring_domains', 'domain_rank_dataforseo', 'ai_mentions_monthly', 'audit_health', 'change_basis', 'needs_attention'];
-  const lines = [headers.join(',')];
+  const lines: unknown[][] = [headers];
   for (const r of visibleRows()) {
     const ch = changeOf(r.organicTraffic) ?? changeOf(r.referringDomains);
     lines.push([r.domain, r.country, r.kind, r.group ?? '', r.clicks28?.value ?? '', r.organicKeywords.value ?? '', r.organicTraffic.value ?? '',
       r.paidKeywords.value ?? '', r.paidTraffic.value ?? '', r.referringDomains.value ?? '', r.domainRank.value ?? '', r.aiMentions.value ?? '',
-      r.audit?.score ?? '', ch ? `${ch.from} to ${ch.to}` : '', r.attention.join('; ')].map(csvCell).join(','));
+      r.audit?.score ?? '', ch ? `${ch.from} to ${ch.to}` : '', r.attention.join('; ')]);
   }
-  const url = URL.createObjectURL(new Blob([lines.join('\r\n')], { type: 'text/csv;charset=utf-8' }));
-  const a = document.createElement('a');
-  a.href = url; a.download = `portfolio-${payload.months.lastComplete}.csv`;
-  document.body.appendChild(a); a.click(); a.remove();
-  URL.revokeObjectURL(url);
+  void (host!.saveCsv ?? browserDownload)(`portfolio-${payload.months.lastComplete}.csv`, toCsv(lines));
 }
 
 function renderTable(el: HTMLElement): void {
   if (!payload) return;
   const p = payload;
+  // The filtered group's last domain was removed or moved: the filter would match nothing, unseen.
+  if (groupFilter && !p.groups.includes(groupFilter)) groupFilter = '';
   const vs = periodMode === 'month' ? p.months.previous : p.months.yearAgo;
   const comparing = `Comparing ${fmtMonth(vs)} with ${fmtMonth(p.months.lastComplete)} (last complete months; a series that lags compares its own latest month, named in each tooltip)`;
   const s = p.refresh.schedule;
@@ -453,14 +445,22 @@ function renderTable(el: HTMLElement): void {
       .then(() => reload())
       .catch(e => { x.disabled = false; x.value = String(from); window.alert(e instanceof Error ? e.message : String(e)); });
   }));
-  el.querySelector<HTMLFormElement>('#add-domain')?.addEventListener('submit', ev => {
+  const form = el.querySelector<HTMLFormElement>('#add-domain');
+  const readDraft = (): void => {
+    if (!form) return;
+    const f = new FormData(form);
+    addDraft = { domain: String(f.get('domain') ?? ''), group: String(f.get('group') ?? ''), location: String(f.get('location') ?? '') };
+  };
+  form?.addEventListener('input', readDraft);
+  form?.addEventListener('submit', ev => {
     ev.preventDefault();
     const f = new FormData(ev.currentTarget as HTMLFormElement);
     const domain = String(f.get('domain') ?? '').trim();
     if (!domain) return;
+    readDraft();
     adding = true; addError = null; rerender();
     void callServer('portfolio_add_domain', { domain, group: String(f.get('group') ?? ''), location: String(f.get('location') ?? '') })
-      .then(() => { adding = false; return reload(); })
+      .then(() => { adding = false; addDraft = { ...EMPTY_DRAFT }; return reload(); })
       .catch(e => { adding = false; addError = e instanceof Error ? e.message : String(e); rerender(); });
   });
   const gf = el.querySelector<HTMLSelectElement>('#group-filter');

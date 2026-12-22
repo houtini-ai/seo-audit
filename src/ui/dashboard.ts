@@ -10,6 +10,8 @@ import {
   EChartWrapper, chartPalette, axisDefaults, tooltipDefaults, emptyState, countDelta, rankDelta, NO_PRIOR_HTML,
 } from './lib/index.js';
 import { shareText, sharePct, quickWinsEmptyReason, trappedEmptyReason, CATEGORY_LABEL, categoryLabel, breakdownsEmptyReason as emptyBreakdowns } from '../core/displayRules.js';
+import { toCsv } from '../core/csv.js';
+import { toast, copyText, browserDownload, hostDownload, openExternal, routeLinksThroughHost } from './lib/host-io.js';
 import { TITLE_MAX_CHARS, META_DESC_MAX_CHARS } from '../core/onPageLimits.js';
 import { renderSearchTop, renderHealthTop, renderSideFreshness, drawNetwork, isolatedText, pctChg, SEV_ORDER, SEV_LABEL, type OverviewCtx } from './panels.js';
 import { renderSummary, aiSignalsHtml, repaintAges, type SummaryCtx } from './summary.js';
@@ -66,74 +68,12 @@ function wrap(id: string, group?: string): EChartWrapper {
   return w;
 }
 
-
-const csvCell = (v: unknown): string => `"${String(v ?? '').replace(/"/g, '""')}"`;
-const toCsv = (rows: unknown[][]): string => rows.map(r => r.map(csvCell).join(',')).join('\r\n');
-
-/** Brief visible notice (top-centre) - so download success/failure is never silent. */
-function toast(msg: string, kind: 'ok' | 'warn' = 'ok'): void {
-  const t = document.createElement('div');
-  t.textContent = msg;
-  t.style.cssText =
-    'position:fixed;top:16px;left:50%;transform:translateX(-50%);z-index:9999;' +
-    'padding:10px 16px;border-radius:8px;font-size:13px;max-width:90%;' +
-    'box-shadow:0 4px 16px rgba(0,0,0,.25);color:#fff;' +
-    `background:${kind === 'ok' ? 'var(--color-accent,#2563eb)' : 'var(--color-warning,#b45309)'};`;
-  document.body.appendChild(t);
-  setTimeout(() => t.remove(), 4200);
-}
-
-/** Copy text in a sandboxed iframe: clipboard API where allowed, else a hidden-textarea execCommand. */
-async function copyText(text: string): Promise<boolean> {
-  try {
-    if (navigator.clipboard?.writeText) { await navigator.clipboard.writeText(text); return true; }
-  } catch { /* fall through to execCommand */ }
-  try {
-    const ta = document.createElement('textarea');
-    ta.value = text;
-    ta.style.cssText = 'position:fixed;top:-9999px;left:-9999px;';
-    document.body.appendChild(ta);
-    ta.select();
-    const ok = document.execCommand('copy');
-    ta.remove();
-    return ok;
-  } catch { return false; }
-}
-
-// Direct <a download> blob clicks are blocked inside MCP-App sandboxed iframes - that's why the
-// host exposes ui/download-file. We use it only when the host advertises the capability; otherwise
-// we fall back to copying the CSV to the clipboard, and we always surface the outcome via a toast.
+// Blob downloads are blocked inside MCP-App sandboxed iframes, so there the host saves the file (or
+// the clipboard takes it); a real browser (web mode, an exported report) downloads it normally.
 async function downloadCsv(filename: string, rows: unknown[][]): Promise<void> {
   const csv = toCsv(rows);
-
-  // Standalone export or web mode (a real browser, not an MCP host): a normal blob download works.
-  if ((window as any).__DASH_FIXTURE__ || __sacWeb) {
-    const a = document.createElement('a');
-    a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' }));
-    a.download = filename;
-    a.click();
-    URL.revokeObjectURL(a.href);
-    return;
-  }
-
-  // In an MCP host: only call downloadFile if the host says it supports it.
-  if (app.getHostCapabilities()?.downloadFile) {
-    try {
-      const r = await app.downloadFile({
-        contents: [{ type: 'resource', resource: { uri: `file:///${filename}`, mimeType: 'text/csv', text: csv } }],
-      });
-      if (!r?.isError) { toast(`Saved ${filename}`); return; }
-    } catch (e) { console.warn('downloadFile failed', e); }
-    // denied / cancelled / threw → fall through to clipboard so the data isn't lost
-  }
-
-  const copied = await copyText(csv);
-  toast(
-    copied
-      ? `This host can't save files - ${filename} copied to clipboard (paste into a .csv)`
-      : `This host can't save files and clipboard is blocked - use “Export report” for a downloadable file`,
-    'warn',
-  );
+  if ((window as any).__DASH_FIXTURE__ || __sacWeb) browserDownload(filename, csv);
+  else await hostDownload(app, filename, csv);
 }
 
 let currentData: DashboardData | null = null;
@@ -176,6 +116,8 @@ function toolErrorText(res: { content?: unknown }): string {
 const __isExport = !!(window as any).__DASH_FIXTURE__ && !__sacWeb;
 /** The in-chat widget, under an MCP host: no Actions panel, no page reload, but Claude is there. */
 const __embedded = !__sacWeb && !(window as any).__DASH_FIXTURE__;
+/** Opens external pages when embedded; a browser opens them itself. */
+const linkHost = __embedded ? app : null;
 
 function applyHostContext(ctx: { theme?: 'light' | 'dark'; styles?: { variables?: McpUiStyles } } | undefined) {
   if (!ctx) return;
@@ -334,16 +276,16 @@ function wireFindingActions(tableEl: HTMLElement): void {
     if (copy && detail) {
       const text = detail.dataset.fixText ?? '';
       const done = (ok: boolean): void => { copy.textContent = ok ? 'Copied' : 'Copy failed'; setTimeout(() => { copy.textContent = 'Copy fix'; }, 1800); };
-      navigator.clipboard?.writeText(text).then(() => done(true), () => done(false)) ?? done(false);
+      void copyText(text).then(done);
     }
     if (verify && detail && currentData) {
       const out = detail.querySelector<HTMLElement>('.fi-verify');
       verify.disabled = true; verify.textContent = 'Checking...';
       void callServer('verify_url', { siteUrl: currentData.siteUrl, url: verify.dataset.verify })
         .then(res => {
-          const r = (res?.structuredContent ?? res) as { status: number | null; finalUrl: string | null; finalStatus: number | null; redirects: number; canonical: string | null; metaRobots: string | null; xRobotsTag: string | null; ms: number };
+          const r = (res?.structuredContent ?? res) as { status: number | null; finalUrl: string | null; finalStatus: number | null; redirects: number; canonical: string | null; metaRobots: string | null; xRobotsTag: string | null; ms: number; error?: string | null; rateLimited?: boolean };
           const robots = [r.metaRobots, r.xRobotsTag].filter(Boolean).join(', ');
-          if (out) out.innerHTML = `<div class="fi-live"><b>Live now:</b> ${r.status ?? 'no response'}` +
+          if (out) out.innerHTML = `<div class="fi-live"><b>Live now:</b> ${r.status ?? (r.rateLimited ? 'the site is rate limiting requests, so the page was not checked: try again later' : `no response${r.error ? ` (${esc(r.error)})` : ''}`)}` +
             (r.redirects ? ` → ${esc(String(r.finalStatus ?? ''))} at <code>${esc(r.finalUrl ?? '')}</code> (${r.redirects} redirect${r.redirects === 1 ? '' : 's'})` : '') +
             (r.canonical ? ` · canonical <code>${esc(r.canonical)}</code>` : '') + (robots ? ` · robots ${esc(robots)}` : '') + ` · ${r.ms} ms</div>`;
         })
@@ -590,9 +532,9 @@ function renderFindings(fc: DashboardData['findings'], _col: ReturnType<typeof p
       });
     };
     drawArea();
-    issuesFilter = (f): void => { area = f.area ?? 'all'; check = f.check ?? null; active = 'all'; drawArea(); refilter(); };
+    issuesFilter = (f): void => { area = f.area ?? 'all'; check = f.check ?? null; active = 'all'; severityChips.select('all'); drawArea(); refilter(); };
   }
-  filterGroup(
+  const severityChips = filterGroup(
     chipsEl,
     [
       { key: 'all', label: 'All', count: fc.total },
@@ -783,7 +725,7 @@ function render(data: DashboardData): void {
       series: Object.entries(scGroups).map(([t, pts]) => ({ name: t, type: 'scatter', symbolSize: t === 'category' ? 9 : 7, itemStyle: { color: bucketColor[t] ?? col.muted, opacity: 0.6 }, emphasis: { itemStyle: { opacity: 1, borderColor: col.accent, borderWidth: 1.5 } }, data: pts })),
     });
     // Click a point to open that page in a new tab (consistent with the structure map).
-    wrap('scatterChart').on('click', (p: any) => { if (p?.data?.id) window.open(p.data.id, '_blank', 'noopener'); });
+    wrap('scatterChart').on('click', (p: any) => { if (p?.data?.id) openExternal(linkHost, p.data.id); });
     $('scatterSummary').textContent = `${sc.length} URLs by internal PageRank and impressions; bottom-right = high-authority pages earning no traffic. Scroll to zoom, click a point to open the page.`;
   } else {
     wrap('scatterChart').setEmpty(crawled ? `No page has iPR 15+ or 5+ impressions in the last ${winDays} days to plot` : actionTo('crawl', 'to map equity vs traffic'), col);
@@ -798,7 +740,7 @@ function render(data: DashboardData): void {
   const drawFullNetwork = (): void => {
     if (!drawNetwork(data, octx, 'structureChart', { compact: false })) return;
     wrap('structureChart').on('click', (p: any) => {
-      if (p?.dataType !== 'edge' && p?.data?.id) window.open(p.data.id, '_blank', 'noopener');
+      if (p?.dataType !== 'edge' && p?.data?.id) openExternal(linkHost, p.data.id);
     });
   };
   if (sg?.nodes?.length) {
@@ -1423,8 +1365,13 @@ function alignTableHeads(): void {
 }
 
 // Deep-link a tab (?tab=links) so a headless capture / shared link opens that panel on load.
-// ?tab=overview (the retired landing tab) opens the Summary.
+// ?tab=overview (the retired landing tab) opens the Summary. Only the first render reads the address:
+// a later one (theme change, new window, Refresh) stays on the open tab, clicking it again so what it
+// draws on opening is redrawn.
+let deepLinkRead = false;
 function openDeepLinkedTab(): void {
+  if (deepLinkRead) { document.querySelector<HTMLButtonElement>('.tab-btn.active:not([disabled])')?.click(); return; }
+  deepLinkRead = true;
   const raw = new URLSearchParams(location.search).get('tab');
   const wantTab = raw === 'overview' ? 'summary' : raw;
   if (wantTab) (document.querySelector(`.tab-btn[data-panel="${wantTab}"]:not([disabled])`) as HTMLButtonElement | null)?.click();
@@ -1521,8 +1468,6 @@ function setupRangeControl(): void {
     markWindow();
     const u = new URL(location.href);
     if (d === 28) u.searchParams.delete('days'); else u.searchParams.set('days', String(d));
-    const tab = document.querySelector('.tab-btn.active')?.getAttribute('data-panel');
-    if (tab && tab !== 'summary') u.searchParams.set('tab', tab);
     history.replaceState(null, '', u);
     ctl.classList.add('busy');
     ctl.setAttribute('aria-busy', 'true');
@@ -1580,6 +1525,12 @@ function setupTabs(): void {
       // The label span only: the button also holds the menu count badge.
       if (title) title.textContent = btn.querySelector('span:not(.nav-badge)')?.textContent?.trim() || btn.textContent?.trim() || 'Summary';
       syncRangeControl();
+      // Browser only: keep the address on the open tab, so a reload or a shared link comes back to it.
+      if (__sacWeb && panel) {
+        const u = new URL(location.href);
+        if (panel === 'summary') u.searchParams.delete('tab'); else u.searchParams.set('tab', panel);
+        if (u.href !== location.href) history.replaceState(null, '', u);
+      }
       // Scroll to the top only for a real click: programmatic .click() (deep-link restore on every
       // re-render, [data-goto] cross-links) must not lose the reader's place.
       if (ev.isTrusted) window.scrollTo({ top: 0 });
@@ -1589,8 +1540,11 @@ function setupTabs(): void {
   });
 
   // Cross-links ("Open network →", "All findings →"): any [data-goto] jumps to that panel.
+  // One whose panel is unavailable (no Search Console data) is hidden: it would do nothing.
   document.querySelectorAll<HTMLElement>('[data-goto]').forEach(el => {
-    el.onclick = (): void => (document.querySelector(`.tab-btn[data-panel="${el.dataset.goto}"]`) as HTMLButtonElement | null)?.click();
+    const target = document.querySelector<HTMLButtonElement>(`.tab-btn[data-panel="${el.dataset.goto}"]`);
+    el.hidden = !target || target.disabled;
+    el.onclick = (): void => target?.click();
   });
 
   // Issues & fixes: toggle between the prioritised list and the by-category (with fixes) view.
@@ -1949,7 +1903,7 @@ if (__fixture) {
   // watched domain; a property also gets the sidebar actions (free jobs).
   void buildDomainPicker(__sacWeb, callServer);
   if (__sacWeb.view === 'domains') showDomainsView(__sacWeb, callServer);
-  else if (__sacWeb.domain) void showWatchedDomain(__sacWeb.domain, callServer);
+  else if (__sacWeb.domain) void showWatchedDomain(__sacWeb.domain, callServer, __sacWeb.locationCode);
   else {
     // A read-only dashboard has no Actions panel: its "do this next" prompts ask Claude instead.
     setupActions(__sacWeb.siteUrl, callServer, enabled => {
@@ -1964,6 +1918,7 @@ if (__fixture) {
 } else {
   setCtaContext('ask');
   setupRefreshButton();
+  routeLinksThroughHost(app);
   app.connect().then(() => applyHostContext(app.getHostContext() as any));
 }
 

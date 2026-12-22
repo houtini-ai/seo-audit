@@ -9,12 +9,12 @@
 // readiness) and show their progress. Paid DataForSEO work is never started here: from chat only,
 // where it is quoted first.
 import { esc } from './lib/h.js';
-import { domainPickerOptions, type DomainPickerLists } from '../core/domainPicker.js';
+import { domainPickerOptions, pickerHref, type DomainPickerLists } from '../core/domainPicker.js';
 import { mountPortfolio, refreshPortfolioView } from './portfolio-view.js';
 import { renderDomainOverview } from './portfolio-domain.js';
 
 export type CallServer = (name: string, args: Record<string, unknown>) => Promise<any>;
-export interface WebBoot { siteUrl: string; properties?: string[]; others?: string[]; view?: 'domains'; domain?: string }
+export interface WebBoot { siteUrl: string; properties?: string[]; others?: string[]; view?: 'domains'; domain?: string; locationCode?: number }
 
 const sc = (res: any): any => res?.structuredContent ?? res;
 const errText = (e: unknown): string => (e instanceof Error ? e.message : String(e));
@@ -55,10 +55,7 @@ export async function buildDomainPicker(boot: WebBoot, callServer: CallServer): 
     groupEl(o.group).appendChild(el);
   }
   sel.addEventListener('change', () => {
-    const v = sel.value;
-    location.href = v === '__all' ? '/?all=1'
-      : v.startsWith('d:') ? `/dashboard?domain=${encodeURIComponent(v.slice(2))}`
-        : `/dashboard?siteUrl=${encodeURIComponent(v.slice(2))}`;
+    location.href = pickerHref(sel.value);
   });
   holder.appendChild(sel);
   document.getElementById('site')?.setAttribute('hidden', ''); // the dropdown names the domain
@@ -111,22 +108,28 @@ async function paintHidden(boot: WebBoot, callServer: CallServer): Promise<void>
   let hidden: string[] = [];
   try { hidden = (sc(await callServer('list_domains', {})).hidden ?? []) as string[]; } catch { /* nothing to show */ }
   el.innerHTML = hidden.length
-    ? `<span>Hidden properties:</span> ${hidden.map(h => `<span class="hp-item"><a href="/dashboard?siteUrl=${encodeURIComponent(h)}">${esc(h)}</a> <button type="button" class="link-btn" data-unhide="${esc(h)}">Show</button></span>`).join('')}`
+    ? `<span>Hidden properties:</span> ${hidden.map(h => `<span class="hp-item"><a href="/dashboard?siteUrl=${encodeURIComponent(h)}">${esc(h)}</a> <button type="button" class="link-btn" data-unhide="${esc(h)}">Show</button></span>`).join('')}<span class="hp-error" role="alert"></span>`
     : '';
   el.querySelectorAll<HTMLButtonElement>('[data-unhide]').forEach(b => b.addEventListener('click', () => {
     b.disabled = true;
-    void callServer('set_property_hidden', { siteUrl: b.dataset.unhide, hidden: false }).then(() => location.reload());
+    void callServer('set_property_hidden', { siteUrl: b.dataset.unhide, hidden: false })
+      .then(() => location.reload())
+      .catch(e => {
+        b.disabled = false;
+        const out = el.querySelector('.hp-error');
+        if (out) out.textContent = `Couldn’t show ${b.dataset.unhide}: ${errText(e)}`;
+      });
   }));
 }
 
 /** A watched domain: its overview (DataForSEO data, estimated), with a way back to the table. */
-export async function showWatchedDomain(domain: string, callServer: CallServer): Promise<void> {
+export async function showWatchedDomain(domain: string, callServer: CallServer, locationCode?: number): Promise<void> {
   const root = propertyChrome(false);
   root.classList.add('pf-root');
   setTitle(domain);
   root.innerHTML = '<div class="state">Loading domain overview...</div>';
   try {
-    const o = sc(await callServer('get_domain_overview', { domain }));
+    const o = sc(await callServer('get_domain_overview', { domain, ...(locationCode ? { locationCode } : {}) }));
     if (!o || o.notFound) throw new Error(`${domain} is not in the portfolio`);
     const paint = (): void => renderDomainOverview(root, o, { onBack: () => { location.href = '/?all=1'; }, backLabel: 'All domains' });
     paint();
@@ -185,7 +188,7 @@ export function setupOverviewTabs(siteUrl: string, callServer: CallServer, signa
 
 // ---------- Sidebar actions ----------
 
-interface JobRow { id: string; type: string; state: string; startedAt: string; progress: string; pct: number | null; error: string | null; note: string | null }
+interface JobRow { id: string; type: string; state: string; startedAt: string; progress: string; pct: number | null; error: string | null; note: string | null; cancellable?: boolean }
 interface ActionStatus { enabled: boolean; gsc: boolean; runner: boolean; jobs: JobRow[] }
 
 const JOB_LABEL: Record<string, string> = {
@@ -220,6 +223,9 @@ export function setupActions(siteUrl: string, callServer: CallServer, onAvailabi
     if (!status?.enabled) { box.hidden = true; return; }
     box.hidden = false;
     const live = new Set(status.jobs.filter(j => LIVE.has(j.state)).map(j => j.type));
+    // A refresh crawls, syncs and inspects: nothing else that uses that data can start beside it.
+    const crawling = live.has('crawl') || live.has('refresh');
+    const wait = live.has('refresh') ? 'Wait for the refresh to finish' : 'Wait for the crawl to finish';
     const noGsc = !status.gsc && !status.runner;
     // One primary action (the audit, which turns data into findings) and a row of compact
     // secondary ones that fetch data. Live jobs get a card with a progress bar; finished ones are a
@@ -228,20 +234,22 @@ export function setupActions(siteUrl: string, callServer: CallServer, onAvailabi
       `<button class="${cls}" type="button" data-act="${id}" title="${esc(title)}" ${disabled || busy ? 'disabled' : ''}>${busy === id ? 'Working...' : esc(label)}</button>`;
     const liveJobs = status.jobs.filter(j => LIVE.has(j.state));
     const pastJobs = status.jobs.filter(j => !LIVE.has(j.state)).slice(0, 3);
+    const cancelBtn = (j: JobRow): string => (j.cancellable === false ? '' : `<button class="sa-cancel" type="button" data-cancel="${esc(j.id)}">Cancel</button>`);
     const jobCard = (j: JobRow): string => `<div class="sa-card ${esc(j.state)}">
         <div class="sa-card-top"><span class="sa-dot" aria-hidden="true"></span><b>${esc(JOB_LABEL[j.type] ?? j.type)}</b>: ${esc(STATE_LABEL[j.state] ?? j.state)}
-          <button class="sa-cancel" type="button" data-cancel="${esc(j.id)}">Cancel</button></div>
+          ${cancelBtn(j)}</div>
+        ${j.cancellable === false ? '<div class="sa-card-sub">Started in another app (e.g. Claude): cancel it there.</div>' : ''}
         ${j.progress ? `<div class="sa-card-sub">${esc(j.progress)}${j.pct != null ? ` <span class="sa-pct">${j.pct}%</span>` : ''}</div>` : ''}
         <div class="sa-bar${j.pct == null ? ' indeterminate' : ''}" role="progressbar" ${j.pct != null ? `aria-valuenow="${j.pct}" aria-valuemin="0" aria-valuemax="100"` : ''} aria-label="${esc(JOB_LABEL[j.type] ?? j.type)} progress"><span style="width:${j.pct ?? 30}%"></span></div>
       </div>`;
-    const pastLine = (j: JobRow): string => `<div class="sa-job ${esc(j.state)}" title="${esc(j.error ?? j.note ?? '')}"><span class="sa-dot" aria-hidden="true"></span><span>${esc(JOB_LABEL[j.type] ?? j.type)} ${esc(STATE_LABEL[j.state] ?? j.state)} <span class="sa-when">${esc(ago(j.startedAt))}</span></span></div>`;
+    const pastLine = (j: JobRow): string => `<div class="sa-job ${esc(j.state)}" title="${esc(j.error ?? j.note ?? '')}"><span class="sa-dot" aria-hidden="true"></span><span>${esc(JOB_LABEL[j.type] ?? j.type)} ${esc(STATE_LABEL[j.state] ?? j.state)} <span class="sa-when">${esc(ago(j.startedAt))}</span></span>${j.state === 'queued-no-runner' ? cancelBtn(j) : ''}</div>`;
     const gscTitle = 'Search Console credentials are not available where this dashboard runs';
     box.innerHTML = `<div class="sa-title">Actions</div>
-      ${button('audit', 'Run audit', live.has('crawl') ? 'Wait for the crawl to finish' : 'Run the checks against the stored data (free)', live.has('crawl'), 'sa-primary')}
+      ${button('audit', 'Run audit', crawling ? wait : 'Run the checks against the stored data (free)', crawling, 'sa-primary')}
       <div class="sa-row">
-        ${button('crawl', 'Crawl', 'Crawl the site into the local database (free)', live.has('crawl'))}
-        ${button('sync', 'Sync GSC', noGsc ? gscTitle : 'Pull the latest Search Console data (free)', live.has('sync') || noGsc)}
-        ${button('inspect', 'Inspect', noGsc ? gscTitle : 'URL Inspection: index coverage and canonicals (free, Google quota applies)', live.has('inspect') || noGsc)}
+        ${button('crawl', 'Crawl', crawling ? wait : 'Crawl the site into the local database (free)', crawling)}
+        ${button('sync', 'Sync GSC', noGsc ? gscTitle : 'Pull the latest Search Console data (free)', live.has('sync') || crawling || noGsc)}
+        ${button('inspect', 'Inspect', noGsc ? gscTitle : 'URL Inspection: index coverage and canonicals (free, Google quota applies)', live.has('inspect') || crawling || noGsc)}
         ${button('readiness', 'Agent', 'Agent readiness: probe the site for AI-agent signals (free)', false)}
       </div>
       ${liveJobs.map(jobCard).join('')}
@@ -305,12 +313,24 @@ export function setupActions(siteUrl: string, callServer: CallServer, onAvailabi
     }
   };
 
+  const cancel = async (id: string): Promise<void> => {
+    const job = status?.jobs.find(j => j.id === id);
+    // The crawler drops the previous pages on its first write, so a cancelled crawl leaves a partial set.
+    if (job?.state === 'running' && (job.type === 'crawl' || job.type === 'refresh')
+      && !window.confirm(`Cancel the ${job.type}? Once it starts fetching pages the previous crawl is gone, so only the pages fetched so far will remain until you crawl again.`)) return;
+    try {
+      const r = sc(await callServer('cancel_job', { id }));
+      msg = r?.cancelled ? { text: 'Cancelling...' } : { text: 'That job can’t be cancelled from here: it has finished, or another app is running it.', err: true };
+    } catch (e) { msg = { text: errText(e), err: true }; }
+    void poll();
+  };
+
   box.addEventListener('click', ev => {
     const t = ev.target as HTMLElement;
     const a = t.closest<HTMLButtonElement>('[data-act]');
     if (a && !a.disabled) { void act(a.dataset.act!); return; }
     const c = t.closest<HTMLElement>('[data-cancel]');
-    if (c) { void callServer('cancel_job', { id: c.dataset.cancel }).finally(() => { void poll(); }); return; }
+    if (c) { void cancel(c.dataset.cancel!); return; }
     if (t.closest('[data-reload]')) location.reload();
     if (t.closest('[data-hide]')) {
       if (!window.confirm(`Hide ${siteUrl} from the domain list and the portfolio? Its data is kept, and All domains can show it again.`)) return;

@@ -157,3 +157,4 @@ review-screenshots/
 !scripts/probe-crawl-rules.mjs
 !scripts/probe-db-management.mjs
 !scripts/probe-audit-engine.mjs
+!scripts/probe-audit-guard.mjs
