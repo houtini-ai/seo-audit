@@ -13,6 +13,9 @@ const FIELDS = {
   [`${LABS}competitors_domain/live`]: ['target', ...PLACE, 'limit', 'exclude_top_domains'],
   [`${LABS}relevant_pages/live`]: ['target', ...PLACE, 'limit', 'order_by', 'item_types'],
   '/v3/serp/google/organic/live/advanced': ['keyword', ...PLACE, 'depth', 'resolve_poisoned_results', 'load_async_ai_overview', 'people_also_ask_click_depth'],
+  '/v3/serp/youtube/organic/live/advanced': ['keyword', ...PLACE, 'block_depth'],
+  '/v3/serp/google/news/live/advanced': ['keyword', ...PLACE, 'depth'],
+  '/v3/backlinks/domain_intersection/live': ['targets', 'order_by', 'limit', 'backlinks_status_type', 'exclude_targets'],
   '/v3/keywords_data/google_trends/explore/live': ['keywords', ...PLACE, 'type', 'time_range', 'item_types'],
   '/v3/ai_optimization/chat_gpt/llm_scraper/live/advanced': ['keyword', ...PLACE, 'force_web_search'],
   '/v3/backlinks/bulk_ranks/live': ['targets', 'rank_scale'],
@@ -76,6 +79,9 @@ export function fakeDataForSeo(o = {}) {
       return [list(all.slice(0, b.limit).map(k => kd(k)), { total_count: q ? all.length : 4210 })];
     }
     if (path.endsWith('keyword_ideas/live')) return [list([...phrases(b.keywords[0]).slice(0, 5), ...['trainers', 'marathon training plan', 'gait analysis', 'running socks', 'sports insoles']].map(k => kd(k)), { total_count: 10 })];
+    if (path === '/v3/backlinks/domain_intersection/live') return [list([['magazine.test', 2], ['only-one.test', 1], ['links-only.test', 2]].map(([target, n]) => ({ domain_intersection: Object.fromEntries(Object.keys(b.targets).slice(0, n).map(k => [k, { type: 'backlinks_domain_intersection', target, backlinks: 3 }])), summary: { intersections_count: n } })))];
+    if (path.includes('youtube')) return [list(['Shoe Lab', 'Shoe Lab', `Once ${hash(b.keyword)}`].map((c, i) => ({ type: 'youtube_video', title: `${b.keyword} tested ${i}`, video_id: `v${hash(b.keyword + i)}`, channel_name: c, channel_url: `https://www.youtube.com/@${c.replace(/ /g, '')}`, views_count: 1000 * (i + 1), timestamp: '2026-12-01 10:00:00 +00:00' })))];
+    if (path.includes('google/news')) return [list([{ type: 'news_search', title: `${b.keyword}: what changed`, url: 'https://www.magazine.test/news/1', domain: 'www.magazine.test', timestamp: '2026-12-02 10:00:00 +00:00' }, { type: 'top_stories', items: [{ type: 'top_stories_element', title: 'Another', url: 'https://paper.test/a', domain: 'paper.test', timestamp: null }] }])];
     if (path.endsWith('domain_intersection/live')) {
       const both = b.intersections, base = both ? ['running shoes', 'trail running shoes', 'running socks'] : ['marathon training plan', 'gait analysis', ...(b.target1 === 'rival-a.test' ? ['waterproof trail shoes'] : [])];
       return [list(base.map((k, i) => ({ se_type: 'google', keyword_data: kd(k), first_domain_serp_element: element(b.target1, i + 2), second_domain_serp_element: both ? element(b.target2, k === 'running socks' ? 1 : 15) : null })), { total_count: base.length })];
@@ -93,7 +99,7 @@ export function fakeDataForSeo(o = {}) {
     if (path.endsWith('summary/live')) return [{ target: b.target, backlinks: 5230, referring_main_domains: 412 }];
     return null;
   };
-  const cost = (path, b, r) => (path.includes('labs') ? 0.012 + 0.00012 * (r[0].items?.length ?? 0) : path.includes('/serp/') ? 0.002 + (b.resolve_poisoned_results ? 0.002 : 0) + (b.load_async_ai_overview ? 0.002 : 0) + (b.depth / 10 - 1) * 0.0015 + (b.people_also_ask_click_depth ?? 0) * 0.00015 : path.includes('trends') ? 0.011 : path.includes('llm_scraper') ? 0.004 : 0.024);
+  const cost = (path, b, r) => (path.includes('labs') ? 0.012 + 0.00012 * (r[0].items?.length ?? 0) : path.includes('/serp/') ? 0.002 + (b.resolve_poisoned_results ? 0.002 : 0) + (b.load_async_ai_overview ? 0.002 : 0) + ((b.depth ?? 10) / 10 - 1) * 0.0015 + (b.people_also_ask_click_depth ?? 0) * 0.00015 : path.includes('trends') ? 0.011 : path.includes('llm_scraper') ? 0.004 : 0.024);
   const fetchImpl = async (url, init) => {
     const path = new URL(url).pathname, [b] = JSON.parse(init.body), n = calls.push({ path, body: b });
     const json = (x, status = 200) => new Response(JSON.stringify(x), { status, headers: { 'content-type': 'application/json' } });

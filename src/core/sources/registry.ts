@@ -16,6 +16,8 @@ export interface SourceDef {
   use: string;
   /** Requests are spaced per host, so two sources on one host share its allowance. */
   host: string;
+  /** Other hosts of the same service, which share the first one's allowance. */
+  also?: RegExp;
   auth: 'none' | 'key';
   /** The setting that holds the key, when auth is 'key'. */
   keyEnv?: 'CRUX_API_KEY';
@@ -53,6 +55,25 @@ export const SOURCES = [
     host: 'chromeuxreport.googleapis.com', auth: 'key', keyEnv: 'CRUX_API_KEY', minGapMs: 500, cacheDays: 7, // limit 150 a minute, shared with its history API; this is 120
     licence: 'Google APIs terms of service', attribution: 'Chrome UX Report',
     docsUrl: 'https://developer.chrome.com/docs/crux/api', ownStore: true, note: 'The key is free, from Google Cloud.',
+  },
+  {
+    id: 'itunes', name: 'Apple Podcasts directory', use: 'Finds podcasts about a topic',
+    host: 'itunes.apple.com', auth: 'none', minGapMs: 3500, cacheDays: 7, // limit about 20 a minute (Apple, iTunes Search API); this is 17
+    licence: 'Apple search API terms', attribution: 'Found on Apple Podcasts',
+    docsUrl: 'https://developer.apple.com/library/archive/documentation/AudioVideo/Conceptual/iTuneSearchAPI/index.html',
+    note: 'Artwork and previews are not shown: Apple allows them only for promoting its store.',
+  },
+  {
+    id: 'wikipedia', name: 'Wikipedia', use: 'Finds the article for a topic, and its sections',
+    host: 'en.wikipedia.org', also: /^[a-z-]{2,12}\.wikipedia\.org$/, auth: 'none', minGapMs: 500, cacheDays: 30, // limit 200 a minute with an honest User-Agent; this is 120
+    licence: 'CC BY-SA 4.0', attribution: 'From Wikipedia, CC BY-SA 4.0',
+    docsUrl: 'https://www.mediawiki.org/wiki/API:Etiquette', note: 'Titles, headings and links are kept, never passages of text.',
+  },
+  {
+    id: 'wikipedia-clickstream', name: 'Wikipedia reader paths', use: 'Shows which articles people read one after another',
+    host: 'dumps.wikimedia.org', auth: 'none', minGapMs: 5000, cacheDays: 31,
+    licence: 'CC0 (public domain)', attribution: null, docsUrl: 'https://meta.wikimedia.org/wiki/Research:Wikipedia_clickstream',
+    ownStore: true, note: 'One file a month of up to 450 MB, downloaded only when you ask for it. The newest is kept on this computer.',
   },
 ] as const satisfies readonly SourceDef[];
 

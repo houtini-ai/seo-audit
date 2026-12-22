@@ -9,6 +9,11 @@ import { itemsOf } from '../dfsTypes.js';
 import { geminiReader, type Reader } from '../factCheck.js';
 import { localScorer } from './coverage.js';
 import { fetchPlainPage } from '../reconResearch.js';
+import { politeReader } from '../politeReader.js';
+import { sourcesFor } from '../sources/SourceClient.js';
+import { suggestPaid, suggestPrice } from './audience.js';
+import { corePhrases, suggestFree, varied } from './audienceTerms.js';
+import { addContacts, deleteOutreach, editOutreach, outreachList, outreachLists, type ContactEdit } from './outreach.js';
 import { optionalSecret } from '../secrets.js';
 import { decidePaid, readBudget, withLedger, type Budget } from '../paidGate.js';
 import { DEFAULT_LOCATION_CODE, LOCATION_LABEL, PortfolioStore } from '../PortfolioStore.js';
@@ -31,10 +36,10 @@ const QUOTE_MINUTES = 15;
 const KEEP_RUNS = 50;
 export const SERP_DAYS = 20;
 
-interface Quote { usd: number; lines: PlanLine[]; note: string; expires: number; work: (ctx: RunCtx) => Promise<{ resultId?: number; listId?: number; note?: string }>; fresh: boolean; after?: (id: number, spent: number) => void }
-interface Run { state: 'running' | 'done' | 'failed'; step: string; startedAt: string; spentUsd: number; resultId?: number; listId?: number; note?: string; error?: string }
+interface Quote { usd: number; lines: PlanLine[]; note: string; expires: number; work: (ctx: RunCtx) => Promise<{ resultId?: number; listId?: number; lines?: string[]; note?: string }>; fresh: boolean; after?: (id: number, spent: number) => void }
+interface Run { state: 'running' | 'done' | 'failed'; step: string; startedAt: string; spentUsd: number; resultId?: number; listId?: number; lines?: string[]; note?: string; error?: string }
 
-export interface ResearchDeps { dataDir: () => string; dfs?: () => DataForSeoClient | null; /** Stand-ins for tests. */ reader?: () => Reader | null; score?: RunCtx['score']; readPage?: RunCtx['readPage'] }
+export interface ResearchDeps { dataDir: () => string; dfs?: () => DataForSeoClient | null; /** Stand-ins for tests. */ reader?: () => Reader | null; score?: RunCtx['score']; readPage?: RunCtx['readPage']; visit?: RunCtx['visit']; sources?: () => RunCtx['sources'] }
 
 export function researchHandlers(deps: ResearchDeps): WebCallHandlers {
   const { dataDir } = deps;
@@ -62,6 +67,7 @@ export function researchHandlers(deps: ResearchDeps): WebCallHandlers {
     for (const f of v.fields) {
       const x = input[f.id];
       if (f.kind === 'tick') ask[f.id] = x === undefined ? f.on : x === true;
+      else if (f.kind === 'choice' && f.saved) { const r = Number(x) > 0 ? db().result(Number(x)) : null, ok = r?.view === f.saved; ask[f.id] = ok ? String(x) : ''; if (ok) ask[`${f.id}Label`] = r.title; }
       else if (f.kind === 'choice') ask[f.id] = f.options.find(o => o.value === String(x))?.value ?? f.options[0].value;
       else if (f.kind === 'lines') ask[f.id] = (Array.isArray(x) ? x : String(x ?? '').split(/[\n,]/)).map(s => String(s).trim()).filter(Boolean).slice(0, 50);
       else ask[f.id] = String(x ?? '').trim().slice(0, 200);
@@ -87,6 +93,7 @@ export function researchHandlers(deps: ResearchDeps): WebCallHandlers {
       const ctx: RunCtx = {
         dataDir: dataDir(), store: db(), maxSerpAgeDays: q.fresh ? 0 : SERP_DAYS, say: step => { run.step = step; },
         reader: deps.reader ? deps.reader() : key ? geminiReader(key) : null, readPage: deps.readPage ?? fetchPlainPage, score: deps.score ?? localScorer,
+        visit: deps.visit ?? politeReader(), sources: deps.sources?.() ?? sourcesFor(dataDir()),
         paid: async (step, call) => {
           // A lookup that wasn't in the quote is a fault in the view, never a silent charge.
           if (!dfs) throw new Error('This needed a paid lookup that was not in the quote, so it was stopped.');
@@ -117,13 +124,13 @@ export function researchHandlers(deps: ResearchDeps): WebCallHandlers {
       let watched: string[];
       try { watched = [...new Set(store.list().filter(d => d.kind === 'watched').map(d => d.domain))]; } finally { store.close(); }
       return reply({
-        views: VIEWS.map(({ id: vid, label, question, group, fields, free, needsSite }) => ({ id: vid, label, question, group, fields, free: !!free, needsSite: !!needsSite })),
+        views: VIEWS.map(({ id: vid, label, question, group, fields, free, needsSite }) => ({ id: vid, label, question, group, fields: fields.map(f => (f.kind === 'choice' && f.saved ? { ...f, options: [...f.options, ...db().ofView(f.saved).map(r => ({ value: String(r.id), label: `${r.title} (${r.createdAt.slice(0, 10)})` }))] } : f)), free: !!free, needsSite: !!needsSite })),
         countries: Object.entries(LOCATION_LABEL).map(([code, label]) => ({ code: Number(code), label })),
         sites: listLocalProperties(dataDir()).filter(p => p.gsc && !p.hidden).map(p => {
           const pr = withSite(dataDir(), p.siteUrl, adb => getSiteProfile(adb, p.siteUrl));
           return { siteUrl: p.siteUrl, domain: targetForProperty(p.siteUrl), locationCode: pr?.markets[0] ?? DEFAULT_LOCATION_CODE, competitors: pr?.competitors ?? [], topics: pr?.topics ?? [] };
         }),
-        watched, recent: db().recent(), lists: db().lists(), connected: !!deps.dfs?.(), budget: readBudget(dataDir()),
+        watched, recent: db().recent(), lists: db().lists(), outreach: outreachLists(db()), connected: !!deps.dfs?.(), budget: readBudget(dataDir()),
       });
     },
     /** The price, and the saved answer when this was asked before. Spends nothing. */
@@ -133,12 +140,28 @@ export function researchHandlers(deps: ResearchDeps): WebCallHandlers {
       const ask = readAsk(v, a), title = v.title(ask), key = keyOf(v, ask), saved = db().findResult(v.id, key), fresh = a.fresh === true;
       if (saved && !fresh && !v.live) return reply({ saved });
       const lines = v.plan(ask, { store: db(), maxSerpAgeDays: fresh ? 0 : SERP_DAYS });
-      return offer({
+      const quoted = offer({
         lines, fresh, note: `${v.label}: ${title}`,
         work: async ctx => ({ resultId: db().saveResult(v.id, key, title, ask, await v.run(ask, ctx), 0) }),
         after: (rid, spent) => { db().db.prepare('UPDATE research_result SET cost_usd = ? WHERE id = ?').run(spent, rid); },
       });
+      return v.seconds ? { ...quoted, seconds: v.seconds(ask, { store: db(), maxSerpAgeDays: fresh ? 0 : SERP_DAYS }) } : quoted;
     },
+    /** Searches to study for a topic: the site's own at once and free, and the price of more. */
+    research_suggest: async (a) => {
+      const input = (a.input ?? {}) as Record<string, unknown>, topic = String(input.topic ?? '').trim().slice(0, 200), siteUrl = site(input.siteUrl), m = market(input.locationCode);
+      if (!topic) throw new Error('Type a topic first.');
+      const lines = siteUrl ? varied(withSite(dataDir(), siteUrl, adb => suggestFree(adb, siteUrl, topic, corePhrases(topic, []), 300)) ?? [], 25) : [];
+      const ask: Ask = { siteUrl, ...m, topic };
+      return reply({ lines, more: { ...offer({ fresh: false, note: `Suggested searches: ${topic}`, lines: [{ label: `Searches people make about "${topic}" in ${m.country}`, usd: suggestPrice }], work: async ctx => { const l = varied(await suggestPaid(ask, ctx), 30); return { lines: l, ...(l.length ? {} : { note: 'DataForSEO holds no searches for this. Try a shorter or more common name for the topic.' }) }; } }) } });
+    },
+
+    // ── Outreach lists ──
+    outreach_list: async (a) => reply(outreachList(db(), id(a.id))),
+    outreach_add: async (a) => reply(addContacts(db(), { ...(a.listId ? { listId: id(a.listId) } : { name: String(a.name ?? '') }), resultId: id(a.resultId), table: String(a.table ?? ''), names: (Array.isArray(a.names) ? a.names : []).map(String) })),
+    outreach_edit: async (a) => { editOutreach(db(), id(a.id), (a.edit ?? {}) as ContactEdit); return reply(outreachList(db(), id(a.id))); },
+    outreach_delete: async (a) => reply({ deleted: deleteOutreach(db(), id(a.id)) }),
+
     /** Runs a quote once. The page's own press of the button is the yes. */
     research_run: async (a) => {
       const qid = String(a.quoteId ?? ''), q = quotes.get(qid);
