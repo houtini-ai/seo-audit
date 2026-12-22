@@ -81,7 +81,10 @@ export class Backlinks {
       const s = task.result?.[0] ?? {};
       // Summary extras previously dropped from the same paid response: Domain Rank (the authority
       // number), broken backlinks/pages (equity leaks Google's link graph sees), nofollow share.
-      const nofollowPct = n(s.backlinks) > 0 ? n(s.referring_links_attributes?.nofollow) / n(s.backlinks) : null;
+      // The attribute list is only complete when it wasn't cut: a missing 'nofollow' in a list cut to
+      // its top entries was stored as 0%.
+      const attrs = s.referring_links_attributes as Record<string, number> | null | undefined;
+      const nofollowPct = n(s.backlinks) > 0 && attrs && (attrs.nofollow != null || Object.keys(attrs).length > 1) ? n(attrs.nofollow) / n(s.backlinks) : null;
       db.db.prepare(
         `UPDATE property_meta SET total_backlinks=?, referring_domains=?, backlinks_spam_score=?,
            backlinks_rank=?, broken_backlinks=?, broken_pages=?, backlinks_nofollow_pct=?,

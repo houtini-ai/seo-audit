@@ -67,3 +67,20 @@ export const askClaudePrompt = {
   portfolioRefresh: () => `Refresh my portfolio — quote the cost first, then go ahead.`,
   portfolioSchedule: () => `Set up a monthly portfolio refresh on a schedule.`,
 } as const;
+
+/** What a finding's "Diagnose with Claude" button copies: the finding, what was measured, and what a useful answer holds. */
+export function diagnosePrompt(p: string, f: { title: string; url: string | null; evidence: string[]; clicks?: number | null; impressions?: number | null }): string {
+  const atStake = f.clicks != null || f.impressions != null
+    ? ` At stake over the last 28 days: ${Math.round(f.clicks ?? 0).toLocaleString('en-GB')} clicks and ${Math.round(f.impressions ?? 0).toLocaleString('en-GB')} impressions.` : '';
+  return `Diagnose this SEO finding on ${p} and recommend a fix.\n\n`
+    + `Finding: ${f.title}${f.url ? ` - ${f.url}` : ' (site-wide)'}\n`
+    + (f.evidence.length ? `What the audit measured: ${f.evidence.join('; ')}.${atStake}\n` : `${atStake.trim()}\n`)
+    + `\nUse the data already stored first: the page as crawled, what changed on it between crawls, the searches it ranks for and how they moved, and its internal links and backlinks. Check the live page too. If a paid lookup would settle it, quote the cost and ask me first.\n\n`
+    + `Then tell me: the most likely cause and the evidence for it; what you checked and ruled out; the exact change to make, ready to paste where possible; and how and when to check that it worked. Say so if the data can't settle it.`;
+}
+
+/** Links lost: which mattered, why they went, and how to win them back. */
+export function lostLinksPrompt(p: string, lost: { domain: string; lostDate: string | null }[]): string {
+  return `Review the backlinks ${p} has lost: ${lost.slice(0, 15).map(d => `${d.domain}${d.lostDate ? ` (lost ${d.lostDate})` : ''}`).join(', ')}. `
+    + `Work out which were worth having, which pages they pointed to and whether those pages still work, and the likely reason each went. For the ones worth winning back, draft a short outreach email. Quote any paid lookup first.`;
+}

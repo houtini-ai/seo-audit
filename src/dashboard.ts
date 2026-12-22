@@ -9,6 +9,8 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { startDashboardServer, stopDashboardServer } from './core/webServer.js';
 import { buildWebCallHandlers } from './core/webHandlers.js';
+import { writeA4Report } from './core/reportA4.js';
+import { PACKAGE_VERSION } from './core/version.js';
 import { JobManager, jobsDbPath, jobRunnerModeFromEnv, runnerAlive } from './core/JobManager.js';
 import { buildJobDeps } from './core/jobRunner.js';
 import { DataForSeoClient, dfsCacheDaysFromEnv } from './core/DataForSeoClient.js';
@@ -65,6 +67,7 @@ async function main(): Promise<void> {
   const { url } = await startDashboardServer({
     dataDir,
     uiHtml,
+    report: siteUrl => writeA4Report(DATA_DIR, siteUrl, apiKeys(), PACKAGE_VERSION ?? '0.0.0'),
     call: buildWebCallHandlers({ dataDir, apiKeys, jobs: { pick: pickJobs, all: () => [local, queue], deps: jobDeps, gsc: () => !!jobDeps.sync } }),
     ...(process.env.SAC_DASHBOARD_PORT ? { port: Number(process.env.SAC_DASHBOARD_PORT) } : {}),
   });

@@ -155,8 +155,8 @@ function crawlCard(d: Dash): string {
     { label: 'Not found (404 / 410)', n: f(/404|410/), c: 'var(--intent-danger)' },
   ];
   const statRows = rows.map(r => {
-    const w = total ? Math.max(r.n ? 1 : 0, (r.n / total) * 100) : 0;
-    return `<div class="stat-row"><div class="sr-top"><span>${r.label}</span><span><b>${fmt(r.n)}</b><em>${sharePct(r.n, total)}</em></span></div><div class="stat-track"><span style="width:${w.toFixed(1)}%;background:${r.c}"></span></div></div>`;
+    const w = total && !r.label.startsWith('Redirected') ? Math.min(100, Math.max(r.n ? 1 : 0, (r.n / total) * 100)) : 0; // redirecting URLs are counted beside the pages, not inside them
+    return `<div class="stat-row"><div class="sr-top"><span>${r.label}</span><span><b>${fmt(r.n)}</b><em>${r.label.startsWith('Redirected') ? 'not among the pages crawled' : sharePct(r.n, total)}</em></span></div><div class="stat-track"><span style="width:${w.toFixed(1)}%;background:${r.c}"></span></div></div>`;
   }).join('');
   return bar + legend + `<div class="stat-rows">${statRows}</div>`;
 }

@@ -18,6 +18,7 @@ import { renderSummary, aiSignalsHtml, repaintAges, type SummaryCtx } from './su
 import { renderFieldCwv } from './cwv.js';
 import { buildDomainPicker, showDomainsView, showWatchedDomain, setupOverviewTabs, setupActions, repaintDomainViews, type WebBoot } from './shell.js';
 import { clickCta, askChip, askText, askButton, askClaudePrompt, promptTarget, actionTo, actionPhrase, setCtaContext, getCtaMode } from './askClaude.js';
+import { diagnosePrompt, lostLinksPrompt } from '../core/prompts.js';
 
 // Local view types (avoid importing core, which pulls node-only deps into the bundle).
 interface Totals { clicks: number; impressions: number; ctr: number; position: number }
@@ -253,9 +254,13 @@ function findingDetailHtml(f: any): string {
   const fix = `<p class="fi-rec">${rec.text ? esc(rec.text) : 'No fix text for this check.'}</p>` +
     `<div class="fi-actions">` +
     (rec.text ? `<button type="button" class="fi-btn primary" data-copy-fix>Copy fix</button>` : '') +
+    askButton(diagnosePrompt(currentData ? promptTarget(currentData.siteUrl) : 'my site', {
+      title: String(rec.title ?? f.check_id), url: f.url_key ?? null, clicks: traf.clicks, impressions: traf.impressions,
+      evidence: Object.entries(ev).filter(([k, v]) => v != null && typeof v !== 'object' && k !== 'url').slice(0, 12).map(([k, v]) => `${humanizeKey(k)}: ${fmtEvVal(k, v).slice(0, 160)}`),
+    }), 'Diagnose with Claude') +
     (canVerify ? `<button type="button" class="fi-btn" data-verify="${esc(String(f.url_key))}">Verify live URL</button>` : '') +
     `</div><div class="fi-verify" aria-live="polite"></div>` +
-    `<div class="fi-hint">Generated fixes (JSON-LD, redirect rules, internal links): ask Claude for a ready-to-apply fix for this check and URL.</div>`;
+    `<div class="fi-hint">Diagnose with Claude copies a prompt holding this evidence. Paste it into Claude to find the cause and get a ready-to-apply fix.</div>`;
   return `<div class="fi-detail fi-split" data-fix-text="${esc([rec.title, rec.text, f.url_key].filter(Boolean).join('\n'))}">` +
     `<div class="fi-col"><div class="fi-col-h">Evidence</div>${evidence || '<p class="muted">No evidence fields.</p>'}</div>` +
     `<div class="fi-col"><div class="fi-col-h">Fix</div>${fix}</div>` +
@@ -1644,7 +1649,7 @@ function renderBacklinkProfile(data: DashboardData): void {
     { label: 'Referring domains', value: fmtNum(s.referringDomains) },
     { label: 'Domain Rank', value: s.domainRank == null ? '–' : String(s.domainRank) },
     { label: 'Broken backlinks', value: fmtNum(s.brokenBacklinks) },
-    { label: 'Nofollow share', value: s.nofollowPct == null ? '–' : `${Math.round(s.nofollowPct * 100)}%` },
+    { label: 'Nofollow-only domains', value: bp.referringDomains ? sharePct(bp.referringDomains.quality.nofollowOnly, bp.referringDomains.live) : '–' },
   ]).replace('<div class="metrics">', '<div class="metrics metrics-5">') : nc('Summary');
   top.innerHTML = `<div class="chart-card"><h3>Backlink profile — your own links</h3>
     <div class="hint">Your backlink profile${s ? `, summary pulled ${when(s.fetchedAt)}` : ''}: ${fmtNum(bp.pagesTotal)} backlinked pages stored${bp.pagesUnchecked ? `, ${fmtNum(bp.pagesUnchecked)} without a live status check` : ''}. Domain Rank is DataForSEO’s 0–1000 authority score.</div>
@@ -1674,8 +1679,23 @@ function renderBacklinkProfile(data: DashboardData): void {
 
   const tbl = (head: string, body: string): string => `<div class="findings-table"><table><thead>${head}</thead><tbody>${body}</tbody></table></div>`;
   const rd = bp.referringDomains;
+  type LinkRow = NonNullable<typeof rd>['gained'][number];
+  const linkList = (title: string, rows: LinkRow[], dateLabel: string, date: (d: LinkRow) => string | null, none: string): string =>
+    `<h4>${esc(title)}</h4>` + (rows.length
+      ? tbl(`<tr><th>Domain</th><th class="num">Rank</th><th class="num">Backlinks</th><th>Link</th><th class="num">Spam</th><th>${esc(dateLabel)}</th></tr>`,
+        rows.map(d => `<tr><td>${esc(d.domain)}</td><td class="num">${d.rank ?? '–'}</td><td class="num">${fmtNum(d.backlinks)}</td><td>${d.follow ? 'follow' : 'nofollow'}</td><td class="num">${d.spamScore ?? '–'}</td><td>${esc(date(d) ?? '–')}</td></tr>`).join(''))
+      : `<p class="muted">${esc(none)}</p>`);
   const rdHtml = rd
-    ? `<div class="hint">${fmtNum(rd.live)} live referring domains in the latest pull (${when(rd.snapshotAt)}), ${fmtNum(rd.lost)} lost. Top by DataForSEO domain rank.</div>` +
+    ? `<div class="hint">${fmtNum(rd.live)} live referring domains in the latest pull (${when(rd.snapshotAt)}), ${fmtNum(rd.lost)} lost.</div>` +
+      `<div class="metrics link-quality">` + [
+        ['Worth having', rd.quality.good, 'Ranked, follow, spam score under 30'],
+        ['Nofollow only', rd.quality.nofollowOnly, 'Every link from the domain is nofollow'],
+        ['High spam score', rd.quality.highSpam, 'DataForSEO spam score 30 or more'],
+      ].map(([k, n, why]) => `<div class="metric" title="${esc(String(why))}"><div class="k">${esc(String(k))}</div><div class="v">${fmtNum(Number(n))}</div><div class="hint">${sharePct(Number(n), rd.live)} of live domains. ${esc(String(why))}.</div></div>`).join('') + `</div>` +
+      linkList(`Gained in the 90 days before the pull (${fmtNum(rd.gainedCount)})`, rd.gained, 'First seen', d => d.firstSeen, 'No new referring domains in that window.') +
+      linkList(`Lost (${fmtNum(rd.lost)})`, rd.lostList, 'Lost', d => d.lostDate, 'No lost referring domains recorded.') +
+      (rd.lostList.length ? `<div class="ask-row">${askButton(lostLinksPrompt(promptTarget(data.siteUrl), rd.lostList), 'Ask Claude to review the lost links')}</div>` : '') +
+      `<h4>Strongest referring domains</h4>` +
       tbl('<tr><th>Domain</th><th class="num">Rank</th><th class="num">Backlinks</th><th class="num">Pages</th><th>Link</th><th class="num">Spam</th><th>First seen</th></tr>',
         rd.top.map(d => `<tr><td>${esc(d.domain)}</td><td class="num">${d.rank ?? '–'}</td><td class="num">${fmtNum(d.backlinks)}</td><td class="num">${fmtNum(d.referringPages)}</td><td>${d.referringPages > 0 && d.nofollowPages >= d.referringPages ? 'nofollow' : 'follow'}</td><td class="num">${d.spamScore ?? '–'}</td><td>${d.firstSeen ? esc(d.firstSeen) : '–'}</td></tr>`).join(''))
     : nc('Referring domains');
@@ -1868,7 +1888,28 @@ function paintThemeToggle(): void {
   btn.innerHTML = dark ? ICON_SUN : ICON_MOON; // shows the mode you'll switch TO
   btn.setAttribute('aria-pressed', String(dark));
 }
+/** Download PDF: the A4 report for the property on screen, and only that one. Browser dashboard only. */
+function setupPdfButton(): void {
+  const btn = document.getElementById('pdfBtn') as HTMLButtonElement | null;
+  if (!btn || !__sacWeb?.siteUrl) return;
+  btn.hidden = false;
+  btn.onclick = async (): Promise<void> => {
+    btn.disabled = true; btn.textContent = 'Making PDF...';
+    try {
+      const r = await fetch(`/report?siteUrl=${encodeURIComponent(__sacWeb.siteUrl)}`);
+      if (!r.ok) throw new Error(((await r.json().catch(() => null)) as { error?: string } | null)?.error ?? `HTTP ${r.status}`);
+      const name = /filename="([^"]+)"/.exec(r.headers.get('content-disposition') ?? '')?.[1] ?? 'seo-report.pdf';
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(await r.blob()); a.download = name;
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(a.href), 60_000);
+      toast(`Downloaded ${name}`, 'ok');
+    } catch (e) { toast(`No PDF: ${e instanceof Error ? e.message : String(e)}`, 'warn'); }
+    finally { btn.disabled = false; btn.textContent = 'Download PDF'; }
+  };
+}
 function setupThemeToggle(): void {
+  setupPdfButton();
   const btn = document.getElementById('themeToggle');
   if (!btn) return;
   paintThemeToggle();

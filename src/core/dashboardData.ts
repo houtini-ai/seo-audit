@@ -31,13 +31,20 @@ import {
 import { monthlyFromHistory, type HistoryRow, type MonthRow } from './backlinkProfile.js';
 import { cwvFieldPayload, type CwvField } from './CruxSync.js';
 
+/** DataForSEO spam score (0-100) from which a referring domain is counted as high-spam. */
+export const SPAM_HIGH = 30;
+export interface LinkDomain { domain: string; rank: number | null; backlinks: number; follow: boolean; spamScore: number | null; firstSeen: string | null; lostDate: string | null }
 export interface BacklinkProfile {
   summary: { backlinks: number; referringDomains: number; domainRank: number | null; brokenBacklinks: number; brokenPages: number; nofollowPct: number | null; fetchedAt: string | null } | null;
   topPages: { url: string; backlinks: number; referringDomains: number; dofollow: number; status: number | null; trustFlow: number | null }[];
   brokenPages: { url: string; backlinks: number; referringDomains: number; status: number }[];
   pagesTotal: number;
   pagesUnchecked: number;
-  referringDomains: { snapshotAt: string; live: number; lost: number; top: { domain: string; rank: number | null; backlinks: number; referringPages: number; nofollowPages: number; spamScore: number | null; firstSeen: string | null }[] } | null;
+  referringDomains: { snapshotAt: string; live: number; lost: number;
+    /** Live domains. good = ranked, follow, spam below SPAM_HIGH; the other two can overlap. */
+    quality: { good: number; nofollowOnly: number; highSpam: number };
+    /** First seen in the 90 days before the pull, and lost ones: strongest first, up to 25 each. */
+    gainedCount: number; gained: LinkDomain[]; lostList: LinkDomain[]; top: { domain: string; rank: number | null; backlinks: number; referringPages: number; nofollowPages: number; spamScore: number | null; firstSeen: string | null }[] } | null;
   anchors: { snapshotAt: string; mix: { kind: string; anchors: number; backlinks: number; referringDomains: number }[]; top: { anchor: string; kind: string; backlinks: number; referringDomains: number }[] } | null;
   history: { fetchedAt: string | null; months: MonthRow[] } | null;
 }
@@ -245,7 +252,7 @@ interface Totals { clicks: number; impressions: number; position: number }
 // 31: auditDeltas[].excluded and findings.byCategory[].regrouped (regrouped checks left out of the counts).
 // 32: segmentsLastDate + breakdownWindowStart (the device / country panels' empty state, the coverage chip).
 // 33: page/site totals read GSC page totals (date × page, #118); pageTotalsSource names the source.
-const PAYLOAD_VERSION = '33';
+const PAYLOAD_VERSION = '34'; // 34: link quality, gained and lost domain lists
 
 /** Build the dashboard payload for a property from its synced GSC history. */
 /** The Search Console window lengths the dashboard offers; 28 is the default and the only one cached. */
@@ -1302,7 +1309,17 @@ export function buildBacklinkProfile(db: Database.Database, siteUrl: string): Ba
       const counts = db.prepare('SELECT SUM(lost_date IS NULL) live, SUM(lost_date IS NOT NULL) lost FROM referring_domains WHERE snapshot_at=?').get(rdSnap) as { live: number | null; lost: number | null };
       const top = db.prepare(`SELECT domain, rank, backlinks, referring_pages rp, nofollow_pages np, spam_score ss, first_seen fs FROM referring_domains WHERE snapshot_at=? AND lost_date IS NULL ORDER BY rank DESC, backlinks DESC LIMIT 25`).all(rdSnap) as
         { domain: string; rank: number | null; backlinks: number; rp: number; np: number; ss: number | null; fs: string | null }[];
-      referringDomains = { snapshotAt: rdSnap, live: counts.live ?? 0, lost: counts.lost ?? 0, top: top.map(t => ({ domain: t.domain, rank: t.rank, backlinks: t.backlinks ?? 0, referringPages: t.rp ?? 0, nofollowPages: t.np ?? 0, spamScore: t.ss, firstSeen: t.fs })) };
+      const q = db.prepare(`SELECT SUM(nofollow_pages >= referring_pages AND nofollow_pages > 0) nf, SUM(spam_score >= ${SPAM_HIGH}) spam,
+          SUM(rank > 0 AND COALESCE(spam_score,0) < ${SPAM_HIGH} AND NOT (nofollow_pages >= referring_pages AND nofollow_pages > 0)) good
+        FROM referring_domains WHERE snapshot_at=? AND lost_date IS NULL`).get(rdSnap) as { nf: number | null; spam: number | null; good: number | null };
+      const cols = 'domain, rank, backlinks, referring_pages rp, nofollow_pages np, spam_score ss, first_seen fs, lost_date ld';
+      type Row = { domain: string; rank: number | null; backlinks: number; rp: number; np: number; ss: number | null; fs: string | null; ld: string | null };
+      const shape = (t: Row): LinkDomain => ({ domain: t.domain, rank: t.rank, backlinks: t.backlinks ?? 0, follow: !(t.np > 0 && t.np >= t.rp), spamScore: t.ss, firstSeen: t.fs?.slice(0, 10) ?? null, lostDate: t.ld?.slice(0, 10) ?? null });
+      const gained = db.prepare(`SELECT ${cols} FROM referring_domains WHERE snapshot_at=? AND lost_date IS NULL AND first_seen >= date(?, '-90 days') ORDER BY rank DESC, backlinks DESC`).all(rdSnap, rdSnap) as Row[];
+      const lostRows = db.prepare(`SELECT ${cols} FROM referring_domains WHERE snapshot_at=? AND lost_date IS NOT NULL ORDER BY rank DESC, backlinks DESC, lost_date DESC`).all(rdSnap) as Row[];
+      referringDomains = { snapshotAt: rdSnap, live: counts.live ?? 0, lost: counts.lost ?? 0,
+        quality: { good: q.good ?? 0, nofollowOnly: q.nf ?? 0, highSpam: q.spam ?? 0 },
+        gainedCount: gained.length, gained: gained.slice(0, 25).map(shape), lostList: lostRows.slice(0, 25).map(shape), top: top.map(t => ({ domain: t.domain, rank: t.rank, backlinks: t.backlinks ?? 0, referringPages: t.rp ?? 0, nofollowPages: t.np ?? 0, spamScore: t.ss, firstSeen: t.fs })) };
     }
 
     let anchors: BacklinkProfile['anchors'] = null;
