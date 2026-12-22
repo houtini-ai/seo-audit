@@ -10,6 +10,8 @@ Each release is tagged `vX.Y.Z` on the release commit (tagging lapsed between 0.
 
 ## [Unreleased]
 
+## [1.3.0] — 2026-12-22
+
 ### Added
 - **What to do next.** In Research: one list of content work in order of return - what to write, extend, update or merge, and which gaps in AI answers to fill. Each job shows its evidence, how sure it is, and the hours it assumes. It checks your own pages first, so it does not suggest what you already answer. Free.
 - **Facts to check.** Lists the prices, versions, dates and requirements on your pages that can go out of date. With your own Gemini key it compares them with the sources your pages link to, and shows both quotes. A fact is called wrong only when the maker, or two sites, say otherwise. It never changes your site.
