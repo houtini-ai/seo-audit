@@ -13,6 +13,7 @@ import { PortfolioStore, resolveLocation, LOCATION_LABEL, LOCATION_ISO } from '.
 import { targetForProperty } from './portfolioTarget.js';
 import { fetchGoogleNews } from './googleNews.js';
 import { sourcesFor } from './sources/SourceClient.js';
+import { optionalSecret } from './secrets.js';
 import { saveSiteProfile, siteProfileView } from './siteProfile.js';
 import { SITE_TYPES, SITE_TYPE_LABEL } from './siteProfileStore.js';
 import { AuditDatabase } from './AuditDatabase.js';
@@ -231,7 +232,7 @@ export function buildWebCallHandlers(deps: WebHandlerDeps): WebCallHandlers {
     // Settings: which services are connected. Keys are reported as set or not, never shown.
     settings: async () => ({
       sources: sourcesFor(dataDir()).list(),
-      accounts: { searchConsole: !!deps.jobs?.gsc(), ...deps.apiKeys() },
+      accounts: { searchConsole: !!deps.jobs?.gsc(), ...deps.apiKeys(), gemini: !!optionalSecret('GEMINI_API_KEY') },
     }) as unknown as Record<string, unknown>,
     site_profile: async (a) => ({
       ...siteProfileView(dataDir(), requireProperty(a)),

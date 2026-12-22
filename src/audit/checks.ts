@@ -149,7 +149,7 @@ const spanDays = (c: CheckContext): number => {
 };
 // Newest dateModified/datePublished anywhere in a page's JSON-LD (recurses @graph/arrays) — the
 // effective "last meaningfully updated" date. json_ld is a JSON array of raw block strings.
-const newestSchemaDate = (jl: string | null): string | null => {
+export const newestSchemaDate = (jl: string | null): string | null => {
   if (!jl) return null;
   let best = -Infinity, bestStr: string | null = null;
   const scan = (o: any): void => {

@@ -8,11 +8,13 @@ import { fileURLToPath } from 'node:url';
 import { AuditDatabase } from '../dist/core/AuditDatabase.js';
 import { DataForSeoClient } from '../dist/core/DataForSeoClient.js';
 import { PortfolioStore } from '../dist/core/PortfolioStore.js';
+import { ensureSurfaceSchema } from '../dist/core/gscSurfaces.js';
 import { dbPathFor } from '../dist/core/paths.js';
 import { listLocalProperties, startDashboardServer, stopDashboardServer } from '../dist/core/webServer.js';
 import { buildWebCallHandlers } from '../dist/core/webHandlers.js';
 import { groupBy, wordOverlap, words } from '../dist/core/research/lists.js';
 import { everywhere, likeness, readSerp, sharedResults, topIds } from '../dist/core/research/serp.js';
+import { researchHandlers } from '../dist/core/research/service.js';
 import { ResearchStore } from '../dist/core/research/store.js';
 import { folderOf, gapKind, VIEWS, wordGroups } from '../dist/core/research/views.js';
 import { fakeDataForSeo, serpItems } from './fixtures/research/fake-dataforseo.mjs';
@@ -41,12 +43,16 @@ const site = 'sc-domain:myshoes.test';
   const day = n => new Date(Date.now() - n * 86400000).toISOString().slice(0, 10);
   const gsc = a.db.prepare(`INSERT INTO search_analytics (date, query, page, page_key, clicks, impressions, ctr, position, country, device) VALUES (?, ?, ?, ?, 1, ?, 0.1, ?, NULL, NULL)`);
   for (let d = 3; d < 40; d++) for (const [q, p, i, pos] of [['running shoes', '/shop', 20, 14], ['best running shoes', '/shop', 9, 8], ['waterproof running shoes', '/old', 5, 30]]) gsc.run(day(d), q, `https://myshoes.test${p}`, `https://myshoes.test${p}`, i, pos);
+  ensureSurfaceSchema(a.db);
+  for (let d = 3; d < 60; d++) a.db.prepare(`INSERT INTO gsc_surface_totals (surface, date, page, page_key, clicks, impressions) VALUES ('ai_web', ?, 'https://myshoes.test/trail', 'https://myshoes.test/trail', 1, 40)`).run(day(d));
   a.close();
 }
 const vendor = fakeDataForSeo({ fail: (p, n, b) => /explode/.test(JSON.stringify(b)) });
 let connected = true;
 const dfs = new DataForSeoClient('u', 'p', path.join(dir, 'dataforseo-cache.db'), 20, { fetchImpl: vendor.fetchImpl });
-const h = buildWebCallHandlers({ dataDir: () => dir, apiKeys: () => ({ dataforseo: true, majestic: false }), dfs: () => (connected ? dfs : null) });
+// The page-reading model and the Gemini reader are stand-ins too: no download, no key.
+const score = async (q, l) => l.map(t => { const w = [...words(q)], p = words(t); const n = w.filter(x => p.has(x)).length / Math.max(1, w.length); return n > 0.9 ? 5 : n >= 0.5 ? 1 : -5; });
+const h = { ...buildWebCallHandlers({ dataDir: () => dir, apiKeys: () => ({ dataforseo: true, majestic: false }), dfs: () => (connected ? dfs : null) }), ...researchHandlers({ dataDir: () => dir, dfs: () => (connected ? dfs : null), score, reader: () => async () => ({ findings: [] }), readPage: async () => ({ title: 'T', content: 'x'.repeat(200) }) }) };
 const finish = async runId => { for (let i = 0; i < 400; i++) { const p = await h.research_progress({ runId }); if (p.state !== 'running') return p; await new Promise(r => setTimeout(r, 5)); } throw new Error('never finished'); };
 const run = async (view, input, o = {}) => { const q = await h.research_quote({ view, input: { locationCode: 2840, ...input }, ...o }); if (q.saved) return { q, saved: q.saved }; const before = vendor.calls.length; const r = await h.research_run({ quoteId: q.quoteId }); const p = await finish(r.runId); return { q, p, calls: vendor.calls.length - before, r: p.resultId ? await h.research_result({ id: p.resultId }) : null }; };
 const ledger = () => { const s = new PortfolioStore(dir); try { return s.db.prepare(`SELECT * FROM portfolio_run WHERE tier = 'research' ORDER BY id`).all(); } finally { s.close(); } };
@@ -55,11 +61,11 @@ const col = (t, k) => t.columns.findIndex(c => c.key === k);
 
 // 1. Every view: quoted, run, and never dearer than quoted.
 const kw = { keyword: 'Running  Shoes' }, dom = { domain: 'https://www.Example.com/shop' };
-const INPUTS = { keyword: { ...kw, siteUrl: site, trends: true }, ideas: { ...kw, siteUrl: site }, questions: kw, serp: { ...kw, links: true, siteUrl: site, depth: '20' }, gap: { domain: 'myshoes.test', rivals: ['rival-a.test', 'www.rival-b.test'], limit: '100' }, domain: { ...dom, links: true }, competitors: dom, pages: dom, topics: { siteUrl: site }, features: { siteUrl: site, limit: '100', read: '10' } };
+const INPUTS = { keyword: { ...kw, siteUrl: site, trends: true }, ideas: { ...kw, siteUrl: site }, questions: kw, serp: { ...kw, links: true, siteUrl: site, depth: '20' }, gap: { domain: 'myshoes.test', rivals: ['rival-a.test', 'www.rival-b.test'], limit: '100' }, domain: { ...dom, links: true }, competitors: dom, pages: dom, topics: { siteUrl: site }, features: { siteUrl: site, limit: '100', read: '10' }, next: { siteUrl: site }, facts: { siteUrl: site, pages: '3' }, aipages: { siteUrl: site }, followups: { siteUrl: site, keywords: ['running shoes'], runs: '3' }, aigaps: { siteUrl: site, keywords: ['running shoes'], reads: '3' } };
 const got = {};
 for (const v of VIEWS) {
   const x = got[v.id] = await run(v.id, INPUTS[v.id]);
-  ok(`${v.id}: runs, costs no more than quoted, and makes the calls it listed`, x.p?.state === 'done' && x.p.spentUsd <= x.q.usd + 1e-9 && (v.free ? x.calls === 0 : x.calls > 0), { usd: x.q?.usd, p: x.p });
+  ok(`${v.id}: runs, costs no more than quoted, and makes the calls it listed`, x.p?.state === 'done' && x.p.spentUsd <= x.q.usd + 1e-9 && (v.free || x.q.usd === 0 ? x.calls === 0 : x.calls > 0), { usd: x.q?.usd, p: x.p });
   ok(`${v.id}: every row fits its columns`, x.r?.payload.tables.every(t => t.rows.every(r => r.length === t.columns.length)) && x.r.payload.facts.length > 0, x.r?.payload.tables.map(t => [t.id, t.columns.length, t.rows[0]?.length]));
 }
 ok('a view with no figures quotes its price line by line', got.gap.q.lines.length === 4 && Math.abs(got.gap.q.lines.reduce((s, l) => s + l.usd, 0) - got.gap.q.usd) < 1e-4, got.gap.q);
@@ -126,7 +132,7 @@ ok('no rival ranks: in no group', gapKind(5, ['none', null]) === null);
 // 6. Money.
 {
   const led = ledger();
-  ok('every paid run is in the ledger, closed, with what it cost', led.length === 11 && led.every(l => l.status === 'completed' && l.spent_usd > 0 && l.spent_usd <= l.quoted_usd + 1e-9), led.map(l => [l.note, l.status, l.spent_usd, l.quoted_usd]));
+  ok('every paid run is in the ledger, closed, with what it cost', led.length === 13 && led.every(l => l.status === 'completed' && l.spent_usd > 0 && l.spent_usd <= l.quoted_usd + 1e-9), led.map(l => [l.note, l.status, l.spent_usd, l.quoted_usd]));
   const n = vendor.calls.length, again = await run('ideas', INPUTS.ideas);
   ok('asked before: the saved answer, no price and no call', again.saved?.id === got.ideas.r.id && vendor.calls.length === n);
   const q = await h.research_quote({ view: 'ideas', input: { keyword: 'hats' } });

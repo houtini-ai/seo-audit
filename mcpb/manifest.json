@@ -48,7 +48,8 @@
         "DATAFORSEO_CACHE_DAYS": "${user_config.dataforseo_cache_days}",
         "MAJESTIC_API_KEY": "${user_config.majestic_api_key}",
         "MAJESTIC_CACHE_DAYS": "${user_config.majestic_cache_days}",
-        "CRUX_API_KEY": "${user_config.crux_api_key}"
+        "CRUX_API_KEY": "${user_config.crux_api_key}",
+        "GEMINI_API_KEY": "${user_config.gemini_api_key}"
       }
     }
   },
@@ -107,6 +108,13 @@
       "type": "string",
       "title": "CrUX API key (optional)",
       "description": "Chrome UX Report API key - a free Google Cloud API key with the Chrome UX Report API enabled. Optional - adds real-user Core Web Vitals (LCP, INP, CLS) for your origin and top pages.",
+      "sensitive": true,
+      "required": false
+    },
+    "gemini_api_key": {
+      "type": "string",
+      "title": "Gemini API key (optional)",
+      "description": "Your own Gemini API key. Optional - checks facts on your pages against the sources they link to. On Gemini's free tier Google may use what is sent to improve its products; only text from public pages is sent.",
       "sensitive": true,
       "required": false
     }

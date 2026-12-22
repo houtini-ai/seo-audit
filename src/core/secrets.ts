@@ -19,6 +19,7 @@ export const OPTIONAL_SECRETS = {
   DATAFORSEO_PASSWORD: 'DataForSEO tier',
   MAJESTIC_API_KEY: 'Majestic tier',
   CRUX_API_KEY: 'CrUX tier',
+  GEMINI_API_KEY: 'fact checking',
 } as const;
 export type OptionalSecretName = keyof typeof OPTIONAL_SECRETS;
 

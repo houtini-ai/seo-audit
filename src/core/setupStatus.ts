@@ -19,6 +19,7 @@ export interface SetupStatus {
   dataforseo: SourceStatus;
   majestic: SourceStatus;
   crux: SourceStatus;
+  gemini: SourceStatus;
   dataDir: string;
   /** Search Console properties synced into a local database (isOwnedGscProperty). */
   properties: number;
@@ -60,6 +61,7 @@ export function setupStatus(dataDir: string, env: NodeJS.ProcessEnv = process.en
     dataforseo: optional(!!dataForSeoCredentials(env), 'DATAFORSEO_USERNAME / DATAFORSEO_PASSWORD', 'the paid keyword, SERP, competitor and backlink tools are', 'Optional, paid: a DataForSEO account (manual/dataforseo.md).'),
     majestic: optional(!!optionalSecret('MAJESTIC_API_KEY', env), 'MAJESTIC_API_KEY', 'Trust Flow enrichment is', 'Optional, paid (manual/majestic.md).'),
     crux: optional(!!optionalSecret('CRUX_API_KEY', env), 'CRUX_API_KEY', 'real-user Core Web Vitals (sync_crux) are', 'Optional, free: a Google Cloud API key with the Chrome UX Report API (manual/getting-started.md, "CrUX key").'),
+    gemini: optional(!!optionalSecret('GEMINI_API_KEY', env), 'GEMINI_API_KEY', 'checking facts on your pages against sources is', 'Optional: your own Gemini API key. On the free tier Google may use what is sent to improve its products; only text from public pages is sent.'),
     dataDir,
     properties,
     otherDomains,
@@ -83,6 +85,7 @@ export function setupStatusText(s: SetupStatus): string {
     row('DataForSEO', s.dataforseo),
     row('Majestic', s.majestic),
     row('CrUX', s.crux),
+    row('Gemini', s.gemini),
     `- **Data:** ${s.properties} Search Console propert${s.properties === 1 ? 'y' : 'ies'} with local data in ${s.dataDir}${s.otherDomains ? `, plus ${s.otherDomains} other domain${s.otherDomains === 1 ? '' : 's'} (crawls or backlink lookups of sites that are not your properties)` : ''}.${s.properties ? '' : ' Run refresh_property for a property list_properties shows.'}`,
     `- **Jobs:** ${s.runner === 'external' ? 'queued for a separate seo-audit-runner process (SAC_JOB_RUNNER=external)' : 'run inside this server'}.`,
     s.gsc.ok ? '- Next: `list_properties` (free) confirms the service account can see your properties; an empty list means its email is not yet a user on them.' : '- Search Console is required for most of this tool; everything that needs it fails until it is set.',

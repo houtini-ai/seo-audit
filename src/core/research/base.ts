@@ -4,6 +4,8 @@
  */
 
 import type { DataForSeoClient, DfsResponse } from '../DataForSeoClient.js';
+import type { Reader } from '../factCheck.js';
+import type { Scorer } from './coverage.js';
 import { DFS_PRICES } from '../portfolioPlan.js';
 import { isValidDomain, normaliseDomain } from '../portfolioTarget.js';
 import { hostMatchesDomain } from '../serpHost.js';
@@ -20,6 +22,13 @@ export interface RunCtx {
   dataDir: string; store: ResearchStore;
   /** Makes one paid call: records what it cost and reports the step. */
   paid: (step: string, call: (dfs: DataForSeoClient, opts: { maxAgeDays?: number; timeoutMs: number }) => Promise<DfsResponse>) => Promise<DfsResponse>;
+  /** Says what a free step is doing. */
+  say: (step: string) => void;
+  /** Scores passages against a question, on this computer. */
+  score: Scorer;
+  /** Reads text with the user's own Gemini key; null = none set. */
+  reader: Reader | null;
+  readPage: (url: string, maxChars: number) => Promise<{ title: string | null; content: string }>;
   /** How old a stored results page may be. 0 = the user asked for new data. */
   maxSerpAgeDays: number;
 }
@@ -27,12 +36,16 @@ export type Field =
   | { id: string; kind: 'text' | 'lines'; label: string; example: string; what: 'keyword' | 'domain'; max?: number; help?: string }
   | { id: string; kind: 'choice'; label: string; options: { value: string; label: string }[]; help?: string }
   | { id: string; kind: 'tick'; label: string; on: boolean; help?: string };
+/** A page's title without the site's name after it, and never cut inside a bracket. */
+export const shortTitle = (t: string): string => { const s = t.split(/\s[|·–-]\s/)[0]; return s.split('(').length > s.split(')').length ? t : s; };
 export interface View {
-  id: string; label: string; question: string; group: 'Keywords' | 'Sites' | 'Your plan';
+  id: string; label: string; question: string; group: 'Keywords' | 'Sites' | 'AI answers' | 'Your plan';
   fields: Field[];
   /** Free views read what the console already holds. */
   free?: true;
   needsSite?: true;
+  /** Worked out again each time it is opened: a free view of data that keeps changing. */
+  live?: true;
   title: (a: Ask) => string;
   plan: (a: Ask, ctx: Pick<RunCtx, 'store' | 'maxSerpAgeDays'>) => PlanLine[];
   run: (a: Ask, ctx: RunCtx) => Promise<Payload>;
@@ -55,13 +68,13 @@ export const fetchMetrics = (ctx: RunCtx, m: Market, keywords: string[], step: s
 
 export const serpKey = (a: Market, keyword: string, depth: number, complete: boolean) => ({ keyword, locationCode: a.locationCode, languageCode: languageFor(a.locationCode), depth, complete });
 /** The stored results page when there is one, else a paid one, stored for the next question. */
-export async function getSerp(ctx: RunCtx, a: Market, keyword: string, o: { depth?: number; complete: boolean; clicks?: number; step?: string }): Promise<{ page: SerpPage; at: string }> {
+export async function getSerp(ctx: RunCtx, a: Market, keyword: string, o: { depth?: number; complete: boolean; clicks?: number; step?: string; /** Another reading, even when one is stored. */ anew?: boolean; /** The AI Overview's own words are needed: pages stored before 1.3 don't have them. */ words?: boolean }): Promise<{ page: SerpPage; at: string }> {
   const k = serpKey(a, keyword, o.depth ?? 10, o.complete);
-  const held = o.clicks ? null : ctx.store.serp<SerpPage>(k, ctx.maxSerpAgeDays);
-  if (held) return { page: held.data, at: held.fetchedAt };
+  const held = o.clicks || o.anew ? null : ctx.store.serp<SerpPage>(k, ctx.maxSerpAgeDays);
+  if (held && !(o.words && held.data.ai.present && !held.data.ai.answer)) return { page: held.data, at: held.fetchedAt };
   const r = await ctx.paid(o.step ?? "Reading Google's results", (dfs, opts) => dfs.call('/v3/serp/google/organic/live/advanced', [{
     keyword, ...where(a), depth: k.depth, resolve_poisoned_results: true, ...(o.complete ? { load_async_ai_overview: true } : {}), ...(o.clicks ? { people_also_ask_click_depth: o.clicks } : {}),
-  }], opts));
+  }], o.anew || o.words ? { ...opts, maxAgeDays: 0 } : opts));
   const page = readSerp(r);
   ctx.store.saveSerp(k, page);
   return { page, at: new Date().toISOString() };

@@ -54,6 +54,15 @@ export function withSite<T>(dataDir: string, siteUrl: string | null, fn: (adb: A
   try { return fn(adb); } finally { adb.close(); }
 }
 
+/** The same for work that waits on something: the database stays open until it is done. */
+export async function withSiteAsync<T>(dataDir: string, siteUrl: string | null, fn: (adb: AuditDatabase) => Promise<T>): Promise<T | null> {
+  if (!siteUrl) return null;
+  const file = dbPathFor(dataDir, siteUrl);
+  if (!existsSync(file)) return null;
+  const adb = new AuditDatabase(file);
+  try { return await fn(adb); } finally { adb.close(); }
+}
+
 /** Every page of the site shown for each search, most shown first. Null = no Search Console data. */
 export function ownPages(adb: AuditDatabase, keywords: string[]): Map<string, OwnRank[]> | null {
   if (!hasGscRows(adb.db)) return null;
