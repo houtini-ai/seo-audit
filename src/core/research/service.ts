@@ -1,0 +1,229 @@
+/*! SEO Audit Console. Copyright (c) 2024-2026 Houtini Ltd. All rights reserved, except as granted in LICENSE.
+ *  Licensed under the Houtini Single User Licence: see LICENSE, or https://github.com/houtini-ai/seo-audit
+ *  SPDX-License-Identifier: LicenseRef-Houtini-SUL-1.0
+ */
+
+import { randomBytes } from 'node:crypto';
+import type { DataForSeoClient } from '../DataForSeoClient.js';
+import { itemsOf } from '../dfsTypes.js';
+import { decidePaid, readBudget, withLedger, type Budget } from '../paidGate.js';
+import { DEFAULT_LOCATION_CODE, LOCATION_LABEL, PortfolioStore } from '../PortfolioStore.js';
+import { targetForProperty } from '../portfolioTarget.js';
+import { getSiteProfile } from '../siteProfile.js';
+import { listLocalProperties, type WebCallHandlers } from '../webServer.js';
+import { addKeywords, editList, groupBy, groupByWords, listKeywords, listView, saveGroups, withSite, type ListEdit } from './lists.js';
+import { everywhere, likeness, topIds, type SerpPage } from './serp.js';
+import { ResearchStore, type KeywordMetrics } from './store.js';
+import { languageFor, type Payload } from './types.js';
+import { fetchMetrics, getSerp, keywordData, metricsPrice, plainSerpPrice, VIEWS, type Ask, type PlanLine, type RunCtx, type View } from './views.js';
+
+/**
+ * Research from the browser. Nothing paid runs without a quote the user has seen: `research_quote`
+ * prices the work and gives a one-use code, and `research_run` takes that code and nothing else, so
+ * what runs is what was quoted. The same gate and ledger as the chat tools decide and record it.
+ */
+const QUOTE_MINUTES = 15;
+const KEEP_RUNS = 50;
+export const SERP_DAYS = 20;
+
+interface Quote { usd: number; lines: PlanLine[]; note: string; expires: number; work: (ctx: RunCtx) => Promise<{ resultId?: number; listId?: number; note?: string }>; fresh: boolean; after?: (id: number, spent: number) => void }
+interface Run { state: 'running' | 'done' | 'failed'; step: string; startedAt: string; spentUsd: number; resultId?: number; listId?: number; note?: string; error?: string }
+
+export interface ResearchDeps { dataDir: () => string; dfs?: () => DataForSeoClient | null }
+
+export function researchHandlers(deps: ResearchDeps): WebCallHandlers {
+  const { dataDir } = deps;
+  const quotes = new Map<string, Quote>(), runs = new Map<string, Run>();
+  let store: ResearchStore | null = null, storeDir = '';
+  const db = (): ResearchStore => { const d = dataDir(); if (!store || storeDir !== d) { store?.close(); store = new ResearchStore(d); storeDir = d; } return store; };
+  const reply = (o: object): Record<string, unknown> => o as Record<string, unknown>;
+  const id = (v: unknown): number => { const n = Number(v); if (!Number.isInteger(n) || n <= 0) throw new Error('Nothing chosen.'); return n; };
+  const site = (v: unknown): string | null => {
+    if (!v) return null;
+    if (!listLocalProperties(dataDir()).some(p => p.siteUrl === v)) throw new Error('That site is not in the console.');
+    return String(v);
+  };
+  const market = (v: unknown): { locationCode: number; country: string } => {
+    const locationCode = v == null || v === '' ? DEFAULT_LOCATION_CODE : Number(v);
+    if (!LOCATION_LABEL[locationCode]) throw new Error('Choose a country from the list.');
+    return { locationCode, country: LOCATION_LABEL[locationCode] };
+  };
+
+  /** What the user asked, with every field checked against the view: nothing else reaches a paid call. */
+  const readAsk = (v: View, a: Record<string, unknown>): Ask => {
+    const input = (a.input ?? {}) as Record<string, unknown>;
+    const ask: Ask = { siteUrl: site(input.siteUrl), ...market(input.locationCode) };
+    if (v.needsSite && !ask.siteUrl) throw new Error('Choose one of your sites first.');
+    for (const f of v.fields) {
+      const x = input[f.id];
+      if (f.kind === 'tick') ask[f.id] = x === undefined ? f.on : x === true;
+      else if (f.kind === 'choice') ask[f.id] = f.options.find(o => o.value === String(x))?.value ?? f.options[0].value;
+      else if (f.kind === 'lines') ask[f.id] = (Array.isArray(x) ? x : String(x ?? '').split(/[\n,]/)).map(s => String(s).trim()).filter(Boolean).slice(0, 50);
+      else ask[f.id] = String(x ?? '').trim().slice(0, 200);
+    }
+    return ask;
+  };
+  const keyOf = (v: View, a: Ask): string => JSON.stringify([a.locationCode, a.siteUrl, ...v.fields.map(f => { const x = a[f.id]; return typeof x === 'string' ? x.toLowerCase() : x; })]);
+  const offer = (q: Omit<Quote, 'expires' | 'usd'>): Record<string, unknown> => {
+    const now = Date.now();
+    for (const [k, x] of quotes) if (x.expires < now) quotes.delete(k);
+    // Rounded up: a quote is a ceiling, and rounding to nearest could put it below the real cost.
+    const usd = Math.ceil(q.lines.reduce((s, l) => s + l.usd, 0) * 10000 - 1e-6) / 10000;
+    const quoteId = randomBytes(16).toString('hex');
+    quotes.set(quoteId, { ...q, usd, expires: now + QUOTE_MINUTES * 60000 });
+    return reply({ quoteId, usd, lines: q.lines, budget: readBudget(dataDir()) as Budget, connected: !!deps.dfs?.() });
+  };
+
+  const start = (q: Quote, runId: string): void => {
+    const run = runs.get(runId)!;
+    const dfs = q.usd > 0 ? deps.dfs?.() ?? null : null;
+    const go = async (spend: (cost: number, cached: boolean) => void): Promise<void> => {
+      const ctx: RunCtx = {
+        dataDir: dataDir(), store: db(), maxSerpAgeDays: q.fresh ? 0 : SERP_DAYS,
+        paid: async (step, call) => {
+          // A lookup that wasn't in the quote is a fault in the view, never a silent charge.
+          if (!dfs) throw new Error('This needed a paid lookup that was not in the quote, so it was stopped.');
+          run.step = step;
+          const r = await call(dfs, { timeoutMs: 120000, ...(q.fresh ? { maxAgeDays: 0 } : {}) });
+          spend(r.cost, r.cached); if (!r.cached) run.spentUsd += r.cost || 0;
+          return r;
+        },
+      };
+      Object.assign(run, await q.work(ctx));
+    };
+    void (async () => {
+      try {
+        if (q.usd > 0) {
+          const portfolio = new PortfolioStore(dataDir());
+          try { await withLedger(portfolio.db, { tier: 'research', quotedUsd: q.usd, note: q.note }, go); } finally { portfolio.close(); }
+        } else await go(() => { /* free */ });
+        if (run.resultId) q.after?.(run.resultId, run.spentUsd);
+        run.state = 'done';
+      } catch (e) { run.state = 'failed'; run.error = e instanceof Error ? e.message : String(e); }
+    })();
+  };
+
+  return {
+    /** Everything the landing page and the forms need. Free. */
+    research_home: async () => {
+      const store = new PortfolioStore(dataDir());
+      let watched: string[];
+      try { watched = [...new Set(store.list().filter(d => d.kind === 'watched').map(d => d.domain))]; } finally { store.close(); }
+      return reply({
+        views: VIEWS.map(({ id: vid, label, question, group, fields, free, needsSite }) => ({ id: vid, label, question, group, fields, free: !!free, needsSite: !!needsSite })),
+        countries: Object.entries(LOCATION_LABEL).map(([code, label]) => ({ code: Number(code), label })),
+        sites: listLocalProperties(dataDir()).filter(p => p.gsc && !p.hidden).map(p => {
+          const pr = withSite(dataDir(), p.siteUrl, adb => getSiteProfile(adb, p.siteUrl));
+          return { siteUrl: p.siteUrl, domain: targetForProperty(p.siteUrl), locationCode: pr?.markets[0] ?? DEFAULT_LOCATION_CODE, competitors: pr?.competitors ?? [], topics: pr?.topics ?? [] };
+        }),
+        watched, recent: db().recent(), lists: db().lists(), connected: !!deps.dfs?.(), budget: readBudget(dataDir()),
+      });
+    },
+    /** The price, and the saved answer when this was asked before. Spends nothing. */
+    research_quote: async (a) => {
+      const v = VIEWS.find(x => x.id === a.view);
+      if (!v) throw new Error('No such view.');
+      const ask = readAsk(v, a), title = v.title(ask), key = keyOf(v, ask), saved = db().findResult(v.id, key), fresh = a.fresh === true;
+      if (saved && !fresh) return reply({ saved });
+      const lines = v.plan(ask, { store: db(), maxSerpAgeDays: fresh ? 0 : SERP_DAYS });
+      return offer({
+        lines, fresh, note: `${v.label}: ${title}`,
+        work: async ctx => ({ resultId: db().saveResult(v.id, key, title, ask, await v.run(ask, ctx), 0) }),
+        after: (rid, spent) => { db().db.prepare('UPDATE research_result SET cost_usd = ? WHERE id = ?').run(spent, rid); },
+      });
+    },
+    /** Runs a quote once. The page's own press of the button is the yes. */
+    research_run: async (a) => {
+      const qid = String(a.quoteId ?? ''), q = quotes.get(qid);
+      if (!q || q.expires < Date.now()) { quotes.delete(qid); throw new Error('This price is out of date. Check the price again.'); }
+      if (q.usd > 0) {
+        if (!deps.dfs?.()) throw new Error('DataForSEO is not connected, so paid lookups are off. Settings says how to connect it.');
+        const d = decidePaid({ quoteUsd: q.usd, confirm: true, overBudget: a.overBudget === true, budget: readBudget(dataDir()) });
+        if (d.action === 'over-budget') return reply({ overBudget: true, cap: d.cap, spent: d.spent, usd: q.usd });
+      }
+      quotes.delete(qid); // used: a second click, or a replayed request, can't pay twice
+      const runId = randomBytes(8).toString('hex');
+      runs.set(runId, { state: 'running', step: 'Starting', startedAt: new Date().toISOString(), spentUsd: 0 });
+      for (const [k, r] of runs) { if (runs.size <= KEEP_RUNS) break; if (r.state !== 'running') runs.delete(k); }
+      start(q, runId);
+      return reply({ runId });
+    },
+    research_progress: async (a) => { const r = runs.get(String(a.runId ?? '')); if (!r) throw new Error('That run is no longer known. If it finished, it is under Recent research.'); return reply({ ...r }); },
+    research_result: async (a) => { const r = db().result(id(a.id)); if (!r) throw new Error('That result no longer exists.'); return reply(r); },
+    research_delete: async (a) => reply({ deleted: db().deleteResult(id(a.id)) }),
+
+    // ── Lists ──
+    research_list: async (a) => reply(listView(db(), dataDir(), id(a.id))),
+    /** Add keywords to a list, or start one. Figures come from the saved result, not from the page. */
+    research_list_add: async (a) => {
+      const keywords = (Array.isArray(a.keywords) ? a.keywords : []).map(String);
+      if (!keywords.length) throw new Error('Choose some keywords first.');
+      const known = new Map<string, Partial<KeywordMetrics>>();
+      const from = a.resultId ? db().result(id(a.resultId)) : null;
+      for (const t of (from?.payload as Payload | undefined)?.tables ?? []) {
+        const at = (k: string): number => t.columns.findIndex(c => c.key === k), k = at('keyword'), f = ['volume', 'difficulty', 'cpc', 'intent'] as const;
+        if (k < 0) continue;
+        for (const r of t.rows) if (r[k] != null) known.set(String(r[k]).toLowerCase(), Object.fromEntries(f.map(x => [x, at(x) < 0 ? null : r[at(x)]])) as Partial<KeywordMetrics>);
+      }
+      let listId: number;
+      if (a.listId) listId = id(a.listId);
+      else {
+        const name = String(a.name ?? '').trim().slice(0, 100);
+        if (!name) throw new Error('Give the list a name.');
+        const m = market(a.locationCode);
+        listId = db().createList(name, { siteUrl: site(a.siteUrl), locationCode: m.locationCode, languageCode: languageFor(m.locationCode) });
+      }
+      const r = addKeywords(db(), listId, keywords.map(k => ({ keyword: k, ...known.get(k.toLowerCase()) })));
+      return reply({ listId, name: db().list(listId).name, ...r });
+    },
+    research_list_edit: async (a) => {
+      const listId = id(a.id), edit = (a.edit ?? {}) as ListEdit;
+      if (edit.siteUrl) site(edit.siteUrl);
+      editList(db(), listId, edit);
+      return reply(listView(db(), dataDir(), listId));
+    },
+    research_list_delete: async (a) => reply({ deleted: db().db.prepare('DELETE FROM research_list WHERE id = ?').run(id(a.id)).changes > 0 }),
+    research_list_group: async (a) => { const l = db().list(id(a.id)); groupByWords(db(), dataDir(), l); return reply(listView(db(), dataDir(), l.id)); },
+    /** The two paid jobs on a list: grouping by Google's own results, and new figures. */
+    research_list_quote: async (a) => {
+      const l = db().list(id(a.id)), keywords = listKeywords(db(), l.id).map(k => k.keyword), m = { locationCode: l.locationCode, country: LOCATION_LABEL[l.locationCode] };
+      if (!keywords.length) throw new Error('This list is empty.');
+      if (a.job === 'group') {
+        const need = a.strict === true ? 4 : 3;
+        const missing = keywords.filter(k => !db().serp({ keyword: k, locationCode: l.locationCode, languageCode: l.languageCode, depth: 10, complete: false }, SERP_DAYS)).length;
+        return { ...offer({
+          fresh: false, note: `Group list: ${l.name}`,
+          lines: missing ? [{ label: `Google's first page for ${missing.toLocaleString('en-GB')} ${missing === 1 ? 'keyword' : 'keywords'}`, usd: missing * plainSerpPrice }] : [],
+          work: async ctx => {
+            const pages: { k: string; ids: string[][] }[] = []; let failed = 0, n = 0, last = '';
+            for (const k of keywords) {
+              n++;
+              // One failed page leaves its keyword on its own; the pages already paid for still count.
+              try { const s = await getSerp(ctx, m, k, { complete: false, step: `Reading Google's results: ${n} of ${keywords.length}` }); pages.push({ k, ids: topIds(s.page as SerpPage) }); } catch (e) { failed++; last = e instanceof Error ? e.message : String(e); pages.push({ k, ids: [] }); if (failed > 5 && failed === n) throw e; }
+            }
+            const skip = everywhere(pages.map(p => p.ids));
+            const groups = groupBy(pages, (x, y) => likeness(x.ids, y.ids, need, skip));
+            saveGroups(db(), dataDir(), l, groups.map(g => g.map(x => x.k)), `google-${need}`);
+            return { listId: l.id, ...(failed ? { note: `${failed} of ${keywords.length} results pages could not be read, so those keywords are on their own (${last}).` } : {}) };
+          },
+        }), seconds: missing * 5 };
+      }
+      if (a.job === 'measure') {
+        return offer({
+          fresh: true, note: `New figures: ${l.name}`, lines: [{ label: `Volume and difficulty for ${keywords.length.toLocaleString('en-GB')} keywords`, usd: metricsPrice(keywords.length) }],
+          work: async ctx => {
+            const put = db().db.prepare('UPDATE research_keyword SET volume = ?, difficulty = ?, cpc = ?, intent = ?, measured_at = ? WHERE list_id = ? AND keyword = ?');
+            let got = 0;
+            for (let i = 0; i < keywords.length; i += 700) {
+              const r = await fetchMetrics(ctx, m, keywords.slice(i, i + 700), 'Looking up volume and difficulty');
+              for (const it of itemsOf(r) as any[]) { const k = keywordData(it); got += put.run(k.volume, k.difficulty, k.cpc, k.intent, new Date().toISOString(), l.id, k.keyword).changes; }
+            }
+            db().touch(l.id);
+            return { listId: l.id, ...(got < keywords.length ? { note: `DataForSEO holds no figures for ${keywords.length - got} of these keywords. They keep what they had.` } : {}) };
+          },
+        });
+      }
+      throw new Error('No such job.');
+    },
+  };
+}

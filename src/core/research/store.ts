@@ -1,0 +1,110 @@
+/*! SEO Audit Console. Copyright (c) 2024-2026 Houtini Ltd. All rights reserved, except as granted in LICENSE.
+ *  Licensed under the Houtini Single User Licence: see LICENSE, or https://github.com/houtini-ai/seo-audit
+ *  SPDX-License-Identifier: LicenseRef-Houtini-SUL-1.0
+ */
+
+import Database from 'better-sqlite3';
+import { existsSync } from 'node:fs';
+import path from 'node:path';
+
+/**
+ * Research data, in `_research.db`: saved results, the Google results pages behind them, and keyword
+ * lists. One file for the console, not one per property: research covers sites the user doesn't own.
+ */
+export const RESEARCH_DB = '_research.db';
+
+const SCHEMA = `
+  CREATE TABLE IF NOT EXISTS research_result (
+    id INTEGER PRIMARY KEY, view TEXT NOT NULL, input_key TEXT NOT NULL, title TEXT NOT NULL,
+    input TEXT NOT NULL, payload TEXT NOT NULL, cost_usd REAL NOT NULL DEFAULT 0, created_at TEXT NOT NULL,
+    UNIQUE (view, input_key)
+  );
+  CREATE TABLE IF NOT EXISTS research_serp (
+    keyword TEXT NOT NULL, location_code INTEGER NOT NULL, language_code TEXT NOT NULL, depth INTEGER NOT NULL,
+    complete INTEGER NOT NULL,       -- 1 = AI Overview loaded and poisoned pages repaired
+    fetched_at TEXT NOT NULL, data TEXT NOT NULL,
+    PRIMARY KEY (keyword, location_code, language_code, depth, complete)
+  );
+  CREATE TABLE IF NOT EXISTS research_list (
+    id INTEGER PRIMARY KEY, name TEXT NOT NULL, site_url TEXT, location_code INTEGER NOT NULL, language_code TEXT NOT NULL,
+    created_at TEXT NOT NULL, updated_at TEXT NOT NULL,
+    grouped_by TEXT, grouped_at TEXT  -- 'words' | 'google-3' | 'google-4'; NULL = never grouped
+  );
+  CREATE TABLE IF NOT EXISTS research_cluster (
+    id INTEGER PRIMARY KEY, list_id INTEGER NOT NULL REFERENCES research_list(id) ON DELETE CASCADE, name TEXT NOT NULL,
+    page TEXT,                        -- the page that should answer it; NULL = a new page
+    page_basis TEXT NOT NULL          -- 'ranking' | 'closest' | 'new' | 'yours' (the user's choice)
+  );
+  CREATE TABLE IF NOT EXISTS research_keyword (
+    list_id INTEGER NOT NULL REFERENCES research_list(id) ON DELETE CASCADE, keyword TEXT NOT NULL,
+    cluster_id INTEGER REFERENCES research_cluster(id) ON DELETE SET NULL,
+    volume INTEGER, difficulty INTEGER, cpc REAL, intent TEXT, measured_at TEXT,
+    tags TEXT NOT NULL DEFAULT '[]', added_at TEXT NOT NULL,
+    PRIMARY KEY (list_id, keyword)
+  );`;
+
+export interface SavedResult { id: number; view: string; title: string; createdAt: string; costUsd: number }
+export interface KeywordMetrics { volume: number | null; difficulty: number | null; cpc: number | null; intent: string | null }
+export interface ListRow { id: number; name: string; siteUrl: string | null; locationCode: number; languageCode: string; createdAt: string; updatedAt: string; groupedBy: string | null; groupedAt: string | null }
+
+export class ResearchStore {
+  readonly db: Database.Database;
+  constructor(dataDir: string) {
+    this.db = new Database(path.join(dataDir, RESEARCH_DB));
+    this.db.pragma('journal_mode = WAL');
+    this.db.pragma('busy_timeout = 5000');
+    this.db.pragma('foreign_keys = ON');
+    this.db.exec(SCHEMA);
+  }
+  static exists = (dataDir: string): boolean => existsSync(path.join(dataDir, RESEARCH_DB));
+  close(): void { this.db.close(); }
+
+  // ── Results ──
+  /** One saved result per question: asking again replaces it. */
+  saveResult(view: string, inputKey: string, title: string, input: unknown, payload: unknown, costUsd: number): number {
+    return (this.db.prepare(`INSERT INTO research_result (view, input_key, title, input, payload, cost_usd, created_at) VALUES (?,?,?,?,?,?,?)
+      ON CONFLICT(view, input_key) DO UPDATE SET title=excluded.title, input=excluded.input, payload=excluded.payload, cost_usd=excluded.cost_usd, created_at=excluded.created_at RETURNING id`)
+      .get(view, inputKey, title, JSON.stringify(input), JSON.stringify(payload), costUsd, new Date().toISOString()) as { id: number }).id;
+  }
+  findResult(view: string, inputKey: string): SavedResult | null {
+    return (this.db.prepare(`SELECT id, view, title, created_at createdAt, cost_usd costUsd FROM research_result WHERE view = ? AND input_key = ?`).get(view, inputKey) as SavedResult | undefined) ?? null;
+  }
+  result(id: number): (SavedResult & { input: any; payload: any }) | null {
+    const r = this.db.prepare(`SELECT id, view, title, created_at createdAt, cost_usd costUsd, input, payload FROM research_result WHERE id = ?`).get(id) as (SavedResult & { input: string; payload: string }) | undefined;
+    return r ? { ...r, input: JSON.parse(r.input), payload: JSON.parse(r.payload) } : null;
+  }
+  recent(limit = 30): SavedResult[] {
+    return this.db.prepare(`SELECT id, view, title, created_at createdAt, cost_usd costUsd FROM research_result ORDER BY created_at DESC LIMIT ?`).all(limit) as SavedResult[];
+  }
+  deleteResult(id: number): boolean { return this.db.prepare('DELETE FROM research_result WHERE id = ?').run(id).changes > 0; }
+
+  // ── Google results pages ──
+  saveSerp(k: SerpKey, data: unknown): void {
+    this.db.prepare(`INSERT OR REPLACE INTO research_serp (keyword, location_code, language_code, depth, complete, fetched_at, data) VALUES (?,?,?,?,?,?,?)`)
+      .run(k.keyword, k.locationCode, k.languageCode, k.depth, k.complete ? 1 : 0, new Date().toISOString(), JSON.stringify(data));
+  }
+  /** The newest stored page at least this deep and this complete, no older than maxAgeDays. */
+  serp<T>(k: SerpKey, maxAgeDays: number): { fetchedAt: string; data: T } | null {
+    const r = this.db.prepare(`SELECT fetched_at, data FROM research_serp WHERE keyword = ? AND location_code = ? AND language_code = ? AND depth >= ? AND complete >= ? AND fetched_at >= ? ORDER BY fetched_at DESC LIMIT 1`)
+      .get(k.keyword, k.locationCode, k.languageCode, k.depth, k.complete ? 1 : 0, new Date(Date.now() - maxAgeDays * 86400000).toISOString()) as { fetched_at: string; data: string } | undefined;
+    return r ? { fetchedAt: r.fetched_at, data: JSON.parse(r.data) as T } : null;
+  }
+
+  // ── Lists ──
+  lists(): (ListRow & { keywords: number; clusters: number })[] {
+    return this.db.prepare(`SELECT ${LIST_COLS}, (SELECT COUNT(*) FROM research_keyword k WHERE k.list_id = l.id) keywords, (SELECT COUNT(*) FROM research_cluster c WHERE c.list_id = l.id) clusters FROM research_list l ORDER BY updated_at DESC`).all() as (ListRow & { keywords: number; clusters: number })[];
+  }
+  list(id: number): ListRow {
+    const r = this.db.prepare(`SELECT ${LIST_COLS} FROM research_list l WHERE id = ?`).get(id) as ListRow | undefined;
+    if (!r) throw new Error('That list no longer exists.');
+    return r;
+  }
+  createList(name: string, o: { siteUrl: string | null; locationCode: number; languageCode: string }): number {
+    const now = new Date().toISOString();
+    return Number(this.db.prepare(`INSERT INTO research_list (name, site_url, location_code, language_code, created_at, updated_at) VALUES (?,?,?,?,?,?)`)
+      .run(name, o.siteUrl, o.locationCode, o.languageCode, now, now).lastInsertRowid);
+  }
+  touch(id: number): void { this.db.prepare('UPDATE research_list SET updated_at = ? WHERE id = ?').run(new Date().toISOString(), id); }
+}
+export interface SerpKey { keyword: string; locationCode: number; languageCode: string; depth: number; complete: boolean }
+const LIST_COLS = 'l.id, l.name, l.site_url siteUrl, l.location_code locationCode, l.language_code languageCode, l.created_at createdAt, l.updated_at updatedAt, l.grouped_by groupedBy, l.grouped_at groupedAt';

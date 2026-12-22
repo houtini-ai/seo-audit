@@ -1,0 +1,83 @@
+/*! SEO Audit Console. Copyright (c) 2024-2026 Houtini Ltd. All rights reserved, except as granted in LICENSE.
+ *  Licensed under the Houtini Single User Licence: see LICENSE, or https://github.com/houtini-ai/seo-audit
+ *  SPDX-License-Identifier: LicenseRef-Houtini-SUL-1.0
+ */
+
+import type { DfsResponse } from '../DataForSeoClient.js';
+import { organicHost } from '../serpHost.js';
+import { parseSerpForRecon } from '../serpRecon.js';
+import { urlKey } from '../url-key.js';
+
+/** A Google results page, reduced to what Research shows and compares. */
+export interface SerpPage {
+  organic: { position: number; host: string | null; url: string | null; shownAs: string | null; title: string }[];
+  /** Everything on the page that isn't a normal result, in page order. */
+  features: { type: string; position: number | null }[];
+  ai: { present: boolean; /** False when Google's sources didn't come back: nothing is known about who is cited. */ read: boolean; repaired: boolean; sources: { host: string | null; url: string | null; title: string }[] };
+  questions: { question: string; after: string | null }[];
+  related: string[];
+}
+
+export function readSerp(resp: DfsResponse): SerpPage {
+  const items: any[] = (resp.tasks?.[0]?.result?.[0]?.items ?? []).filter(Boolean);
+  const r = parseSerpForRecon(resp, '');
+  const page: SerpPage = {
+    organic: [], features: [], questions: [], related: [],
+    ai: { present: r.aioPresent, read: r.aioResolved && !r.restoredFromWeb, repaired: r.restoredFromWeb, sources: r.aioReferences.map(x => ({ host: x.domain || null, url: x.url || null, title: x.title })) },
+  };
+  for (const it of items) {
+    if (it.type === 'organic') {
+      const h = organicHost(it);
+      page.organic.push({ position: Number(it.rank_group) || page.organic.length + 1, host: h.host, url: h.url, shownAs: h.shownAs, title: it.title ?? '' });
+      continue;
+    }
+    page.features.push({ type: String(it.type), position: Number(it.rank_absolute) || null });
+    if (it.type === 'people_also_ask') {
+      for (const q of it.items ?? []) if (q?.title) page.questions.push({ question: q.title, after: q.seed_question ?? null });
+    } else if (it.type === 'related_searches') {
+      for (const t of it.items ?? []) { const s = typeof t === 'string' ? t : t?.title; if (s) page.related.push(s); }
+    }
+  }
+  return page;
+}
+
+const FEATURE: Record<string, string> = {
+  ai_overview: 'AI Overview', people_also_ask: 'People also ask', related_searches: 'Related searches', featured_snippet: 'Featured snippet',
+  popular_products: 'Popular products', local_pack: 'Local results', top_stories: 'Top stories', knowledge_graph: 'Knowledge panel', video: 'Videos',
+  short_videos: 'Short videos', images: 'Images', shopping: 'Shopping', paid: 'Ads', discussions_and_forums: 'Discussions and forums', twitter: 'Posts on X',
+};
+export const featureName = (t: string): string => FEATURE[t] ?? (t.charAt(0).toUpperCase() + t.slice(1)).replace(/_/g, ' ');
+
+/**
+ * What makes two results the same page. Google mostly hides the address behind a redirect now, so a
+ * result is known by its address when there is one and by its site and title when there isn't.
+ */
+const idsOf = (o: SerpPage['organic'][number]): string[] => {
+  const site = o.host ?? o.shownAs ?? '';
+  const title = o.title.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+  return [...(o.url ? [`u:${urlKey(o.url)}`] : []), ...(site && title ? [`t:${site.toLowerCase()}|${title}`] : [])];
+};
+export const topIds = (p: SerpPage, top = 10): string[][] => p.organic.filter(o => o.position <= top).map(idsOf).filter(x => x.length);
+
+/** How many of the first page's results two searches share. */
+export function sharedResults(a: string[][], b: string[][], ignore: ReadonlySet<string> = new Set()): number {
+  const inB = new Set(b.flat());
+  return a.filter(ids => !ids.some(i => ignore.has(i)) && ids.some(i => inB.has(i))).length;
+}
+
+/** Pages that rank for a large share of all the searches say nothing about which belong together. */
+export function everywhere(pages: string[][][], share = 0.4, atLeast = 5): Set<string> {
+  const n = new Map<string, number>();
+  for (const p of pages) for (const id of new Set(p.flat())) n.set(id, (n.get(id) ?? 0) + 1);
+  return new Set([...n].filter(([, c]) => c >= atLeast && c > pages.length * share).map(([id]) => id));
+}
+
+/**
+ * Whether two searches are answered by the same pages, as a score (0 = no): `need` results in common
+ * leaving out those that rank everywhere, or half the first page in common counting them. Without the
+ * second rule a list about one narrow topic falls apart, because there the right pages do rank everywhere.
+ */
+export function likeness(a: string[][], b: string[][], need: number, skip: ReadonlySet<string>): number {
+  const all = sharedResults(a, b);
+  return all >= Math.max(5, need) || sharedResults(a, b, skip) >= need ? all : 0;
+}
