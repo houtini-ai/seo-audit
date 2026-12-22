@@ -258,7 +258,7 @@ export function buildWebCallHandlers(deps: WebHandlerDeps): WebCallHandlers {
     news_discovery: async (a) => {
       const kw = String(a.keyword ?? '');
       const g = await fetchGoogleNews(sourcesFor(dataDir()), kw, { limit: 20 });
-      return { articles: g.articles.map(x => ({ ...x, via: 'google-news' })) } as unknown as Record<string, unknown>;
+      return { articles: g.articles.map(x => ({ ...x, via: 'google-news' })), staleFrom: g.staleFrom } as unknown as Record<string, unknown>;
     },
   };
 }

@@ -26,6 +26,8 @@ Each release is tagged `vX.Y.Z` on the release commit (tagging lapsed between 0.
 - **Site structure** lists the pages with no in-content links under the map, instead of stacking them on top of it.
 - **Phones.** The first column of a table stays put while the numbers scroll, a fading edge shows there is more, and chart legends no longer cover the chart.
 
+- **Free services are asked more politely.** One request at a time across the dashboard, Claude and background jobs, more slowly than each published limit. "Too many requests", server errors and no answer all make every process wait, longer each time. You are told "Rate limited by ... Try again after 10:10 UTC", never shown an empty result, and older saved news says how old it is. Chrome UX Report now follows the same rules and says which targets it did not read.
+- **Research, corrected against real answers.** The AI Overview's named sources are shown even when Google altered the page; weeks Google Trends could not measure keep their place on the chart; small shares read "under 0.1%", not 0%; addresses on one site show the part that differs; two sites with no keyword in common no longer read as unknown.
 - **AI advice matches what Google says.** Subheadings, short answers and clear openings are now recommended for readers, not as AI requirements, and `llms.txt` is marked as ignored by Google Search. The agent-readiness report reminds you to check the site's AI setting in Search Console.
 - **FAQ and How-to markup** is a low-priority finding that says why: Google no longer shows either result.
 

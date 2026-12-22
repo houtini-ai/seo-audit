@@ -27,12 +27,15 @@ export const DFS_PRICES = {
 
   llmTopList: 0.121,      // $0.10/task + $0.001/row; 20-21 rows requested (live: $0.121)
   // Competitor suggestions (Labs competitors_domain): $0.012/task + $0.00012/row. Live 27 Nov 2026:
-  // 21 rows $0.01452; cached 9-12 Nov: 15 rows $0.0138, 20 rows $0.0144.
+  // 21 rows $0.01452; cached 9-12 Nov: 15 rows $0.0138, 20 rows $0.0144. Live 22 Dec 2026: the same rate
+  // to the cent on keyword_overview, suggestions, ideas, domain_intersection, ranked_keywords, relevant_pages.
   labsCompetitorsTask: 0.012,
   labsCompetitorsRow: 0.00012,
   // Live Google organic SERP (live/advanced), billed per 10 ORGANIC results: $0.002 for the first 10,
   // $0.0015 for each further 10 (cached depth-30 calls: $0.005), plus a flat $0.002 for
   // resolve_poisoned_results. Live 27 Nov 2026: depth 100 + resolve_poisoned_results = $0.0175.
+  // load_async_ai_overview adds up to $0.002, charged only when Google loads the Overview late: with one
+  // that was already on the page, $0.004 in all (live 22 Dec 2026), plus $0.00015 a question opened.
   serpFirstPage: 0.002,
   serpExtraPage: 0.0015,
   serpResolvePoisoned: 0.002,

@@ -19,7 +19,7 @@ export interface SourceDef {
   auth: 'none' | 'key';
   /** The setting that holds the key, when auth is 'key'. */
   keyEnv?: 'CRUX_API_KEY';
-  /** Shortest time between two requests to the host. */
+  /** Shortest time between two requests to the host: slower than its published limit, with room to spare. */
   minGapMs: number;
   /** How long a stored answer is used before asking again. */
   cacheDays: number;
@@ -37,20 +37,20 @@ export interface SourceDef {
 export const SOURCES = [
   {
     id: 'wikidata', name: 'Wikidata', use: 'Recognises the people, products and places your pages are about',
-    host: 'www.wikidata.org', auth: 'none', minGapMs: 300, cacheDays: 45,
+    host: 'www.wikidata.org', auth: 'none', minGapMs: 500, cacheDays: 45, // limit 200 a minute (mediawiki.org, Wikimedia APIs/Rate limits); this is 120
     licence: 'CC0 (public domain)', attribution: null,
     docsUrl: 'https://www.wikidata.org/wiki/Wikidata:Data_access', note: null,
   },
   {
     id: 'google-news', name: 'Google News feed', use: 'Recent articles for a topic you look up',
-    host: 'news.google.com', auth: 'none', minGapMs: 2000, cacheDays: 1 / 24,
+    host: 'news.google.com', auth: 'none', minGapMs: 5000, cacheDays: 1 / 24, // no published limit, so slow on purpose
     licence: 'Google terms of service', attribution: 'News results from Google News',
     docsUrl: 'https://policies.google.com/terms',
     note: 'Asked only when you search. Google may limit commercial use of this feed.',
   },
   {
     id: 'crux', name: 'Chrome UX Report', use: 'Real-visitor loading speed and stability (Core Web Vitals)',
-    host: 'chromeuxreport.googleapis.com', auth: 'key', keyEnv: 'CRUX_API_KEY', minGapMs: 400, cacheDays: 7,
+    host: 'chromeuxreport.googleapis.com', auth: 'key', keyEnv: 'CRUX_API_KEY', minGapMs: 500, cacheDays: 7, // limit 150 a minute, shared with its history API; this is 120
     licence: 'Google APIs terms of service', attribution: 'Chrome UX Report',
     docsUrl: 'https://developer.chrome.com/docs/crux/api', ownStore: true, note: 'The key is free, from Google Cloud.',
   },

@@ -28,13 +28,14 @@ export async function fetchGoogleNews(
   sources: SourceClient,
   keyword: string,
   opts: { hl?: string; gl?: string; limit?: number } = {},
-): Promise<{ articles: GoogleNewsArticle[]; source: 'google-news-rss' }> {
+): Promise<{ articles: GoogleNewsArticle[]; source: 'google-news-rss'; /** Set when Google News could not be asked and these are from an earlier lookup. */ staleFrom: string | null }> {
   const hl = opts.hl ?? 'en-US';
   const gl = opts.gl ?? 'US';
   const ceid = `${gl}:${hl.split('-')[0]}`;
   const url = `https://news.google.com/rss/search?q=${encodeURIComponent(keyword)}&hl=${encodeURIComponent(hl)}&gl=${encodeURIComponent(gl)}&ceid=${encodeURIComponent(ceid)}`;
 
-  const xml = (await sources.get('google-news', url, 'application/rss+xml')).body;
+  const reply = await sources.get('google-news', url, 'application/rss+xml');
+  const xml = reply.body;
 
   // RSS is well-formed XML — parse with cheerio in xmlMode (already a dependency).
   const $ = cheerio.load(xml, { xmlMode: true });
@@ -60,5 +61,5 @@ export async function fetchGoogleNews(
       timestamp: $el.find('pubDate').first().text().trim() || null,
     });
   });
-  return { articles, source: 'google-news-rss' };
+  return { articles, source: 'google-news-rss', staleFrom: reply.stale ? reply.fetchedAt : null };
 }
