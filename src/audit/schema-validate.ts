@@ -80,7 +80,7 @@ const NESTED_REQUIRED: Record<string, { field: string; sub: string[] }> = {
   Review: { field: 'reviewRating', sub: ['ratingValue'] },
   JobPosting: { field: 'jobLocation', sub: ['address'] },
 };
-// Schemas Google has restricted — eligible only in narrow contexts (research/01 #119).
+// Types whose Google result is gone: FAQ on 7 May 2026, How-to in September 2023 (developers.google.com/search/updates).
 const FORBIDDEN = new Set(['FAQPage', 'HowTo']);
 
 const URL_FIELDS = /^(image|logo|thumbnailurl|contenturl|url)$/i;
@@ -158,7 +158,7 @@ function validateNode(node: Record<string, unknown>, issues: SchemaIssue[]): voi
   if (!type) { issues.push({ kind: 'type', detail: 'Node has no @type.' }); return; }
 
   if (FORBIDDEN.has(type)) {
-    issues.push({ kind: 'forbidden', type, detail: `${type} rich results are restricted to narrow contexts — likely ineligible on this page.` });
+    issues.push({ kind: 'forbidden', type, detail: `Google no longer shows ${type === 'HowTo' ? 'How-to' : 'FAQ'} results.` });
   }
 
   const required = REQUIRED[type];
