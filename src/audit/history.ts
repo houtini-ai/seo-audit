@@ -102,7 +102,11 @@ export function checkIdsJson(ids: string[]): string {
 // totals. A run without a recorded grain is grain 1 (findings carry no marker), so the first audit
 // after the upgrade doesn't count findings as "resolved" (over a hundred on one production site)
 // that nothing on the site fixed.
-export const REGROUPED_CHECKS: Record<string, { grain: number; since: string; area: string; basis?: true }> = {
+//
+// Jump links (1.2.0). Search Console repeats a page's impressions on a row per jump link shown under its
+// result, and every figure used to add them up. Leaving them out changes which findings the traffic
+// checks raise, so it is a new basis: grain 4 = page totals, grain 3 = query rows, both without them.
+export const REGROUPED_CHECKS: Record<string, { grain: number; since: string; area: string; basis?: 'page' | 'query' }> = {
   'a11y-link-name': { grain: 2, since: '0.16.1', area: 'accessibility' },
   'a11y-button-name': { grain: 2, since: '0.16.1', area: 'accessibility' },
   'a11y-duplicate-id': { grain: 2, since: '0.16.1', area: 'accessibility' },
@@ -111,7 +115,12 @@ export const REGROUPED_CHECKS: Record<string, { grain: number; since: string; ar
     'high-yield-cwv-fail', 'impressions-rising-clicks-flat', 'index-bloat', 'indexed-junk-url', 'noindex-with-traffic',
     'orphan-with-impressions', 'rising-pages', 'robots-blocked-with-traffic', 'stale-content', 'traffic-decay',
     'traffic-to-dead-url', 'underlinked-editorial', 'underlinked-high-demand', 'site-wide-indexing-alarm', 'ai-search-bot-blocked',
-  ].map(id => [id, { grain: 2, since: '1.0.7', area: 'search-traffic', basis: true as const }])),
+  ].map(id => [id, { grain: 4, since: '1.2.0', area: 'search-traffic', basis: 'page' as const }])),
+  ...Object.fromEntries([
+    'striking-distance', 'keyword-cannibalisation', 'lost-queries', 'position-slipping', 'h1-missing-top-query',
+    'body-missing-top-query', 'rag-answer-gap', 'anchor-text-incoherent', 'weak-passage-answer', 'answer-not-front-loaded',
+    'title-missing-top-query', 'intent-vs-pagetype-mismatch', 'nonbrand-decline-masked',
+  ].map(id => [id, { grain: 3, since: '1.2.0', area: 'search-traffic', basis: 'query' as const }])),
 };
 const LEGACY_PAGE_NOTE = 'crawled before 0.16.1%';
 const GRAIN_RE = /^(.+)@(\d+)$/;
@@ -140,7 +149,8 @@ export function findingsGrain(db: Database.Database, runId: string, checkId: str
 export function checkIdsWithGrain(db: Database.Database, runId: string, ids: string[], opts: { pageTotals?: boolean } = {}): string {
   return checkIdsJson(ids.map(id => {
     if (!REGROUPED_CHECKS[id]) return id;
-    if (REGROUPED_CHECKS[id].basis) return opts.pageTotals ? `${id}@${REGROUPED_CHECKS[id].grain}` : id;
+    const basis = REGROUPED_CHECKS[id].basis;
+    if (basis) return `${id}@${basis === 'page' && opts.pageTotals ? 4 : 3}`;
     const g = findingsGrain(db, runId, id);
     return g && g > 1 ? `${id}@${g}` : id;
   }));
@@ -169,7 +179,7 @@ export function regroupedBetween(db: Database.Database, prev: { run_id: string; 
 /** The note shown wherever a pair's counts leave regrouped checks out. */
 export function regroupedNote(checkIds: string[]): string {
   if (checkIds.length && checkIds.every(id => REGROUPED_CHECKS[id]?.basis)) {
-    return 'search-traffic findings re-measured with GSC page totals in 1.0.7; not counted';
+    return 'search-traffic findings re-measured: jump links no longer counted as impressions (1.2.0), or page totals adopted (1.0.7); not counted';
   }
   const since = [...new Set(checkIds.map(id => REGROUPED_CHECKS[id]?.since).filter(Boolean))].join(', ');
   const areas = [...new Set(checkIds.map(id => REGROUPED_CHECKS[id]?.area).filter(Boolean))];

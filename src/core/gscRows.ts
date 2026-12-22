@@ -50,6 +50,13 @@ import type Database from 'better-sqlite3';
 
 /** Totals view. */
 export const GSC_ROWS = 'gsc_rows';
+/**
+ * Leaves out jump links. When Google shows links to a page's sections under its result, Search Console
+ * returns a row for each (`/page#section`) that repeats the page's impressions, so adding them to the
+ * page's own row overstated impressions (by 65% on one site) and understated click-through rate. The
+ * rows stay stored; every view the reports read from leaves them out.
+ */
+export const OWN_PAGE_SQL = `COALESCE(instr(page, '#'), 0) = 0`;
 /** Segment rows that carry a country. */
 export const GSC_COUNTRY_ROWS = 'gsc_country_rows';
 /** Segment rows that carry a device. */
@@ -184,13 +191,13 @@ const dayPick = (alias: string, col: 'total_shape' | 'country_shape' | 'device_s
 function viewSql(name: string, migrated: boolean, filter: { t: boolean; c: boolean; d: boolean }): string {
   if (name === GSC_ROWS) {
     return migrated || !filter.t
-      ? `CREATE VIEW ${name} AS ${select} FROM search_analytics`
-      : `CREATE VIEW ${name} AS ${select} FROM search_analytics sa\n    WHERE ${dayPick('sa', 'total_shape')}`;
+      ? `CREATE VIEW ${name} AS ${select} FROM search_analytics\n    WHERE ${OWN_PAGE_SQL}`
+      : `CREATE VIEW ${name} AS ${select} FROM search_analytics sa\n    WHERE ${OWN_PAGE_SQL} AND ${dayPick('sa', 'total_shape')}`;
   }
   const country = name === GSC_COUNTRY_ROWS;
   const filtered = country ? filter.c : filter.d;
   const part = (table: string, alias: string): string => {
-    const where = [`COALESCE(${alias}.${country ? 'country' : 'device'},'') <> ''`];
+    const where = [`COALESCE(${alias}.${country ? 'country' : 'device'},'') <> ''`, OWN_PAGE_SQL];
     if (filtered) where.push(dayPick(alias, country ? 'country_shape' : 'device_shape'));
     return `${select} FROM ${table} ${alias}\n    WHERE ${where.join('\n      AND ')}`;
   };

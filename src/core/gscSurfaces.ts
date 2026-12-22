@@ -7,7 +7,7 @@ import type Database from 'better-sqlite3';
 import type { GscClient } from './GscClient.js';
 import type { GscApiRow } from './types.js';
 import { urlKey, type UrlKeyOptions } from './url-key.js';
-import { PAGE_TOTALS, pageTotalsRange } from './gscPageTotals.js';
+import { PAGE_ROWS, pageTotalsRange } from './gscPageTotals.js';
 
 /**
  * Google's other search surfaces, by date and page: its AI features (AI Overviews and AI Mode), Lens
@@ -116,11 +116,6 @@ export interface AiSearch {
 }
 
 const EDGE = 3;
-/**
- * Google also returns a row for each jump link (`/page#section`) shown under a result, repeating the
- * page's impressions. AI rows never have them, so web figures compared with AI ones leave them out.
- */
-const OWN = `instr(page, '#') = 0`;
 /** Do the stored page totals cover this window (Google may lack a row for an edge day)? */
 const webCovers = (r: { min: string | null; max: string | null }, from: string, to: string): boolean => !!r.min && !!r.max && r.min <= addDays(from, EDGE) && r.max >= addDays(to, -EDGE);
 
@@ -144,9 +139,9 @@ export function buildAiSearch(db: Database.Database, to: string, days: number, t
   };
   const pt = pageTotalsRange(db);
   const covered = webCovers(pt, from, end);
-  const web = covered ? db.prepare(`SELECT COALESCE(SUM(clicks),0) clicks, COALESCE(SUM(impressions),0) impressions FROM ${PAGE_TOTALS} WHERE date BETWEEN ? AND ? AND ${OWN}`).get(from, end) as { clicks: number; impressions: number } : null;
+  const web = covered ? db.prepare(`SELECT COALESCE(SUM(clicks),0) clicks, COALESCE(SUM(impressions),0) impressions FROM ${PAGE_ROWS} WHERE date BETWEEN ? AND ?`).get(from, end) as { clicks: number; impressions: number } : null;
   const dFrom = addDays(end, -89);
-  const other = new Map((db.prepare(`SELECT date d, SUM(clicks) c FROM ${PAGE_TOTALS} WHERE date BETWEEN ? AND ? AND ${OWN} GROUP BY date`).all(dFrom, end) as { d: string; c: number }[]).map(r => [r.d, r.c]));
+  const other = new Map((db.prepare(`SELECT date d, SUM(clicks) c FROM ${PAGE_ROWS} WHERE date BETWEEN ? AND ? GROUP BY date`).all(dFrom, end) as { d: string; c: number }[]).map(r => [r.d, r.c]));
   const daily = (db.prepare(`SELECT date d, SUM(clicks) c, SUM(impressions) i FROM ${SURFACE_TABLE} WHERE surface = 'ai_web' AND date BETWEEN ? AND ? GROUP BY date ORDER BY date`).all(dFrom, end) as { d: string; c: number; i: number }[])
     .map(r => ({ date: r.d, ai: r.c, aiImpressions: r.i, other: other.has(r.d) ? Math.max(0, other.get(r.d)! - r.c) : null }));
   const prevKnown = reaches('ai_web');
@@ -154,8 +149,8 @@ export function buildAiSearch(db: Database.Database, to: string, days: number, t
     WITH a AS (SELECT page_key k, MIN(page) url, SUM(clicks) c, SUM(impressions) i FROM ${SURFACE_TABLE} WHERE surface = 'ai_web' AND date BETWEEN @from AND @end GROUP BY page_key ORDER BY i DESC LIMIT @n)
     SELECT a.url, a.c aiClicks, a.i aiImpressions,
       (SELECT COALESCE(SUM(impressions),0) FROM ${SURFACE_TABLE} p WHERE p.surface = 'ai_web' AND p.page_key = a.k AND p.date BETWEEN @pFrom AND @pTo) prevAiImpressions,
-      (SELECT SUM(clicks) FROM ${PAGE_TOTALS} w WHERE w.page_key = a.k AND w.date BETWEEN @from AND @end AND ${OWN}) webClicks,
-      (SELECT SUM(impressions) FROM ${PAGE_TOTALS} w WHERE w.page_key = a.k AND w.date BETWEEN @from AND @end AND ${OWN}) webImpressions
+      (SELECT SUM(clicks) FROM ${PAGE_ROWS} w WHERE w.page_key = a.k AND w.date BETWEEN @from AND @end) webClicks,
+      (SELECT SUM(impressions) FROM ${PAGE_ROWS} w WHERE w.page_key = a.k AND w.date BETWEEN @from AND @end) webImpressions
     FROM a ORDER BY a.i DESC`).all({ from, end, pFrom, pTo, n: topPages }) as AiPage[])
     .map(p => ({ ...p, prevAiImpressions: prevKnown ? p.prevAiImpressions : null, ...(covered ? {} : { webClicks: null, webImpressions: null }) }));
   const surfaces = Object.fromEntries(SURFACES.map(s => [s.id, totals(s.id)])) as Record<SurfaceId, SurfaceTotals>;
@@ -173,7 +168,7 @@ export function aiByPage(db: Database.Database, to: string, days: number): Map<s
     if (!webCovers(r, from, to)) return null;
     const rows = db.prepare(`SELECT page_key k, SUM(clicks) c, SUM(impressions) i FROM ${SURFACE_TABLE} WHERE surface = 'ai_web' AND date BETWEEN ? AND ? GROUP BY page_key`).all(from, to) as { k: string; c: number; i: number }[];
     const ai = new Map(rows.map(x => [x.k, x]));
-    const web = db.prepare(`SELECT page_key k, SUM(clicks) c, SUM(impressions) i FROM ${PAGE_TOTALS} WHERE date BETWEEN ? AND ? AND ${OWN} GROUP BY page_key`).all(from, to) as { k: string; c: number; i: number }[];
+    const web = db.prepare(`SELECT page_key k, SUM(clicks) c, SUM(impressions) i FROM ${PAGE_ROWS} WHERE date BETWEEN ? AND ? GROUP BY page_key`).all(from, to) as { k: string; c: number; i: number }[];
     return new Map(web.map(x => [x.k, { clicks: Math.min(ai.get(x.k)?.c ?? 0, x.c), impressions: Math.min(ai.get(x.k)?.i ?? 0, x.i), webClicks: x.c, webImpressions: x.i }]));
   } catch { return null; } // a database this version never synced
 }
