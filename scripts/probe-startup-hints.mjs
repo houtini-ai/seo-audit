@@ -54,6 +54,17 @@ check('a path merely containing "npx" does not warn', npxInContainerWarning('/sr
     const list = await a.rpc('tools/list', {});
     const size = JSON.stringify(list.result).length;
     check(`tools/list stays under 80,000 bytes (${size})`, size < 80_000, String(size));
+    // What each tool does to the user's data: one hint each, and nothing that costs money or deletes looks harmless.
+    const hint = n => list.result.tools.find(t => t.name === n)?.annotations ?? {};
+    const without = list.result.tools.filter(t => !t.title || (t.annotations?.readOnlyHint === undefined && t.annotations?.destructiveHint === undefined)).map(t => t.name);
+    check('every tool has a title and a hint', without.length === 0, without.join(', '));
+    const paidReaders = list.result.tools.filter(t => t.annotations?.readOnlyHint && /\[Paid|paid run|overBudget/.test(t.description + JSON.stringify(t.inputSchema))).map(t => t.name);
+    check('no tool that can spend money is marked read-only', paidReaders.length === 0, paidReaders.join(', '));
+    check('tools that delete or replace say so; readers do not', ['data_storage', 'start_crawl', 'portfolio'].every(n => hint(n).destructiveHint === true) && ['query_data', 'list_checks'].every(n => hint(n).readOnlyHint === true), '');
+    const { TOOL_HINTS, withToolHints } = await import('../dist/core/toolHints.js');
+    check('the table lists only tools that exist', [...TOOL_HINTS.keys()].every(n => list.result.tools.some(t => t.name === n)), [...TOOL_HINTS.keys()].filter(n => !list.result.tools.some(t => t.name === n)).join(', '));
+    let refused = false; try { withToolHints({ registerTool: () => {} }).registerTool('new_tool', {}); } catch { refused = true; }
+    check('a new tool without a hint stops the server', refused, '');
     // AI context: the free sources in the instructions, the methods in the cookbook, naming only things that exist.
     check('instructions name the free sources and point to the cookbook', /Free public sources/.test(instr) && /Site architecture and content strategy/.test(instr), '');
     const book = (await a.rpc('tools/call', { name: 'composition_cookbook', arguments: {} })).result.content.map(c => c.text).join('');

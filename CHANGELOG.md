@@ -26,8 +26,12 @@ Each release is tagged `vX.Y.Z` on the release commit (tagging lapsed between 0.
 - **Site structure** lists the pages with no in-content links under the map, instead of stacking them on top of it.
 - **Phones.** The first column of a table stays put while the numbers scroll, a fading edge shows there is more, and chart legends no longer cover the chart.
 
+- **AI advice matches what Google says.** Subheadings, short answers and clear openings are now recommended for readers, not as AI requirements, and `llms.txt` is marked as ignored by Google Search. The agent-readiness report reminds you to check the site's AI setting in Search Console.
+- **FAQ and How-to markup** is a low-priority finding that says why: Google no longer shows either result.
+
 ### Internal
-- Tool descriptions trimmed: the tools list is 76,400 bytes of the 80,000 limit (was 79,974).
+- **Every tool says what it does to your data**: free and read-only, adds, or can replace or delete. Tools that can cost money are never marked read-only.
+- Tool descriptions trimmed: the tools list is 78,400 bytes of the 80,000 limit, hints included (was 79,974).
 - **One way out to free services** (`src/core/sources/`). Each host has one queue, spacing, back-off and cache, shared by every process, under one honest User-Agent. Wikidata and the Google News feed moved onto it; Wikidata answers already stored are kept.
 - **One gate for paid lookups** (`src/core/paidGate.ts`, #122). Four tools each decided for themselves whether to quote, refuse or run; they now share one rule, one wording and one spend record. DataForSEO replies are read through typed helpers (`src/core/dfsTypes.ts`).
 

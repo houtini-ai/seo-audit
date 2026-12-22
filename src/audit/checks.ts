@@ -507,7 +507,7 @@ export const CHECKS: CheckDef[] = [
     // ("vs") are left out: review snippets are for a single item. Validated on simracingcockpit.gg
     // (42 single-product reviews marked up as BlogPosting only) with myminingrig.com as the negative
     // control (its review pages already carry Product.review). FAQPage and HowTo are deliberately
-    // not suggested: Google retired those rich results for most sites in 2023.
+    // not suggested: Google no longer shows either result (How-to since 2023, FAQ since 7 May 2026).
     id: 'review-markup-opportunity', category: 'schema', severity: 'low', labels: ['N'], certainty: 0.6, effortBase: 3, fixType: 'per-page',
     title: 'Review page without review markup', fix: 'If this page is your review of one product, add a Review (author, reviewRating with ratingValue and bestRating) on the Product it reviews, or as a Review with itemReviewed. That makes the page eligible for review snippets (star ratings). Only mark up a rating the page actually states, and skip pages that only collect other people\'s reviews.',
     run: (c) => rows(c, `SELECT url_key urlKey, title, h1, json_ld jsonLd FROM pages WHERE status_code=200 AND indexable=1`).flatMap(r => {
@@ -698,8 +698,8 @@ export const CHECKS: CheckDef[] = [
     run: (c) => schemaFindings(c, ['value']),
   },
   {
-    id: 'forbidden-schema', category: 'schema', severity: 'high', labels: ['D', 'N'], certainty: 0.7, effortBase: 1, fixType: 'per-page',
-    title: 'Restricted schema type in use', fix: 'Remove FAQPage/HowTo markup unless the page qualifies for the narrow remaining eligibility - it risks no benefit or a manual action.',
+    id: 'forbidden-schema', category: 'schema', severity: 'low', labels: ['D', 'N'], certainty: 0.7, effortBase: 1, fixType: 'per-page',
+    title: 'Markup for a Google result that no longer exists', fix: 'Nothing to gain here: Google stopped showing FAQ results on 7 May 2026 and How-to results in September 2023. Remove the markup when you next edit the template, and do not add more.',
     run: (c) => schemaFindings(c, ['forbidden']),
   },
   {
@@ -917,7 +917,7 @@ export const CHECKS: CheckDef[] = [
   },
   {
     id: 'poor-chunkability', category: 'content', severity: 'low', labels: ['D'], certainty: 1, effortBase: 3, fixType: 'per-page',
-    title: 'Content has no heading structure (poor RAG boundaries)', fix: 'Break the copy into headed sections (h2/h3). AI search and featured snippets lift self-contained, headed passages - a wall of text with no subheadings gives them no clean chunk to quote.',
+    title: 'Long text with no subheadings', fix: 'Add subheadings (h2/h3) where the subject changes, so readers can scan the page and find their answer. This is for readers: Google does not ask for content cut into small pieces for AI.',
     run: (c) => {
       const out: RawFinding[] = [];
       for (const x of iterRows(c, `SELECT url_key urlKey, word_count wc, body_chunks bc FROM pages WHERE status_code=200 AND indexable=1 AND ${HTML_CT} AND word_count >= 400 AND body_chunks IS NOT NULL`)) {
@@ -929,7 +929,7 @@ export const CHECKS: CheckDef[] = [
   },
   {
     id: 'rag-answer-gap', category: 'merged', severity: 'med', labels: ['G', 'N'], certainty: 0.6, effortBase: 5, fixType: 'per-page',
-    title: 'No single passage answers the ranking query (RAG gap)', fix: 'The page contains the query’s terms but scattered across sections - no one chunk (heading + paragraph) holds them together. AI answers lift a single self-contained passage, so add one that directly answers the query in ~50 words. (Heuristic - confirm the query’s intent first.)',
+    title: 'No single passage answers the top query', fix: 'The page contains the query’s terms but scattered across sections - no one section holds them together, so a reader has to piece the answer together. Add a short passage that answers the query directly. Not a Google requirement. (Heuristic - confirm the query’s intent first.)',
     run: (c) => {
       if (!c.gscMaxDate) return [];
       const r = rows(c, `SELECT s.page_key urlKey, s.query query, s.impr impressions, p.title title, p.body_chunks bc FROM
@@ -949,7 +949,7 @@ export const CHECKS: CheckDef[] = [
   },
   {
     id: 'low-extractability', category: 'content', severity: 'low', labels: ['D', 'N'], certainty: 0.5, effortBase: 3, fixType: 'per-page',
-    title: 'Passages depend on context (low answer-extractability)', fix: 'Half or more of this page’s sections open with “it / this / they / there…” or never name the subject - lifted out of the page by an LLM they read as meaningless. Open key sections by naming the entity. (Heuristic.)',
+    title: 'Sections that do not say what they are about', fix: 'Half or more of this page’s sections open with “it / this / they / there…” without naming the subject, which is hard to follow for a reader who lands mid-page. Name the subject in the first sentence of key sections. Not a Google requirement. (Heuristic.)',
     run: (c) => {
       const out: { urlKey: string | null; evidence: Record<string, unknown> }[] = [];
       const PRON = /^(it|this|that|these|those|they|he|she|there|here|such|one)\b/i;
@@ -1012,7 +1012,7 @@ export const CHECKS: CheckDef[] = [
     // if it keyword-matches. Model-derived (not deterministic truth) → N label, includeJudgement-gated.
     // Requires `score_passages` to have run (like CWV needs page_lighthouse).
     id: 'weak-passage-answer', category: 'merged', severity: 'high', labels: ['G', 'N'], certainty: 0.8, effortBase: 5, fixType: 'per-page',
-    title: 'No passage strongly answers the ranking query (AI-search risk)', fix: 'A local neural reranker found no single passage on this page that confidently answers its top query - the page covers the topic loosely but offers no dense, extractable answer, so AI/passage search will prefer a clearer source. Add a focused, self-contained passage: a heading that states the question + a direct ~50-word answer up top. Run `score_passages` to (re)populate.',
+    title: 'No passage clearly answers the top query', fix: 'A local neural reranker found no single passage on this page that confidently answers its top query - the page covers the topic but never answers it plainly. Add a heading that states the question and a short, direct answer. The score is our own model’s, not Google’s. Run `score_passages` to (re)populate.',
     collected: needsRows('pages', 'no passage scores. Run score_passages.', 'max_passage_score IS NOT NULL'),
     run: (c) => rows(c, `SELECT url_key urlKey, max_passage_score mps, max_passage_query q, max_passage_impr impr FROM pages
       WHERE indexable=1 AND max_passage_score IS NOT NULL AND max_passage_score < 3`)
@@ -1024,7 +1024,7 @@ export const CHECKS: CheckDef[] = [
     // the answer is buried. (body-missing-top-query handles total absence; this is the buried case.)
     // Informational intent only — front-loading matters less for navigational/transactional queries.
     id: 'answer-not-front-loaded', category: 'merged', severity: 'med', labels: ['G', 'N'], certainty: 0.6, effortBase: 3, fixType: 'per-page',
-    title: 'Answer to the ranking query is buried, not front-loaded', fix: 'The page covers its top query but the terms don’t appear up top (the intro / first section). Google weights the opening heavily and AI answers front-load - move a direct ~50–100-word answer to the first section. (Heuristic - informational queries.)',
+    title: 'Answer to the ranking query is buried, not front-loaded', fix: 'The page covers its top query but the terms don’t appear up top (the intro / first section). Readers look for the answer first, so put a short, direct one in the opening section. (Heuristic - informational queries.)',
     run: (c) => {
       if (!c.gscMaxDate) return [];
       const INFO = /\b(how|what|why|when|which|who|guide|tutorial|best|vs|versus|is|are|does|do|can|should|tips|ideas|examples|meaning|definition|setup|settings)\b/i;
@@ -1047,7 +1047,7 @@ export const CHECKS: CheckDef[] = [
     // Dejan "density beats length": AI grounds ~370 words/page, diminishing past ~1,500. A very long
     // page with an over-long unbroken section grounds poorly — split it into focused, headed passages.
     id: 'content-bloat', category: 'content', severity: 'low', labels: ['D', 'N'], certainty: 0.6, effortBase: 5, fixType: 'per-page',
-    title: 'Over-long section dilutes AI-grounding (density beats length)', fix: 'This page has a very long unbroken section. AI search grounds only ~370 words per page with sharp diminishing returns past ~1,500 - break the long section into focused, headed passages (or tighten it) so each answers one thing cleanly.',
+    title: 'Very long sections', fix: 'Sections on this page average more than 500 words. Add subheadings where the subject changes, or tighten the text, so readers can find each answer.',
     run: (c) => {
       const out: { urlKey: string | null; evidence: Record<string, unknown> }[] = [];
       // Use the real (uncapped) word_count ÷ number of headed sections — chunk TEXT is capped at
@@ -1056,7 +1056,7 @@ export const CHECKS: CheckDef[] = [
         let chunks: any[]; try { chunks = JSON.parse(x.bc); } catch { continue; }
         const headed = chunks.filter((k: any) => k.heading && k.level >= 2).length;
         const wordsPerSection = Math.round(x.wc / Math.max(1, headed));
-        if (wordsPerSection > 500) out.push({ urlKey: x.urlKey, evidence: { wordCount: x.wc, headedSections: headed, wordsPerSection, note: 'long page with sparse headings - sections average >500 words, too large to ground cleanly' } });
+        if (wordsPerSection > 500) out.push({ urlKey: x.urlKey, evidence: { wordCount: x.wc, headedSections: headed, wordsPerSection, note: 'long page with sparse headings - sections average >500 words' } });
       }
       return out;
     },
@@ -1099,7 +1099,7 @@ export const CHECKS: CheckDef[] = [
   },
   {
     id: 'homepage-missing-org-schema', category: 'schema', severity: 'med', labels: ['D'], certainty: 1, effortBase: 3, fixType: 'global',
-    title: 'Homepage missing Organization / WebSite schema', fix: 'Add Organization (or LocalBusiness) and WebSite JSON-LD to the homepage - it underpins the knowledge panel, logo and sitelinks search box.',
+    title: 'Homepage missing Organization / WebSite schema', fix: 'Add Organization (or LocalBusiness) and WebSite JSON-LD to the homepage - it tells Google the site name, logo and who is behind the site.',
     run: (c) => {
       const hp = homepageRow(c);
       if (!hp) return [];

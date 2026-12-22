@@ -13,7 +13,7 @@ import { maxPassageScore } from './reranker.js';
  * convention and the run's own distribution alongside the number. */
 export const WEAK_PASSAGE_THRESHOLD = 3;
 export const PASSAGE_SCALE_NOTE =
-  'Raw ms-marco-MiniLM cross-encoder logit for the single best passage vs the page\'s top query. Unbounded (roughly -11..+11), higher = more relevant; it is a relative measure, not a percentage. Our bands: <0 no relevant passage, 0-3 weak (flagged as weak-passage-answer), 3-6 adequate, 6+ a dense, directly-extractable answer. The bands are this tool\'s convention, not the model\'s — compare a score against the run distribution as well.';
+  'Raw ms-marco-MiniLM cross-encoder logit for the single best passage vs the page\'s top query. Unbounded (roughly -11..+11), higher = more relevant; it is a relative measure, not a percentage. Our bands: <0 no relevant passage, 0-3 weak (flagged as weak-passage-answer), 3-6 adequate, 6+ a clear, direct answer. The bands are this tool\'s convention, not the model\'s — compare a score against the run distribution as well.';
 
 /** sigmoid(logit) — the model is trained with a binary relevance objective, so this reads as an
  * approximate P(passage is relevant). Useful for "is 8.18 comfortable?" (it is: ~0.9997). */
