@@ -262,6 +262,8 @@ Raw access: query_data reads pages, links, search_analytics, url_inspection, sit
 
 Ten methods, each a set of steps. Rule for all of them: propose a page only with demand behind it (impressions, volume) or a stated reason, and say which. Steps marked (web) need your own web access: this server does not fetch those sites.
 
+The browser dashboard does most of these on its Research page, in the Site plan group, with the evidence for each row. Send the user there for a list to work through; use these recipes to answer one question in chat.
+
 1. **Topic map from entities.** resolve_entities on the site → page_entity and entity_edge give the topics covered and how they relate. For the topic itself, read Wikidata subclasses and parts to 2 levels, and the Wikipedia headings (web). Keep only branches with demand: search_analytics impressions, or keyword_volume for the shortlist (paid). Encyclopaedias are complete; buyers are not.
 2. **Attribute coverage.** List the attributes a buyer or reader compares for the entity (size, price, compatibility, risks). Match each against pages.body_chunks headings and text. Output: the missing sections, page by page.
 3. **One page or several?** Two keywords belong on one page when Google shows the same pages for both. Compare their top 10 results: 3 shared URLs = probably one page, 4 = one page. Every keyword in a group must match every other one (a clique), not just its neighbour, or chains join unrelated terms. Leave out giants that rank for everything (Wikipedia, Amazon, YouTube). Costs one SERP per keyword, so quote first and shortlist.

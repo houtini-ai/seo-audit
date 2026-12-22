@@ -92,6 +92,17 @@ export const SOURCES = [
     licence: 'Open Government Licence v3.0', attribution: 'Contains public sector information licensed under the Open Government Licence v3.0',
     docsUrl: 'https://www.ons.gov.uk/help/termsandconditions', note: null,
   },
+  {
+    id: 'pageviews', name: 'Wikipedia article views', use: 'Shows when interest in a subject rises each year',
+    host: 'wikimedia.org', auth: 'none', minGapMs: 1000, cacheDays: 30,
+    licence: 'CC0 (public domain)', attribution: null, docsUrl: 'https://doc.wikimedia.org/generated-data-platform/aqs/analytics-api/', note: null,
+  },
+  {
+    id: 'wayback', name: 'Internet Archive', use: 'Lists the pages your site used to have, to find any that were lost',
+    host: 'web.archive.org', auth: 'none', minGapMs: 10000, cacheDays: 7, // no published limit, so slow on purpose
+    licence: 'Internet Archive terms of use', attribution: 'Old addresses from the Internet Archive',
+    docsUrl: 'https://archive.org/developers/wayback-cdx-server.html', note: 'Addresses and dates only, for your own sites. It can be slow.',
+  },
 ] as const satisfies readonly SourceDef[];
 
 export type SourceId = typeof SOURCES[number]['id'];

@@ -28,6 +28,8 @@ export type ContactKind = 'site' | 'show' | 'channel' | 'group' | 'writer' | 'pa
 /** A source found for a topic, kept with the result so topics can be compared. */
 export interface AudienceSource { kind: 'Site' | 'Podcast' | 'Channel' | 'Community'; name: string; searches: number; of: number }
 export interface Fact { label: string; value: Cell; kind: ColumnKind; note?: string }
+/** A site drawn as groups of pages, each with what to do with it. */
+export interface Outline { label: string; nodes: { label: string; count: number; children: { label: string; url: string | null; mark: string | null }[] }[] }
 export interface Payload {
   verdict?: string | null;
   facts: Fact[];
@@ -35,6 +37,8 @@ export interface Payload {
   tables: ResultTable[];
   /** "People also ask", each question under the one that opened it. */
   tree?: { question: string; after: string | null }[];
+  /** Drawn side by side: the site now, and as proposed. */
+  outline?: Outline[];
   sources?: AudienceSource[];
   notes: string[];
 }

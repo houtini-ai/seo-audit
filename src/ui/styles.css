@@ -1263,3 +1263,13 @@ textarea.field-in { resize: vertical; line-height: 1.5; }
 .r-never { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: 14px; }
 @media (max-width: 900px) { .nav-group { display: none; } }
 .r-groups [data-never], .r-groups [data-rm] { white-space: nowrap; }
+.r-outline { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 360px), 1fr)); gap: 8px 32px; margin-top: 12px; }
+.r-outline > div { min-width: 0; }
+.r-outline h3 { font-size: 15px; margin: 0 0 6px; }
+.r-outline details { border-top: 1px solid var(--border-subtle, var(--border-standard)); padding: 8px 0; }
+.r-outline summary { cursor: pointer; }
+.r-outline ul { list-style: none; margin: 8px 0 4px; padding: 0 0 0 16px; }
+.r-outline li { padding: 4px 0; overflow-wrap: anywhere; }
+.r-mark { display: inline-block; min-width: 62px; padding: 1px 6px; border: 1px solid var(--border-standard); border-radius: var(--radius-sm); font-size: 13px; text-align: center; color: var(--text-muted); }
+.r-m-high, .r-m-med, .r-m-info { color: var(--text-primary); font-weight: 600; }
+.r-m-info { border-color: var(--accent); color: var(--accent); }
