@@ -5,6 +5,7 @@
 
 import * as cheerio from 'cheerio';
 import { urlKey, type UrlKeyOptions } from './url-key.js';
+import { extractDetail, type PageDetail } from './pageDetail.js';
 import { metaNoindex, headerNoindex } from './robotsDirectives.js';
 
 /** Collapse runs of whitespace to a single space and trim — a browser renders a multi-line
@@ -55,6 +56,8 @@ export interface ExtractedLink {
   targetUrl: string;
   targetKey: string;
   anchor: string;
+  /** Alt text of the image(s) inside the link ('' = images without alt); null when there is no image. */
+  imgAlt: string | null;
   placement: 'navigation' | 'footer' | 'body';
   rel: string;
   isInternal: boolean;
@@ -140,6 +143,8 @@ export interface ExtractedPage {
   nonCrawlableLinks: { total: number; items: NonCrawlableLink[] } | null;
   /** data-nosnippet coverage (#79), or null when the page has none on span/div/section. */
   nosnippet: NosnippetSummary | null;
+  /** Everything else a crawl export holds: images, headings, duplicate and misplaced head tags (pageDetail.ts). */
+  detail: PageDetail;
   bodyChunks: { heading: string; level: number; text: string }[]; // content segmented by heading (RAG layer)
   links: ExtractedLink[];
   imageSrcs: string[];             // distinct absolute <img> src URLs (capped) — image-weight sampling
@@ -149,6 +154,14 @@ export interface ExtractedPage {
 /** A <header> that belongs to the site chrome. One inside <article> or <main> is the content's own
  * header (title, standfirst, byline links), so it is not navigation. */
 const isSiteHeader = ($: cheerio.CheerioAPI, h: any): boolean => $(h).parents('article, main').length === 0;
+
+/** What names a link besides its text: the alt of an image inside it, else its aria-label or title (icon links). Null when it has none of them. */
+function linkLabel($: cheerio.CheerioAPI, el: any): string | null {
+  const images = $(el).find('img').toArray();
+  const alt = collapseWs(images.map(i => $(i).attr('alt') ?? '').join(' '));
+  const label = alt || collapseWs($(el).attr('aria-label') ?? $(el).attr('title') ?? '');
+  return label ? label.slice(0, 300) : images.length ? '' : null;
+}
 
 function placementOf($: cheerio.CheerioAPI, el: any): 'navigation' | 'footer' | 'body' {
   const $el = $(el);
@@ -199,6 +212,7 @@ export function extractPage(
   baseHost: string,
   keyOpts: UrlKeyOptions,
   xRobotsTag?: string | null,
+  linkHeader?: string | null,
 ): ExtractedPage {
   const $ = cheerio.load(html);
 
@@ -252,6 +266,7 @@ export function extractPage(
   // content-cluster checks (phrase gaps, RAG alignment, extractability). Depth-first reading-order
   // walk: a heading starts a new chunk; other text accrues to the current one. No DOM mutation.
   const bodyChunks: { heading: string; level: number; text: string }[] = [];
+  const passages: string[] = []; // the same text uncut, for the content fingerprint and readability
   {
     const $c = cheerio.load(html);
     $c('script, style, noscript, template, nav, footer, aside').remove();
@@ -262,6 +277,7 @@ export function extractPage(
     let cur: { heading: string; level: number; parts: string[] } = { heading: '', level: 0, parts: [] };
     const flush = (): void => {
       const text = ws(cur.parts.join(' '));
+      if (text) passages.push(text);
       if (cur.heading || text) bodyChunks.push({ heading: cur.heading, level: cur.level, text: text.slice(0, 1500) });
     };
     const walk = (node: any): void => {
@@ -615,6 +631,7 @@ export function extractPage(
       targetUrl: target.toString(),
       targetKey: urlKey(target.toString(), keyOpts),
       anchor: collapseWs($(el).text()).slice(0, 300),
+      imgAlt: linkLabel($, el),
       placement: placementOf($, el),
       rel: $(el).attr('rel')?.trim() ?? '',
       isInternal,
@@ -669,6 +686,7 @@ export function extractPage(
     a11ySamples,
     nonCrawlableLinks: nonCrawlableTotal ? { total: nonCrawlableTotal, items: nonCrawlableItems } : null,
     nosnippet,
+    detail: extractDetail($, { html, pageUrl, docBase, lang, bodyText, mainText: passages.join(' '), passages, linkHeader }),
     bodyChunks,
     links,
     imageSrcs: [...imageSrcSet],

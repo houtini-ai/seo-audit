@@ -184,6 +184,24 @@ export class AuditDatabase {
         has_favicon INTEGER,             -- link rel icon present (NULL = crawled before this was captured)
         has_analytics INTEGER,           -- client-side analytics/tag-manager snippet detected (NULL = pre-feature crawl)
         non_crawlable_links TEXT,        -- JSON {total, items:[{kind,selector,target,placement}]} (#79); NULL = not measured (pre-1.0.2 crawl or not HTML)
+        title_count INTEGER,  -- <title> tags (SVG labels excluded). NULL on this and the columns below = not measured (crawled before 1.2.0, or not HTML)
+        meta_description_count INTEGER,
+        meta_keywords TEXT,
+        h1_second TEXT,
+        h2_first TEXT,
+        headings TEXT,  -- JSON [{level,text}] in document order, first 80
+        meta_refresh TEXT,  -- the content attribute
+        rel_next_url TEXT,
+        rel_prev_url TEXT,
+        canonical_http TEXT,  -- rel=canonical from the HTTP Link header
+        head_tags_in_body TEXT,  -- comma list of tags Google only reads in <head>, found in <body>; '' = none
+        text_ratio REAL,  -- visible text as % of the HTML
+        content_hash TEXT,  -- fingerprint of the main text; NULL under 50 words
+        sentence_count INTEGER,
+        reading_ease INTEGER,  -- Flesch 0-100, English pages only
+        iframe_count INTEGER,
+        insecure_forms INTEGER,
+        placeholder_text INTEGER,
         nosnippet TEXT,                  -- JSON {elements, textShare, wrapsMain, largest, ignoredOn} (#79); NULL = not measured
         body_chunks TEXT,                -- JSON [{heading,level,text}] — content segmented by heading (RAG layer)
         max_passage_score REAL,          -- cross-encoder best-passage relevance vs top GSC query (score_passages)
@@ -254,6 +272,7 @@ export class AuditDatabase {
         target_url TEXT NOT NULL,
         target_key TEXT NOT NULL,        -- join key both ends → fixes false orphans
         anchor_text TEXT,
+        img_alt TEXT,                    -- alt text of an image inside the link, else its aria-label or title; NULL = none, or crawled before 1.2.0
         is_internal INTEGER,
         placement TEXT,                  -- navigation | footer | body
         rel TEXT,
@@ -512,6 +531,21 @@ export class AuditDatabase {
 
     // ── Image weights (post-crawl sample: distinct <img> srcs + content-length) ─
     this.db.exec(`
+      -- Every image on every page of the latest crawl, from the HTML parse (1.2.0). image_assets holds
+      -- the sampled file sizes; join on url.
+      CREATE TABLE IF NOT EXISTS page_images (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        crawl_id TEXT,
+        page_key TEXT NOT NULL,
+        url TEXT NOT NULL,
+        kind TEXT,                         -- img | background (inline style)
+        alt TEXT,                          -- NULL = no alt attribute; '' = empty (decorative)
+        width TEXT, height TEXT, loading TEXT,
+        has_srcset INTEGER, in_content INTEGER, linked INTEGER,
+        position INTEGER                   -- order on the page, 1 = first
+      );
+      CREATE INDEX IF NOT EXISTS idx_page_images_page ON page_images(page_key);
+      CREATE INDEX IF NOT EXISTS idx_page_images_url ON page_images(url);
       CREATE TABLE IF NOT EXISTS image_assets (
         url TEXT PRIMARY KEY,
         bytes INTEGER,                   -- content-length (body never downloaded)
@@ -688,6 +722,7 @@ export class AuditDatabase {
     ensure('pages', 'images_empty_alt', 'images_empty_alt INTEGER');
     ensure('pages', 'images_empty_alt_content', 'images_empty_alt_content INTEGER');
     ensure('links', 'href_form', 'href_form TEXT');
+    ensure('links', 'img_alt', 'img_alt TEXT');
     ensure('pages', 'fetched_as', 'fetched_as TEXT'); // bot | chrome (Chrome fallback after a bot block)
     ensure('audit_runs', 'status', 'status TEXT');   // running | completed | failed (NULL on old rows: infer from finished_at)
     ensure('audit_runs', 'error', 'error TEXT');
@@ -718,6 +753,24 @@ export class AuditDatabase {
     ensure('pages', 'has_analytics', 'has_analytics INTEGER');
     ensure('pages', 'non_crawlable_links', 'non_crawlable_links TEXT');
     ensure('pages', 'nosnippet', 'nosnippet TEXT');
+    ensure('pages', 'title_count', 'title_count INTEGER');
+    ensure('pages', 'meta_description_count', 'meta_description_count INTEGER');
+    ensure('pages', 'meta_keywords', 'meta_keywords TEXT');
+    ensure('pages', 'h1_second', 'h1_second TEXT');
+    ensure('pages', 'h2_first', 'h2_first TEXT');
+    ensure('pages', 'headings', 'headings TEXT');
+    ensure('pages', 'meta_refresh', 'meta_refresh TEXT');
+    ensure('pages', 'rel_next_url', 'rel_next_url TEXT');
+    ensure('pages', 'rel_prev_url', 'rel_prev_url TEXT');
+    ensure('pages', 'canonical_http', 'canonical_http TEXT');
+    ensure('pages', 'head_tags_in_body', 'head_tags_in_body TEXT');
+    ensure('pages', 'text_ratio', 'text_ratio REAL');
+    ensure('pages', 'content_hash', 'content_hash TEXT');
+    ensure('pages', 'sentence_count', 'sentence_count INTEGER');
+    ensure('pages', 'reading_ease', 'reading_ease INTEGER');
+    ensure('pages', 'iframe_count', 'iframe_count INTEGER');
+    ensure('pages', 'insecure_forms', 'insecure_forms INTEGER');
+    ensure('pages', 'placeholder_text', 'placeholder_text INTEGER');
     ensure('pages', 'conditional_304', 'conditional_304 INTEGER'); // 1 = honoured If-Modified-Since/If-None-Match with a 304; 0 = returned 200 anyway; NULL = not probed
     // Accessibility (static axe subset) — NULL on crawls before this feature, so checks treat NULL as "not measured".
     ensure('pages', 'a11y_links_no_name', 'a11y_links_no_name INTEGER');

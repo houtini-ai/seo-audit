@@ -41,8 +41,8 @@ export const shortDay = (d: string): string => `${Number(d.slice(8, 10))} ${MON[
  */
 export function breakdownsEmptyReason(o: { devices: number; countries: number; segmentsLastDate: string | null | undefined; windowStart: string | null | undefined }): string | null {
   if (o.devices > 0 || o.countries > 0 || o.segmentsLastDate === undefined) return null;
-  if (o.segmentsLastDate === null) return 'No country or device data: this property is synced without segments. Run <code>sync_gsc</code> with <code>segments:true</code> to add the breakdowns.';
-  if (o.windowStart && o.segmentsLastDate < o.windowStart) return `No country/device data in this window: the last segment sync covered up to ${shortDay(o.segmentsLastDate)}. Run <code>sync_gsc</code> with <code>segments:true</code> to refresh.`;
+  if (o.segmentsLastDate === null) return 'No country or device data: it takes a separate, slower sync (free).';
+  if (o.windowStart && o.segmentsLastDate < o.windowStart) return `No country or device data for these dates: the last sync of it ran up to ${shortDay(o.segmentsLastDate)}. Refreshing it is free.`;
   return null;
 }
 
@@ -244,4 +244,14 @@ export function fieldValue(metric: 'lcp' | 'inp' | 'cls' | 'fcp' | 'ttfb', p75: 
   if (metric === 'cls') return p75.toFixed(2);
   if (metric === 'inp') return `${Math.round(p75)} ms`;
   return `${(p75 / 1000).toFixed(2)} s`;
+}
+
+/** Why a page can't be indexed, in words. The stored reasons are codes (noindex-meta, http-410...). */
+export function indexReasonLabel(reason: string): string {
+  const http = /^http-(\d+)$/.exec(reason);
+  if (http) return ({ 404: 'Not found (404)', 410: 'Gone (410)' } as Record<string, string>)[http[1]] ?? `Status ${http[1]}`;
+  return ({
+    'noindex-meta': 'Noindex tag', 'non-html': 'Not a web page (file)',
+    canonicalised: 'Canonical points elsewhere', redirect: 'Redirects', 'robots-disallowed': 'Blocked by robots.txt', 'rate-limited': 'Not fetched (rate limited)', unknown: 'Unknown',
+  } as Record<string, string>)[reason] ?? reason;
 }

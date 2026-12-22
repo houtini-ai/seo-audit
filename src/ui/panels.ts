@@ -275,9 +275,12 @@ export function renderHealthTop(d: Dash, ctx: OverviewCtx): void {
   const rc: any[] = ch.responseCodes ?? [];
   // HTTP statuses only: 'Blocked by robots' is an indexability reason and 'Fetch failed' comes from
   // the errors table, neither is a crawled page's status (they'd inflate the share past 100%).
-  const non200 = rc.filter(r => /^[345]xx/.test(r.label)).reduce((s, r) => s + r.count, 0);
+  const errors = rc.filter(r => /^[45]xx/.test(r.label)).reduce((s, r) => s + r.count, 0);
   const notFetched = rc.filter(r => /^(Blocked by robots|Fetch failed)/.test(r.label)).reduce((s, r) => s + r.count, 0);
-  const redirects = rc.filter(r => /^3xx/.test(r.label)).reduce((s, r) => s + r.count, 0);
+  const flow: any[] = ch.urlFlow ?? [];
+  // Redirecting addresses sit beside the pages crawled, not among them, so they are never a share of them.
+  const isRedirect = (r: any): boolean => /redirect/i.test(r.label);
+  const redirects = flow.filter(isRedirect).reduce((s, r) => s + r.count, 0);
   const idx = (ch.indexability ?? []).find((r: any) => r.label === 'Indexable')?.count ?? 0;
   const depthRows: any[] = ch.depth ?? [];
   const depthN = depthRows.reduce((s, r) => s + r.count, 0);
@@ -286,16 +289,15 @@ export function renderHealthTop(d: Dash, ctx: OverviewCtx): void {
   if (k) k.innerHTML = ([
     { label: 'Pages crawled', value: fmt(ch.totalPages), sub: 'internal URLs, latest crawl' },
     { label: 'Indexable', value: fmt(idx), sub: share(idx), color: 'var(--intent-success)' },
-    { label: 'Non-200', value: fmt(non200), sub: `${share(non200)}${notFetched ? ` · ${fmt(notFetched)} not fetched` : ''}`, color: non200 ? 'var(--intent-danger)' : '' },
-    { label: 'Redirects', value: fmt(redirects), sub: share(redirects) },
+    { label: 'Errors', value: fmt(errors), sub: `${share(errors)}${notFetched ? ` · ${fmt(notFetched)} not fetched` : ''}`, color: errors ? 'var(--intent-danger)' : '' },
+    { label: 'Redirects', value: fmt(redirects), sub: 'addresses, beside the pages' },
     { label: 'Avg crawl depth', value: depthAvg ? depthAvg.toFixed(1) : '–', sub: 'from the start URL (6+ as 6)' },
   ] as Tile[]).map(tile).join('');
-  const flow: any[] = ch.urlFlow ?? [];
   if (flowCard) flowCard.style.display = flow.length ? '' : 'none';
   if (flowEl && flow.length) {
     const tone: Record<string, string> = { bad: 'dot-bad', warn: 'dot-high', muted: 'dot-never' };
     flowEl.innerHTML = `<table><thead><tr><th>Type</th><th class="num">URLs</th><th class="num">Share</th><th>Most-linked example</th></tr></thead><tbody>${flow.map(r =>
-      `<tr><td><span class="lbl-dot"><span class="dot ${tone[r.tone] ?? 'dot-never'}"></span>${esc(r.label)}</span></td><td class="num">${fmt(r.count)}</td><td class="num">${sharePct(r.count, ch.totalPages)}</td><td class="url" title="${esc(r.example ?? '')}">${esc(r.example ? ctx.shortPath(r.example, 60) : '-')}</td></tr>`).join('')}</tbody></table>`;
+      `<tr><td><span class="lbl-dot"><span class="dot ${tone[r.tone] ?? 'dot-never'}"></span>${esc(r.label)}</span></td><td class="num">${fmt(r.count)}</td><td class="num">${isRedirect(r) ? '-' : sharePct(r.count, ch.totalPages)}</td><td class="url" title="${esc(r.example ?? '')}">${esc(r.example ? ctx.shortPath(r.example, 60) : '-')}</td></tr>`).join('')}</tbody></table>`;
   }
 }
 

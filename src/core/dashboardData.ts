@@ -15,7 +15,7 @@ import { gscFreshness } from './gscFreshness.js';
 import { expectedCtr } from './ctrModel.js';
 import { loadBrandQueries, brandPredicate } from './brand.js';
 import { TITLE_MAX_CHARS, TITLE_MIN_CHARS, META_DESC_MAX_CHARS, META_DESC_MIN_CHARS } from './onPageLimits.js';
-import { SMALL_BASE_MIN, QUICK_WIN_MIN_IMPRESSIONS, QUICK_WIN_MAX_POSITION, TRAPPED_MIN_REF_DOMAINS, TRAPPED_MIN_DEPTH } from './displayRules.js';
+import { indexReasonLabel, SMALL_BASE_MIN, QUICK_WIN_MIN_IMPRESSIONS, QUICK_WIN_MAX_POSITION, TRAPPED_MIN_REF_DOMAINS, TRAPPED_MIN_DEPTH } from './displayRules.js';
 import { HTML_CT } from './sql.js';
 import { gscMixedShape, segmentsMaxDate } from './gscRows.js';
 import { latestSerpFootprint, ensureFootprintTable, type SerpFootprint } from './serpFootprint.js';
@@ -146,7 +146,7 @@ export interface DashboardData {
     runId: string;
     total: number;
     finishedAt: string | null;
-    byCheck: { check_id: string; category: string; severity: string; count: number; priority: number; urls?: number; coveragePct?: number | null; clicksAtRisk?: number | null }[];
+    byCheck: { check_id: string; category: string; severity: string; count: number; priority: number; best?: number; urls?: number; coveragePct?: number | null; clicksAtRisk?: number | null }[];
     /** Summary panel 4: findings by area (category), with the change since the previous comparable audit. */
     byCategory?: CategoryRow[];
     top: { check_id: string; category: string; severity: string; labels?: string; url_key: string | null; evidence: string; traffic_at_risk: string; effort: string; priority: number; recommendation: string; impact?: number; size?: string }[];
@@ -255,7 +255,7 @@ interface Totals { clicks: number; impressions: number; position: number }
 // 31: auditDeltas[].excluded and findings.byCategory[].regrouped (regrouped checks left out of the counts).
 // 32: segmentsLastDate + breakdownWindowStart (the device / country panels' empty state, the coverage chip).
 // 33: page/site totals read GSC page totals (date × page, #118); pageTotalsSource names the source.
-const PAYLOAD_VERSION = '37'; // 37: jump links left out. 36: aiSearch. 34: link quality, gained and lost domain lists
+const PAYLOAD_VERSION = '39'; // 39: drift size jump. 38: why clicks moved, comparable crawls, cluster positions. 37: jump links left out. 36: aiSearch. 34: link quality, gained and lost domain lists
 
 /** Build the dashboard payload for a property from its synced GSC history. */
 /** The Search Console window lengths the dashboard offers; 28 is the default and the only one cached. */
@@ -829,7 +829,7 @@ export function getDashboardData(dataDir: string, siteUrl: string, opts: { days?
         const indexability = stats((db.db.prepare(
           `SELECT COALESCE(CASE WHEN indexable=1 THEN 'Indexable' ELSE indexable_reason END,'unknown') label, COUNT(*) count
            FROM pages WHERE status_code IS NOT NULL GROUP BY label ORDER BY count DESC`).all() as Stat[])
-          .map(r => ({ ...r, tone: r.label === 'Indexable' ? 'ok' : /canonicalised|redirect/.test(r.label) ? 'muted' : 'warn' })));
+          .map(r => ({ ...r, tone: r.label === 'Indexable' ? 'ok' : /canonicalised|redirect/.test(r.label) ? 'muted' : 'warn' }))).map(r => ({ ...r, label: indexReasonLabel(r.label) }));
         const speed = stats([
           { label: 'Under 200 ms', count: num(g1.s1), tone: 'ok' },
           { label: '200–500 ms', count: num(g1.s2), tone: 'ok' },
@@ -1124,7 +1124,8 @@ function crawlSide(db: Database.Database, maxDate: string | null): Pick<Dashboar
   let findings: DashboardData['findings'] = null;
   if (lastRun) {
     const atRisk = clicksAtRiskByCheck(db, lastRun.run_id);
-    const byCheckRaw = db.prepare('SELECT check_id, category, severity, COUNT(*) count, COUNT(DISTINCT url_key) urls, AVG(priority) priority FROM findings WHERE run_id=? GROUP BY check_id ORDER BY count DESC').all(lastRun.run_id) as NonNullable<DashboardData['findings']>['byCheck'];
+    const byCheckRaw = db.prepare(`SELECT check_id, category, severity, COUNT(*) count, COUNT(DISTINCT url_key) urls, AVG(priority) priority, SUM(CASE WHEN n <= 10 THEN priority END) best
+      FROM (SELECT *, ROW_NUMBER() OVER (PARTITION BY check_id ORDER BY priority DESC) n FROM findings WHERE run_id=?) GROUP BY check_id ORDER BY count DESC`).all(lastRun.run_id) as NonNullable<DashboardData['findings']>['byCheck'];
     const byCheck = byCheckRaw.map(c => ({
       ...c,
       coveragePct: totalInternalPages > 0 && c.urls ? Math.min(100, Math.round((c.urls / totalInternalPages) * 1000) / 10) : null,

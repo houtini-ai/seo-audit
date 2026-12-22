@@ -1,6 +1,6 @@
 # The dashboard and reports
 
-Three ways to look at everything at once: the interactive dashboard rendered right in the chat (*"show me the dashboard for mysite.com"*), the same dashboard in a browser tab (*"open the dashboard"*), and a single shareable HTML file (*"export the report"*). All three are built from your synced data, all are organised into ten tabs - Summary, Issues & fixes, Crawl health, Network, Search performance, Opportunities, Links, Market, AI visibility and Content research - and every number in them traces back to a datapoint in your database.
+Three ways to look at everything at once: the interactive dashboard rendered right in the chat (*"show me the dashboard for mysite.com"*), the same dashboard in a browser tab (*"open the dashboard"*), and a single shareable HTML file (*"export the report"*). All three are built from your synced data, all are organised into ten tabs - Summary, Issues & fixes, Crawl, Site structure, Search performance, Opportunities, Links, Market, AI visibility and Content research - and every number in them traces back to a datapoint in your database.
 
 A sticky sidebar holds the Houtini mark, the domain dropdown, the tab navigation, the actions (in the browser) and a data-freshness summary, under a slim top bar. There are two themes, a graphite dark and a cool-paper light, sharing one green accent: the dashboard follows the host's theme in chat, your saved choice or system preference in the browser, and opens light in an export unless you ask for dark. The light/dark toggle in the top bar overrides any of them. Numbers are tabular and right-aligned throughout, missing values render as a dash rather than a zero, and detail lives in the tooltips rather than on the canvas.
 
@@ -16,6 +16,15 @@ One dashboard covers every domain. The **domain dropdown** at the top of the sid
 
 **Actions** (browser only, free): the sidebar starts a crawl, a Search Console sync, URL inspection, an audit or an agent-readiness check for the property, and shows each job's progress with a Cancel link. One job of a kind runs per property at a time. Behind the Docker gateway the dashboard queues Search Console jobs for the job runner, which holds the credentials. Anything that costs money (DataForSEO refreshes, backlinks, rank history) still starts from chat, where it's quoted first. Where a panel needs data the dashboard can't collect itself - a backlink profile, a market sizing, an article brief for a topic cluster - it shows a ready-to-paste prompt with a **Copy for Claude** button rather than a dead end; where it just needs a crawl or an audit, it names the Actions button that runs it.
 
+**Download** (top bar, browser only, free) takes away what's held for the domain on screen, and only that one:
+- **Excel workbook** - a tab for each table: issues, every finding, Google queries, pages, queries by page, dates, countries and devices, AI, Lens and Discover, every crawled page with every field, images, redirects, internal links, sitemap addresses, index status, backlinks and more. The first tab says what each one is, its dates and its row count. A table with nothing in it is left out.
+- **CSV files** - the same tables in one zip. Use this when a table passes Excel's 1,048,576 rows.
+- **PDF report** - the A4 report.
+
+The Google tables cover the period chosen in the top bar beside the same number of days before it. On a large property an export can take a minute or two.
+
+**More** sections at the foot of some tabs hold the charts you need less often. They stay open or closed as you left them.
+
 **Hiding a property**: "Hide this property" at the foot of a property's actions leaves it out of the dropdown and the portfolio - for a stray URL-prefix twin of an `sc-domain:` property, say. Its data is kept; All domains lists hidden properties with a Show link. In chat: `data_storage` with `hide: {siteUrl}` (`hidden: false` to show it again).
 
 The old `/portfolio` links redirect.
@@ -25,6 +34,8 @@ The old `/portfolio` links redirect.
 One tab for how the site shows up in AI search:
 - **Readiness and access** (free, from your own probes): the agent-readiness score by category, which AI crawlers robots.txt lets in (search and citation crawlers apart from training ones), and AI Overview presence on the queries content recon checked.
 - **AI mentions** (DataForSEO LLM Mentions, monthly, from a portfolio refresh): mentions and AI search volume per platform - Google AI Overviews, and ChatGPT (US data only) - over 15 months, the pages cited, joined to your crawl status and Search Console clicks, the sources cited alongside, and for owned sites the rank-and-citation table from content recon.
+- **Agent readiness** - the 0-100 score and category checklist from `check_agent_readiness`, once you've run it.
+- **AI answerability** - a local cross-encoder scores whether each ranking page carries a dense, extractable answer for its top query (run `score_passages`). Weakest first; a score under 3 means there's no clear passage an AI can lift. No other tool checks this.
 - **Not measured**, and said so: Perplexity, Gemini, AI Mode, and any single 0 to 100 "visibility score".
 
 
@@ -73,17 +84,23 @@ The same tab in the dark theme:
 
 ![The Issues & fixes tab - prioritised findings with impact and size, filterable by area](../assets/tab-issues.png)
 
-The audit findings, two ways: a **prioritised list** (the same order `run_audit` returns - expected clicks per developer-hour) and a **by-category view with fixes**, where each check groups its affected pages with the remediation attached. Severity chips and a by-area filter narrow either view. The list starts with the 50 highest-impact findings; a filter, or **Show more**, pages through every finding that matches, so a chip that counts 386 lists all 386 (an exported report, which has no server behind it, filters the top 50 and says so). Click a finding to open its **Evidence** and **Fix** side by side: **Copy fix** copies the fix text, and **Verify live URL** (in the browser) fetches the page now - status, redirects, canonical and robots - so you can see whether it's already fixed. For generated fixes (JSON-LD, redirect rules, internal links) ask Claude for a ready-to-apply fix.
+An audit of thousands of findings comes down to about ten decisions, so the tab opens on **jobs**: fix broken pages and redirects, get the right pages indexed, win more clicks from where you rank, and so on. The biggest win for the effort comes first (each issue counts for its ten most valuable findings, so a tiny gain on a thousand pages doesn't bury a big one on three). Open a job to see its issues, and an issue to see how to fix it, every page it was found on, a **Download CSV** button and a prompt for Claude covering the whole issue. If the site has been crawled since the audit, a note says so.
+
+**Every finding** is the flat list, highest impact first, with severity chips and a by-area filter. It starts with the 50 highest-impact findings; a filter, or **Show more**, pages through every finding that matches (an exported report, which has no server behind it, holds the top 50 and says so). In either view, click a finding for its **Evidence** and **Fix**: **Copy fix** copies the fix text, and **Verify live URL** (in the browser) fetches the page now, so you can see whether it's already fixed. For generated fixes (JSON-LD, redirect rules, internal links) ask Claude for a ready-to-apply fix.
 
 Each finding shows an **impact score (0-100, normalised to the run's biggest finding)** and a **size badge (S / M / L / XL)** rather than a raw clicks forecast. That's deliberate: the underlying model estimates recoverable clicks, but presenting a precise number would read as a promise, and it isn't one. Real measured traffic stays real; estimates stay relative.
 
-## Crawl health
+## Crawl
 
-![The Crawl health tab - the canonical, redirect and not-found breakdown and classic crawl diagnostics as stat bars](../assets/crawl-health.png)
+![The Crawl tab - crawl diagnostics as stat bars](../assets/crawl-health.png)
 
-If you grew up on desktop crawlers, this tab is home. It opens with a KPI strip (pages crawled, indexable, non-200, redirects, average crawl depth), then the **status mix** (2xx / 3xx / 4xx / 5xx across the crawl, and the share that's indexable, canonicalised, redirected or not found), then the **canonical, redirect and not-found breakdown**: the internal URLs that redirect, 404 or canonicalise elsewhere, each bucket with its most-linked example. Then the classic crawl diagnostics as clean stat bars: **response codes**, **indexability reasons** (with the *why* for every non-indexable URL), **response-time** and **HTML-size buckets** (measured on estimated transfer, not raw bytes), **crawl depth**, and title/meta issue counts. Below the bars, the lists: server errors (5xx), pages over a second, and the heaviest images your pages load - sampled from response headers during the crawl, so the image bytes are never downloaded.
+If you grew up on desktop crawlers, this tab is home. In the browser it has a list of areas down the side: response codes, redirects, indexing directives, page titles, meta descriptions, headings, content, images, speed, canonicals, internal links, structured data, social sharing, languages, pagination, sitemaps, security, URL format, and scripts, styles and fonts. A number beside an area counts the things to fix in it.
 
-It also carries the thematic reports a dedicated crawler would, each appearing when its data is present: **Security & HTTPS** (the share of pages carrying HSTS, CSP, X-Frame, X-Content-Type and Referrer-Policy), **Structured-data coverage** (the JSON-LD rich-result types across your pages), **Redirect chains** (multi-hop redirects captured during the crawl), **Core Web Vitals - lab** (after `page_lighthouse`), and **Hreflang** (declared languages, on multilingual sites).
+Pick an area and its counts appear as bars: red to fix, amber to check, grey for information. Click a bar for the pages behind it, most-clicked first, with **Download CSV** and a prompt for Claude. The address follows what you click, so a list can be bookmarked or shared. The overview shows everything on the fix list, the largest things to check, and the classic diagnostics.
+
+**Images** lists every image on every page (up to 300 a page), one row per file: how many pages use it, its alt text, stated size and loading. File sizes come from response headers for a sample, so the image bytes are never downloaded.
+
+Areas that say *crawl again to measure* need a crawl made with 1.2.0 or later. In chat and in an exported report there is no server to ask for rows, so the tab shows the charts and top lists instead: status mix, redirects and not-found pages, server errors, slow pages and heavy images.
 
 **Core Web Vitals - real Chrome users** (after `sync_crux`, which needs a free `CRUX_API_KEY`): the Chrome UX Report's field data for your origin, phone and desktop side by side. Each device gets a pass or fail on Google's thresholds at the 75th percentile (LCP 2.5 s, INP 200 ms, CLS 0.1), each metric its p75, its band and the share of visits that were good, needed improvement or were poor, then FCP and TTFB as diagnostics and the LCP breakdown (server response, resource load delay, load duration, render delay: which part of LCP to fix). Under them, p75 per 28-day window for LCP, INP and CLS, one line per device, with Google's "good" line dashed. The windows overlap a week apart, so read the lines as a trend, never add them up. A metric with too little Chrome traffic says so instead of showing a zero, and when CrUX has no current record (only older history windows) the card says how old its newest window is. Before the first `sync_crux` the card says how to fill it.
 
@@ -124,9 +141,9 @@ The Search Console view you wish Google shipped - and because the history lives 
 
 Tables export to CSV where you'd want them to.
 
-## Network
+## Site structure
 
-![The Network tab - equity vs reality, and the top linked pages with their status](../assets/tab-network.png)
+![The Site structure tab - equity vs reality, and the top linked pages with their status](../assets/tab-network.png)
 
 The structural story - where your internal link equity goes versus where your traffic comes from:
 
@@ -136,8 +153,6 @@ The structural story - where your internal link equity goes versus where your tr
 - **Equity vs reality, every URL** - the scatter of internal PageRank against impressions. The corners are the findings: high equity + no traffic (wasted authority), high traffic + no equity (underlinked winners, and the pages a redesign would quietly kill).
 - **Top linked pages and their status** - your most internally linked URLs with their live HTTP status. A non-200 high on this list is an equity leak in plain sight.
 - **Trapped authority** - pages the web trusts (referring domains from `pull_backlinks`, plus Majestic **Trust Flow** and its top topic when `MAJESTIC_API_KEY` is set during the pull) that sit buried deep in your architecture - click depth 3+ from the homepage, or unreachable through the body - so their link equity never reaches your money pages. The fix: link to them from higher up.
-- **Agent readiness** - the 0-100 score and category checklist from `check_agent_readiness`, once you've run it.
-- **AI answerability** - a local cross-encoder scores whether each ranking page carries a dense, extractable answer for its top query (run `score_passages`). Weakest first; a score under 3 means there's no clear passage an AI can lift. No other tool checks this.
 - **Entity & topic graph** - your pages resolved to Wikidata entities (run `resolve_entities`) and the subclass / part-of edges between them - a map of the concepts your site covers.
 
 ## Links

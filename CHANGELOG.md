@@ -25,15 +25,25 @@ Each release is tagged `vX.Y.Z` on the release commit (tagging lapsed between 0.
 - **The A4 report covers one domain only.** It ended with a table of every domain in the portfolio, so a report for one client named the others and their clicks. That table is gone; the section shows this domain in its market. A section heading is no longer left alone at the foot of a page.
 - **CSV exports neutralise formulas.** Queries, titles and URLs starting with `=`, `+`, `-` or `@` get a leading apostrophe, so a spreadsheet doesn't run them. Numbers are unchanged.
 
+- **Crawls of very different sizes are no longer compared page by page.** A crawl stopped early made hundreds of pages look removed. The comparison uses the last crawl of a similar size, and says so when the page count jumped.
+- **Smaller dashboard numbers.** Redirects are no longer counted as errors or as a share of the pages crawled; a topic cluster's position is its leading page's, not the best of any page shown once.
+- **Faster on very large properties.** Finding the newest complete Search Console day no longer reads the whole history.
+
 ### Security
 - Non-breaking dependency updates from `npm audit fix` (lockfile only).
 
 ### Changed
+- **Shorter dashboard tabs.** Charts used less often sit in a More section that remembers whether you opened it. Crawl health is now Crawl, Network is Site structure, and agent readiness and answerability moved to AI visibility.
 - **Licence: no third-party contributions.** Section 6 of `LICENSE` no longer says that parts of the Software were contributed by third parties under Apache-2.0: all of it is Houtini's own. Versions 1.1.1 and earlier stay under Apache-2.0, and section 7's conversion to Apache-2.0 is unchanged.
 
 ### Added
 - **Google's AI features, measured.** Every Search Console sync now also stores clicks and impressions from AI Overviews and AI Mode, Lens and image search, and Discover, by date and page (free; Google holds AI data from 18 May 2026). The AI visibility tab opens with them: the share of web clicks that came through AI, click-through rate inside and outside it, a daily chart, and the pages AI features show most, each with a prompt for Claude. A low click-through finding now says how much of the page's visibility is in AI features and its rate outside them.
-- **Download PDF.** The dashboard's A4 report for the domain on screen, and only that one.
+- **Crawl explorer.** The Crawl tab in the browser works like a desktop crawler: 19 areas (response codes, titles, headings, images, canonicals, links, sitemaps, security...), each with its counts as bars and the pages behind every count, most-clicked first, with a CSV and a prompt for Claude.
+- **Issues grouped into jobs.** Issues & fixes opens on about ten jobs, the most valuable first, each opening to its issues, their fix and every page affected.
+- **Download everything for a domain.** A Download menu gives an Excel workbook with a tab per table, the same tables as CSV files, or the A4 report as a PDF. One domain only, free, from stored data.
+- **The crawler records more of each page.** Every image with its alt text, size attributes and loading; the heading outline; how many titles and descriptions a page has; canonicals in the HTTP header; tags that ended up outside the head; meta refresh; readability; identical text; forms that send over http. `query_data` reads the images as `page_images`. Crawl again to fill these in.
+- **Eight checks (166 in all):** `multiple-title`, `multiple-meta-description`, `head-tag-in-body`, `canonical-header-conflict`, `meta-refresh-redirect`, `exact-duplicate-content`, `insecure-form`, `placeholder-text`.
+- **Why clicks moved.** The Summary splits a change in clicks into being shown more or less often and being clicked more or less, and says whether rankings moved.
 - **Links: quality, gained and lost.** How many referring domains are worth having, nofollow-only or high-spam, and which were gained or lost, with a prompt to review the lost ones.
 - **Diagnose with Claude.** Each finding copies a prompt holding its evidence, asking for the cause, what was ruled out, the fix and how to check it.
 - **Reports say what made them.** HTML reports (the A4 report and the interactive dashboard export) carry `<meta name="generator" content="SEO Audit Console <version> by Houtini Ltd (https://github.com/houtini-ai/seo-audit)">`, and the A4 PDF's Creator field says the same (Chromium always wrote "Chromium" there). The PDF is updated by appending a standard PDF incremental update, so the pages Chromium printed are untouched; a PDF it can't read safely is left as Chromium wrote it. No new dependency.
