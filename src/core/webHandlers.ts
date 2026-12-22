@@ -12,6 +12,7 @@ import { getPortfolioData, getDomainOverview } from './portfolioData.js';
 import { PortfolioStore, resolveLocation, LOCATION_LABEL, LOCATION_ISO } from './PortfolioStore.js';
 import { targetForProperty } from './portfolioTarget.js';
 import { fetchGoogleNews } from './googleNews.js';
+import { sourcesFor } from './sources/SourceClient.js';
 import { liveJobTypes, runnerAlive, type JobManager, type Job } from './JobManager.js';
 import { submitJob, type JobDeps } from './jobKinds.js';
 import { jobScopeFor } from './paths.js';
@@ -220,13 +221,24 @@ export function buildWebCallHandlers(deps: WebHandlerDeps): WebCallHandlers {
       return { score: r.score, level: r.level };
     },
 
+    // Settings: which services are connected. Keys are reported as set or not, never shown.
+    settings: async () => ({
+      sources: sourcesFor(dataDir()).list(),
+      accounts: { searchConsole: !!deps.jobs?.gsc(), ...deps.apiKeys() },
+    }) as unknown as Record<string, unknown>,
+    set_source_enabled: async (a) => {
+      const c = sourcesFor(dataDir());
+      c.setEnabled(String(a.id ?? ''), a.enabled === true);
+      return { sources: c.list() } as unknown as Record<string, unknown>;
+    },
+
     // Content research: the free source only (Google News RSS). The DataForSEO lookups (related
     // terms, search volume, the news / YouTube SERPs, Google Trends) spend money, so the browser
     // can't reach them: they run from chat, where paid work is quoted first. They used to be here,
     // and any page that could POST to the dashboard could spend the user's DataForSEO credit.
     news_discovery: async (a) => {
       const kw = String(a.keyword ?? '');
-      const g = await fetchGoogleNews(kw, { limit: 20 });
+      const g = await fetchGoogleNews(sourcesFor(dataDir()), kw, { limit: 20 });
       return { articles: g.articles.map(x => ({ ...x, via: 'google-news' })) } as unknown as Record<string, unknown>;
     },
   };

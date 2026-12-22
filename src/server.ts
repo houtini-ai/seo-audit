@@ -82,6 +82,7 @@ import { LinkIntersect } from './core/LinkIntersect.js';
 import { MajesticClient } from './core/MajesticClient.js';
 import { fetchGoogleNews } from './core/googleNews.js';
 import { WikidataClient } from './core/WikidataClient.js';
+import { sourcesFor } from './core/sources/SourceClient.js';
 import { Entities } from './core/Entities.js';
 import { JobManager, corruptionHint, jobsDbPath, jobRunnerModeFromEnv, liveJobTypes, type Job } from './core/JobManager.js';
 import { submitJob, type JobKindName, type JobArgsByKind, type JobDeps } from './core/jobKinds.js';
@@ -374,7 +375,7 @@ export function createServer(): { server: McpServer; run: () => Promise<void> } 
   const majestic = majesticKey ? new MajesticClient(majesticKey, path.join(dataDir(), 'majestic-cache.db'), majesticCacheDays) : null;
   // Backlinks after Majestic, so pull_backlinks can enrich per-URL pages with Trust Flow.
   const backlinks = dfs ? new Backlinks(dfs, dataDir(), majestic) : null;
-  const entities = new Entities(new WikidataClient(path.join(dataDir(), 'wikidata-cache.db')), dataDir());
+  const entities = new Entities(new WikidataClient(sourcesFor(dataDir())), dataDir());
   // CrUX (#55): field Core Web Vitals. Free Google API key (CRUX_API_KEY), read placeholder-safe.
   const cruxKey = cruxApiKey();
   const cruxSync = cruxKey ? new CruxSync(cruxKey, dataDir()) : null;
@@ -1451,7 +1452,7 @@ Ask the user in chat whether to ${action} ${prune.siteUrl}, and only if they say
       // Free Google News RSS.
       if (src === 'google' || src === 'both') {
         try {
-          const g = await fetchGoogleNews(keyword, { limit: n });
+          const g = await fetchGoogleNews(sourcesFor(dataDir()), keyword, { limit: n });
           googleCount = g.articles.length;
           for (const a of g.articles) add({ title: a.title, source: a.source, timestamp: a.timestamp, url: a.url, via: 'google-news' });
         } catch (e) { googleError = e instanceof Error ? e.message : 'failed'; }

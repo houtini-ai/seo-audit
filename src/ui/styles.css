@@ -1135,3 +1135,15 @@ select, select.sel, #cannSelect {
 .side-actions .sa-row .sa-btn { padding: 7px 10px; text-align: left; overflow: visible; }
 /* Notes under a tile are sentences: the text face, and never cut short. */
 .metric-card .metric-sub, .sum-tiles .metric-card .metric-sub, .tile-note, .tile-band { font-family: var(--font); white-space: normal; overflow: visible; line-height: 1.4; }
+/* Pages that belong to no domain (Settings), and the settings tables. */
+.app-nav { border-top: 1px solid var(--border-standard); padding-top: 10px; }
+.app-nav a.nav-item { text-decoration: none; }
+.set-state { display: inline-block; padding: 2px 8px; border-radius: var(--radius-pill); font-size: 13px; font-weight: 600; white-space: nowrap; background: var(--bg-surface-hover); color: var(--text-secondary); }
+.set-state.ok { background: var(--accent-bg); color: var(--accent-strong); }
+.set-state.warn { background: var(--intent-warning-bg); color: var(--intent-warning); }
+.domains-view .chart-card td a { color: var(--text-primary); text-decoration-color: var(--text-faint); text-underline-offset: 3px; }
+.domains-view .chart-card .ask-claude { margin-top: 12px; }
+.side-fresh:empty { display: none; }
+.set-error { color: var(--intent-danger); font-size: 14px; }
+.domains-view > .chart-card + .chart-card { margin-top: 16px; }
+@media (max-width: 900px) { .app-nav { border-top: 0; padding-top: 0; } }

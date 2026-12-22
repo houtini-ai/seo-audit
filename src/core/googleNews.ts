@@ -3,7 +3,7 @@
  *  SPDX-License-Identifier: LicenseRef-Houtini-SUL-1.0
  */
 
-import { readCappedText, MAX_HTML_BYTES } from './cappedBody.js';
+import type { SourceClient } from './sources/SourceClient.js';
 import * as cheerio from 'cheerio';
 
 /**
@@ -25,6 +25,7 @@ export interface GoogleNewsArticle {
  * `hl` = interface language, `gl` = country; `ceid` is derived (country:lang).
  */
 export async function fetchGoogleNews(
+  sources: SourceClient,
   keyword: string,
   opts: { hl?: string; gl?: string; limit?: number } = {},
 ): Promise<{ articles: GoogleNewsArticle[]; source: 'google-news-rss' }> {
@@ -33,12 +34,7 @@ export async function fetchGoogleNews(
   const ceid = `${gl}:${hl.split('-')[0]}`;
   const url = `https://news.google.com/rss/search?q=${encodeURIComponent(keyword)}&hl=${encodeURIComponent(hl)}&gl=${encodeURIComponent(gl)}&ceid=${encodeURIComponent(ceid)}`;
 
-  const res = await fetch(url, {
-    headers: { 'user-agent': 'Mozilla/5.0 (compatible; seo-audit-console/1.0; +https://github.com/houtini-ai/seo-audit)' },
-    signal: AbortSignal.timeout(15000),
-  });
-  if (!res.ok) throw new Error(`Google News RSS ${res.status}`);
-  const xml = (await readCappedText(res, MAX_HTML_BYTES)).text;
+  const xml = (await sources.get('google-news', url, 'application/rss+xml')).body;
 
   // RSS is well-formed XML — parse with cheerio in xmlMode (already a dependency).
   const $ = cheerio.load(xml, { xmlMode: true });
