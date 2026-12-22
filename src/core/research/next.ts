@@ -24,7 +24,7 @@ import type { Cell, Column } from './types.js';
  * month it could add, times how sure we are, divided by the hours it takes.
  */
 export type Job = 'Create' | 'Extend' | 'Fill an AI gap' | 'Update' | 'Merge';
-export interface QueueRow { type: Job; what: string; why: string; page: string | null; /** A month; null = no fair estimate. */ clicks: number | null; sure: number; hours: number; evidence: string; from: string; score: number | null }
+export interface QueueRow { type: Job; what: string; /** The subject of a page to create. */ term?: string; /** Every page a merge is about. */ pages?: string[]; why: string; page: string | null; /** A month; null = no fair estimate. */ clicks: number | null; sure: number; hours: number; evidence: string; from: string; score: number | null }
 export interface Queue { rows: QueueRow[]; /** Under one click a month each. */ small: QueueRow[]; waiting: { what: string; needs: string; from: string }[]; left: { page: string; why: string; numbers: string }[]; tested: number; notes: string[] }
 
 const DAYS = 28;
@@ -92,7 +92,7 @@ export async function buildQueue(dataDir: string, siteUrl: string, store: Resear
         const clicks = gain(p.totalImpressions, p.bestPosition, TARGET), many = p.queries.length > 1 ? ` and ${p.queries.length - 1} like it` : '';
         const evidence = `Shown ${short(p.totalImpressions)} times for "${p.headTerm}"${many}, best place ${n1(p.bestPosition)}, ${range}`;
         rows.push(c.state === 'no'
-          ? { type: 'Create', what: `Write a page about "${p.headTerm}"`, why: 'People search for it, you are not on page one, and no passage on your site answers it.', page: null, clicks, sure: 0.4, hours: HOURS.Create, evidence, from: 'Search Console and your crawl' }
+          ? { type: 'Create', what: `Write a page about "${p.headTerm}"`, term: p.headTerm, why: 'People search for it, you are not on page one, and no passage on your site answers it.', page: null, clicks, sure: 0.4, hours: HOURS.Create, evidence, from: 'Search Console and your crawl' }
           : { type: 'Extend', what: `Add a section about "${p.headTerm}"`, why: `Your nearest passage${c.heading ? `, under "${c.heading}",` : ''} only touches on it. A section here comes before a new page.`, page: c.page, clicks, sure: 0.4, hours: HOURS.Extend, evidence, from: 'Search Console and your crawl' });
       }
       // ── Extend: the page is shown, but nothing on it answers the search ──
@@ -135,12 +135,12 @@ export async function buildQueue(dataDir: string, siteUrl: string, store: Resear
         p.queries.push(e.query); p.impressions += e.impressions; // What the split costs: the weaker pages' views, at the stronger page's place.
         p.clicks += e.urls.reduce((s, u) => s + gain(u.impressions, u.position, best), 0);
       }
-      for (const p of pairs.values()) rows.push({ type: 'Merge', what: p.urls.length > 2 ? `Choose one of ${p.urls.length} pages for "${p.queries[0]}"` : `Choose between two pages for "${p.queries[0]}"`, why: `Google splits this search between ${p.urls.map(pathOf).join(' and ')}. Give each its own job, or fold the weaker into the stronger and redirect it.`, page: p.urls[0], clicks: p.clicks, sure: 0.6, hours: HOURS.Merge, evidence: `${p.queries.length > 1 ? `${p.queries.length} searches, shown` : 'Shown'} ${short(p.impressions)} times between them, ${range}`, from: 'Search Console' });
+      for (const p of pairs.values()) rows.push({ type: 'Merge', pages: p.urls, what: p.urls.length > 2 ? `Choose one of ${p.urls.length} pages for "${p.queries[0]}"` : `Choose between two pages for "${p.queries[0]}"`, why: `Google splits this search between ${p.urls.map(pathOf).join(' and ')}. Give each its own job, or fold the weaker into the stronger and redirect it.`, page: p.urls[0], clicks: p.clicks, sure: 0.6, hours: HOURS.Merge, evidence: `${p.queries.length > 1 ? `${p.queries.length} searches, shown` : 'Shown'} ${short(p.impressions)} times between them, ${range}`, from: 'Search Console' });
       for (const f of runSingleCheck(dataDir, siteUrl, 'near-duplicate-content', 40).findings) {
         const e = f.evidence as { duplicateOf: string; similarity: number }, key = [f.urlKey as string, e.duplicateOf].sort().join(' ');
         if (pairs.has(key)) continue;
         pairs.set(key, { urls: [], queries: [], clicks: 0, impressions: 0 });
-        rows.push({ type: 'Merge', what: 'Choose between two pages that say the same', why: `${pathOf(f.urlKey as string)} and ${pathOf(e.duplicateOf)} read almost alike. Fold one into the other and redirect it, or give each its own subject.`, page: f.urlKey as string, clicks: null, sure: 0.4, hours: HOURS.Merge, evidence: `${Math.round(e.similarity * 100)}% alike by meaning`, from: 'Near-duplicate check' });
+        rows.push({ type: 'Merge', pages: [f.urlKey as string, e.duplicateOf], what: 'Choose between two pages that say the same', why: `${pathOf(f.urlKey as string)} and ${pathOf(e.duplicateOf)} read almost alike. Fold one into the other and redirect it, or give each its own subject.`, page: f.urlKey as string, clicks: null, sure: 0.4, hours: HOURS.Merge, evidence: `${Math.round(e.similarity * 100)}% alike by meaning`, from: 'Near-duplicate check' });
       }
       // ── From the paid looks at AI answers ──
       const ai = buildAiSearch(adb.db, end, DAYS, 1)?.surfaces.ai_web, rate = ai && ai.impressions >= 1000 ? ai.clicks / ai.impressions : null;

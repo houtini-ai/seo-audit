@@ -16,7 +16,7 @@ import type Database from 'better-sqlite3';
 const safeJsonLd = (data: unknown): string =>
   JSON.stringify(data, null, 2).replace(/</g, '\\u003C').replace(/>/g, '\\u003E').replace(/&/g, '\\u0026').replace(/'/g, '\\u0027');
 
-const pathOf = (u: string): string => { try { return new URL(u).pathname; } catch { return u || '/'; } };
+export const pathOf = (u: string): string => { try { return new URL(u).pathname; } catch { return u || '/'; } };
 const pathTokens = (u: string): string[] => pathOf(u).toLowerCase().split(/[/\-_.]+/).filter(Boolean);
 function tokenOverlap(a: string, b: string): number {
   const ta = new Set(pathTokens(a)), tb = new Set(pathTokens(b));

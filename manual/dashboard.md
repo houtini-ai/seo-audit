@@ -198,6 +198,13 @@ In the browser dashboard only, under **Research** in the menu. It works for any 
 | Story calendar | What is coming up that a story could be tied to? | Public holidays, shopping dates, UK statistics releases and your busiest months. Free |
 | Competitor coverage | Who has started linking to or writing about my competitors? | DataForSEO backlinks (about $0.03 a competitor) and Google News |
 | Outreach lists | Who do I want to contact, and why? | Rows you saved, with a status and your note. Nothing is sent |
+| Site plan | How should my pages be organised, and which should stay? | Your crawl and Search Console: your pages in sections, now and as proposed, each marked keep, improve, merge, split or decide, with new pages marked create. Free |
+| Links to add | Which of my pages should link to each other, and in which sentence? | Your crawl, free |
+| Topic coverage | What is there to say about a subject, and what have I left out? | Wikidata, Wikipedia headings and your pages. Search volumes are paid and optional |
+| Seasons | When does interest in my subjects rise each year? | Five years of Wikipedia article views, free |
+| Lost pages | Which old pages of mine had value and now fail? | Internet Archive, Search Console and stored backlinks, then your site is asked for each. Free |
+| Filter pages | Which filters of my shop deserve a page of their own? | Product markup, category links, Search Console, and paid search volumes if ticked |
+| Brand check | Can search engines tell who we are? | Your home page markup, the profiles it links to, Wikidata and Search Console. Free |
 | Topic map | What should this site cover? | Your own Search Console data, free |
 | Saved lists | What am I working on? | Keywords you saved |
 
@@ -206,6 +213,8 @@ In the browser dashboard only, under **Research** in the menu. It works for any 
 **Audience.** "More than usual" compares how often a site shows for your topic with 40 ordinary searches such as recipes and weather. The first run in a country buys those 40, and they are kept for 180 days. Under three searches there is no figure. Home pages and podcast feeds are read once, slowly, and never where a site's robots.txt says no. Wikipedia reader paths download a file of about 440 MB once a month, only if you tick them.
 
 **Stories and PR.** Start with What publications cite: it feeds Cited pages to beat, and its writers can be saved to an outreach list. The checks read words, not meaning, so open a page before you tell anyone it is wrong. World news from GDELT is off by default because it often refuses to answer. Alerts are off until you give a webhook address on a stories result. They read your sites and the official newsrooms, not Google News, and need the dashboard or Claude to be running. No outreach message is ever sent from here.
+
+**Site plan.** It proposes how pages should link to each other, not new addresses. Changing an address costs a redirect and some of its links. Sections and their names are worked out on your computer from what the pages say, so move a page if it reads better elsewhere. A page is never proposed only because an encyclopaedia covers the subject: it needs searches behind it.
 
 **Groups.** Two searches go together when at least 3 (or 4) of Google's first 10 results are the same page, and every pair in a group must pass. Pages that rank for more than 40% of a list are left out of that count, unless two searches share half their results. Google hides most result addresses, so pages are matched by address where it is known and by site and title where it is not. A group's page is the one Google already shows for its searches, else one whose title or heading matches, else a new page. A page you choose yourself is kept when you group again.
 
