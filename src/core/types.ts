@@ -27,6 +27,8 @@ export interface FetchOptions {
   replaceHistory?: boolean;
   /** 'generativeAi' = only results from Google's AI features (no query dimension, no position). */
   scope?: 'generativeAi';
+  /** Only rows whose dimension equals the value. */
+  filters?: { dimension: string; expression: string }[];
   fullResync?: boolean; // ignore the incremental resume point and re-pull the whole window
 }
 

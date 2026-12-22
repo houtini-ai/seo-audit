@@ -11,6 +11,7 @@ import { GscClient } from './GscClient.js';
 import { dbPathFor } from './paths.js';
 import { PAGE_TOTALS, pageTotalsRange } from './gscPageTotals.js';
 import { urlKey, hostFormForProperty } from './url-key.js';
+import { syncAppearance } from './gscAppearance.js';
 import { syncSurfaces, type SurfaceSyncResult } from './gscSurfaces.js';
 import type { FetchOptions, GscApiRow } from './types.js';
 
@@ -500,8 +501,10 @@ export class GscSync {
       // The web data is stored: the other surfaces follow, and nothing they do can undo it.
       const surfaces = this.opts.surfaces !== false && wantType === 'web'
         ? await syncSurfaces(db.db, this.gsc, siteUrl, { endDate: options.endDate, retentionStart: gscRetentionStart(), hostForm, signal, update }) : undefined;
+      const appearance = this.opts.surfaces !== false && wantType === 'web'
+        ? await syncAppearance(db.db, this.gsc, siteUrl, { endDate: options.endDate, retentionStart: gscRetentionStart(), signal }) : undefined;
       // startDate / endDate stay the main (incremental) range; the earlier days ride in `backfill`.
-      return result(total, { ...(surfaces ? { surfaces } : {}), ...(backfill ? { backfill: { ...backfill, rowsFetched: backfillRows } } : {}), ...(settled ? { settled } : {}), ...ptResult });
+      return result(total, { ...(surfaces ? { surfaces } : {}), ...(appearance ? { appearance } : {}), ...(backfill ? { backfill: { ...backfill, rowsFetched: backfillRows } } : {}), ...(settled ? { settled } : {}), ...ptResult });
     } finally {
       db.close();
     }

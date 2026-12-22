@@ -4,6 +4,7 @@
  */
 
 import type Database from 'better-sqlite3';
+import { featureName, serpFeature } from './serpFeatures.js';
 
 /**
  * SERP-feature footprint - "how much of my market is being eaten by SERP features?"
@@ -38,35 +39,6 @@ export interface SerpFootprint {
   fetchedAt?: string;
 }
 
-const FEATURE_LABELS: Record<string, string> = {
-  ai_overview: 'AI Overview',
-  featured_snippet: 'Featured snippet',
-  people_also_ask: 'People also ask',
-  local_pack: 'Local pack',
-  shopping: 'Shopping',
-  popular_products: 'Popular products',
-  video: 'Video',
-  images: 'Images',
-  knowledge_graph: 'Knowledge panel',
-  top_stories: 'Top stories',
-  related_searches: 'Related searches',
-  people_also_search: 'People also search for',
-  organic: 'Organic results',
-  paid: 'Paid ads',
-  carousel: 'Carousel',
-  map: 'Map',
-  twitter: 'X (Twitter)',
-  discussions_and_forums: 'Discussions & forums',
-  short_videos: 'Short videos',
-  refine_products: 'Product refinements',
-  found_on_web: 'Found on the web',
-  perspectives: 'Perspectives',
-  product_considerations: 'Product considerations',
-  ai_mode: 'AI Mode',
-};
-
-// Ubiquitous furniture that says nothing about the market - excluded from the chart.
-const NOISE = new Set(['organic', 'related_searches', 'people_also_search', 'paid', 'images']);
 
 export interface SampleKeyword {
   keyword: string;
@@ -89,10 +61,10 @@ export function computeSerpFootprint(target: string, location: string | null, sa
     }
   }
   const features: FootprintRow[] = [...byFeature.entries()]
-    .filter(([f]) => !NOISE.has(f))
+    .filter(([f]) => !serpFeature(f)?.common)
     .map(([f, b]) => ({
       feature: f,
-      label: FEATURE_LABELS[f] ?? f.replace(/_/g, ' '),
+      label: featureName(f),
       keywords: b.keywords,
       volume: Math.round(b.volume),
       volumeSharePct: totVolume ? Math.round((b.volume / totVolume) * 1000) / 10 : 0,

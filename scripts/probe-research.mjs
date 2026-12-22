@@ -55,7 +55,7 @@ const col = (t, k) => t.columns.findIndex(c => c.key === k);
 
 // 1. Every view: quoted, run, and never dearer than quoted.
 const kw = { keyword: 'Running  Shoes' }, dom = { domain: 'https://www.Example.com/shop' };
-const INPUTS = { keyword: { ...kw, siteUrl: site, trends: true }, ideas: { ...kw, siteUrl: site }, questions: kw, serp: { ...kw, links: true, siteUrl: site, depth: '20' }, gap: { domain: 'myshoes.test', rivals: ['rival-a.test', 'www.rival-b.test'], limit: '100' }, domain: { ...dom, links: true }, competitors: dom, pages: dom, topics: { siteUrl: site } };
+const INPUTS = { keyword: { ...kw, siteUrl: site, trends: true }, ideas: { ...kw, siteUrl: site }, questions: kw, serp: { ...kw, links: true, siteUrl: site, depth: '20' }, gap: { domain: 'myshoes.test', rivals: ['rival-a.test', 'www.rival-b.test'], limit: '100' }, domain: { ...dom, links: true }, competitors: dom, pages: dom, topics: { siteUrl: site }, features: { siteUrl: site, limit: '100', read: '10' } };
 const got = {};
 for (const v of VIEWS) {
   const x = got[v.id] = await run(v.id, INPUTS[v.id]);
@@ -126,7 +126,7 @@ ok('no rival ranks: in no group', gapKind(5, ['none', null]) === null);
 // 6. Money.
 {
   const led = ledger();
-  ok('every paid run is in the ledger, closed, with what it cost', led.length === 10 && led.every(l => l.status === 'completed' && l.spent_usd > 0 && l.spent_usd <= l.quoted_usd + 1e-9), led.map(l => [l.note, l.status, l.spent_usd, l.quoted_usd]));
+  ok('every paid run is in the ledger, closed, with what it cost', led.length === 11 && led.every(l => l.status === 'completed' && l.spent_usd > 0 && l.spent_usd <= l.quoted_usd + 1e-9), led.map(l => [l.note, l.status, l.spent_usd, l.quoted_usd]));
   const n = vendor.calls.length, again = await run('ideas', INPUTS.ideas);
   ok('asked before: the saved answer, no price and no call', again.saved?.id === got.ideas.r.id && vendor.calls.length === n);
   const q = await h.research_quote({ view: 'ideas', input: { keyword: 'hats' } });

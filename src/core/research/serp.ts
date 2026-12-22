@@ -4,6 +4,7 @@
  */
 
 import type { DfsResponse } from '../DataForSeoClient.js';
+import { featureEntries, type FeatureEntry } from '../serpFeatures.js';
 import { organicHost } from '../serpHost.js';
 import { parseSerpForRecon } from '../serpRecon.js';
 import { urlKey } from '../url-key.js';
@@ -16,13 +17,15 @@ export interface SerpPage {
   ai: { present: boolean; /** False when Google's sources didn't come back: nothing is known about who is cited. */ read: boolean; /** Google altered this page for automated reading: its sources are real, but another reader may see others. */ repaired: boolean; sources: { host: string | null; /** The source as Google names it ("Semrush"). */ name?: string | null; url: string | null; title: string }[] };
   questions: { question: string; after: string | null }[];
   related: string[];
+  /** What each feature shows. Absent on pages stored before 1.3. */
+  shown?: FeatureEntry[];
 }
 
 export function readSerp(resp: DfsResponse): SerpPage {
   const items: any[] = (resp.tasks?.[0]?.result?.[0]?.items ?? []).filter(Boolean);
   const r = parseSerpForRecon(resp, '');
   const page: SerpPage = {
-    organic: [], features: [], questions: [], related: [],
+    organic: [], features: [], questions: [], related: [], shown: featureEntries(items),
     ai: { present: r.aioPresent, read: r.aioResolved, repaired: r.restoredFromWeb, sources: r.aioReferences.map(x => ({ host: x.domain || null, name: x.shownAs ?? null, url: x.url || null, title: x.title })) },
   };
   /** Site name to site, from the results that show both. A name used by two sites names neither. */
@@ -45,13 +48,6 @@ export function readSerp(resp: DfsResponse): SerpPage {
   for (const s of page.ai.sources) s.host ??= named.get((s.name ?? '').toLowerCase()) ?? null;
   return page;
 }
-
-const FEATURE: Record<string, string> = {
-  ai_overview: 'AI Overview', people_also_ask: 'People also ask', related_searches: 'Related searches', featured_snippet: 'Featured snippet',
-  popular_products: 'Popular products', local_pack: 'Local results', top_stories: 'Top stories', knowledge_graph: 'Knowledge panel', video: 'Videos',
-  short_videos: 'Short videos', images: 'Images', shopping: 'Shopping', paid: 'Ads', discussions_and_forums: 'Discussions and forums', twitter: 'Posts on X',
-};
-export const featureName = (t: string): string => FEATURE[t] ?? (t.charAt(0).toUpperCase() + t.slice(1)).replace(/_/g, ' ');
 
 /**
  * What makes two results the same page. Google mostly hides the address behind a redirect now, so a
