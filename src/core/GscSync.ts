@@ -189,6 +189,19 @@ export function storedSearchTypes(db: Database.Database): string[] {
   return [...types];
 }
 
+/**
+ * Refuse a sync that would delete stored history. The property holds one search type at a time, and
+ * days older than 16 months exist nowhere but here (Google no longer serves them), so replacing them
+ * takes an explicit `replaceHistory`. Rows of another type beside the wanted one are not history of
+ * this property's data but a leftover mix: run() removes those alone.
+ */
+export function assertKeepsHistory(db: Database.Database, options: FetchOptions): void {
+  const want = options.searchType ?? 'web', stored = storedSearchTypes(db);
+  if (options.replaceHistory || !stored.length || stored.includes(want)) return;
+  const from = (db.prepare('SELECT MIN(date) d FROM search_analytics').get() as { d: string | null }).d;
+  throw new Error(`This property holds ${stored.join(' and ')} search history${from ? ` from ${from}` : ''}. Syncing ${want} search would delete it, and Google only keeps the last 16 months, so older days could not be fetched again. Nothing was changed. If the user agrees to lose that history, sync again with replaceHistory: true.`);
+}
+
 export interface GscSyncOptions {
   /** Test seam: free bytes on the data volume, for the storage migration's disk check. */
   freeBytes?: (dir: string) => number;
@@ -208,14 +221,16 @@ export class GscSync {
    *  stored dates, so it states the real range. A different search type still forces the full
    *  window (checking it means scanning the tables); the finished job reports the range used. */
   plannedRange(siteUrl: string, options: FetchOptions): { startDate: string; endDate: string; incremental: boolean; noop?: boolean; dimensions: string[]; segmentsKept?: boolean; backfill?: { startDate: string; endDate: string } } {
+    let refused: Error | null = null;
     let max: { totals: string | null; segments: string | null } = { totals: null, segments: null };
     let min: { totals: string | null; segments: string | null } = { totals: null, segments: null };
     try {
       // A plain read-only handle: two index-backed MAX(date) lookups and nothing else. The tool's
       // reply waits on this, so no schema ensure work (AuditDatabase) and no write lock.
       const db = new Database(dbPathFor(this.dataDir, siteUrl), { readonly: true, fileMustExist: true });
-      try { max = storedMaxDates(db); min = storedMinDates(db); } finally { db.close(); }
+      try { try { assertKeepsHistory(db, options); } catch (e) { refused = e as Error; } max = storedMaxDates(db); min = storedMinDates(db); } finally { db.close(); }
     } catch { /* no DB yet, or one this version never opened */ }
+    if (refused) throw refused;
     const { dimensions, segmentsKept } = syncDimensions(options.dimensions, max);
     const shape = { dimensions, ...(segmentsKept ? { segmentsKept } : {}) };
     if (options.fullResync) return { startDate: options.startDate, endDate: options.endDate, incremental: false, ...shape };
@@ -273,6 +288,12 @@ export class GscSync {
       // per day for the views (refreshLegacyDayShapes after the write). No guard trigger exists yet.
       const legacy = gscStorageState(db.db) !== 'done';
 
+      // Another search type never deletes this history unasked; a leftover mix loses only the other type.
+      assertKeepsHistory(db.db, options);
+      const wantType = options.searchType ?? 'web';
+      if (storedSearchTypes(db.db).length > 1 && storedSearchTypes(db.db).includes(wantType)) {
+        db.db.transaction(() => { for (const t of ['search_analytics', SEGMENTS, PAGE_TOTALS]) db.db.prepare(`DELETE FROM ${t} WHERE COALESCE(search_type, 'web') <> ?`).run(wantType); })();
+      }
       const stored = storedMaxDates(db.db);
       const { dimensions: dims, segmentsKept } = syncDimensions(asked, stored);
       let options2: FetchOptions = { ...options, dimensions: dims };
@@ -314,7 +335,6 @@ export class GscSync {
       // property holds ONE search type at a time. Syncing a different type (e.g. discover over web
       // history) would silently mix/overwrite rows; it wipes both tables instead, in the apply
       // transaction, so a failed fetch destroys nothing.
-      const wantType = options.searchType ?? 'web';
       const storedTypes = storedSearchTypes(db.db);
       const mustWipe = storedTypes.length > 0 && (storedTypes.length > 1 || storedTypes[0] !== wantType);
       /**
@@ -323,17 +343,20 @@ export class GscSync {
        * full-window segment sync replaces that window's segment rows, so a day never holds two
        * segment shapes) or 'upsert' (merge, e.g. a first sync or a totals fullResync).
        */
+      // Only days Google still serves, or that this fetch returned, are ever replaced: a stored day that
+      // has aged out of Google's 16 months exists nowhere else.
+      const still = (stage: string): string => `(date >= '${gscRetentionStart()}' OR date IN (SELECT DISTINCT date FROM ${stage}))`;
       const applyStaged = db.db.transaction((mode: 'wipe' | 'lag' | 'window' | 'upsert', from: string, to: string) => {
         if (mode === 'wipe') db.db.exec(`DELETE FROM search_analytics; DELETE FROM ${SEGMENTS}; DELETE FROM gsc_day_shape; DELETE FROM ${PAGE_TOTALS};`);
         else if (mode === 'lag') {
-          if (!legacy) db.db.prepare(`DELETE FROM ${table} WHERE date >= ? AND date <= ?`).run(from, to);
+          if (!legacy) db.db.prepare(`DELETE FROM ${table} WHERE date >= ? AND date <= ? AND ${still('sa_stage')}`).run(from, to);
           else {
-            db.db.prepare(`DELETE FROM search_analytics WHERE date >= ? AND date <= ? AND ${ownClass}`).run(from, to);
-            if (segments) db.db.prepare(`DELETE FROM ${SEGMENTS} WHERE date >= ? AND date <= ?`).run(from, to); // a migrated day's segments: one table per day
+            db.db.prepare(`DELETE FROM search_analytics WHERE date >= ? AND date <= ? AND ${ownClass} AND ${still('sa_stage')}`).run(from, to);
+            if (segments) db.db.prepare(`DELETE FROM ${SEGMENTS} WHERE date >= ? AND date <= ? AND ${still('sa_stage')}`).run(from, to); // a migrated day's segments: one table per day
           }
         } else if (mode === 'window') {
-          db.db.prepare(`DELETE FROM ${SEGMENTS} WHERE date >= ? AND date <= ?`).run(from, to);
-          if (legacy) db.db.prepare(`DELETE FROM search_analytics WHERE date >= ? AND date <= ? AND ${SEG}`).run(from, to);
+          db.db.prepare(`DELETE FROM ${SEGMENTS} WHERE date >= ? AND date <= ? AND ${still('sa_stage')}`).run(from, to);
+          if (legacy) db.db.prepare(`DELETE FROM search_analytics WHERE date >= ? AND date <= ? AND ${SEG} AND ${still('sa_stage')}`).run(from, to);
         }
         db.db.exec(`INSERT INTO ${table} (${STAGE_COLS}) SELECT ${STAGE_COLS} FROM sa_stage WHERE true
           ON CONFLICT(date, query, page, device, country) DO UPDATE SET clicks = excluded.clicks, impressions = excluded.impressions,
@@ -345,7 +368,7 @@ export class GscSync {
       /** Page totals land like the main rows: 'wipe' (another search type), 'lag' (re-pulled days replaced), else upsert. */
       const applyPt = db.db.transaction((mode: 'wipe' | 'lag' | 'upsert', from: string, to: string) => {
         if (mode === 'wipe') db.db.exec(`DELETE FROM ${PAGE_TOTALS}`);
-        else if (mode === 'lag') db.db.prepare(`DELETE FROM ${PAGE_TOTALS} WHERE date >= ? AND date <= ?`).run(from, to);
+        else if (mode === 'lag') db.db.prepare(`DELETE FROM ${PAGE_TOTALS} WHERE date >= ? AND date <= ? AND ${still('pt_stage')}`).run(from, to);
         db.db.exec(`INSERT INTO ${PAGE_TOTALS} (${PT_COLS}) SELECT ${PT_COLS} FROM pt_stage WHERE true
           ON CONFLICT(date, page) DO UPDATE SET page_key = excluded.page_key, search_type = excluded.search_type,
             clicks = excluded.clicks, impressions = excluded.impressions, ctr = excluded.ctr, position = excluded.position`);

@@ -14,7 +14,7 @@ import { CHECKS } from '../dist/audit/checks.js';
 import { runAudit } from '../dist/audit/engine.js';
 import { gscFreshness } from '../dist/core/gscFreshness.js';
 import { NOT_FOUND_RE, notFoundText } from '../dist/audit/checks-probes.js';
-import { planSiteProbes, runSiteProbes, judgeSoft404, judgeHostVariant, MAX_SITE_PROBES } from '../dist/core/siteProbes.js';
+import { planSiteProbes, runSiteProbes, judgeSoft404, judgeHostVariant, MAX_SITE_PROBES, judgeUrlForm, otherFormsInUse, toggleSlash, upperPath } from '../dist/core/siteProbes.js';
 import { Crawler } from '../dist/core/Crawler.js';
 import { BOT_UA, CHROME_UA } from '../dist/core/userAgents.js';
 
@@ -91,14 +91,15 @@ try {
     const { adb } = fixture('sc-domain:example.test', 'https://www.example.test');
     const n = { i: 0 };
     const { plan, home } = planSiteProbes(adb.db, 'sc-domain:example.test', () => `slug${++n.i}`);
-    check('plan: canonical home from the crawl (www), 5 probes, the busiest section, the most-linked deep page with scheme+host flipped',
-      home === 'https://www.example.test/' && plan.length === MAX_SITE_PROBES && same(plan.map(p => p.url), [
+    check('plan: canonical home from the crawl (www), 7 probes, the busiest section, the most-linked deep page with scheme+host flipped, its slash and upper-case forms',
+      home === 'https://www.example.test/' && plan.length === 7 && same(plan.map(p => p.url), [
         'https://www.example.test/slug1', 'https://www.example.test/blog/slug2', 'http://www.example.test/', 'https://example.test/', 'http://example.test/blog/post-1',
+        'https://www.example.test/blog/post-1/', 'https://www.example.test/BLOG/POST-1',
       ]), JSON.stringify(plan.map(p => p.url)));
     adb.close();
     const { adb: ip } = fixture('http://127.0.0.1:8080/', 'http://127.0.0.1:8080');
     const p2 = planSiteProbes(ip.db, 'http://127.0.0.1:8080/');
-    check('plan: an IP host with a port gets only the two soft-404 probes (no host or scheme twin exists)', same(p2.plan.map(p => p.kind), ['soft404-root', 'soft404-section']) && p2.skipped.length === 3, JSON.stringify(p2));
+    check('plan: an IP host with a port gets the soft-404 and URL-form probes only (no host or scheme twin exists)', same(p2.plan.map(p => p.kind), ['soft404-root', 'soft404-section', 'form-slash', 'form-case']) && p2.skipped.length === 3, JSON.stringify(p2));
     ip.close();
   }
 
@@ -125,6 +126,8 @@ try {
       }
       // Good: unknown -> 404; every twin -> one 301 to https://www.good.test, keeping the path.
       if (orig.protocol === 'http:' || orig.hostname === 'good.test') return send(301, { location: `https://www.good.test${p}` });
+      const norm = p.length > 1 ? p.replace(/\/$/, '').toLowerCase() : p;
+      if (norm !== p && known.includes(norm)) return send(301, { location: `https://www.good.test${norm}` });
       return known.includes(p) ? page(p) : send(404, {}, 'nope');
     });
     await new Promise(r => server.listen(0, '127.0.0.1', r));
@@ -135,8 +138,9 @@ try {
       const bad = fixture('sc-domain:bad.test', 'https://www.bad.test');
       check('not collected before any site probe (both checks)', /not collected/.test(noteOf(bad.adb.db, 'soft-404-handling') ?? '') && /not collected/.test(noteOf(bad.adb.db, 'host-variant-split') ?? ''));
       const sum = await runSiteProbes(bad.adb.db, 'sc-domain:bad.test', { crawlId: 'c1', userAgent: BOT_UA, chromeFallback: false, delayMs: 0, fetchImpl });
-      check('bad site: 5 probes stored with the site-probe marker and crawl id; verdicts per kind', sum.probed === 5 && same(rowsOf(bad.adb.db).map(r => `${r.k}:${r.v}:${r.crawl_id}`), [
+      check('bad site: 7 probes stored with the site-probe marker and crawl id; verdicts per kind', sum.probed === 7 && same(rowsOf(bad.adb.db).map(r => `${r.k}:${r.v}:${r.crawl_id}`), [
         'soft404-root:serves-200:c1', 'soft404-section:redirects-to-home:c1', 'host-home-scheme:temporary-redirect:c1', 'host-home-host:serves-200:c1', 'host-deep:redirect-chain:c1',
+        'form-slash:wrong-target:c1', 'form-case:serves-200:c1',
       ]), JSON.stringify(rowsOf(bad.adb.db)));
       check('the probes went out under the crawler UA', lastUa === BOT_UA, String(lastUa));
       const s4 = runCheck(bad.adb.db, 'soft-404-handling');
@@ -159,12 +163,12 @@ try {
       await runSiteProbes(bad.adb.db, 'sc-domain:bad.test', { crawlId: 'c2', userAgent: BOT_UA, preferChrome: true, delayMs: 0, fetchImpl });
       check('a re-run as Chrome (the crawl switched) sends Chrome\'s UA', lastUa === CHROME_UA, String(lastUa));
       const n = (sql) => bad.adb.db.prepare(sql).get().n;
-      check('a re-run replaces the previous crawl\'s site probes; the probe_urls row stays', n(`SELECT COUNT(*) n FROM probes WHERE source='site-probe'`) === 5 && n(`SELECT COUNT(*) n FROM probes WHERE crawl_id='c1'`) === 0 && n(`SELECT COUNT(*) n FROM probes WHERE source IS NULL`) === 1);
+      check('a re-run replaces the previous crawl\'s site probes; the probe_urls row stays', n(`SELECT COUNT(*) n FROM probes WHERE source='site-probe'`) === 7 && n(`SELECT COUNT(*) n FROM probes WHERE crawl_id='c1'`) === 0 && n(`SELECT COUNT(*) n FROM probes WHERE source IS NULL`) === 1);
       bad.adb.close();
 
       const good = fixture('sc-domain:good.test', 'https://www.good.test');
       await runSiteProbes(good.adb.db, 'sc-domain:good.test', { crawlId: 'c1', userAgent: BOT_UA, delayMs: 0, fetchImpl });
-      check('good site: every probe ok', rowsOf(good.adb.db).length === 5 && rowsOf(good.adb.db).every(r => r.v === 'ok'), JSON.stringify(rowsOf(good.adb.db)));
+      check('good site: every probe ok', rowsOf(good.adb.db).length === 7 && rowsOf(good.adb.db).every(r => r.v === 'ok') && runCheck(good.adb.db, 'url-form-not-redirected').length === 0, JSON.stringify(rowsOf(good.adb.db)));
       const g4 = runCheck(good.adb.db, 'soft-404-handling');
       check('good site: no site-setup finding (the not-found-titled page is still listed); no host-variant findings',
         same(g4.map(f => f.evidence.kind), ['not-found-text']) && runCheck(good.adb.db, 'host-variant-split').length === 0);
@@ -194,6 +198,51 @@ try {
     } finally { server.close(); }
   }
 
+  // ── 4b. URL forms: trailing slash and letter case ─────────────────────────────────────────
+  {
+    const E = 'https://ex.test/guide/';
+    const uf = (o) => judgeUrlForm(result({ url: 'https://ex.test/guide', ...o }), E).verdict;
+    check('judgeUrlForm: one 301 to the exact address ok; 200 serves; 302 temporary; two hops chain; the other slash form wrong; 404 missing',
+      uf({ redirectChain: [{ status: 301 }], finalUrl: E }) === 'ok' && uf({}) === 'serves-200' && uf({ redirectChain: [{ status: 302 }], finalUrl: E }) === 'temporary-redirect'
+      && uf({ redirectChain: [{ status: 301 }, { status: 301 }], finalUrl: E }) === 'redirect-chain' && uf({ redirectChain: [{ status: 301 }], finalUrl: 'https://ex.test/guide' }) === 'wrong-target'
+      && uf({ finalStatus: 404 }) === 'missing' && uf({ rateLimited: true, finalStatus: null }) === 'unknown');
+    check('forms: files and the homepage have no slash form; %xx codes survive upper case',
+      toggleSlash('https://ex.test/a.pdf') === null && toggleSlash('https://ex.test/') === null && toggleSlash('https://ex.test/a/b/') === 'https://ex.test/a/b'
+      && upperPath('https://ex.test/caf%c3%a9/') === 'https://ex.test/CAF%C3%A9/' && upperPath('https://ex.test/123/') === null);
+
+    const { adb } = fixture('sc-domain:ex.test', 'https://ex.test');
+    const db = adb.db, K = (p) => `https://ex.test${p}`;
+    const pg = db.prepare(`INSERT INTO pages (crawl_id,url,url_key,status_code,content_type,is_internal,indexable,inlink_count,title,h1,canonical_url,canonical_key) VALUES ('c1',?,?,200,'text/html',1,1,?,?,?,?,?)`);
+    const add = (p, { inlinks = 1, title = p, canonical = null } = {}) => pg.run(K(p), urlKey(K(p)), inlinks, title, title, canonical && K(canonical), canonical && urlKey(K(canonical)));
+    for (let i = 0; i < 6; i++) add(`/s/${i}/`);
+    add('/linked/'); add('/seen/'); add('/canon', { canonical: '/canon/' });
+    add('/Twin', { title: 'Twin' }); add('/twin', { title: 'Twin' }); add('/p/aB', { title: 'One' }); add('/p/Ab', { title: 'Two' });
+    const ln = db.prepare(`INSERT INTO links (crawl_id,source_url,source_key,target_url,target_key,is_internal,placement) VALUES ('c1',?,?,?,?,1,'body')`);
+    for (const t of ['/linked', '/linked', '/linked/', '/canon/', '/s/0/']) ln.run(K('/'), K('/'), K(t), urlKey(K(t)));
+    db.prepare(`INSERT INTO gsc_page_totals (date,page,page_key,clicks,impressions,position) VALUES ('2026-12-01',?,?,1,500,5),('2026-05-01',?,?,1,900,5)`).run(K('/seen'), K('/seen'), K('/s/1'), K('/s/1'));
+    const used = otherFormsInUse(db);
+    check('addresses in use: the linked and the recently shown form; not the canonical form, nor one last shown long ago',
+      same(used.map(f => [f.url, f.expected, f.links, f.impressions]), [[K('/seen'), K('/seen/'), 0, 500], [K('/linked'), K('/linked/'), 2, 0]]), JSON.stringify(used));
+    const li = runCheck(db, 'internal-links-other-form');
+    check('internal-links-other-form: one finding per address, with the count, never the canonical form', li.length === 1 && li[0].evidence.links === 2 && li[0].evidence.linkedAs === K('/linked') && li[0].evidence.linkedAddress === 'not tested', JSON.stringify(li));
+    const plan = planSiteProbes(db, 'sc-domain:ex.test').plan.filter(p => p.kind.startsWith('form'));
+    check('the plan tests the addresses in use', same(plan.map(p => p.kind), ['form-slash', 'form-case', 'form-seen', 'form-seen']), JSON.stringify(plan));
+    const mixed = runCheck(db, 'trailing-slash-mixed');
+    check('trailing-slash-mixed: one site finding with both counts (a canonical decides a page\'s form)', mixed.length === 1 && mixed[0].evidence.withSlash === 9 && mixed[0].evidence.withoutSlash === 8, JSON.stringify(mixed));
+    const twins = runCheck(db, 'url-form-not-redirected');
+    check('case twins with the same title are one finding on the lower-case page; different pages at case-sensitive IDs are not', twins.length === 1 && twins[0].urlKey === K('/twin'), JSON.stringify(twins));
+    check('and the slash test is reported as not collected before a crawl runs it', /not collected/.test(noteOf(db, 'url-form-not-redirected') ?? ''));
+    // Slash form serves a copy, upper case is a 404 nobody links to, the linked form is a dead end.
+    const fetchImpl = async (url) => { const p = new URL(url).pathname; const st = p.includes('seo-audit-probe') || /[A-Z]/.test(p) || p === '/linked' ? 404 : 200;
+      return new Response(st === 200 ? '<title>x</title>' : 'no', { status: st, headers: { 'content-type': 'text/html' } }); };
+    await runSiteProbes(db, 'sc-domain:ex.test', { crawlId: 'c1', delayMs: 0, chromeFallback: false, fetchImpl });
+    const f = runCheck(db, 'url-form-not-redirected').filter(x => x.urlKey !== K('/twin'));
+    check('live answers: 200 copies and a linked 404 are findings; an unused upper-case 404 is not',
+      same(f.map(x => x.evidence.otherAddresses.map(o => o.verdict).join()).sort(), ['missing', 'serves-200', 'serves-200']) && f.every(x => x.urlKey), JSON.stringify(f.map(x => [x.urlKey, x.evidence.summary])));
+    check('the link finding then says what the address answers', runCheck(db, 'internal-links-other-form')[0]?.evidence.linkedAddress === 'answers 404');
+    adb.close();
+  }
+
   // ── 5. End to end: a crawl of a local server that soft-404s ───────────────────────────────
   {
     const probeUas = [];
@@ -212,7 +261,7 @@ try {
     const dir = tmp('sac-soft404-crawl-');
     try {
       const out = await new Crawler(dir).run(site, { maxPages: 10, delayMs: 0, checkExternal: false }, () => {}, new AbortController().signal);
-      check('crawl -> siteProbes summary: 2 probes (root + /guides/), host twins skipped for an IP:port', out.siteProbes?.probed === 2 && same(out.siteProbes.results.map(x => `${x.kind}:${x.verdict}`), ['soft404-root:serves-200', 'soft404-section:redirects-to-home']), JSON.stringify(out.siteProbes));
+      check('crawl -> siteProbes summary: 4 probes (root, /guides/, the slash and upper-case forms), host twins skipped for an IP:port', out.siteProbes?.probed === 4 && same(out.siteProbes.results.map(x => `${x.kind}:${x.verdict}`), ['soft404-root:serves-200', 'soft404-section:redirects-to-home', 'form-slash:wrong-target', 'form-case:serves-200']), JSON.stringify(out.siteProbes));
       check('crawl -> probes sent with the crawler UA', probeUas.length === 2 && probeUas.every(x => x === BOT_UA), JSON.stringify(probeUas));
       const adb = new AuditDatabase(dbPathFor(dir, site));
       const f = runCheck(adb.db, 'soft-404-handling');

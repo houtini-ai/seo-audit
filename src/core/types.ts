@@ -23,6 +23,8 @@ export interface FetchOptions {
   rowLimit?: number;
   dataState?: string;
   searchType?: string;
+  /** Allow a sync of another search type to delete the stored history of the current one. */
+  replaceHistory?: boolean;
   /** 'generativeAi' = only results from Google's AI features (no query dimension, no position). */
   scope?: 'generativeAi';
   fullResync?: boolean; // ignore the incremental resume point and re-pull the whole window

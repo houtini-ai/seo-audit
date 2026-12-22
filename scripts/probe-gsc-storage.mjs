@@ -327,24 +327,39 @@ async function migrate(file, opts = {}) {
   const seg = await sync(client(), { dimensions: FULL_DIMENSIONS, fullResync: true });
   const segBefore = stat('search_analytics_segments');
   ok(!seg.error && segBefore.n === 120, `a complete segment sync stores 120 segment rows (${segBefore.n})`);
+  // Days Google no longer serves (older than 16 months) exist only here: a full re-pull keeps them.
+  {
+    const d = new AuditDatabase(dbPathFor(dataDir, site));
+    d.db.prepare(`INSERT INTO search_analytics_segments (date,query,page,page_key,device,country,search_type,clicks,impressions,ctr,position) VALUES ('2024-01-15','old','https://partial.test/old','https://partial.test/old','MOBILE','gbr','web',7,70,0.1,3)`).run();
+    d.db.prepare(`INSERT INTO search_analytics (date,query,page,page_key,device,country,search_type,clicks,impressions,ctr,position) VALUES ('2024-01-15','old','https://partial.test/old','https://partial.test/old','','','web',7,70,0.1,3)`).run();
+    d.db.prepare(`INSERT INTO gsc_page_totals (date,page,page_key,search_type,clicks,impressions,ctr,position) VALUES ('2024-01-15','https://partial.test/old','https://partial.test/old','web',9,90,0.1,3)`).run();
+    d.close();
+    const old = (t) => { const x = new AuditDatabase(dbPathFor(dataDir, site)); try { return x.db.prepare(`SELECT COALESCE(SUM(clicks),0) c FROM ${t} WHERE date='2024-01-15'`).get().c; } finally { x.close(); } };
+    const r1 = await sync(client(), { startDate: '2024-01-01', dimensions: FULL_DIMENSIONS, fullResync: true });
+    const r2 = await sync(client(), { startDate: '2024-01-01', fullResync: true });
+    ok(!r1.error && !r2.error && old('search_analytics_segments') === 7 && old('search_analytics') === 7 && old('gsc_page_totals') === 9, `days older than Google keeps survive a full re-sync (${JSON.stringify([r1.error, r2.error, old('search_analytics_segments'), old('search_analytics'), old('gsc_page_totals')])})`);
+    const x = new AuditDatabase(dbPathFor(dataDir, site)); for (const t of ['search_analytics_segments', 'search_analytics', 'gsc_page_totals']) x.db.prepare(`DELETE FROM ${t} WHERE date='2024-01-15'`).run(); x.close();
+  }
   const segFail = await sync(client({ failOnPage: 1 }), { dimensions: FULL_DIMENSIONS, fullResync: true });
   const segAfter = stat('search_analytics_segments');
   ok(segFail.error && segAfter.n === 120 && segAfter.i === segBefore.i, `a segment fullResync failing on page 2 leaves the segment rows untouched (${segAfter.n})`);
 
   const totalsBefore = stat('gsc_rows');
-  const disc = await sync(client({ failOnPage: 1 }), { searchType: 'discover' });
+  const refused = await sync(client(), { searchType: 'image' });
+  ok(/would delete it/.test(String(refused.error?.message ?? refused.error)) && stat('gsc_rows').n === totalsBefore.n, `a sync of another search type is refused, and the web history stays (${refused.error?.message ?? refused.error})`);
+  const disc = await sync(client({ failOnPage: 1 }), { searchType: 'discover', replaceHistory: true });
   const totalsAfter = stat('gsc_rows');
   ok(disc.error && totalsAfter.n === totalsBefore.n && totalsAfter.i === totalsBefore.i && stat('search_analytics_segments').n === 120, `a discover sync failing on page 2 does not wipe the web history (${totalsAfter.n} totals rows)`);
 
   const at = synced();
   const ctl = new AbortController();
-  const cancelled = await sync(client({ abortAfterPage: 0, ctl }), { fullResync: true, searchType: 'discover' }, ctl);
+  const cancelled = await sync(client({ abortAfterPage: 0, ctl }), { fullResync: true, searchType: 'discover', replaceHistory: true }, ctl);
   ok(cancelled.rowsFetched === 0 && cancelled.discarded === 30, `a cancelled sync reports the fetched rows as discarded (${JSON.stringify({ r: cancelled.rowsFetched, d: cancelled.discarded })})`);
   ok(stat('gsc_rows').n === totalsBefore.n && synced() === at, 'a cancelled sync writes nothing and leaves last_synced_at alone');
 
-  const discOk = await sync(client(), { searchType: 'discover' });
+  const discOk = await sync(client(), { searchType: 'discover', replaceHistory: true });
   const d = stat('gsc_rows');
-  ok(!discOk.error && d.n === 120 && d.days === 30, `a complete discover sync replaces the web history whole (${d.n} rows over ${d.days} days)`);
+  ok(!discOk.error && d.n === 120 && d.days === 30, `a complete discover sync the user agreed to replaces the web history whole (${d.n} rows over ${d.days} days)`);
 }
 
 rmSync(dataDir, { recursive: true, force: true });
