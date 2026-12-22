@@ -21,8 +21,8 @@
       <nav class="tabs nav" id="tabs" role="tablist" aria-orientation="vertical">
         <button class="tab-btn nav-item active" data-panel="summary" role="tab" type="button"><svg class="icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="9" rx="1"/><rect x="14" y="3" width="7" height="5" rx="1"/><rect x="14" y="12" width="7" height="9" rx="1"/><rect x="3" y="16" width="7" height="5" rx="1"/></svg><span>Summary</span></button>
         <button class="tab-btn nav-item" data-panel="issues" role="tab" type="button"><svg class="icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg><span>Issues &amp; fixes</span></button>
-        <button class="tab-btn nav-item" data-panel="health" role="tab" type="button"><svg class="icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12h4l3-8 4 16 3-8h4"/></svg><span>Crawl health</span></button>
-        <button class="tab-btn nav-item" data-panel="architecture" role="tab" type="button"><svg class="icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="5" r="2.5"/><circle cx="5" cy="18" r="2.5"/><circle cx="19" cy="18" r="2.5"/><path d="M11 7.2 6.2 15.8M13 7.2l4.8 8.6M7.5 18h9"/></svg><span>Network</span></button>
+        <button class="tab-btn nav-item" data-panel="health" role="tab" type="button"><svg class="icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12h4l3-8 4 16 3-8h4"/></svg><span>Crawl</span></button>
+        <button class="tab-btn nav-item" data-panel="architecture" role="tab" type="button"><svg class="icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="5" r="2.5"/><circle cx="5" cy="18" r="2.5"/><circle cx="19" cy="18" r="2.5"/><path d="M11 7.2 6.2 15.8M13 7.2l4.8 8.6M7.5 18h9"/></svg><span>Site structure</span></button>
         <button class="tab-btn nav-item" data-panel="search" role="tab" type="button"><svg class="icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="3 17 9 11 13 15 21 7"/><polyline points="15 7 21 7 21 13"/></svg><span>Search performance</span></button>
         <button class="tab-btn nav-item" data-panel="opportunities" role="tab" type="button"><svg class="icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.5 10.9c.6.4 1 1.1 1 1.8V16h5v-.3c0-.7.4-1.4 1-1.8A6 6 0 0 0 12 3z"/></svg><span>Opportunities</span></button>
         <button class="tab-btn nav-item" data-panel="links" role="tab" type="button"><svg class="icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7"/><path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7"/></svg><span>Links</span></button>
@@ -44,7 +44,7 @@
             <div class="range" id="range"></div>
           </div>
           <button class="link-btn" id="refreshBtn" type="button" title="Re-read this property's stored data (free)" hidden>Refresh</button>
-          <button class="link-btn" id="pdfBtn" type="button" title="Download an A4 PDF report for this domain only (free)" hidden>Download PDF</button>
+          <details class="dl-menu" id="dlMenu" hidden><summary class="link-btn">Download</summary><div class="dl-list"><button type="button" data-dl="xlsx"><b>Excel workbook</b><span>All data for this domain, a tab per table</span></button><button type="button" data-dl="csv"><b>CSV files</b><span>The same tables, zipped</span></button><button type="button" data-dl="pdf"><b>PDF report</b><span>A4 summary for this domain</span></button></div></details>
           <button class="theme-toggle" id="themeToggle" type="button" aria-label="Toggle light or dark theme" title="Toggle light / dark"></button>
         </div>
       </header>
@@ -110,12 +110,13 @@
       <section class="tab-panel" data-panel="issues" role="tabpanel">
         <div class="chart-card" id="findingsCard">
           <h3>Issues &amp; fixes</h3>
-          <div class="hint">Every issue found in the audit, ranked by impact ÷ effort using real traffic at risk. Switch to <strong>By category</strong> for the recommended fix and real examples. <span data-actions-only>Click Run audit in Actions to populate.</span></div>
+          <div class="hint">The audit as a list of jobs, the most valuable for the effort first. Open one for its issues, and an issue for the fix and the pages it affects.</div>
           <div class="seg" id="issuesToggle" role="tablist" aria-label="Issues view">
-            <button class="seg-btn active" data-view="list" role="tab">Prioritised list</button>
-            <button class="seg-btn" data-view="grouped" role="tab">By category (with fixes)</button>
+            <button class="seg-btn active" data-view="grouped" role="tab">By job</button>
+            <button class="seg-btn" data-view="list" role="tab">Every finding</button>
           </div>
-          <div id="issuesListView">
+          <div id="issuesStale"></div>
+          <div id="issuesListView" style="display:none">
             <p class="sr-only" id="findingsSummary"></p>
             <div id="issuesFocus"></div>
             <div class="sev-chips" id="sevChips" role="group" aria-label="Filter findings by severity"></div>
@@ -124,24 +125,24 @@
               <div id="findingsTable" class="findings-table"></div>
             </div>
           </div>
-          <div id="issuesGroupedView" style="display:none">
-            <div class="recs-controls" id="recsControls"></div>
-            <div id="recs"></div>
+          <div id="issuesGroupedView">
+            <div id="jobs"></div>
           </div>
         </div>
       </section>
 
       <section class="tab-panel" data-panel="health" role="tabpanel">
         <div class="kpis" id="healthKpis"></div>
-        <div class="chart-card" id="healthMixCard">
+        <div class="chart-card cx" id="crawlExplorer" hidden><nav class="cx-rail" id="cxRail" aria-label="Crawl areas"></nav><div class="cx-main" id="cxMain"></div></div>
+        <div class="chart-card" id="healthMixCard" data-cx="static">
           <div class="card-head"><div><h3>Status mix</h3><div class="hint">Response classes across the crawl, and the share that's indexable, canonicalised, redirected or not found.</div></div><span class="src" id="healthMixSrc"></span></div>
           <div id="healthMix"></div>
         </div>
-        <div class="chart-card" id="urlFlowCard">
+        <div class="chart-card" id="urlFlowCard" data-cx="static">
           <div class="card-head"><div><h3>Canonical, redirect and not-found breakdown</h3><div class="hint">Internal URLs that redirect, 404, or point their canonical elsewhere, each with its most-linked example.</div></div></div>
           <div id="urlFlow" class="findings-table"></div>
         </div>
-        <div class="chart-card">
+        <div class="chart-card" data-cx="overview">
           <h3>Crawl overview</h3>
           <div class="hint">The classic crawl diagnostics, from the latest crawl of your site. Counts are internal URLs; bars are the share of crawled pages.</div>
           <div class="sf-grid">
@@ -155,54 +156,54 @@
             <div><h4>Meta descriptions</h4><div id="sfMetas"></div><div class="sf-rule" id="sfMetasRule"></div></div>
           </div>
         </div>
-        <div class="chart-card" id="fieldCwvCard">
+        <div class="chart-card" id="fieldCwvCard" data-cx="speed">
           <div class="card-head"><div><h3>Core Web Vitals - real Chrome users</h3><div class="hint">Chrome UX Report (CrUX) field data for the whole origin: the 75th percentile of real Chrome visits over 28 days, per device, against Google's thresholds (LCP 2.5 s, INP 200 ms, CLS 0.1). The bars are the share of visits that were good, needed improvement or were poor.</div></div><span class="src" id="fieldCwvSrc"></span></div>
           <div id="fieldCwvNote"></div>
           <div id="fieldCwv" class="fcwv-grid"></div>
           <div class="chart chart-fcwv" id="fieldCwvTrend" role="img" aria-label="Field Core Web Vitals p75 per 28-day window, phone and desktop"></div>
           <div class="sum-note" id="fieldCwvTrendNote"></div>
         </div>
-        <div class="chart-card" id="cwvCard" style="display:none">
+        <div class="chart-card" id="cwvCard" data-cx="speed" style="display:none">
           <h3>Core Web Vitals - lab (Lighthouse)</h3>
           <div class="hint">Lab Core Web Vitals from Lighthouse - the lowest-scoring pages first. Pass thresholds: LCP under 2.5s, CLS under 0.1, TBT under 200ms.</div>
           <p class="sr-only" id="cwvSummary"></p>
           <div id="cwvTable" class="findings-table"></div>
         </div>
-        <div class="chart-card" id="sfServerErrorsCard">
+        <div class="chart-card" id="sfServerErrorsCard" data-cx="static">
           <h3>Server errors (5xx)</h3>
           <div class="hint">URLs answering with a server error, most-linked first. These waste crawl budget and drop straight out of the index if they persist.</div>
           <div id="sfServerErrors" class="findings-table"></div>
         </div>
-        <div class="chart-card" id="sfSlowCard">
+        <div class="chart-card" id="sfSlowCard" data-cx="static">
           <h3>Slow pages (over 1 s)</h3>
           <div class="hint">HTML responses that took over a second to arrive during the crawl. A rough TTFB proxy - slow here usually means slow for Googlebot too.</div>
           <div id="sfSlow" class="findings-table"></div>
         </div>
-        <div class="chart-card" id="sfImagesCard">
+        <div class="chart-card" id="sfImagesCard" data-cx="static">
           <h3>Heavy images</h3>
           <div class="hint" id="sfImagesHint">The heaviest images your pages load, from a header-only sample (sizes read from content-length - the bytes are never downloaded). Over 100 KB is worth a compress; over 300 KB is costing you Core Web Vitals.</div>
           <div id="sfImages" class="findings-table"></div>
         </div>
 
-        <div class="chart-card" id="securityCard" style="display:none">
+        <div class="chart-card" id="securityCard" data-cx="security" style="display:none">
           <h3>Security &amp; HTTPS</h3>
           <div class="hint">Share of your crawled pages carrying each response-security header. <span style="color:var(--intent-danger)">Red</span> = largely missing, <span style="color:var(--intent-warning)">amber</span> = partial, <span style="color:var(--intent-success)">green</span> = covered.</div>
           <p class="sr-only" id="securitySummary"></p>
           <div class="chart" id="securityChart" role="img" aria-label="Security header coverage across crawled pages"></div>
         </div>
-        <div class="chart-card" id="redirectsCard" style="display:none">
+        <div class="chart-card" id="redirectsCard" data-cx="static" style="display:none">
           <h3>Redirect chains</h3>
           <div class="hint">Multi-hop redirects captured during the crawl - longest chains first. Each hop is latency and a little lost equity.</div>
           <p class="sr-only" id="redirectsSummary"></p>
           <div id="redirectsTable" class="findings-table"></div>
         </div>
-        <div class="chart-card" id="schemaCard" style="display:none">
+        <div class="chart-card" id="schemaCard" data-cx="schema" style="display:none">
           <h3>Structured-data coverage</h3>
           <div class="hint">The JSON-LD rich-result types across your crawled pages, most common first.</div>
           <p class="sr-only" id="schemaSummary"></p>
           <div class="chart" id="schemaChart" role="img" aria-label="Schema type coverage across crawled pages"></div>
         </div>
-        <div class="chart-card" id="hreflangCard" style="display:none">
+        <div class="chart-card" id="hreflangCard" data-cx="international" style="display:none">
           <h3>Hreflang &amp; international</h3>
           <div class="hint">The languages your pages declare via hreflang, by number of pages.</div>
           <p class="sr-only" id="hreflangSummary"></p>
@@ -211,6 +212,23 @@
       </section>
 
       <section class="tab-panel" data-panel="opportunities" role="tabpanel">
+        <div class="chart-card" id="quickWinsTableCard">
+          <h3>Biggest quick wins - ranked by recoverable clicks</h3>
+          <div class="hint">The highest-opportunity queries, scored by clicks you could recover by closing the CTR gap or reaching page 1. Every row is grounded in real Search Console data.</div>
+          <div id="quickWinsTable" class="findings-table"></div>
+        </div>
+        <div class="chart-card">
+          <h3>Content decay - pages to refresh</h3>
+          <div class="hint">Pages that earned real clicks last period and have since dropped 20%+, ranked by clicks lost (the upside from refreshing the content and checking for lost rankings). Matched <span data-win>28</span>-day windows.</div>
+          <div id="contentDecayTable" class="findings-table"></div>
+        </div>
+        <div class="chart-card">
+          <h3>Keyword cannibalisation - competing URLs</h3>
+          <div class="hint">Queries where 2+ of your URLs compete for the same term (last 90 days). Click a row to see the competing pages and their page types. <span style="color:var(--red)">Cross-type</span> = different page templates compete (e.g. a category page vs an article) - the clearest intent confusion, fix these first. <span style="color:var(--color-status-warning)">Split</span> = Google rotates between your URLs (consolidate into one). <span style="color:var(--text-muted)">Dominant</span> = Google overwhelmingly shows one already (lower urgency).</div>
+          <div id="cannTable"></div>
+        </div>
+        <details class="more-sections" id="moreOpportunities">
+          <summary>More: topic clusters, clicks against position, share of voice, search features</summary>
         <div class="chart-card" id="topicClustersCard" style="display:none">
           <h3>Content architecture - your topic clusters</h3>
           <div class="hint">Your search demand grouped into topic clusters - a pillar topic with its supporting sub-topics. <span style="color:var(--intent-success)">Green</span> = a page ranks page 1, <span style="color:var(--intent-warning)">amber</span> = striking distance, <span style="color:var(--intent-danger)">red</span> = a gap with no covering page. Coverage is the share of the cluster's demand you already win.</div>
@@ -223,10 +241,12 @@
           <div class="hint">Every query plotted by average position (x) and click-through rate (y) against Google's expected-CTR curve (dashed). <span style="color:var(--intent-warning)">Amber</span> = striking distance (page 2, push to page 1); <span style="color:var(--intent-info)">blue</span> = ranks page 1 but under-clicked (rewrite the snippet). Bubble size = impressions.</div>
           <div class="chart" id="quickWinsChart" role="img" aria-label="Quick-wins matrix: CTR versus position"></div>
         </div>
-        <div class="chart-card" id="quickWinsTableCard">
-          <h3>Biggest quick wins - ranked by recoverable clicks</h3>
-          <div class="hint">The highest-opportunity queries, scored by clicks you could recover by closing the CTR gap or reaching page 1. Every row is grounded in real Search Console data.</div>
-          <div id="quickWinsTable" class="findings-table"></div>
+        <div class="chart-card">
+          <h3>Cannibalisation over time - who Google picks</h3>
+          <div class="hint">Pick a contested query to see each competing URL's average position week by week. Lines crossing = Google thrashing between your URLs - the case for consolidating them.</div>
+          <select id="cannSelect" aria-label="Choose a contested query"></select>
+          <p class="sr-only" id="cannSummary"></p>
+          <div class="chart" id="cannChart" role="img" aria-label="Competing URL positions over time for a contested query"></div>
         </div>
         <div class="chart-card" id="marketSizingCard" style="display:none">
           <h3>Market sizing - share of voice by topic</h3>
@@ -240,23 +260,7 @@
           <p class="sr-only" id="serpFeaturesSummary"></p>
           <div class="chart" id="serpFeaturesChart" role="img" aria-label="SERP-feature footprint: volume share per feature, split by page-1 presence"></div>
         </div>
-        <div class="chart-card">
-          <h3>Content decay - pages to refresh</h3>
-          <div class="hint">Pages that earned real clicks last period and have since dropped 20%+, ranked by clicks lost (the upside from refreshing the content and checking for lost rankings). Matched <span data-win>28</span>-day windows.</div>
-          <div id="contentDecayTable" class="findings-table"></div>
-        </div>
-        <div class="chart-card">
-          <h3>Keyword cannibalisation - competing URLs</h3>
-          <div class="hint">Queries where 2+ of your URLs compete for the same term (last 90 days). Click a row to see the competing pages and their page types. <span style="color:var(--red)">Cross-type</span> = different page templates compete (e.g. a category page vs an article) - the clearest intent confusion, fix these first. <span style="color:var(--color-status-warning)">Split</span> = Google rotates between your URLs (consolidate into one). <span style="color:var(--text-muted)">Dominant</span> = Google overwhelmingly shows one already (lower urgency).</div>
-          <div id="cannTable"></div>
-        </div>
-        <div class="chart-card">
-          <h3>Cannibalisation over time - who Google picks</h3>
-          <div class="hint">Pick a contested query to see each competing URL's average position week by week. Lines crossing = Google thrashing between your URLs - the case for consolidating them.</div>
-          <select id="cannSelect" aria-label="Choose a contested query"></select>
-          <p class="sr-only" id="cannSummary"></p>
-          <div class="chart" id="cannChart" role="img" aria-label="Competing URL positions over time for a contested query"></div>
-        </div>
+        </details>
       </section>
 
       <section class="tab-panel" data-panel="search" role="tabpanel">
@@ -276,10 +280,31 @@
             <div id="spPages" class="findings-table"></div>
           </div>
         </div>
+        <div class="chart-card">
+          <h3>Page performance - <span data-win>28</span>d vs prior</h3>
+          <div class="hint">Which pages to update, categorised by trend.</div>
+          <p class="sr-only" id="pagePerfSummary"></p>
+          <div id="pagePerfTable" class="findings-table"></div>
+        </div>
         <div class="chart-card" id="brandedCard">
           <h3>Branded vs non-branded</h3>
           <div class="hint" id="brandedHint">How much of your search demand is people looking for you (brand) vs discovering you (non-brand) - last <span data-win>28</span> days.</div>
           <div id="brandedSplit"></div>
+        </div>
+        <details class="more-sections" id="moreSearch">
+          <summary>More: keyword changes, ranking history, devices and countries, index status</summary>
+        <div class="chart-card">
+          <h3>Top keyword performance - <span data-win>28</span>d vs prior</h3>
+          <div class="hint">Green = improved · red = declined · the signed number is the click change · click a bar for related terms<span id="kwCostHint"></span></div>
+          <p class="sr-only" id="kwSummary"></p>
+          <div class="chart" id="kwChart" role="img" aria-label="Top keyword performance change, current window versus prior"></div>
+          <div id="related" class="related"></div>
+        </div>
+        <div class="chart-card">
+          <h3>Keyword ranking movement - 90d</h3>
+          <div class="hint">Wins &amp; losses: first-seen vs last-seen average position.</div>
+          <p class="sr-only" id="movementSummary"></p>
+          <div id="movementTable" class="findings-table"></div>
         </div>
         <div class="chart-card">
           <h3>Ranking distribution over time</h3>
@@ -300,25 +325,6 @@
           <p class="sr-only" id="rankSummary"></p>
           <div class="chart" id="rankChart" role="img" aria-label="Average position and clicks over time"></div>
         </div>
-        <div class="chart-card">
-          <h3>Top keyword performance - <span data-win>28</span>d vs prior</h3>
-          <div class="hint">Green = improved · red = declined · the signed number is the click change · click a bar for related terms<span id="kwCostHint"></span></div>
-          <p class="sr-only" id="kwSummary"></p>
-          <div class="chart" id="kwChart" role="img" aria-label="Top keyword performance change, current window versus prior"></div>
-          <div id="related" class="related"></div>
-        </div>
-        <div class="chart-card">
-          <h3>Page performance - <span data-win>28</span>d vs prior</h3>
-          <div class="hint">Which pages to update, categorised by trend.</div>
-          <p class="sr-only" id="pagePerfSummary"></p>
-          <div id="pagePerfTable" class="findings-table"></div>
-        </div>
-        <div class="chart-card">
-          <h3>Keyword ranking movement - 90d</h3>
-          <div class="hint">Wins &amp; losses: first-seen vs last-seen average position.</div>
-          <p class="sr-only" id="movementSummary"></p>
-          <div id="movementTable" class="findings-table"></div>
-        </div>
         <div class="chart-card" id="breakdownsCard">
           <h3>Breakdowns</h3>
           <div id="breakdownsEmpty" class="empty-state" style="display:none"></div>
@@ -333,6 +339,7 @@
           <p class="sr-only" id="indexCoverageSummary"></p>
           <div class="chart" id="indexCoverageChart" role="img" aria-label="GSC coverage state distribution"></div>
         </div>
+        </details>
       </section>
 
       <section class="tab-panel" data-panel="architecture" role="tabpanel">
@@ -344,11 +351,19 @@
           <div class="sum-note" id="structureNote"></div>
         </div>
         <div class="chart-card">
+          <h3>Top linked pages - and their status</h3>
+          <div class="hint">Your most internally-linked URLs. A non-200 status near the top means lots of internal links point at a dead or redirected page - a direct equity leak.</div>
+          <p class="sr-only" id="topLinkedSummary"></p>
+          <div id="topLinkedTable" class="findings-table"></div>
+        </div>
+        <div class="chart-card">
           <h3>Where your link equity flows vs where traffic comes from</h3>
           <div class="hint">Internal PageRank share vs organic traffic share, by template. A long blue bar with a short teal one beside it = equity flowing into a dead end.</div>
           <p class="sr-only" id="mismatchSummary"></p>
           <div class="chart" id="mismatchChart" role="img" aria-label="Internal equity share versus organic traffic share by template"></div>
         </div>
+        <details class="more-sections" id="moreArchitecture">
+          <summary>More: link flow between sections, every URL, trapped authority, entities</summary>
         <div class="chart-card" id="linkFlowsCard" style="display:none">
           <h3>Where link equity flows - folder to folder</h3>
           <div class="hint">Internal PageRank moving between site sections through in-content links (each page's equity split across its outgoing body links, summed by section). Wide ribbons into sections that earn little traffic = equity flowing into a dead end; thin ribbons into your money sections = the case for more in-content links.</div>
@@ -361,27 +376,10 @@
           <p class="sr-only" id="scatterSummary"></p>
           <div class="chart" id="scatterChart" role="img" aria-label="Internal PageRank versus impressions scatter by template"></div>
         </div>
-        <div class="chart-card">
-          <h3>Top linked pages - and their status</h3>
-          <div class="hint">Your most internally-linked URLs. A non-200 status near the top means lots of internal links point at a dead or redirected page - a direct equity leak.</div>
-          <p class="sr-only" id="topLinkedSummary"></p>
-          <div id="topLinkedTable" class="findings-table"></div>
-        </div>
         <div class="chart-card" id="trappedCard">
           <h3>Trapped authority - pages the web trusts that you've buried</h3>
           <div class="hint">Pages with real external authority (referring domains) sitting deep in your architecture - click depth 3+ from the homepage via in-content links, or unreachable through the body - so their link equity never reaches your money pages. The fix: link to them from higher up. Ask Claude to pull your backlinks to populate.</div>
           <div id="trappedTable" class="findings-table"></div>
-        </div>
-        <div class="chart-card">
-          <h3>Agent readiness - is your site ready for AI agents?</h3>
-          <div class="hint">How discoverable and usable your site is for AI agents - llms.txt, agents.md, AI-bot rules, MCP server card and more. <span data-actions-only>Click Agent in Actions to populate.</span></div>
-          <div id="agentPanel"></div>
-        </div>
-        <div class="chart-card" id="answerabilityCard" style="display:none">
-          <h3>AI answerability</h3>
-          <div class="hint">Ranking pages scored by whether they carry a dense, extractable answer for their top query (local cross-encoder) - weakest first. A score under 3 means no clear passage an AI can lift. The GEO frontier; no other tool has this.</div>
-          <p class="sr-only" id="answerabilitySummary"></p>
-          <div id="answerabilityTable" class="findings-table"></div>
         </div>
         <div class="chart-card" id="entitiesCard" style="display:none">
           <h3>Entity &amp; topic graph</h3>
@@ -389,12 +387,13 @@
           <p class="sr-only" id="entitiesSummary"></p>
           <div class="chart chart-tall" id="entitiesChart" role="img" aria-label="Entity relationship graph"></div>
         </div>
+        </details>
       </section>
 
       <section class="tab-panel" data-panel="links" role="tabpanel">
         <div id="backlinkProfilePanel"></div>
         <div class="chart-card" id="backlinkTrendCard" hidden>
-          <h3>Referring domains — new vs lost per month</h3>
+          <h3>Referring domains - new and lost per month</h3>
           <div class="hint" id="backlinkTrendHint"></div>
           <div class="chart" id="backlinkTrendChart" role="img" aria-label="New and lost referring domains per month"></div>
         </div>
@@ -417,6 +416,17 @@
         <div class="chart-card">
           <div class="card-head"><div><h3>Readiness and access</h3><div class="hint">Whether AI agents can find and use the site, which AI crawlers robots.txt lets in, and AI Overview presence on the queries content recon checked. From your own probes, free.</div></div></div>
           <div id="aiSignals"></div>
+        </div>
+        <div class="chart-card">
+          <h3>Agent readiness - is your site ready for AI agents?</h3>
+          <div class="hint">How discoverable and usable your site is for AI agents - llms.txt, agents.md, AI-bot rules, MCP server card and more. <span data-actions-only>Click Agent in Actions to populate.</span></div>
+          <div id="agentPanel"></div>
+        </div>
+        <div class="chart-card" id="answerabilityCard" style="display:none">
+          <h3>AI answerability</h3>
+          <div class="hint">Ranking pages scored by whether they carry a dense, extractable answer for their top query (local cross-encoder) - weakest first. A score under 3 means no clear passage an AI can lift. The GEO frontier; no other tool has this.</div>
+          <p class="sr-only" id="answerabilitySummary"></p>
+          <div id="answerabilityTable" class="findings-table"></div>
         </div>
         <div id="aiView"></div>
       </section>

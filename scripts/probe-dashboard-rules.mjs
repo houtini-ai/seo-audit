@@ -265,8 +265,8 @@ console.log('run labels');
 // ── 0.16.2: device / country breakdowns say why they are empty ──
 {
   const r = (o) => breakdownsEmptyReason({ devices: 0, countries: 0, windowStart: '2026-09-18', ...o });
-  ok(/No country\/device data in this window: the last segment sync covered up to 5 Sep\. Run <code>sync_gsc<\/code> with <code>segments:true<\/code> to refresh\./.test(r({ segmentsLastDate: '2026-09-05' }) ?? ''), `segments stopped before the window: says so (${r({ segmentsLastDate: '2026-09-05' })})`);
-  ok(/synced without segments/.test(r({ segmentsLastDate: null }) ?? ''), 'never synced with segments: says how to add them');
+  ok(/^No country or device data for these dates: the last sync of it ran up to 5 Sep\. Refreshing it is free\.$/.test(r({ segmentsLastDate: '2026-09-05' }) ?? ''), `segments stopped before the window: says so (${r({ segmentsLastDate: '2026-09-05' })})`);
+  ok(/^No country or device data: it takes a separate, slower sync \(free\)\.$/.test(r({ segmentsLastDate: null }) ?? ''), 'never synced with segments: says how to add them');
   ok(r({ segmentsLastDate: '2026-10-15', countries: 3 }) === null && r({ segmentsLastDate: '2026-10-15' }) === null, 'rows in the window (or segments reaching it): nothing to explain');
   ok(r({ segmentsLastDate: undefined }) === null, 'an older payload without segmentsLastDate keeps the old behaviour');
 

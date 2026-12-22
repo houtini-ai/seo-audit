@@ -16,6 +16,8 @@ import { TITLE_MAX_CHARS, META_DESC_MAX_CHARS } from '../core/onPageLimits.js';
 import { renderSearchTop, renderHealthTop, renderSideFreshness, drawNetwork, isolatedText, pctChg, SEV_ORDER, SEV_LABEL, type OverviewCtx } from './panels.js';
 import { renderSummary, aiSignalsHtml, repaintAges, type SummaryCtx } from './summary.js';
 import { renderFieldCwv } from './cwv.js';
+import { setupCrawl } from './crawl.js';
+import { renderJobs } from './issues.js';
 import { buildDomainPicker, showDomainsView, showWatchedDomain, setupOverviewTabs, setupActions, repaintDomainViews, type WebBoot } from './shell.js';
 import { clickCta, askChip, askText, askButton, askClaudePrompt, promptTarget, actionTo, actionPhrase, setCtaContext, getCtaMode } from './askClaude.js';
 import { diagnosePrompt, lostLinksPrompt, aiPagePrompt } from '../core/prompts.js';
@@ -199,7 +201,7 @@ function evidenceSummary(ev: Record<string, unknown>): string {
   }
   return Object.entries(ev)
     .filter(([, v]) => v != null && typeof v !== 'object')
-    .slice(0, 3).map(([k, v]) => `${k}: ${v}`).join(', ');
+    .slice(0, 3).map(([k, v]) => `${humanizeKey(k)}: ${v}`).join(', ');
 }
 
 // Human labels for the evidence keys our checks emit (the rest fall back to a camelCase splitter).
@@ -363,37 +365,70 @@ function renderTopicClusters(d: DashboardData): void {
   $('topicClustersSummary').textContent = `${countTxt} Coverage, gaps and funnel per cluster.`;
 }
 
-// Audit-deliverable view: issues grouped by category, each sub-headed with a real example + fix.
-function renderRecommendations(fc: DashboardData['findings']): void {
-  const el = $('recs');
-  if (!fc || !fc.recommendations?.length) { el.innerHTML = `<p class="muted">${fc ? 'The latest audit found nothing to fix.' : clickCta('audit', 'No audit yet.')}</p>`; return; }
-  const exampleRow = (ex: { urlKey: string | null; evidence: Record<string, unknown>; clicks: number; impressions: number }): string => {
-    const fullPath = ex?.urlKey ? (ex.urlKey.replace(/^https?:\/\/[^/]+/, '') || '/') : '';
-    const path = esc(ex?.urlKey ? shortPath(ex.urlKey) : '');
-    const ev = (ex?.evidence ?? {}) as Record<string, unknown>;
-    const detail = esc(evidenceSummary(ev));
-    const traffic = (ex.clicks || ex.impressions) ? `<span class="rec-ex-traf">${fmt(ex.clicks)} clicks · ${fmt(ex.impressions)} impr</span>` : '';
-    const loc = fullPath
-      ? `<a class="rec-url" href="${esc(ex.urlKey || '')}" title="${esc(fullPath)}" target="_blank" rel="noopener">${path}</a>`
-      : (ev.query ? `<span class="rec-q">“${esc(String(ev.query))}”</span>` : '<span class="muted">site-wide</span>');
-    return `<div class="rec-ex">${loc}${detail ? ` <span class="rec-ex-detail">${detail}</span>` : ''}${traffic}</div>`;
-  };
-  el.innerHTML = fc.recommendations.map(cat => {
-    const items = cat.checks.map(c => {
-      const exs = (c.examples?.length ? c.examples : (c.example ? [c.example] : []));
-      const examplesHtml = exs.length
-        ? `<div class="rec-examples"><div class="rec-label">Example${exs.length > 1 ? 's' : ''}</div>${exs.map(exampleRow).join('')}</div>`
-        : '';
-      return accordionItem({
-        summaryHtml: `${sevBadge(c.severity)}<span class="rec-title">${esc(c.title)}</span><span class="rec-count">${c.count}${c.coveragePct != null ? ` · ${c.coveragePct}% of pages` : ''}</span>`,
-        bodyHtml: `<div class="rec-fix"><span class="rec-label">Fix</span> ${esc(c.fix)}</div>${examplesHtml}`,
-      });
-    }).join('');
-    return accordionSection(categoryLabel(cat.category), cat.checks.length, items);
+type FindingRow = NonNullable<DashboardData['findings']>['top'][number];
+/** The findings table. Rows open to the evidence and the fix (wireFindingRows). `issue` false leaves out the issue's name, for a list of one issue. */
+function findingsTableHtml(list: FindingRow[], maxPrio: number, issue = true): string {
+  if (!list.length) return '';
+  const body = list.map((f, i) => {
+    const rec = safeJson(f.recommendation), traf = safeJson(f.traffic_at_risk), ev = safeJson(f.evidence);
+    const pct = Math.max(3, Math.round((f.priority / maxPrio) * 100));
+    const sz = (f.size ?? '').toString();
+    const query = ev.query ? `“${esc(String(ev.query))}”` : '';
+    const chev = `<span class="fi-chev" aria-hidden="true">${icons.chevron}</span>`;
+    const url = f.url_key ? esc(shortPath(f.url_key)) : '<span class="cell-null">site-wide</span>';
+    const lead = issue
+      ? `<td>${sevBadge(f.severity)}</td><td class="fi-issue">${chev}${esc(rec.title || f.check_id)}${query ? ` <span class="fi-q">${query}</span>` : ''}${rec.text ? `<div class="fi-fixline" title="${esc(rec.text)}">${esc(rec.text)}</div>` : ''}</td><td class="url" title="${esc(f.url_key || '')}">${url}</td>`
+      : `<td class="url" title="${esc(f.url_key || '')}">${chev}${url}</td><td class="cx-t" title="${esc(evidenceSummary(ev))}">${esc(evidenceSummary(ev))}</td>`;
+    return `<tr class="fi-row" data-fi="${i}" tabindex="0" role="button" aria-expanded="false">${lead}<td class="num">${fmt(traf.clicks || 0)}</td><td class="num">${fmt(traf.impressions || 0)}</td>` +
+      `<td class="prio"><span class="impact impact-${sz.toLowerCase() || 's'}">${esc(sz || '–')} ${f.impact ?? pct}</span></td></tr>` +
+      `<tr class="fi-detail-row" hidden><td colspan="${issue ? 6 : 5}">${findingDetailHtml(f)}</td></tr>`;
   }).join('');
+  return `<table class="grid-virtual"><thead><tr>${issue ? '<th>Severity</th><th>Issue</th><th>URL</th>' : '<th>URL</th><th>What was found</th>'}<th class="num">Clicks</th><th class="num">Impressions</th><th>Impact</th></tr></thead><tbody>${body}</tbody></table>`;
+}
+function wireFindingRows(el: HTMLElement): void {
+  wireFindingActions(el);
+  el.querySelectorAll<HTMLElement>('.fi-row').forEach(row => {
+    const toggle = (): void => {
+      const det = row.nextElementSibling as HTMLElement | null;
+      if (!det?.classList.contains('fi-detail-row')) return;
+      const open = det.hasAttribute('hidden');
+      det.toggleAttribute('hidden', !open);
+      row.classList.toggle('open', open);
+      row.setAttribute('aria-expanded', String(open));
+    };
+    row.addEventListener('click', toggle);
+    row.addEventListener('keydown', e => { const k = (e as KeyboardEvent).key; if (k === 'Enter' || k === ' ') { e.preventDefault(); toggle(); } });
+  });
+}
 
-  const ctrl = $('recsControls');
-  if (ctrl) accordionControls(ctrl, el);
+const FINDING_CSV_HEAD = ['Issue', 'Severity', 'URL', 'What was found', 'Clicks', 'Impressions', 'Average position', 'Priority', 'Fix'];
+const findingCsvRow = (f: FindingRow): unknown[] => {
+  const rec = safeJson(f.recommendation), t = safeJson(f.traffic_at_risk);
+  return [rec.title ?? f.check_id, SEV_LABEL[f.severity] ?? f.severity, f.url_key ?? '', evidenceSummary(safeJson(f.evidence) as Record<string, unknown>), t.clicks ?? 0, t.impressions ?? 0, t.position ? t.position.toFixed(1) : '', f.priority.toFixed(3), rec.text ?? ''];
+};
+
+/** Opens one check in the jobs view (the Summary's "Do this first"). */
+let openCheck: ((checkId: string) => void) | null = null;
+/** Issues by job, and a note when the site was crawled after the audit ran. */
+function renderIssueJobs(data: DashboardData): void {
+  const el = $('jobs'), fc = data.findings;
+  const crawled = data.freshness?.shownCrawl?.at, audited = fc?.finishedAt;
+  const at = (s: string): number => Date.parse(/[TZ]/.test(s) ? s : `${s.replace(' ', 'T')}Z`);
+  $('issuesStale').innerHTML = crawled && audited && at(crawled) > at(audited)
+    ? `<div class="sum-banner">${clickCta('audit', `The site was crawled ${fmtDate(crawled)}, after this audit (${fmtDate(audited)}). Audit again to bring these up to date, free.`)}</div>` : '';
+  openCheck = null;
+  if (!fc?.byCheck.length) { el.innerHTML = `<p class="muted">${fc ? 'The latest audit found nothing to fix.' : clickCta('audit', 'No audit yet.')}</p>`; return; }
+  const maxPrio = Math.max(...fc.top.map(f => f.priority), 0.0001);
+  openCheck = renderJobs(el, fc, {
+    siteUrl: data.siteUrl, live: !(window as any).__DASH_FIXTURE__ && !__isExport, call: callServer, downloadCsv,
+    table: rows => findingsTableHtml(rows, maxPrio, false), wireTable: wireFindingRows, csvHead: FINDING_CSV_HEAD, csvRow: findingCsvRow,
+  });
+}
+/** Show the jobs or the flat list. */
+function showIssuesView(view: 'grouped' | 'list'): void {
+  $('issuesListView').style.display = view === 'list' ? 'block' : 'none';
+  $('issuesGroupedView').style.display = view === 'grouped' ? 'block' : 'none';
+  document.querySelectorAll<HTMLElement>('#issuesToggle .seg-btn').forEach(b => b.classList.toggle('active', b.dataset.view === view));
 }
 
 // Findings: severity count-chips (click to filter) + a prioritised table with a
@@ -473,44 +508,16 @@ function renderFindings(fc: DashboardData['findings'], _col: ReturnType<typeof p
       const btn = focus.querySelector('button');
       if (btn) btn.onclick = (): void => { check = null; refilter(); };
     }
-    const rowHtml = list.map((f, i) => {
-      const rec = safeJson(f.recommendation), traf = safeJson(f.traffic_at_risk), ev = safeJson(f.evidence);
-      const path = f.url_key ? shortPath(f.url_key) : '-';
-      const pct = Math.max(3, Math.round((f.priority / maxPrio) * 100));
-      const sz = (f.size ?? '').toString();
-      const szClass = 'impact-' + (sz.toLowerCase() || 's');
-      const qLabel = ev.query ? ` <span style="color:var(--text-muted);font-size:12px">“${esc(String(ev.query))}”</span>` : '';
-      return `<tr class="fi-row" data-fi="${i}" tabindex="0" role="button" aria-expanded="false">` +
-        `<td>${sevBadge(f.severity)}</td>` +
-        `<td class="fi-issue"><span class="fi-chev" aria-hidden="true">${icons.chevron}</span>${esc(rec.title || f.check_id)}${qLabel}` +
-        (rec.text ? `<div class="fi-fixline" title="${esc(rec.text)}">${esc(rec.text)}</div>` : '') + `</td>` +
-        `<td class="url" title="${esc(f.url_key || '')}">${f.url_key ? esc(path) : '<span class="cell-null">site-wide</span>'}</td><td class="num">${fmt(traf.clicks || 0)}</td>` +
-        `<td class="num">${fmt(traf.impressions || 0)}</td>` +
-        `<td class="prio"><span class="impact ${szClass}">${esc(sz || '–')} ${f.impact ?? pct}</span></td></tr>` +
-        `<tr class="fi-detail-row" hidden><td colspan="6">${findingDetailHtml(f)}</td></tr>`;
-    });
     const shown = list.length;
     const more = rowsTotal > shown && canQuery && !loadingRows;
     const countLine = loadingRows && !shown ? '<p class="muted">Loading findings...</p>'
       : rowsTotal < 0 ? `<p class="muted fi-count">Showing ${fmt(shown)} from the 50 highest-priority findings. Open the live dashboard for every finding.</p>`
         : `<p class="muted fi-count">Showing ${fmt(shown)} of ${fmt(rowsTotal)} finding${rowsTotal === 1 ? '' : 's'}${filtered() ? ' matching the filter' : ''}, highest impact first.${more ? ` <button type="button" class="link-btn" data-more>Show ${fmt(Math.min(PAGE, rowsTotal - shown))} more (${fmt(rowsTotal - shown)} remaining)</button>` : ''}${loadingRows && shown ? ' Loading...' : ''}</p>`;
-    tableEl.innerHTML = rowHtml.length
-      ? healthBar + `<table class="grid-virtual"><thead><tr><th>Sev</th><th>Issue</th><th>URL</th><th class="num">Clicks</th><th class="num">Impr</th><th>Impact</th></tr></thead><tbody>${rowHtml.join('')}</tbody></table>` + countLine
+    tableEl.innerHTML = shown
+      ? healthBar + findingsTableHtml(list, maxPrio) + countLine
       : healthBar + (loadingRows ? countLine : `<p class="muted">No findings match this filter.</p>`);
     tableEl.querySelector<HTMLButtonElement>('[data-more]')?.addEventListener('click', () => { void fetchRows(shown); });
-    wireFindingActions(tableEl);
-    tableEl.querySelectorAll<HTMLElement>('.fi-row').forEach(row => {
-      const toggle = (): void => {
-        const det = row.nextElementSibling as HTMLElement | null;
-        if (!det || !det.classList.contains('fi-detail-row')) return;
-        const open = det.hasAttribute('hidden');
-        det.toggleAttribute('hidden', !open);
-        row.classList.toggle('open', open);
-        row.setAttribute('aria-expanded', String(open));
-      };
-      row.addEventListener('click', toggle);
-      row.addEventListener('keydown', e => { const k = (e as KeyboardEvent).key; if (k === 'Enter' || k === ' ') { e.preventDefault(); toggle(); } });
-    });
+    wireFindingRows(tableEl);
   };
   // By-area rail: findings per category (whole run), click to scope the table; click again to clear.
   const areaEl = document.getElementById('byArea');
@@ -652,11 +659,12 @@ function render(data: DashboardData): void {
   renderSearchTop(data, octx);
   renderHealthTop(data, octx);
   renderFieldCwv(data, { wrap, col, redacted: octx.redacted });
+  startCrawlExplorer(data.siteUrl);
 
   renderBrandedSplit(data);
   // Audit findings - severity filter chips + prioritised table, then the categorised report
   renderFindings(data.findings, col);
-  renderRecommendations(data.findings);
+  renderIssueJobs(data);
   renderTopicClusters(data);
   buildExportBar(data);
 
@@ -1345,7 +1353,7 @@ function render(data: DashboardData): void {
   const showDev = dv.length >= 2, showCty = ct.length >= 2;
   const setVis = (id: string, on: boolean): void => { const e = document.getElementById(id); if (e) e.style.display = on ? '' : 'none'; };
   const emptyEl = document.getElementById('breakdownsEmpty');
-  if (emptyEl) { emptyEl.innerHTML = why ?? ''; emptyEl.style.display = why ? '' : 'none'; }
+  if (emptyEl) { emptyEl.innerHTML = why ? `${esc(why)} ${askChip(askClaudePrompt.segments(promptTarget(data.siteUrl)))}` : ''; emptyEl.style.display = why ? '' : 'none'; }
   setVis('deviceBlock', !why && showDev); setVis('countryBlock', !why && showCty); setVis('breakdownsCard', !!why || showDev || showCty);
 
   // Make the data tables click-to-sort by any column (the findings list is excluded - its rows come
@@ -1389,9 +1397,8 @@ function summaryCtx(col: ReturnType<typeof palette>): SummaryCtx {
     redacted: document.documentElement.classList.contains('redacted'),
     gotoIssues: (f): void => {
       (document.querySelector('.tab-btn[data-panel="issues"]') as HTMLButtonElement | null)?.click();
-      const list = document.getElementById('issuesListView'), grouped = document.getElementById('issuesGroupedView');
-      if (list && grouped) { list.style.display = 'block'; grouped.style.display = 'none'; }
-      document.querySelectorAll('#issuesToggle .seg-btn').forEach(b => b.classList.toggle('active', (b as HTMLElement).dataset.view === 'list'));
+      if (f.check && openCheck) { showIssuesView('grouped'); openCheck(f.check); return; }
+      showIssuesView('list');
       issuesFilter?.(f);
       document.getElementById('findingsCard')?.scrollIntoView({ block: 'start' });
     },
@@ -1407,9 +1414,12 @@ function renderCrawlOnly(data: DashboardData): void {
   const col = palette();
   renderSummary(data, summaryCtx(col));
   renderFindings(data.findings, col);
-  renderRecommendations(data.findings);
+  renderIssueJobs(data);
   buildExportBar(data);
-  const usable = new Set(['summary', 'issues', 'market', 'ai']);
+  // The explorer reads the crawl itself; the static crawl charts need the full payload.
+  startCrawlExplorer(data.siteUrl);
+  document.querySelectorAll<HTMLElement>('[data-panel="health"] > [data-cx="overview"]').forEach(el => { el.style.display = 'none'; });
+  const usable = new Set(['summary', 'issues', 'market', 'ai', ...(__sacWeb ? ['health'] : [])]);
   document.querySelectorAll<HTMLButtonElement>('.tab-btn').forEach(b => {
     const on = usable.has(b.dataset.panel ?? '');
     b.disabled = !on;
@@ -1519,6 +1529,29 @@ function wireAskClaude(): void {
   });
 }
 
+/** "More" sections stay as the reader left them, and their charts take their size when opened. */
+let moreWired = false;
+function setupMoreSections(resize: () => void): void {
+  if (moreWired) return;
+  moreWired = true;
+  const key = (d: HTMLElement): string => `sac-more-${d.id}`;
+  document.querySelectorAll<HTMLDetailsElement>('details.more-sections[id]').forEach(d => {
+    try { d.open = localStorage.getItem(key(d)) === '1'; } catch { /* storage blocked: closed */ }
+  });
+  document.addEventListener('toggle', ev => { // toggle doesn't bubble; capture sees it
+    const d = ev.target as HTMLElement;
+    if (!d.matches?.('details.more-sections')) return;
+    resize();
+    if (d.id) try { localStorage.setItem(key(d), (d as HTMLDetailsElement).open ? '1' : '0'); } catch { /* not remembered */ }
+  }, true);
+}
+
+/** The Crawl tab's explorer needs a server to read rows from: the browser dashboard only. */
+function startCrawlExplorer(siteUrl: string): void {
+  if (!__sacWeb) return;
+  void setupCrawl({ siteUrl, call: callServer, downloadCsv, shortPath, resizeCharts: () => { for (const w of chartsReg.values()) w.resizeIfVisible(); } });
+}
+
 function setupTabs(): void {
   wireAskClaude();
   const resizeVisible = (): void => { for (const w of chartsReg.values()) w.resizeIfVisible(); };
@@ -1553,19 +1586,15 @@ function setupTabs(): void {
     el.onclick = (): void => target?.click();
   });
 
-  // Issues & fixes: toggle between the prioritised list and the by-category (with fixes) view.
-  const list = $('issuesListView'), grouped = $('issuesGroupedView');
   document.querySelectorAll<HTMLButtonElement>('#issuesToggle .seg-btn').forEach(btn => {
-    btn.onclick = (): void => {
-      const showList = btn.dataset.view === 'list';
-      document.querySelectorAll('#issuesToggle .seg-btn').forEach(b => b.classList.toggle('active', b === btn));
-      list.style.display = showList ? 'block' : 'none';
-      grouped.style.display = showList ? 'none' : 'block';
-    };
+    btn.onclick = (): void => showIssuesView(btn.dataset.view === 'list' ? 'list' : 'grouped');
   });
+  setupMoreSections(resizeVisible);
 }
 
 function buildExportBar(data: DashboardData): void {
+  // The browser has the Download menu, which holds everything these do and more.
+  $('exportCard').hidden = !!__sacWeb;
   const bar = $('exportbar');
   bar.innerHTML = '';
   const mk = (label: string, fn: () => void): void => {
@@ -1579,11 +1608,7 @@ function buildExportBar(data: DashboardData): void {
     // The payload holds the highest-priority findings only: the label says how many rows that is.
     const nTop = data.findings.top.length, nAll = data.findings.total;
     mk(nAll > nTop ? `Findings CSV (top ${fmt(nTop)} of ${fmt(nAll)})` : 'Findings CSV', () => downloadCsv('seo-findings.csv', [
-      ['severity', 'check', 'url', 'clicks', 'impressions', 'position', 'priority', 'fix'],
-      ...data.findings!.top.map(f => {
-        const rec = safeJson(f.recommendation), t = safeJson(f.traffic_at_risk);
-        return [f.severity, f.check_id, f.url_key ?? '', t.clicks ?? 0, t.impressions ?? 0, t.position ? t.position.toFixed(1) : '', f.priority.toFixed(3), rec.text ?? ''];
-      }),
+      FINDING_CSV_HEAD, ...data.findings!.top.map(findingCsvRow),
     ]));
   }
   if (data.topKeywords?.length) {
@@ -1774,10 +1799,11 @@ function renderBacklinkProfile(data: DashboardData): void {
       tbl('<tr><th>Page</th><th class="num">Status</th><th class="num">Ref. domains</th><th class="num">Backlinks</th></tr>',
         bp.brokenPages.map(p => `<tr><td class="url">${esc(p.url)}</td><td class="num">${statusBadge(p.status)}</td><td class="num">${fmtNum(p.referringDomains)}</td><td class="num">${fmtNum(p.backlinks)}</td></tr>`).join(''))
     : `<div class="hint">${bp.pagesTotal ? `No backlinked page answers 4xx/5xx${bp.pagesUnchecked ? ` (${fmtNum(bp.pagesUnchecked)} unchecked)` : ''}.` : 'Not collected.'}</div>`;
-  detail.innerHTML = `<div class="chart-card"><h3>Top referring domains</h3>${rdHtml}</div>
+  detail.innerHTML = `<div class="chart-card"><h3>Referring domains</h3>${rdHtml}</div>
+    <div class="chart-card"><h3>Broken backlinked pages</h3>${brokenHtml}</div>
+    <details class="more-sections" id="moreLinks"><summary>More: anchor text, most-linked pages</summary>
     <div class="chart-card"><h3>Anchor mix</h3>${anHtml}</div>
-    <div class="chart-card"><h3>Most-linked pages</h3><div class="hint">Your pages by referring domains, with the live HTTP status the backlink pull resolved.</div>${pagesHtml}</div>
-    <div class="chart-card"><h3>Broken backlinked pages</h3>${brokenHtml}</div>`;
+    <div class="chart-card"><h3>Most-linked pages</h3><div class="hint">Your pages by referring domains, with the live HTTP status the backlink pull resolved.</div>${pagesHtml}</div></details>`;
 }
 
 // Links tab: render the stored link_prospects, or the DataForSEO upsell / a run-it prompt.
@@ -1943,28 +1969,35 @@ function paintThemeToggle(): void {
   btn.innerHTML = dark ? ICON_SUN : ICON_MOON; // shows the mode you'll switch TO
   btn.setAttribute('aria-pressed', String(dark));
 }
-/** Download PDF: the A4 report for the property on screen, and only that one. Browser dashboard only. */
-function setupPdfButton(): void {
-  const btn = document.getElementById('pdfBtn') as HTMLButtonElement | null;
-  if (!btn || !__sacWeb?.siteUrl) return;
-  btn.hidden = false;
-  btn.onclick = async (): Promise<void> => {
-    btn.disabled = true; btn.textContent = 'Making PDF...';
-    try {
-      const r = await fetch(`/report?siteUrl=${encodeURIComponent(__sacWeb.siteUrl)}`);
-      if (!r.ok) throw new Error(((await r.json().catch(() => null)) as { error?: string } | null)?.error ?? `HTTP ${r.status}`);
-      const name = /filename="([^"]+)"/.exec(r.headers.get('content-disposition') ?? '')?.[1] ?? 'seo-report.pdf';
-      const a = document.createElement('a');
-      a.href = URL.createObjectURL(await r.blob()); a.download = name;
-      document.body.appendChild(a); a.click(); a.remove();
-      setTimeout(() => URL.revokeObjectURL(a.href), 60_000);
-      toast(`Downloaded ${name}`, 'ok');
-    } catch (e) { toast(`No PDF: ${e instanceof Error ? e.message : String(e)}`, 'warn'); }
-    finally { btn.disabled = false; btn.textContent = 'Download PDF'; }
-  };
+/** Download menu: the workbook, the CSV files or the PDF, each for the property on screen only. Browser dashboard only. */
+function setupDownloads(): void {
+  const menu = document.getElementById('dlMenu') as HTMLDetailsElement | null;
+  if (!menu || !__sacWeb?.siteUrl) return;
+  const site = encodeURIComponent(__sacWeb.siteUrl);
+  const label = menu.querySelector('summary')!;
+  menu.hidden = false;
+  document.addEventListener('click', ev => { if (!menu.contains(ev.target as Node)) menu.open = false; });
+  menu.addEventListener('keydown', ev => { if (ev.key === 'Escape') { menu.open = false; label.focus(); } });
+  menu.querySelectorAll<HTMLButtonElement>('[data-dl]').forEach(b => {
+    b.onclick = async (): Promise<void> => {
+      const kind = b.dataset.dl!;
+      menu.open = false; menu.classList.add('busy'); label.textContent = 'Preparing...';
+      try {
+        const r = await fetch(kind === 'pdf' ? `/report?siteUrl=${site}` : `/export?siteUrl=${site}&format=${kind}&days=${winDays}`);
+        if (!r.ok) throw new Error(((await r.json().catch(() => null)) as { error?: string } | null)?.error ?? `HTTP ${r.status}`);
+        const name = /filename="([^"]+)"/.exec(r.headers.get('content-disposition') ?? '')?.[1] ?? `seo-data.${kind}`;
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(await r.blob()); a.download = name;
+        document.body.appendChild(a); a.click(); a.remove();
+        setTimeout(() => URL.revokeObjectURL(a.href), 60_000);
+        toast(`Downloaded ${name}`, 'ok');
+      } catch (e) { toast(`Nothing downloaded: ${e instanceof Error ? e.message : String(e)}`, 'warn'); }
+      finally { menu.classList.remove('busy'); label.textContent = 'Download'; }
+    };
+  });
 }
 function setupThemeToggle(): void {
-  setupPdfButton();
+  setupDownloads();
   const btn = document.getElementById('themeToggle');
   if (!btn) return;
   paintThemeToggle();

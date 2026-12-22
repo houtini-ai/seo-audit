@@ -238,7 +238,7 @@ export const redirectChainFix: FixGenerator = (finding, data, options) => {
   }
   return finalUrl && hops.length
     ? { outcome: 'generated', kind: 'redirect', fix: { ...collapseChainRules(finalUrl, hops, options.redirectFormat), chain: hops } }
-    : { outcome: 'stale', reason: 'Redirect chain no longer present in the latest crawl — re-crawl and re-audit.' };
+    : { outcome: 'stale', reason: 'Redirect chain no longer present in the latest crawl - re-crawl and re-audit.' };
 };
 
 // ── redirect-to-non-indexable ────────────────────────────────────────────────────────────────
@@ -293,7 +293,7 @@ export const redirectToNonIndexableFix: FixGenerator = (finding, data, options) 
   }
   const canonical = data.db.prepare('SELECT url, status_code status, indexable FROM pages WHERE url_key = ?').get(canonicalKey) as
     | { url: string; status: number | null; indexable: number | null } | undefined;
-  if (!canonical) return { outcome: 'stale', reason: `Canonical page ${canonicalKey} is not in the latest crawl — re-crawl and re-audit.` };
+  if (!canonical) return { outcome: 'stale', reason: `Canonical page ${canonicalKey} is not in the latest crawl - re-crawl and re-audit.` };
   // Only a live, indexable canonical page is a safe destination; anything else repeats the finding one hop on.
   if (canonical.status !== 200 || canonical.indexable !== 1) {
     return { outcome: 'hand-off', reason: `The canonical page ${canonical.url} is itself not a live, indexable page (status ${canonical.status ?? 'unknown'}), so there is no safe page to point the redirect at. Choose the replacement page, or fix the canonical.` };

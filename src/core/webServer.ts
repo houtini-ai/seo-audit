@@ -4,9 +4,14 @@
  */
 
 import type { A4Report } from './reportA4.js';
+import { writeDataExportAsync } from './dataExport.js';
+import { WINDOW_DAYS } from './dashboardData.js';
 import http from 'node:http';
 import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
-import { readdirSync, existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { createReadStream, readdirSync, existsSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { pipeline } from 'node:stream/promises';
 import path from 'node:path';
 import Database from 'better-sqlite3';
 import { PACKAGE_VERSION, pinnedPackage } from './version.js';
@@ -45,6 +50,11 @@ interface RunningServer { server: http.Server | null; port: number; url: string 
 let running: RunningServer | null = null;
 /** Reports being written, by property. */
 const reports = new Map<string, Promise<A4Report | null>>();
+/** Headers of a download named after the domain and today's date. */
+const downloadHeaders = (type: string, bytes: number, domain: string, what: string, ext: string): http.OutgoingHttpHeaders => ({
+  'content-type': type, 'content-length': bytes, 'cache-control': 'no-store',
+  'content-disposition': `attachment; filename="${domain.replace(/[^a-z0-9.-]/gi, '-')}-${what}-${new Date().toISOString().slice(0, 10)}${ext}"`,
+});
 let starting: Promise<{ url: string; port: number }> | null = null;
 
 /** DNS-rebinding / CSRF guard: only ever answer requests addressed to localhost itself.
@@ -238,20 +248,35 @@ export async function startDashboardServer(opts: WebServerOptions): Promise<{ ur
         return json(res, 200, { app: 'seo-audit-dashboard', version: PACKAGE_VERSION, proof: identityProof(opts.dataDir(), nonce) });
       }
 
-      // The A4 report for the property on screen, as a download. It starts a browser and writes a file,
-      // so another site's page may not trigger it (an <img src> to this address would).
-      if (req.method === 'GET' && route === '/report') {
+      // The A4 report, or all the data, for the property on screen, as a download. Both write a file (and
+      // the report starts a browser), so another site's page may not trigger them (an <img src> would).
+      if (req.method === 'GET' && (route === '/report' || route === '/export')) {
         const from = req.headers['sec-fetch-site'];
         if (from && from !== 'same-origin' && from !== 'none') return json(res, 403, { error: 'forbidden' });
         const siteUrl = u.searchParams.get('siteUrl') ?? '';
-        if (!opts.report || !listLocalProperties(opts.dataDir()).some(p => p.siteUrl === siteUrl)) return json(res, 404, { error: 'No such property here.' });
+        const { report } = opts;
+        if (!report || !listLocalProperties(opts.dataDir()).some(p => p.siteUrl === siteUrl)) return json(res, 404, { error: 'No such property here.' });
+        const nothing = { error: 'This property holds no data yet: sync or crawl it first.' };
+        if (route === '/export') {
+          const format = u.searchParams.get('format') === 'csv' ? 'csv' : 'xlsx';
+          const days = WINDOW_DAYS.find(d => d === Number(u.searchParams.get('days'))) ?? 28;
+          // Its own folder, gone once sent: a second export can't touch this one, and no copy of the data stays behind.
+          const dir = await mkdtemp(path.join(tmpdir(), 'seo-audit-export-'));
+          try {
+            const x = await writeDataExportAsync(opts.dataDir(), siteUrl, format, days, dir);
+            if (!x) return json(res, 409, nothing);
+            const type = format === 'xlsx' ? 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' : 'application/zip';
+            res.writeHead(200, downloadHeaders(type, statSync(x.file).size, x.domain, 'data', path.extname(x.file)));
+            return await pipeline(createReadStream(x.file), res);
+          } finally { await rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }).catch(() => undefined); }
+        }
         let job = reports.get(siteUrl); // two clicks share one report
-        if (!job) { job = opts.report(siteUrl).finally(() => reports.delete(siteUrl)); reports.set(siteUrl, job); }
+        if (!job) { job = report(siteUrl).finally(() => reports.delete(siteUrl)); reports.set(siteUrl, job); }
         const r = await job;
-        if (!r) return json(res, 409, { error: 'This property holds no data to report on yet: sync or crawl it first.' });
+        if (!r) return json(res, 409, nothing);
         if (!r.pdfFile) return json(res, 503, { error: r.note });
         const pdf = readFileSync(r.pdfFile);
-        res.writeHead(200, { 'content-type': 'application/pdf', 'content-length': pdf.length, 'cache-control': 'no-store', 'content-disposition': `attachment; filename="${r.domain.replace(/[^a-z0-9.-]/gi, '-')}-seo-report-${new Date().toISOString().slice(0, 10)}.pdf"` });
+        res.writeHead(200, downloadHeaders('application/pdf', pdf.length, r.domain, 'seo-report', '.pdf'));
         res.end(pdf);
         return;
       }
@@ -284,6 +309,7 @@ export async function startDashboardServer(opts: WebServerOptions): Promise<{ ur
 
       json(res, 404, { error: 'not found' });
     } catch (e) {
+      if (res.headersSent) { res.destroy(); return; } // a download that broke off part-way
       json(res, 500, { error: e instanceof Error ? e.message : String(e) });
     }
   });

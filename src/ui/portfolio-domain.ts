@@ -319,6 +319,25 @@ export function renderDomainOverview(root: HTMLElement, o: any, opts: { onBack: 
   const rootEl = root.querySelector<HTMLElement>('.pf-domain');
   if (!rootEl) return;
 
+  // Sections with nothing collected are named in one card, with what they give, not drawn empty.
+  const full = data.series.filter(s => !s.partial);
+  const missing = !showMarket ? [] : [
+    { sel: '#pf-positions-chart', on: full.some(s => s.buckets.pos_1_3 !== null), what: 'keyword positions by month' },
+    { sel: '#pf-serpmix-chart', on: !!data.serpMix, what: 'the kinds of result it appears in' },
+    { sel: '#pf-countries-body', on: data.countries.length > 0, what: 'traffic by country' },
+    { sel: '#pf-backlinks-chart', on: full.some(s => s.newReferringMainDomains !== null || s.lostReferringMainDomains !== null || s.referringMainDomains !== null), what: 'linking sites won and lost by month' },
+    { sel: '#pf-top-pages-body', on: data.topPages.traffic.length + data.topPages.links.length > 0, what: 'the pages earning most traffic and links' },
+  ].filter(m => !m.on);
+  for (const m of missing) {
+    const el = rootEl.querySelector<HTMLElement>(m.sel);
+    const half = el?.closest<HTMLElement>('.pf-two-col > div');
+    if (half) half.parentElement!.style.gridTemplateColumns = '1fr';
+    (half ?? el?.closest<HTMLElement>('.pf-card'))?.setAttribute('hidden', '');
+    if (half && !half.parentElement!.querySelector(':scope > div:not([hidden])')) half.closest('.pf-card')?.setAttribute('hidden', '');
+  }
+  if (missing.length) rootEl.querySelector('.pf-wrap')!.insertAdjacentHTML('beforeend', `<section class="pf-card"><div class="pf-section-label">Not collected yet</div>
+    <p class="pf-muted">${esc(missing.map(m => m.what).join(', ').replace(/^./, c => c.toUpperCase()))}. These come from DataForSEO, which charges per request. Claude quotes the price before anything is spent.</p>${askChip(askClaudePrompt.portfolioRefresh())}</section>`);
+
   const clicksCell = (clicks: number | null): string =>
     !isOwned ? '<td class="n" title="watched domain: no Search Console">-</td>' : `<td class="n">${clicks === null ? '-' : fmtNum(clicks)}</td>`;
   const pageCell = (url: string): string => `<a class="pf-url" href="${esc(url)}" target="_blank" rel="noopener" title="${esc(url)}">${esc(pathFromUrl(url))}</a>`;

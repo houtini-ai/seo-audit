@@ -22,9 +22,11 @@ export interface GscFreshness {
  * busy sites without over-trimming a genuinely low-traffic site whose every day is small.
  */
 export function gscFreshness(db: Database.Database): GscFreshness {
-  const rows = db
-    .prepare(`SELECT date, SUM(impressions) i FROM gsc_rows WHERE date IS NOT NULL GROUP BY date ORDER BY date`)
-    .all() as { date: string; i: number }[];
+  // Newest days only: the rules below look back about 30, and summing every day held took 3 seconds
+  // on a 16-million-row property, on every dashboard load and audit.
+  const rows = (db
+    .prepare(`SELECT date, SUM(impressions) i FROM gsc_rows WHERE date IS NOT NULL GROUP BY date ORDER BY date DESC LIMIT 40`)
+    .all() as { date: string; i: number }[]).reverse();
   if (rows.length === 0) return { rawMax: null, effectiveMax: null, trimmedDays: 0 };
   const rawMax = rows[rows.length - 1].date;
 

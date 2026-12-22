@@ -81,6 +81,30 @@ function freshness(d: any): string {
 }
 
 // ── Panel 1: verdict line ─────────────────────────────────────────────────────────────────────
+/**
+ * Why clicks moved, as arithmetic: clicks are times shown x the share who click, so the change splits
+ * exactly between the two. Average position says whether rankings moved with it. Nothing under 5%.
+ */
+function whyMoved(d: any): string {
+  const w = d.clickWindows, s = w?.search;
+  if (!s?.prior || !w.prior || !w.current || !s.prior.impressions || !s.current.impressions) return '';
+  if (Math.abs(w.current - w.prior) / w.prior < 0.05) return '';
+  const rate = (c: number, i: number): number => (c / i) * 100;
+  const now = rate(w.current, s.current.impressions), then = rate(w.prior, s.prior.impressions);
+  // Split evenly over the order the two changed in, so the parts add up to the whole.
+  const shown = (s.current.impressions - s.prior.impressions) * (now + then) / 200;
+  const clicked = (now - then) * (s.current.impressions + s.prior.impressions) / 200;
+  const up = w.current > w.prior;
+  const part = (n: number): string => `<b class="n">${n > 0 ? '+' : '−'}${fmt(Math.abs(Math.round(n)))}</b>`;
+  const byShown = `${part(shown)} from being shown ${shown > 0 ? 'more' : 'less'} often (${fmtCompact(s.prior.impressions)} to ${fmtCompact(s.current.impressions)} impressions)`;
+  const byClicked = `${part(clicked)} from a ${clicked > 0 ? 'higher' : 'lower'} share of people clicking (${then.toFixed(2)}% to ${now.toFixed(2)}%)`;
+  const lead = (up ? shown > clicked : shown < clicked) ? [byShown, byClicked] : [byClicked, byShown];
+  const move = s.current.position != null && s.prior.position != null ? s.prior.position - s.current.position : null;
+  const rank = move == null ? '' : Math.abs(move) < 0.3 ? ` Rankings held at about position <span class="n">${s.current.position.toFixed(1)}</span>.`
+    : ` Average position ${move > 0 ? 'improved' : 'slipped'} from <span class="n">${s.prior.position.toFixed(1)}</span> to <span class="n">${s.current.position.toFixed(1)}</span>.`;
+  return `<p class="verdict-why">Why: ${lead.join(', ')}.${rank}</p>`;
+}
+
 function verdict(d: any): string {
   const sum = d.summary, bs = d.brandedSplit;
   const fc = d.findings;
@@ -100,7 +124,7 @@ function verdict(d: any): string {
   // Open critical issues read as critical, not as a neutral count.
   const cls = (c: typeof v.chips[number]): string => (c.key === 'critical' && !/^0\b/.test(c.label) ? 'vc-crit' : chipCls[c.direction]);
   const chips = v.chips.map(c => `<span class="vchip ${cls(c)}"><span class="n">${esc(c.label)}</span></span>`).join('');
-  return `<p class="verdict-text" title="${esc(v.tooltip)}">${sentence}</p><div class="vchips">${chips}</div>`;
+  return `<div><p class="verdict-text" title="${esc(v.tooltip)}">${sentence}</p>${whyMoved(d)}</div><div class="vchips">${chips}</div>`;
 }
 
 // ── Panel 2: the five tiles ───────────────────────────────────────────────────────────────────
@@ -441,7 +465,9 @@ function drift(d: any, ctx: SummaryCtx): string {
   const dr = d.drift;
   if (!dr || dr.snapshots === 0) return empty(clickCta('crawl', 'No crawl yet.'));
   if (dr.staleness) return `<div class="sum-banner">This comparison isn't current: a newer crawl (${esc(dayLabel(dr.staleness.newestCrawlAt))}) has no snapshot. ${esc(actionTo('audit', 'to snapshot it.'))}</div>`;
-  if (!dr.counts) return empty('Needs two crawls to show change. Crawl again on another day.');
+  const j = dr.sizeJump;
+  const jump = j ? `<div class="sum-banner">The crawl went from <b class="n">${fmt(j.from)}</b> pages (${esc(dayLabel(j.fromAt))}) to <b class="n">${fmt(j.to)}</b> (${esc(dayLabel(j.toAt))}), too different to compare page by page. ${j.to < j.from ? 'If neither crawl was limited or stopped early, pages have dropped out of the site: check the menus and robots.txt first.' : 'The earlier crawl was probably limited or stopped early.'}</div>` : '';
+  if (!dr.counts) return jump || empty('Needs two crawls to show change. Crawl again on another day.');
   const c = dr.counts;
   const rows = [
     { k: 'Pages now erroring', v: c.nowErroring, dot: 'dot-crit' },
@@ -453,7 +479,7 @@ function drift(d: any, ctx: SummaryCtx): string {
   ];
   const top = (dr.top ?? []).slice(0, 3).map((t: any) =>
     `<li><span class="dot dot-${t.severity === 'info' ? 'low' : t.severity}"></span><span class="url" title="${esc(t.urlKey)}">${esc(ctx.shortPath(t.urlKey, 30))}</span><span class="dr-f">${esc(t.kind === 'modified' ? t.fields.join(', ').replace(/_/g, ' ') : t.kind === 'added' ? 'new page' : 'not reached')}</span></li>`).join('');
-  return `<div class="dr-rows">${rows.map(r => `<div class="dr-row"><span class="dot ${r.dot}"></span><span>${r.k}</span><b class="n">${fmt(r.v)}</b></div>`).join('')}</div>` +
+  return `${j && j.to < j.from ? jump : ''}<div class="dr-rows">${rows.map(r => `<div class="dr-row"><span class="dot ${r.dot}"></span><span>${r.k}</span><b class="n">${fmt(r.v)}</b></div>`).join('')}</div>` +
     (top ? `<div class="dr-top-h">Most severe of <span class="n">${fmt(dr.total)}</span> changed</div><ul class="dr-top">${top}</ul>` : '<div class="sum-note">No changes between the two crawls.</div>') +
     `<div class="sum-note">Crawls of ${esc(dayLabel(dr.baselineAt))} and ${esc(dayLabel(dr.currentAt))}. Ask Claude for the full change log.</div>`;
 }
