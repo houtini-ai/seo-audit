@@ -1161,9 +1161,10 @@ Ask the user in chat whether to ${action} ${prune.siteUrl}, and only if they say
         full: z.boolean().optional(),
         // Not discover or googleNews: Google refuses to group those by query, which the stored rows need.
         searchType: z.enum(['web', 'image', 'video']).optional(),
+        replaceHistory: z.boolean().optional().describe('Lets another searchType delete stored history; only if the USER agreed.'),
       },
     },
-    async ({ siteUrl, startDate, endDate, dimensions, segments, full, searchType }) => {
+    async ({ siteUrl, startDate, endDate, dimensions, segments, full, searchType, replaceHistory }) => {
       assertPropertyId(siteUrl);
       const syncer = requireGsc(sync);
       const options: FetchOptions = {
@@ -1172,6 +1173,7 @@ Ask the user in chat whether to ${action} ${prune.siteUrl}, and only if they say
         dimensions: dimensions ?? (segments ? FULL_DIMENSIONS : undefined),
         fullResync: full,
         searchType,
+        ...(replaceHistory ? { replaceHistory } : {}),
       };
       const planned = syncer.plannedRange(siteUrl, options); // before the job can write
       const jobId = startFor(siteUrl, 'sync', { siteUrl, options });
@@ -1226,7 +1228,7 @@ Ask the user in chat whether to ${action} ${prune.siteUrl}, and only if they say
         checkExternal: z.boolean().optional().describe('Check every distinct outbound link target after the crawl (default true). false skips it.'),
         externalCacheDays: z.number().int().min(0).max(90).optional().describe('Reuse outbound-link results younger than this many days (default 7; 0 re-checks everything).'),
         chromeFallback: z.boolean().optional().describe('When a request is bot-blocked (403, 999, a WAF challenge) under the crawler\'s own user agent, retry it once as desktop Chrome; once at least 3 pages have needed it, and they are at least half the pages tried under the bot user agent, the rest of the crawl goes out as Chrome. Default true; always off when userAgent is set.'),
-        siteProbes: z.boolean().optional().describe('End the crawl with at most 5 site probes (two URLs that cannot exist, and the http/https and www/apex twins of the homepage and of the most-linked deep page), read by soft-404-handling and host-variant-split. Default true; false skips them.'),
+        siteProbes: z.boolean().optional().describe('End the crawl with up to 12 site probes (soft 404s, http/www twins, slash and case forms). Default true; false skips them.'),
       },
     },
     async ({ siteUrl, maxPages, maxDepth, maxConcurrency, delayMs, userAgent, excludePatterns, headResources, checkExternal, externalCacheDays, chromeFallback, siteProbes }) => {

@@ -8,17 +8,22 @@ Each release is tagged `vX.Y.Z` on the release commit (tagging lapsed between 0.
 `package.json`, `server.json` (x2) and `mcpb/manifest.json`, retitle `[Unreleased]` here, commit as
 `chore(release): X.Y.Z`, `git tag -a vX.Y.Z -m "X.Y.Z - <headline>"`, push the tag, `npm publish`.
 
-## [Unreleased]
+## [1.2.1] — 2026-12-22
 
 ### Added
 - **Sortable tables.** Click a column heading, or focus it and press Enter, to sort; again to reverse. Where only part of a list is on screen (findings, crawl lists), the server sorts the whole list.
 - **Links tab.** The strongest referring domains come first. Gained and lost links hold up to 500 each, and the strongest domains 250, with a button to show them all.
 - **The Back button steps through the tabs and crawl lists you opened.**
+- **Does the other form of an address redirect?** Every crawl now requests the most-linked page with its trailing slash added or removed and in upper case, plus up to five addresses in the other slash form that Google showed or your own links use. `url-form-not-redirected` reports any that answer 200, chain, redirect temporarily or land elsewhere. (169 checks.)
+- **`internal-links-other-form`**: internal links written with the wrong trailing slash, each one a needless redirect.
+- **`trailing-slash-mixed`**: a site that publishes some pages with the slash and some without.
+- **Phone layout.** The Actions box folds to one line that shows a running job, the domain and the page titles are shown in full, and the open tab scrolls into view.
 
 ### Fixed
 - **Long periods showed a fraction of the clicks.** With less than twice the chosen period stored, the 90-day and longer views fell back to the query rows, which leave out searches Google hides. They now use the complete totals, and leave the comparison out when there is nothing to compare with.
 - **A sync after a long break left a permanent hole.** Syncing 90 days when the last sync was four months ago never fetched the days between. A sync now always resumes where the stored data ends.
 - **Device and country figures compared a part period with a whole one** when their sync ended earlier than the main one. Both periods now end on their last day, and the dashboard and the export say which day that is.
+- **Search Console history is never deleted by a sync.** Google keeps 16 months; this database keeps everything it has stored. A full re-sync with device and country data removed older days Google no longer returns, and syncing image or video search replaced the whole web history. Older days are now always kept, and changing the search type is refused unless `replaceHistory` is set.
 - **An earlier period that isn't stored is shown as empty,** not as 0 clicks and "top performer". The page labels are now "growing" and "falling", and a page with under 10 clicks in both periods gets neither.
 - **The 28-day view could stay a day or more behind** until the next sync.
 - **Pages were called orphans when their links arrived through a redirect or a duplicate address** (Shopify collection links, or after a migration). Those links now count for the page they end at, in internal authority and click depth too.

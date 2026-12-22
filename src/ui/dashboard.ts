@@ -1539,9 +1539,10 @@ function wireAskClaude(): void {
     }
     const cta = el.closest<HTMLElement>('[data-cta-act]');
     if (cta) {
+      document.dispatchEvent(new CustomEvent('sac:open-actions')); // folded away on a phone
       const target = document.querySelector<HTMLButtonElement>(`[data-act="${cta.getAttribute('data-cta-act')}"]`);
       if (target) {
-        target.scrollIntoView({ behavior: 'smooth', block: 'center' });
+          target.scrollIntoView({ behavior: 'smooth', block: 'center' });
         target.classList.add('cta-pulse');
         setTimeout(() => target.classList.remove('cta-pulse'), 1600);
         try { target.focus({ preventScroll: true }); } catch { /* focus is a nicety */ }
@@ -1596,6 +1597,9 @@ function setupTabs(): void {
     btn.onclick = (ev: MouseEvent): void => {
       const panel = btn.dataset.panel;
       document.querySelectorAll('.tab-btn').forEach(b => b.classList.toggle('active', b === btn));
+      // On a phone the tabs are one sideways strip: bring the open one into it (without moving the page).
+      const strip = btn.parentElement;
+      if (strip && strip.scrollWidth > strip.clientWidth) strip.scrollLeft = btn.offsetLeft - strip.offsetLeft - 16;
       document.querySelectorAll<HTMLElement>('.tab-panel').forEach(p => p.classList.toggle('active', p.dataset.panel === panel));
       const title = document.getElementById('pageTitle');
       // The label span only: the button also holds the menu count badge.
