@@ -177,7 +177,7 @@ export async function showResearch(ctx: ResearchCtx): Promise<void> {
     };
     form.innerHTML = `<h2>${esc(v.question)}</h2><form class="sp-form"><div class="sp-grid r-form">${v.fields.map(field).join('')}${siteField(v.needsSite, start.siteUrl ?? '')}${v.free && !v.country ? '' : countryField(start.locationCode)}</div>
       <datalist id="rDomains">${[...new Set([...home.sites.flatMap(x => [x.domain, ...x.competitors]), ...home.watched])].map(d => `<option value="${esc(d)}">`).join('')}</datalist>
-      <div class="sp-foot"><button class="btn-primary">${v.free ? 'Build it' : 'Check the price'}</button><span class="muted">${v.group === 'Stories and PR' && v.free && !v.needsSite ? 'Free.' : v.free ? 'Free: it reads data you already hold.' : 'Nothing is spent until you agree to the price.'}</span></div></form><div class="r-quote" aria-live="polite"></div>`;
+      <div class="sp-foot"><button class="btn-primary">${v.free ? 'Build it' : 'Check the price'}</button><span class="muted">${v.free ? 'Free.' : 'Nothing is spent until you agree to the price.'}</span></div></form><div class="r-quote" aria-live="polite"></div>`;
     const quoteEl = form.querySelector<HTMLElement>('.r-quote')!;
     const read = (): Input => {
       const el = (id: string): HTMLInputElement => form.querySelector<HTMLInputElement>(`#${id}`)!;
@@ -274,11 +274,18 @@ export async function showResearch(ctx: ResearchCtx): Promise<void> {
     return kids(null);
   };
 
+  const MARKS: Record<string, string> = { Keep: 'ok', Improve: 'med', Merge: 'high', Split: 'high', Create: 'info', Decide: 'med' };
+  const outline = (o: NonNullable<Payload['outline']>[number]): string => `<div><h3>${esc(o.label)}</h3>${o.nodes.map(n => {
+    const work = new Map<string, number>(); for (const c of n.children) if (c.mark && c.mark !== 'Keep') work.set(c.mark, (work.get(c.mark) ?? 0) + 1);
+    return `<details><summary><b>${esc(n.label)}</b> <span class="muted">${fmtNum(n.count)}${[...work].map(([m, c]) => `, ${fmtNum(c)} to ${m.toLowerCase()}`).join('')}</span></summary><ul>${n.children.map(c => `<li>${c.mark ? `<span class="r-mark r-m-${MARKS[c.mark] ?? 'ok'}">${esc(c.mark)}</span> ` : ''}${c.url && /^https?:/.test(c.url) ? `<a class="r-link" href="${esc(c.url)}" target="_blank" rel="noopener noreferrer">${esc(c.label)}</a>` : esc(c.label)}</li>`).join('')}</ul></details>`;
+  }).join('')}</div>`;
+
   function drawResult(out: HTMLElement, v: ViewInfo, r: SavedResult & { input: Input; payload: Payload }, again: () => void): void {
     const p = r.payload;
     out.innerHTML = `<div class="r-head"><div><h2>${esc(r.title)}</h2><span class="muted">${esc(home.countries.find(c => c.code === r.input.locationCode)?.label ?? '')}, ${fmtDate(r.createdAt)}${v.free || !r.costUsd ? '' : `, cost $${r.costUsd.toFixed(3)}`}</span></div><div class="r-go">${v.id === 'domain' ? '<button type="button" class="btn" data-watch>Watch this site</button>' : ''}<button type="button" class="btn" data-again>${v.free ? 'Build it again' : 'Get new figures'}</button><button type="button" class="link-btn" data-del>Delete</button></div></div>
       ${p.verdict ? `<p class="r-verdict">${esc(p.verdict)}</p>` : ''}
       <div class="kpis r-facts">${p.facts.map(fact).join('')}</div>${p.charts.map(chart).join('')}
+      ${p.outline?.length ? `<div class="chart-card"><h2>Your site now, and as proposed</h2><div class="hint">Open a group to see its pages. Each has the mark that says what to do with it.</div><div class="r-outline">${p.outline.map(outline).join('')}</div></div>` : ''}
       ${p.tree?.length ? `<div class="chart-card"><h2>People also ask</h2><div class="hint">Each question is under the one Google showed it after.</div><div class="r-tree">${tree(p.tree)}</div></div>` : ''}
       ${p.tables.length ? `<div class="chart-card">${p.tables.length > 1 ? `<div class="r-tabs" role="tablist">${p.tables.map(t => `<button type="button" role="tab" class="r-tab" data-t="${t.id}">${esc(t.label)} <span class="r-tabn">${fmtNum(t.rows.length)}</span></button>`).join('')}</div>` : `<h2>${esc(p.tables[0].label)}</h2>`}<div id="rTable" role="tabpanel"></div></div>` : ''}
       ${v.id === 'stories' ? '<div id="rAlert"></div>' : ''}${p.notes.length ? `<div class="r-notes">${p.notes.map(n => `<p>${esc(n)}</p>`).join('')}</div>` : ''}`;

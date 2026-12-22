@@ -11,6 +11,13 @@ Each release is tagged `vX.Y.Z` on the release commit (tagging lapsed between 0.
 ## [Unreleased]
 
 ### Added
+- **Site plan.** In Research: your pages grouped into sections by what they say, beside how they are grouped now, each page marked keep, improve, merge, split or decide, and each new page marked create. Free.
+- **Links to add.** Sentences you have already written that name another of your pages without linking to it, strongest page first. Free.
+- **Topic coverage.** What a subject is made of, from Wikidata and Wikipedia, against what your pages answer and what people search for. Shows its price first if you want search volumes.
+- **Seasons.** The week interest in a topic rises each year, from up to five years of Wikipedia article views, and the date to be ready. Free.
+- **Lost pages.** Old addresses from the Internet Archive, Search Console and stored backlinks that now fail, with the closest page you have. Free.
+- **Filter pages.** For shops: which filters have the searches and the products to deserve a page, and which to keep out of Google.
+- **Brand check.** Whether your markup, your profiles and Wikidata agree about who you are. Free.
 - **Stories to react to.** In Research: recent stories from sites you name, Google News, and government and statistics newsrooms, ranked by how close they are to your topics and whether people are searching for it more. Free. It can send new ones to your own webhook address, but only if you set that up.
 - **What publications cite.** Reads recent articles from publications you choose and shows which sources they link to, what kind they are, and who writes about your topic. Free.
 - **Cited pages to beat.** Of those sources, which are dead, moved, old, or give figures with no method, and who cites them. Free.
