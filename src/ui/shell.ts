@@ -222,6 +222,7 @@ export function setupActions(siteUrl: string, callServer: CallServer, onAvailabi
   let msg: { text: string; err?: boolean; reload?: boolean } | null = null;
   let busy: string | null = null;
   let timer: ReturnType<typeof setTimeout> | null = null;
+  let open = false; // phones and tablets fold the box away; the wide layout always shows it
   const watching = new Set<string>(); // jobs started or seen live on this page
 
   const paint = (): void => {
@@ -249,7 +250,12 @@ export function setupActions(siteUrl: string, callServer: CallServer, onAvailabi
       </div>`;
     const pastLine = (j: JobRow): string => `<div class="sa-job ${esc(j.state)}" title="${esc(j.error ?? j.note ?? '')}"><span class="sa-dot" aria-hidden="true"></span><span>${esc(JOB_LABEL[j.type] ?? j.type)} ${esc(STATE_LABEL[j.state] ?? j.state)} <span class="sa-when">${esc(ago(j.startedAt))}</span></span>${j.state === 'queued-no-runner' ? cancelBtn(j) : ''}</div>`;
     const gscTitle = 'Search Console credentials are not available where this dashboard runs';
+    box.classList.toggle('open', open);
+    const now = liveJobs[0];
+    const state = now ? `${JOB_LABEL[now.type] ?? now.type} ${STATE_LABEL[now.state] ?? now.state}${now.pct != null ? ` ${now.pct}%` : ''}` : msg?.text ?? 'Audit, crawl, sync';
     box.innerHTML = `<div class="sa-title">Actions</div>
+      <button class="sa-toggle" type="button" data-toggle aria-expanded="${open}" aria-controls="saBody"><b>Actions</b><span class="sa-state">${esc(state)}</span></button>
+      <div class="sa-body" id="saBody">
       ${button('audit', 'Run audit', crawling ? wait : 'Run the checks against the stored data (free)', crawling, 'sa-primary')}
       <div class="sa-row">
         ${button('crawl', 'Crawl', crawling ? wait : 'Crawl the site into the local database (free)', crawling)}
@@ -261,7 +267,8 @@ export function setupActions(siteUrl: string, callServer: CallServer, onAvailabi
       ${msg ? `<div class="sa-msg ${msg.err ? 'err' : ''}">${esc(msg.text)}${msg.reload ? ' <button class="link-btn" type="button" data-reload>Reload</button>' : ''}</div>` : ''}
       ${pastJobs.length ? `<div class="sa-jobs">${pastJobs.map(pastLine).join('')}</div>` : ''}
       ${noGsc ? '<div class="sa-msg">Search Console jobs need its credentials, or the job runner.</div>' : ''}
-      <button type="button" class="sa-hide" data-hide title="Leave this property out of the domain list and the portfolio. Its data is kept, and All domains can show it again.">Hide this property</button>`;
+      <button type="button" class="sa-hide" data-hide title="Leave this property out of the domain list and the portfolio. Its data is kept, and All domains can show it again.">Hide this property</button>
+      </div>`;
   };
 
   const poll = async (): Promise<void> => {
@@ -330,8 +337,10 @@ export function setupActions(siteUrl: string, callServer: CallServer, onAvailabi
     void poll();
   };
 
+  document.addEventListener('sac:open-actions', () => { if (!open) { open = true; paint(); } });
   box.addEventListener('click', ev => {
     const t = ev.target as HTMLElement;
+    if (t.closest('[data-toggle]')) { open = !open; paint(); box.querySelector<HTMLElement>('[data-toggle]')?.focus(); return; }
     const a = t.closest<HTMLButtonElement>('[data-act]');
     if (a && !a.disabled) { void act(a.dataset.act!); return; }
     const c = t.closest<HTMLElement>('[data-cancel]');

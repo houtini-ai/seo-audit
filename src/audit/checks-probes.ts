@@ -11,6 +11,10 @@
  *   - host-variant-split  an http/https or www/apex twin of the homepage or a deep URL answers 200, a
  *                         temporary redirect, a chain, or lands somewhere other than the canonical URL,
  *                         instead of one 301/308 to the canonical host
+ *   - url-form-not-redirected  a page also answers with its trailing slash added or removed, or in upper case,
+ *                         or that form redirects badly; plus pages crawled twice that differ only by case
+ *   - internal-links-other-form  internal links written in the slash form the page doesn't use
+ *   - trailing-slash-mixed  the site publishes some pages with the slash and some without
  *
  * Data: `probes` rows with source = 'site-probe' (written at the end of every crawl since 0.16.0, the
  * latest crawl's only), `pages` (latest crawl). Same contract as checks.ts: a pure read, thresholds
@@ -19,7 +23,7 @@
  */
 import type { CheckContext, CheckDef, RawFinding } from './checks.js';
 import { HTML_CT } from '../core/sql.js';
-import { SITE_PROBE_SOURCE, SOFT404_FAIL, HOST_FAIL } from '../core/siteProbes.js';
+import { SITE_PROBE_SOURCE, SOFT404_FAIL, HOST_FAIL, formFails, otherFormsInUse, preferredUrl, slashMatters } from '../core/siteProbes.js';
 import { equityLookup, equityWeight, EQUITY_RULE, type Equity } from './checks-redirects.js';
 
 const rows = (c: CheckContext, sql: string, ...args: unknown[]): any[] => c.db.prepare(sql).all(...args);
@@ -159,7 +163,106 @@ function hostVariantNote(c: CheckContext): string | null {
   return null;
 }
 
+// ── URL forms: trailing slash and letter case ────────────────────────────────────────────────
+const FORM_NOTE: Record<string, string> = {
+  'serves-200': 'answers 200 without redirecting, so one page has two addresses',
+  'temporary-redirect': 'redirects, but with a temporary status: use 301 or 308',
+  'redirect-chain': 'takes more than one redirect to reach the page: make it one',
+  'wrong-target': 'redirects somewhere other than the page',
+  missing: 'answers 404, so anyone following that address misses the page',
+};
+const FORM_SHORT: Record<string, string> = { ...HOST_SHORT, missing: 'not found' };
+const FORM_LABEL: Record<string, string> = { 'form-slash': 'trailing slash added or removed', 'form-case': 'upper case', 'form-seen': 'other slash form, in use (Google or your own links)' };
+
+function urlFormNotRedirected(c: CheckContext): RawFinding[] {
+  const equity = equityLookup(c);
+  const out: { w: number; f: RawFinding }[] = [];
+  const byPage = new Map<string, any[]>();
+  for (const p of siteProbes(c, 'form-%')) (byPage.get(p.variant_of) ?? byPage.set(p.variant_of, []).get(p.variant_of)!).push(p);
+  const forms = byPage.size ? new Map(otherFormsInUse(c.db).map(f => [f.url, f])) : new Map();
+  const keys = new Map(byPage.size ? rows(c, `SELECT url, url_key, canonical_url, canonical_key FROM pages WHERE status_code = 200 AND url LIKE 'http%'`).map(p => [preferredUrl(p), p.url_key]) : []);
+  for (const [page, probes] of byPage) {
+    const failing = probes.filter(p => formFails(p.variant_type, p.verdict));
+    if (!failing.length) continue;
+    const k = keys.get(page) ?? null, eq = k ? equity(k) : null;
+    const others = failing.map(p => {
+      const used = forms.get(p.url), chain = parseChain(p.redirect_chain);
+      return { address: p.url, tests: FORM_LABEL[p.variant_type] ?? p.variant_type, verdict: p.verdict, firstStatus: p.status, redirects: chain.map(h => `${h.status} ${h.location}`), finalUrl: p.final_url, finalStatus: p.final_status,
+        canonical: p.canonical, impressions90d: used?.impressions ?? 0, internalLinks: used?.links ?? 0 };
+    });
+    out.push({ w: eq ? equityWeight(eq) : 0, f: { urlKey: k, evidence: {
+      summary: others.map(o => `${o.address} (${FORM_SHORT[o.verdict] ?? o.verdict})`).join(', '),
+      page, otherAddresses: others, crawlId: failing[0].crawl_id, probedAt: failing[0].probed_at, ...(eq ? { equity: eq, rule: EQUITY_RULE } : {}),
+      note: others.map(o => `${o.address} ${FORM_NOTE[o.verdict] ?? o.verdict}${o.verdict === 'serves-200' && o.canonical ? ' (it does carry a canonical, which Google treats as a hint)' : ''}`).join('; '),
+    } } });
+  }
+  // Pages the crawl fetched twice, at addresses that differ only by letter case. The same title and text:
+  // an ID in a path can be case-sensitive (/p/aB and /p/Ab are two real pages).
+  for (const g of rows(c, `SELECT GROUP_CONCAT(url_key, ' ') ks, COUNT(*) n FROM pages
+    WHERE status_code = 200 AND indexable = 1 AND ${HTML_CT} AND title IS NOT NULL GROUP BY LOWER(url_key), title, h1, content_hash HAVING n > 1`)) {
+    const ks = String(g.ks).split(' ').sort((a, b) => (a.match(/[A-Z]/g)?.length ?? 0) - (b.match(/[A-Z]/g)?.length ?? 0) || a.localeCompare(b));
+    const eq = equity(ks[0]);
+    out.push({ w: equityWeight(eq), f: { urlKey: ks[0], evidence: { summary: `${ks.join(' and ')} (all answer 200)`, page: ks[0], otherAddresses: ks.slice(1).map(a => ({ address: a, tests: 'letter case', verdict: 'serves-200' })), equity: eq, rule: EQUITY_RULE,
+      note: 'the same page was crawled at addresses that differ only by letter case, and each is indexable' } } });
+  }
+  return out.sort((a, b) => b.w - a.w).map(x => x.f);
+}
+function urlFormNote(c: CheckContext): string | null {
+  const probes = siteProbes(c, 'form-%');
+  if (!probes.length) return 'not collected: the latest crawl did not test the trailing slash or upper-case form of a page. Crawls from 1.2.1 on do. Pages crawled twice that differ only by letter case are still listed.';
+  if (probes.every(p => p.verdict === 'unknown')) return `not collected: the slash and upper-case requests got no usable answer (${probes.map(p => p.error ?? 'no response').join('; ')}).`;
+  return null;
+}
+
+/** Links whose address the redirect checks can't see: both slash forms share one page key. */
+function internalLinksOtherForm(c: CheckContext): RawFinding[] {
+  const verdicts = new Map(siteProbes(c, 'form-%').map(p => [p.url, p]));
+  return otherFormsInUse(c.db).filter(f => f.links > 0).sort((a, b) => b.links - a.links).map(f => {
+    const p = verdicts.get(f.url);
+    const known = p && p.verdict !== 'unknown' ? (parseChain(p.redirect_chain).length ? `redirects (${parseChain(p.redirect_chain).map(h => h.status).join(', ')})` : `answers ${p.final_status}`) : 'not tested';
+    return { urlKey: f.key, evidence: { summary: `${f.links} ${f.links === 1 ? 'link' : 'links'} to ${f.url}`, linkedAs: f.url, pageAddress: f.expected, links: f.links, linkingPages: f.linkingPages, exampleLinkingPage: f.example, linkedAddress: known } };
+  });
+}
+
+/** Share of pages on the minority slash form before it is a finding, and the fewest pages. */
+const SLASH_MIN_SHARE = 0.05, SLASH_MIN_PAGES = 5;
+function trailingSlashMixed(c: CheckContext): RawFinding[] {
+  const withSlash: string[] = [], without: string[] = [];
+  for (const p of rows(c, `SELECT url, url_key, canonical_url, canonical_key FROM pages WHERE status_code = 200 AND indexable = 1 AND ${HTML_CT} AND url LIKE 'http%' AND url NOT LIKE '%?%'`)) {
+    const url = preferredUrl(p), path = new URL(url).pathname;
+    if (slashMatters(path)) (path.endsWith('/') ? withSlash : without).push(url);
+  }
+  const total = withSlash.length + without.length;
+  const [few, form] = withSlash.length <= without.length ? [withSlash, 'with a trailing slash'] : [without, 'without one'];
+  if (few.length < SLASH_MIN_PAGES || few.length / total < SLASH_MIN_SHARE) return [];
+  const sections = new Map<string, number>();
+  for (const u of few) { const s = `/${new URL(u).pathname.split('/')[1] ?? ''}`; sections.set(s, (sections.get(s) ?? 0) + 1); }
+  return [{ urlKey: null, evidence: {
+    summary: `${withSlash.length} pages end with a slash, ${without.length} do not`, withSlash: withSlash.length, withoutSlash: without.length,
+    minoritySections: [...sections].sort((a, b) => b[1] - a[1]).slice(0, 10).map(([s, n]) => `${s} (${n})`), examples: few.slice(0, 10),
+    note: `${few.length} of ${total} indexable pages are published ${form}`,
+  } }];
+}
+
 export const PROBE_CHECKS: CheckDef[] = [
+  {
+    id: 'url-form-not-redirected', category: 'indexation', severity: 'med', labels: ['D'], certainty: 1, effortBase: 2, fixType: 'global',
+    title: 'Slash or upper-case address not redirected in one 301',
+    fix: 'Pick one form for the whole site, lower case and with or without the trailing slash, and have the server answer every other form with ONE 301 (or 308) to it. When both answer 200, links and crawling are split between two copies, and a canonical tag is only a hint. Evidence: at the end of every crawl the most-linked page is requested with its trailing slash added or removed and in upper case, along with up to five addresses in the other slash form that Google showed or your own links use. An upper-case address nothing uses that answers 404 is not reported.',
+    run: urlFormNotRedirected, collected: urlFormNote,
+  },
+  {
+    id: 'internal-links-other-form', category: 'crawlability', severity: 'low', labels: ['D'], certainty: 1, effortBase: 1, fixType: 'per-page',
+    title: 'Internal links use the wrong trailing-slash form',
+    fix: 'Write the link exactly as the page is published, with or without the trailing slash. Otherwise every click and crawl takes a needless redirect, or lands on a second copy of the page where the server does not redirect.',
+    run: internalLinksOtherForm,
+  },
+  {
+    id: 'trailing-slash-mixed', category: 'indexation', severity: 'low', labels: ['D'], certainty: 1, effortBase: 3, fixType: 'global',
+    title: 'Some pages end with a slash and some do not',
+    fix: 'Google treats the two forms as different addresses, so a site is easier to link to and to redirect correctly when every page follows one rule. Choose the form most pages already use, then 301 the others to it and update their canonicals, internal links and sitemap entries. Leave it alone if the split is deliberate and each page redirects its other form. Files such as /guide.pdf and the homepage are not counted.',
+    run: trailingSlashMixed,
+  },
   {
     id: 'soft-404-handling', category: 'indexation', severity: 'high', labels: ['D'], certainty: 1, effortBase: 3, fixType: 'global',
     title: 'Non-existent URLs answer 200 (soft 404)',

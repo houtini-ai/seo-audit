@@ -82,7 +82,7 @@ export interface CrawlOptions {
   checkExternal?: boolean;    // check outbound link targets after the crawl (default true) (#36)
   externalCacheDays?: number; // reuse external results younger than this (default 7)
   chromeFallback?: boolean;   // retry bot-blocked requests once as Chrome (default true; off when userAgent is set)
-  siteProbes?: boolean;       // soft-404 + host-variant probes after the crawl, at most 5 requests (default true) (#55 group D)
+  siteProbes?: boolean;       // soft-404, host-variant and URL-form probes after the crawl, at most 12 requests (default true) (#55 group D)
 }
 
 export interface CrawlResult {
@@ -1006,9 +1006,9 @@ export class Crawler {
         console.error(`[crawl ${crawlId}] snapshot failed (change-detection will report this crawl as missing):`, e);
       }
     }
-    // Post-crawl (#55 group D): at most 5 requests the crawl never makes - two random non-existent URLs
+    // Post-crawl (#55 group D): at most 12 requests the crawl never makes - two random non-existent URLs
     // (soft-404 handling) and the http/https + www/apex twins of the homepage and one deep URL (host
-    // variants). Same UA (Chrome if the crawl switched), Chrome fallback and delay as the crawl; one at a
+    // variants), and other written forms of real pages (trailing slash, upper case). Same UA (Chrome if the crawl switched), Chrome fallback and delay as the crawl; one at a
     // time. Never fails the crawl.
     let siteProbes: SiteProbeSummary | undefined;
     if (opts.siteProbes !== false && !signal.aborted && wipedPrior) {
