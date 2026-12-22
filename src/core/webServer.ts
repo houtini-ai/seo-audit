@@ -116,7 +116,7 @@ export function containerDashboardNote(siteUrl?: string, containerUrl?: string |
   return `Running in a container: this link only works inside it${inner}. Run the dashboard sidecar on the same data volume, then open ${open}. Replace ${VOLUME_PLACEHOLDER} with the volume this MCP server mounts at /data (a process inside the container can't see its name):\n${dashboardSidecarCmd()}\nOr run get_dashboard${target} to see the dashboard in chat.`;
 }
 
-const CACHE_DBS = new Set(['dataforseo-cache.db', '_portfolio.db', '_jobs.db']);
+const CACHE_DBS = new Set(['dataforseo-cache.db', '_portfolio.db', '_jobs.db', '_sources.db']);
 
 /**
  * Is this a Search Console property name? GSC names a property `sc-domain:x.com` or a URL prefix
@@ -241,6 +241,8 @@ export async function startDashboardServer(opts: WebServerOptions): Promise<{ ur
         if (route === '/' && owned.length === 1 && !u.searchParams.has('all')) return redirect(`/dashboard?siteUrl=${encodeURIComponent(owned[0].siteUrl)}`);
         return serve({ siteUrl: '', view: 'domains' });
       }
+
+      if (req.method === 'GET' && route === '/settings') return serve({ siteUrl: '', view: 'settings' });
 
       if (req.method === 'GET' && route === '/api/identity') {
         const nonce = u.searchParams.get('nonce') ?? '';
