@@ -173,13 +173,11 @@ export function drawNetwork(d: Dash, ctx: OverviewCtx, id: string, opts: { compa
   const keep = new Set(nodes.map((n: any) => n.id));
   const catOf = (n: any): number => ((n.status == null || n.status >= 300) ? 2 : (n.indexable ? 0 : 1));
   const maxIpr = Math.max(...nodes.map((n: any) => n.ipr), 1);
-  // Label only the highest-PageRank hubs (the rest are in the tooltip): more labels overlap.
-  const narrow = (document.getElementById(id)?.clientWidth ?? 800) < 500;
-  const labelled = new Set([...nodes].sort((a: any, b: any) => b.ipr - a.ipr).slice(0, narrow ? 0 : opts.compact ? 6 : 10).map((n: any) => n.id));
+  // No names on the map: the hubs sit together, so labels cover each other. Hover (and the table below) names them.
   const gnodes = nodes.map((n: any) => ({
     id: n.id, name: n.id, value: n.ipr, category: catOf(n),
     symbolSize: (opts.compact ? 4 : 5) + Math.round((n.ipr / maxIpr) * (opts.compact ? 18 : 26)),
-    label: labelled.has(n.id) && !ctx.redacted ? { show: true, formatter: ctx.shortPath(n.id, 22), color: col.muted, fontSize: 13, fontFamily: monoFont() } : { show: false },
+    label: { show: false },
     _s: n.status, _d: n.depth,
   }));
   const edgeColor = getComputedStyle(document.documentElement).getPropertyValue('--chart-edge').trim() || col.border;
