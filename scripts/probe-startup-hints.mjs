@@ -54,6 +54,16 @@ check('a path merely containing "npx" does not warn', npxInContainerWarning('/sr
     const list = await a.rpc('tools/list', {});
     const size = JSON.stringify(list.result).length;
     check(`tools/list stays under 80,000 bytes (${size})`, size < 80_000, String(size));
+    // AI context: the free sources in the instructions, the methods in the cookbook, naming only things that exist.
+    check('instructions name the free sources and point to the cookbook', /Free public sources/.test(instr) && /Site architecture and content strategy/.test(instr), '');
+    const book = (await a.rpc('tools/call', { name: 'composition_cookbook', arguments: {} })).result.content.map(c => c.text).join('');
+    const methods = book.split('## Site architecture and content strategy')[1]?.split('\n## ')[0] ?? '';
+    check('cookbook carries the ten methods', (methods.match(/^\d+\. \*\*/gm) ?? []).length === 10, methods.slice(0, 200));
+    const known = new Set([...list.result.tools.map(t => t.name), 'page_entity', 'entity_edge', 'search_analytics', 'body_chunks', 'json_ld']);
+    const unknown = [...new Set(methods.match(/\b[a-z]+(?:_[a-z0-9]+)+\b/g) ?? [])].filter(n => !known.has(n));
+    check('every tool, table and column the methods name exists', unknown.length === 0, unknown.join(', '));
+    const { CHECKS } = await import('../dist/audit/checks.js');
+    check('so do the checks', ['keyword-cannibalisation', 'entity-internal-link-gap', 'org-entity-incomplete'].every(id => methods.includes(id) && CHECKS.some(c => c.id === id)));
     const tool = (n) => list.result.tools.find(t => t.name === n);
     check('seo_audit_help says when to use it and that it is free', /Start here/.test(tool('seo_audit_help')?.description ?? '') && /Free, local/.test(tool('seo_audit_help')?.description ?? ''), tool('seo_audit_help')?.description);
     check('list_checks describes the registry, not "categories"', !/check categories/.test(tool('list_checks')?.description ?? ''), tool('list_checks')?.description);

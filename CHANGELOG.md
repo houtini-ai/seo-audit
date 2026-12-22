@@ -12,6 +12,7 @@ Each release is tagged `vX.Y.Z` on the release commit (tagging lapsed between 0.
 
 ### Added
 - **Settings page.** See which accounts are connected and which free data sources are on, off or need a key, with the licence of each. Switch off any source you would rather not use.
+- **Ten site-architecture and content methods for Claude**, from topic maps to seasonal calendars, each with its steps and the data it needs. Ask for one by name, such as "make a topic map for this site".
 
 ### Changed
 - **The dashboard opens in light mode**, whatever the computer is set to. The moon button still switches to dark and is remembered.
@@ -22,6 +23,7 @@ Each release is tagged `vX.Y.Z` on the release commit (tagging lapsed between 0.
 - **Phones.** The first column of a table stays put while the numbers scroll, a fading edge shows there is more, and chart legends no longer cover the chart.
 
 ### Internal
+- Tool descriptions trimmed: the tools list is 76,400 bytes of the 80,000 limit (was 79,974).
 - **One way out to free services** (`src/core/sources/`). Each host has one queue, spacing, back-off and cache, shared by every process, under one honest User-Agent. Wikidata and the Google News feed moved onto it; Wikidata answers already stored are kept.
 - **One gate for paid lookups** (`src/core/paidGate.ts`, #122). Four tools each decided for themselves whether to quote, refuse or run; they now share one rule, one wording and one spend record. DataForSEO replies are read through typed helpers (`src/core/dfsTypes.ts`).
 
