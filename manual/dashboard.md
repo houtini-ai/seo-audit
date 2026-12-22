@@ -189,10 +189,15 @@ In the browser dashboard only, under **Research** in the menu. It works for any 
 | Gaps in AI Overviews | Where is Google's AI answer weak? | Skipped questions, figures with no source, old sources and wrong-country prices |
 | Features to win | Which search features could we win? | For the keywords you rank for: which AI Overviews, videos, products, threads and other features show, who has them, and what your page is missing |
 | Domain overview, Competitors, Top pages | How visible is a site, who competes with it, which pages win? | DataForSEO rankings; traffic is an estimate |
+| Audience | Where are people interested in a topic, and what do they say? | Up to 40 Google searches, YouTube, Google News, Apple Podcasts with each show's own feed, and Wikipedia reader paths. Shows what is prominent for the topic, not who the people are |
+| Compare audiences | What do two topics share? | Two saved Audience results, free |
+| Outreach lists | Who do I want to contact, and why? | Rows you saved, with a status and your note. Nothing is sent |
 | Topic map | What should this site cover? | Your own Search Console data, free |
 | Saved lists | What am I working on? | Keywords you saved |
 
 **Prices.** "Check the price" costs nothing. It lists what will be bought and the most it can cost, and the price is good for one run within 15 minutes. Runs count towards the same monthly budget as the portfolio. A saved answer opens again for free; "Get new figures" asks for a new price.
+
+**Audience.** "More than usual" compares how often a site shows for your topic with 40 ordinary searches such as recipes and weather. The first run in a country buys those 40, and they are kept for 180 days. Under three searches there is no figure. Home pages and podcast feeds are read once, slowly, and never where a site's robots.txt says no. Wikipedia reader paths download a file of about 440 MB once a month, only if you tick them.
 
 **Groups.** Two searches go together when at least 3 (or 4) of Google's first 10 results are the same page, and every pair in a group must pass. Pages that rank for more than 40% of a list are left out of that count, unless two searches share half their results. Google hides most result addresses, so pages are matched by address where it is known and by site and title where it is not. A group's page is the one Google already shows for its searches, else one whose title or heading matches, else a new page. A page you choose yourself is kept when you group again.
 

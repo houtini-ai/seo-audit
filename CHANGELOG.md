@@ -10,6 +10,12 @@ Each release is tagged `vX.Y.Z` on the release commit (tagging lapsed between 0.
 
 ## [Unreleased]
 
+### Added
+- **Audience.** In Research: name a topic and see where its searches lead - the sites, podcasts, YouTube channels and communities that are prominent for it, the words people use, the questions they ask, and what Wikipedia readers open next. Sites are compared with ordinary searches, so Wikipedia and YouTube do not top every list. It shows what is prominent for a topic, not who the people are.
+- **Compare audiences.** Two saved topics side by side: what they share, and what only one has. Free.
+- **Suggested searches.** The Audience form can fill itself from your own Search Console, then from paid keyword data if you want more.
+- **Outreach lists.** Save sites, podcasts, channels and communities with the reason, their contact page, a status and your note. Nothing is ever sent.
+
 ## [1.3.0] — 2026-12-22
 
 ### Added

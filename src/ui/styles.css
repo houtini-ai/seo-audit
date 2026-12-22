@@ -1190,6 +1190,8 @@ select, select.sel, #cannSelect {
 .r-tick input, .rt-tick input, .rt-c input { width: 16px; height: 16px; accent-color: var(--accent); margin: 0; }
 textarea.field-in { resize: vertical; line-height: 1.5; }
 .r-quote:not(:empty) { margin-top: 16px; }
+.r-suggest { margin-top: 8px; display: grid; gap: 8px; }
+.r-suggest .btn { justify-self: start; margin: 0; }
 .r-price { padding: 14px 16px; border: 1px solid var(--accent); border-radius: var(--radius-sm); background: var(--accent-bg); font-size: 14px; color: var(--text-primary); }
 .r-price ul { margin: 8px 0 12px; padding-left: 18px; }
 .r-usd { font-family: var(--font-mono); font-size: 13px; color: var(--text-secondary); margin-left: 6px; }

@@ -15,6 +15,8 @@ export interface ResultTable {
   keywords?: true;
   /** The rows' sites can be compared or saved as competitors. */
   domains?: true;
+  /** The rows can be saved to an outreach list, as this kind of contact. */
+  contacts?: ContactKind;
   /** A column whose values split the table, offered as a filter. */
   facet?: string;
   /** Clicking a row's first cell shows another table filtered to it. */
@@ -22,6 +24,9 @@ export interface ResultTable {
   /** What an empty table means. */
   empty?: string;
 }
+export type ContactKind = 'site' | 'show' | 'channel' | 'group';
+/** A source found for a topic, kept with the result so topics can be compared. */
+export interface AudienceSource { kind: 'Site' | 'Podcast' | 'Channel' | 'Community'; name: string; searches: number; of: number }
 export interface Fact { label: string; value: Cell; kind: ColumnKind; note?: string }
 export interface Payload {
   verdict?: string | null;
@@ -30,6 +35,7 @@ export interface Payload {
   tables: ResultTable[];
   /** "People also ask", each question under the one that opened it. */
   tree?: { question: string; after: string | null }[];
+  sources?: AudienceSource[];
   notes: string[];
 }
 /** Calls that can spend money: refused unless the browser proves the request came from this dashboard's own page. */
