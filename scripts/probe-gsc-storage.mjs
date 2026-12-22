@@ -98,7 +98,7 @@ async function migrate(file, opts = {}) {
   const pos = one(file, `SELECT position p FROM gsc_rows WHERE date = '2026-06-15' AND query = 'acme widgets'`).p;
   ok(Math.abs(pos - 4) < 1e-9, `a derived row's position is impression-weighted (gbr 3, usa 5, equal impressions: ${pos})`);
   ok(segmentRowsIn(file, 'search_analytics') === 0 && segmentRowsIn(file, 'search_analytics_segments') === segBefore, 'search_analytics holds no segment row; the segment table holds them all');
-  ok(!/WHERE/.test(viewSql(file, 'gsc_rows')) && /FROM search_analytics_segments/.test(viewSql(file, 'gsc_device_rows')) && !/UNION/.test(viewSql(file, 'gsc_device_rows')), 'gsc_rows is a straight pass-through; the segment views read the segment table only');
+  ok(!/gsc_day_shape/.test(viewSql(file, 'gsc_rows')) && /FROM search_analytics_segments/.test(viewSql(file, 'gsc_device_rows')) && !/UNION/.test(viewSql(file, 'gsc_device_rows')), 'gsc_rows picks no day shape; the segment views read the segment table only');
   const st = stateOf(file);
   ok(st.state === 'done' && st.backup && existsSync(st.backup), `state done, backup kept (${st.backup && path.basename(st.backup)})`);
   { const b = new Database(st.backup, { readonly: true }); const n = b.prepare(`SELECT COUNT(*) n FROM search_analytics WHERE country <> '' OR device <> ''`).get().n; b.close(); ok(n === segBefore, 'the backup holds the pre-migration layout'); }

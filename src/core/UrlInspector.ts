@@ -3,7 +3,7 @@
  *  SPDX-License-Identifier: LicenseRef-Houtini-SUL-1.0
  */
 
-import { PAGE_TOTALS, pageTotalsRange } from './gscPageTotals.js';
+import { PAGE_ROWS, pageTotalsRange } from './gscPageTotals.js';
 import { AuditDatabase } from './AuditDatabase.js';
 import { GscClient } from './GscClient.js';
 import { dbPathFor } from './paths.js';
@@ -53,7 +53,7 @@ export class UrlInspector {
     const byClicks = db.db
       .prepare(
         // Page totals when synced (#118): they include pages whose clicks are all anonymised queries.
-        `SELECT page AS url FROM ${pageTotalsRange(db.db).max ? PAGE_TOTALS : 'gsc_rows'} WHERE page IS NOT NULL
+        `SELECT page AS url FROM ${pageTotalsRange(db.db).max ? PAGE_ROWS : 'gsc_rows'} WHERE page IS NOT NULL
          GROUP BY page ORDER BY SUM(clicks) DESC LIMIT ?`,
       )
       .all(limit) as { url: string }[];
