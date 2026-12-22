@@ -51,7 +51,7 @@ export async function buildDomainPicker(boot: WebBoot, callServer: CallServer): 
   };
   for (const o of domainPickerOptions(boot, list)) {
     const el = document.createElement('option');
-    el.value = o.value; el.textContent = o.label; el.selected = o.selected;
+    el.value = o.value; el.textContent = o.label.replace(/^sc-domain:/, ''); el.selected = o.selected;
     groupEl(o.group).appendChild(el);
   }
   // With the keyboard each arrow press is a change: wait for Enter (or leaving the box) to open the domain.
@@ -164,7 +164,7 @@ export function setupOverviewTabs(siteUrl: string, callServer: CallServer, signa
     return o;
   })().catch(e => { overview = null; throw e; }));
   const noData = (title: string, e: unknown, what: string): string =>
-    `<div class="chart-card"><h3>${title}</h3><div class="hint">${esc(errText(e))}. ${what} arrive with a portfolio refresh. That costs money, so it starts from chat: ask Claude to "Refresh my SEO Console portfolio" and it quotes the cost first.</div></div>`;
+    `<div class="chart-card"><h2>${title}</h2><div class="hint">${esc(errText(e))}. ${what} arrive with a portfolio refresh. That costs money, so it starts from chat: ask Claude to "Refresh my SEO Console portfolio" and it quotes the cost first.</div></div>`;
 
   const resets: (() => void)[] = [];
   const wire = (panel: string, rootId: string, section: 'market' | 'ai', title: string, what: string, onPaint: (p: () => void) => void): void => {
@@ -239,7 +239,8 @@ export function setupActions(siteUrl: string, callServer: CallServer, onAvailabi
     const button = (id: string, label: string, title: string, disabled: boolean, cls = 'sa-btn'): string =>
       `<button class="${cls}" type="button" data-act="${id}" title="${esc(title)}" ${disabled || busy ? 'disabled' : ''}>${busy === id ? 'Working...' : esc(label)}</button>`;
     const liveJobs = status.jobs.filter(j => LIVE.has(j.state));
-    const pastJobs = status.jobs.filter(j => !LIVE.has(j.state)).slice(0, 3);
+    // The latest finished run of each kind: three identical "Crawl done" lines say nothing.
+    const pastJobs = status.jobs.filter(j => !LIVE.has(j.state)).filter((j, i, all) => all.findIndex(x => x.type === j.type) === i).slice(0, 3);
     const cancelBtn = (j: JobRow): string => (j.cancellable === false ? '' : `<button class="sa-cancel" type="button" data-cancel="${esc(j.id)}">Cancel</button>`);
     const jobCard = (j: JobRow): string => `<div class="sa-card ${esc(j.state)}">
         <div class="sa-card-top"><span class="sa-dot" aria-hidden="true"></span><b>${esc(JOB_LABEL[j.type] ?? j.type)}</b>: ${esc(STATE_LABEL[j.state] ?? j.state)}
@@ -259,9 +260,9 @@ export function setupActions(siteUrl: string, callServer: CallServer, onAvailabi
       ${button('audit', 'Run audit', crawling ? wait : 'Run the checks against the stored data (free)', crawling, 'sa-primary')}
       <div class="sa-row">
         ${button('crawl', 'Crawl', crawling ? wait : 'Crawl the site into the local database (free)', crawling)}
-        ${button('sync', 'Sync GSC', noGsc ? gscTitle : 'Pull the latest Search Console data (free)', live.has('sync') || crawling || noGsc)}
-        ${button('inspect', 'Inspect', noGsc ? gscTitle : 'URL Inspection: index coverage and canonicals (free, Google quota applies)', live.has('inspect') || crawling || noGsc)}
-        ${button('readiness', 'Agent', 'Agent readiness: probe the site for AI-agent signals (free)', false)}
+        ${button('sync', 'Sync search data', noGsc ? gscTitle : 'Pull the latest Search Console data (free)', live.has('sync') || crawling || noGsc)}
+        ${button('inspect', 'Check indexing', noGsc ? gscTitle : 'URL Inspection: index coverage and canonicals (free, Google quota applies)', live.has('inspect') || crawling || noGsc)}
+        ${button('readiness', 'Check AI access', 'Agent readiness: probe the site for AI-agent signals (free)', false)}
       </div>
       ${liveJobs.map(jobCard).join('')}
       ${msg ? `<div class="sa-msg ${msg.err ? 'err' : ''}">${esc(msg.text)}${msg.reload ? ' <button class="link-btn" type="button" data-reload>Reload</button>' : ''}</div>` : ''}

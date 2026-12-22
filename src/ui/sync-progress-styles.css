@@ -21,17 +21,17 @@ body {
 
 .header { display: flex; align-items: baseline; justify-content: space-between; margin-bottom: 12px; }
 .header h1 { font-size: 18px; font-weight: 600; letter-spacing: -0.01em; }
-.job-id { font-size: 12px; color: var(--text-secondary); font-family: var(--font-mono); }
+.job-id { font-size: 13px; color: var(--text-secondary); font-family: var(--font-mono); }
 
 .status-badge-row { display: flex; align-items: center; gap: 12px; margin-bottom: 22px; }
-.status-badge { display: inline-block; padding: 3px 10px; border-radius: 12px; font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: .5px; }
+.status-badge { display: inline-block; padding: 3px 10px; border-radius: 12px; font-size: 13px; font-weight: 600; text-transform: uppercase; letter-spacing: .5px; }
 .status-badge.running, .status-badge.queued { background: var(--accent-glow); color: var(--accent); }
 .status-badge.completed { background: rgba(22,163,74,.12); color: var(--success); }
 .status-badge.failed { background: rgba(220,38,38,.12); color: var(--error); }
 .status-badge.idle { background: var(--border-subtle); color: var(--text-secondary); }
 .status-badge.cancelled, .status-badge.interrupted { background: rgba(217,119,6,.12); color: var(--warning); }
-.site { font-size: 13px; font-weight: 500; }
-.elapsed { font-size: 12px; color: var(--text-secondary); margin-left: auto; font-variant-numeric: tabular-nums; }
+.site { font-size: 14px; font-weight: 500; }
+.elapsed { font-size: 13px; color: var(--text-secondary); margin-left: auto; font-variant-numeric: tabular-nums; }
 
 /* Phase stepper */
 .phases { display: flex; gap: 8px; margin-bottom: 20px; }
@@ -52,11 +52,11 @@ body {
 
 /* Active phase detail */
 .current { margin-bottom: 18px; }
-.progress-label { display: flex; justify-content: space-between; font-size: 13px; margin-bottom: 6px; color: var(--text-secondary); }
+.progress-label { display: flex; justify-content: space-between; font-size: 14px; margin-bottom: 6px; color: var(--text-secondary); }
 .progress-track { height: 8px; background: var(--border-subtle); border-radius: 4px; overflow: hidden; border: 1px solid var(--border); }
 .progress-fill { height: 100%; background: var(--success); border-radius: 4px; transition: width .4s ease; }
 .progress-fill--active { background: var(--accent); }
-.meta-row { font-size: 12px; color: var(--text-secondary); margin-top: 4px; }
+.meta-row { font-size: 13px; color: var(--text-secondary); margin-top: 4px; }
 
 @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: .65; } }
 /* indeterminate: a sliding sheen for phases with no known total (GSC/inspect/ranks) */
@@ -69,12 +69,12 @@ body {
 
 /* Completion summary */
 .summary { margin-top: 8px; }
-.summary-done { font-size: 13px; font-weight: 600; color: var(--success); margin-bottom: 10px; }
-.summary-error { font-size: 13px; font-weight: 600; color: var(--error); margin-bottom: 10px; }
-.summary-warn { font-size: 13px; font-weight: 600; color: var(--warning); margin-bottom: 10px; }
-.summary-note { font-size: 13px; color: var(--text-secondary); }
+.summary-done { font-size: 14px; font-weight: 600; color: var(--success); margin-bottom: 10px; }
+.summary-error { font-size: 14px; font-weight: 600; color: var(--error); margin-bottom: 10px; }
+.summary-warn { font-size: 14px; font-weight: 600; color: var(--warning); margin-bottom: 10px; }
+.summary-note { font-size: 14px; color: var(--text-secondary); }
 .summary-row--warn span:last-child { color: var(--warning); text-align: right; max-width: 70%; }
-.summary-row { display: flex; justify-content: space-between; padding: 7px 12px; border-radius: var(--radius); background: var(--surface); border: 1px solid var(--border-subtle); font-size: 13px; margin-bottom: 4px; }
+.summary-row { display: flex; justify-content: space-between; padding: 7px 12px; border-radius: var(--radius); background: var(--surface); border: 1px solid var(--border-subtle); font-size: 14px; margin-bottom: 4px; }
 .summary-row span:first-child { color: var(--text-secondary); }
 .summary-row span:last-child { font-variant-numeric: tabular-nums; }
-.summary-row code, .summary-done code { font-family: var(--font-mono); font-size: 12px; background: var(--bg-input); padding: 1px 5px; border-radius: 4px; }
+.summary-row code, .summary-done code { font-family: var(--font-mono); font-size: 13px; background: var(--bg-input); padding: 1px 5px; border-radius: 4px; }

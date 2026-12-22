@@ -18,9 +18,9 @@
 export const ACTION_LABELS = {
   audit: 'Run audit',
   crawl: 'Crawl',
-  sync: 'Sync GSC',
-  inspect: 'Inspect',
-  readiness: 'Agent',
+  sync: 'Sync search data',
+  inspect: 'Check indexing',
+  readiness: 'Check AI access',
 } as const;
 
 export type ActionKey = keyof typeof ACTION_LABELS;
