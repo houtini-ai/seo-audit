@@ -1,6 +1,6 @@
 # The check registry
 
-All 158 checks `run_audit` evaluates, grouped by category. This list is generated from the registry in `src/audit/checks.ts` - if the code and this page ever disagree, the code wins, and `list_checks` always returns the live list.
+All 166 checks `run_audit` evaluates, grouped by category. This list is generated from the registry in `src/audit/checks.ts` - if the code and this page ever disagree, the code wins, and `list_checks` always returns the live list.
 
 ## Reading the labels
 
@@ -25,7 +25,7 @@ Most thresholds here are Google's (Core Web Vitals bands, snippet rules, redirec
 | `render-blocking-head-resources` | 3 or more render-blocking stylesheets in `<head>` (any parser-blocking script fires on its own) | A styled page needs its own stylesheet, and a font or plugin sheet beside it is the usual floor, so 1-2 aren't reported. |
 | `hydration-content-loss` | The rendered main content keeps 50% or less of the raw main content's words, where the raw had at least 200 | Below 200 words the ratio is noise (a short page swings on one block); losing more than half is past any template difference. |
 
-## Crawlability (25)
+## Crawlability (26)
 
 | Check | Labels | What it catches | The fix, in one line |
 |---|---|---|---|
@@ -54,8 +54,9 @@ Most thresholds here are Google's (Core Web Vitals bands, snippet rules, redirec
 | `robots-txt-unreachable` | D (0.8) | robots.txt answered 5xx, 429 or nothing when the crawl fetched it. Google then pauses crawling for 12 hours and keeps retrying. Fetched with the crawler's user agent, so a firewall challenge Googlebot would pass can cause it | Make robots.txt answer 200 (or 404 with no rules); confirm in Search Console's robots.txt report. |
 | `non-crawlable-links` | D | Navigation Google can't follow: an internal target reached only through `onclick`, a `javascript:` href, a `#` href plus script, `routerLink` on an `<a>` without href, or `data-href` on a `<div>`/`<span>`/`<button>`. One finding per template element with the pages it's on; targets with no ordinary link anywhere on the site are named. Only counted when a target is evident and on your site (a `#` button that opens a modal, a share widget pointing at the page itself, or a wrapper around a real link isn't). Recorded by crawls from 1.0.2 on | Render a real `<a href="/path">`; the framework can still intercept the click. |
 | `robots-txt-health` | D | One site-level finding listing robots.txt problems with line numbers: at or over Google's 500 KiB limit, lines that aren't `field: value`, unknown or misspelt directives (`Content-Signal` is known), `noindex` (unsupported since 2019), rules before any User-agent, an empty User-agent, a user-agent split across groups, a path both allowed and disallowed, a relative or missing `Sitemap:` line | Fix the listed lines and declare the sitemap with its full URL. |
+| `meta-refresh-redirect` | D | A page that sends visitors elsewhere with a meta refresh (one that only reloads the page is left alone) | Use a 301 on the server. |
 
-## Indexation (33)
+## Indexation (35)
 
 | Check | Labels | What it catches | The fix, in one line |
 |---|---|---|---|
@@ -92,8 +93,10 @@ Most thresholds here are Google's (Core Web Vitals bands, snippet rules, redirec
 | `sitemap-too-large` | D | A sitemap file over 50,000 URLs (an index: 50,000 child sitemaps) or 50 MB uncompressed, which Google ignores. Entries are counted in full even past the crawl's own 100,000-URL collection cap, and a capped walk is noted in the evidence | Split it into several sitemaps under a sitemap index. |
 | `data-nosnippet-on-main` | D | A `data-nosnippet` element (on a span, div or section, the only tags Google honours it on) that contains `<main>`, or contains an `<article>`/`<h1>` while holding a quarter or more of the page's text, or holds half or more of it: the page's own content can't appear in a snippet or AI Overview. Recorded by crawls from 1.0.2 on | Keep `data-nosnippet` for the passages you don't want quoted and take it off the main wrapper. |
 | `hreflang-missing-x-default` | D | A real language cluster (two or more alternates besides the page) with no `x-default`. One site-level finding when no cluster on the site uses x-default; per-page findings only when the site uses it on some sets and not others. Low severity: Google recommends x-default but doesn't require it | Add an x-default pointing at the page for unmatched languages (a picker or the main market). |
+| `head-tag-in-body` | D | A canonical or hreflang tag the parser found in the `<body>`, where Google ignores it. Usually an element that isn't allowed in the head closed it early | Move that element into the body, below the tags. |
+| `canonical-header-conflict` | D | The HTTP `Link` header and the canonical tag name different addresses | Keep one, or make them match. |
 
-## On-page (26)
+## On-page (28)
 
 | Check | Labels | What it catches | The fix, in one line |
 |---|---|---|---|
@@ -123,8 +126,10 @@ Most thresholds here are Google's (Core Web Vitals bands, snippet rules, redirec
 | `analytics-missing` | D | No analytics or tag-manager snippet found anywhere on the site | Install one (or ignore if you measure server-side) - you can't make SEO decisions blind. |
 | `discover-max-image-preview` | D | Article-template pages without `max-image-preview:large` (no large Google Discover card) | Add the directive via meta robots or an X-Robots-Tag header - usually one site-wide template change. |
 | `discover-missing-og` | D | Article-template pages missing `og:title` or `og:image` (Discover builds cards straight from Open Graph) | Add both; size og:image ≥1200px wide at 16:9, and write og:title for click-through. |
+| `multiple-title` | D | More than one `<title>` tag (labels inside inline SVGs don't count) | Leave one; the theme and an SEO plugin are often both printing it. |
+| `multiple-meta-description` | D | More than one meta description | Leave one. |
 
-## Content (7)
+## Content (9)
 
 | Check | Labels | What it catches | The fix, in one line |
 |---|---|---|---|
@@ -135,6 +140,8 @@ Most thresholds here are Google's (Core Web Vitals bands, snippet rules, redirec
 | `low-extractability` | D+N (0.5) | Sections that open with "it / this / they" and never name their subject | Open key sections by naming the entity - lifted out of context, these passages read as meaningless. |
 | `content-bloat` | D+N (0.6) | Very long unbroken sections | Split into focused, headed passages - AI grounding has sharp diminishing returns past a certain length, and density beats length. |
 | `ai-slop-signals` | N (0.5) | Copy tripping statistical tells of generic AI text (stock filler, uniform sentence lengths, identical section openers) | Rewrite the flagged sections with specifics only you can supply - and verify by reading first; competent human writing can trip these tells. |
+| `exact-duplicate-content` | D | Indexable pages with word-for-word the same main text, 50 words or more. One finding per group | Redirect or canonicalise to the one that earns the clicks, or write what makes them different. |
+| `placeholder-text` | D | "Lorem ipsum" left on an indexable page | Replace it, or noindex the page until it is finished. |
 
 ## Structured data (18)
 
@@ -159,7 +166,7 @@ Most thresholds here are Google's (Core Web Vitals bands, snippet rules, redirec
 | `org-entity-incomplete` | D | The homepage's own Organization (any subtype, nested included) has no `logo`, no `sameAs`, or no contact route (`contactPoint`, `telephone` or `email`). A field counts if any of its own Organization nodes carries it, so a Yoast-style `@id` reference plus full declaration is fine. Silent when there's no Organization at all (`homepage-missing-org-schema` covers that) | Add the missing fields to the homepage Organization. |
 | `schema-only-rendered` | D | JSON-LD @types differ between the raw HTML and the rendered DOM: JavaScript adds the markup, or removes what the server sent. Google reads JS-injected structured data only after rendering, and warns that JS-generated Product markup makes Shopping crawls less reliable | Output the JSON-LD in the server HTML; needs `render_pages` |
 
-## Security (4)
+## Security (5)
 
 | Check | Labels | What it catches | The fix, in one line |
 |---|---|---|---|
@@ -167,6 +174,7 @@ Most thresholds here are Google's (Core Web Vitals bands, snippet rules, redirec
 | `non-https` | D | Pages served over HTTP | Serve over HTTPS and 301 the HTTP version. |
 | `missing-hsts` | D | No Strict-Transport-Security header | Add it with a sensible max-age. |
 | `tls-expiring` | D | The site's TLS certificate expires within 21 days (automatic renewal usually runs at 30, so this close usually means it failed), has expired, doesn't cover the host, is self-signed, or the server doesn't send the intermediate certificate. Read by one TLS handshake per host when the crawl starts (the crawl host and its www/apex twin); days are counted from when the audit runs | Renew, or fix the renewal; send the full chain. |
+| `insecure-form` | D | A form on an https page that sends its data over http | Change the form action to https. |
 
 ## Performance (14)
 

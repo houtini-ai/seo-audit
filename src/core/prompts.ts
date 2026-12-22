@@ -64,7 +64,7 @@ export const askClaudePrompt = {
   contentResearch: (kw: string) => `Research "${kw}" for me: the top-ranking videos, the recent news, and the Google Trends interest.`,
   segments: (p: string) => `Add device and country breakdowns to ${p}'s Search Console data.`,
   fix: (p: string) => `Give me a ready-to-apply fix for the top finding on ${p}.`,
-  portfolioRefresh: () => `Refresh my portfolio — quote the cost first, then go ahead.`,
+  portfolioRefresh: () => `Refresh my portfolio - quote the cost first, then go ahead.`,
   portfolioSchedule: () => `Set up a monthly portfolio refresh on a schedule.`,
 } as const;
 
@@ -77,6 +77,20 @@ export function diagnosePrompt(p: string, f: { title: string; url: string | null
     + (f.evidence.length ? `What the audit measured: ${f.evidence.join('; ')}.${atStake}\n` : `${atStake.trim()}\n`)
     + `\nUse the data already stored first: the page as crawled, what changed on it between crawls, the searches it ranks for and how they moved, and its internal links and backlinks. Check the live page too. If a paid lookup would settle it, quote the cost and ask me first.\n\n`
     + `Then tell me: the most likely cause and the evidence for it; what you checked and ruled out; the exact change to make, ready to paste where possible; and how and when to check that it worked. Say so if the data can't settle it.`;
+}
+
+/** One issue across every page it was found on. */
+export function issuePrompt(p: string, title: string, count: number, fix: string, examples: string[]): string {
+  return `Fix this on ${p}: ${title} (${count.toLocaleString('en-GB')} found in the latest audit).\n`
+    + (fix ? `The audit's advice: ${fix}\n` : '') + (examples.length ? `For example: ${examples.slice(0, 3).join(', ')}\n` : '')
+    + `\nRead every finding for this issue from the stored audit. Work out whether they share one cause (a template, a plugin, a setting) or need fixing page by page. Then give me the change to make, ready to paste, for the ten with the most clicks at stake, and tell me which ones to leave alone.`;
+}
+
+/** One list from the Crawl tab. */
+export function crawlViewPrompt(p: string, group: string, view: string, count: number, examples: string[]): string {
+  return `The latest crawl of ${p} found ${count.toLocaleString('en-GB')} under "${group}: ${view}".`
+    + (examples.length ? ` For example: ${examples.slice(0, 3).join(', ')}.` : '')
+    + ` Read the stored crawl for the full list, tell me whether this is hurting search traffic and on which pages, and give me the fix, ready to paste, in the order to do it. Say so if some of these are fine as they are.`;
 }
 
 /** Links lost: which mattered, why they went, and how to win them back. */

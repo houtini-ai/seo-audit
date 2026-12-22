@@ -1,0 +1,156 @@
+/*! SEO Audit Console. Copyright (c) 2024-2026 Houtini Ltd. All rights reserved, except as granted in LICENSE.
+ *  Licensed under the Houtini Single User Licence: see LICENSE, or https://github.com/houtini-ai/seo-audit
+ *  SPDX-License-Identifier: LicenseRef-Houtini-SUL-1.0
+ */
+
+// The Crawl tab in the browser dashboard: groups on the left (Response codes, Page titles, Images...),
+// the chosen group's counts as bars, and the rows behind whichever count is clicked, a page at a time.
+// Counts, rows and the workbook export come from one definition (src/core/crawlExplorer.ts). With no
+// server to ask (in chat, an exported report) the tab keeps its static charts instead.
+import type { ExplorerOverview, ExplorerRows } from '../core/crawlExplorer.js';
+import { crawlViewPrompt } from '../core/prompts.js';
+import { esc, fmtNum } from './lib/index.js';
+import { toast } from './lib/host-io.js';
+import { askButton, promptTarget } from './askClaude.js';
+
+export interface CrawlCtx {
+  siteUrl: string;
+  call: (name: string, args: Record<string, unknown>) => Promise<any>;
+  downloadCsv: (filename: string, rows: unknown[][]) => Promise<void>;
+  shortPath: (u: string, max?: number) => string;
+  /** A chart inside a card that was hidden has no size until it is shown. */
+  resizeCharts: () => void;
+}
+type Group = ExplorerOverview['groups'][number];
+type View = Group['views'][number];
+
+const PAGE = 100;
+/** The export reads this many rows a call. */
+const CSV_PAGE = 1000;
+const OVERVIEW = 'overview';
+const DOT = { issue: 'dot-crit', warn: 'dot-high', info: 'dot-low' };
+const TONE_LABEL = { issue: 'Fix', warn: 'Check', info: 'For information' };
+
+let token = 0;
+
+export async function setupCrawl(ctx: CrawlCtx): Promise<void> {
+  const root = document.getElementById('crawlExplorer');
+  const rail = document.getElementById('cxRail'), main = document.getElementById('cxMain');
+  if (!root || !rail || !main) return;
+  const my = ++token;
+  // Hidden while the counts load, so the page doesn't swap its cards under the reader.
+  const showStatic = (on: boolean): void => document.querySelectorAll('[data-cx="static"]').forEach(el => el.classList.toggle('cx-off', !on));
+  showStatic(false);
+  let o: ExplorerOverview;
+  try { o = (await ctx.call('crawl_explorer', { siteUrl: ctx.siteUrl })).structuredContent as ExplorerOverview; } catch { showStatic(true); ctx.resizeCharts(); return; } // no counts: the static cards instead
+  if (my !== token) return;
+  if (!o.pages) { showStatic(true); return; }
+  root.hidden = false;
+
+  const problems = (g: Group): number => g.views.filter(v => v.tone === 'issue' && v.count).length;
+  /** Cards already in the page that belong to a group show with it. */
+  const showCards = (group: string): void => {
+    document.querySelectorAll<HTMLElement>('[data-cx]').forEach(el => el.classList.toggle('cx-off', el.dataset.cx !== group));
+    ctx.resizeCharts();
+  };
+  const remember = (view: string | null): void => {
+    const u = new URL(location.href);
+    if (view) u.searchParams.set('view', view); else u.searchParams.delete('view');
+    history.replaceState(null, '', u);
+  };
+
+  const drawRail = (active: string): void => {
+    rail.innerHTML = `<button type="button" class="cx-item${active === OVERVIEW ? ' active' : ''}" data-group="${OVERVIEW}">Overview</button>` + o.groups.map(g => {
+      const n = problems(g);
+      return `<button type="button" class="cx-item${active === g.id ? ' active' : ''}" data-group="${g.id}"${active === g.id ? ' aria-current="true"' : ''}>${esc(g.label)}` +
+        (n ? `<span class="cx-n" title="${n} ${n === 1 ? 'thing' : 'things'} to fix">${n}</span>` : '') + `</button>`;
+    }).join('');
+    rail.querySelectorAll<HTMLButtonElement>('[data-group]').forEach(b => { b.onclick = (): void => open(b.dataset.group!); });
+  };
+
+  const barRow = (v: View, max: number, label = v.label): string => {
+    if (v.count == null) return `<div class="cx-bar off"><span class="dot dot-never"></span><span class="cx-l">${esc(label)}</span><span class="cx-c muted">crawl again to measure</span></div>`;
+    const w = v.count ? Math.max(1, (v.count / Math.max(max, 1)) * 100) : 0;
+    return `<button type="button" class="cx-bar" data-view="${v.id}" ${v.count ? '' : 'disabled'} title="${TONE_LABEL[v.tone]}${v.note ? `. ${esc(v.note)}` : ''}">` +
+      `<span class="dot ${v.count ? DOT[v.tone] : 'dot-never'}"></span><span class="cx-l">${esc(label)}</span>` +
+      `<span class="stat-track"><span class="cx-${v.tone}" style="width:${w.toFixed(1)}%"></span></span><span class="cx-c">${fmtNum(v.count)}</span></button>`;
+  };
+  const wireBars = (): void => main.querySelectorAll<HTMLButtonElement>('[data-view]').forEach(b => { b.onclick = (): void => open(b.dataset.view!.split('.')[0], b.dataset.view!); });
+
+  const open = (groupId: string, viewId?: string): void => {
+    const g = o.groups.find(x => x.id === groupId);
+    drawRail(g ? g.id : OVERVIEW);
+    showCards(g ? g.id : OVERVIEW);
+    if (!g) {
+      remember(null);
+      const fix = o.groups.flatMap(x => x.views.filter(v => v.tone === 'issue' && v.count).map(v => ({ g: x, v }))).sort((a, b) => b.v.count! - a.v.count!);
+      const check = o.groups.flatMap(x => x.views.filter(v => v.tone === 'warn' && v.count).map(v => ({ g: x, v }))).sort((a, b) => b.v.count! - a.v.count!);
+      const list = (l: typeof fix): string => `<div class="cx-bars">${l.map(({ g: x, v }) => barRow(v, l[0].v.count!, `${x.label}: ${v.label}`)).join('')}</div>`;
+      main.innerHTML = `<h3>What the crawl says to fix</h3><div class="hint">Counted on ${fmtNum(o.pages)} URLs crawled ${esc((o.crawledAt ?? '').slice(0, 10))}. Click one for the list. Issues &amp; fixes ranks these by the traffic at stake.</div>` +
+        (fix.length ? list(fix) : '<p class="muted">Nothing on the must-fix list.</p>') +
+        (check.length ? `<h4>Worth a look${check.length > 8 ? ` <span class="muted">- the 8 largest of ${check.length}</span>` : ''}</h4>${list(check.slice(0, 8))}` : '');
+      wireBars();
+      return;
+    }
+    const max = Math.max(...g.views.map(v => v.count ?? 0), 1);
+    const first = g.views.find(v => v.id === viewId) ?? g.views.find(v => v.tone === 'issue' && v.count) ?? g.views.find(v => v.tone === 'warn' && v.count) ?? g.views.find(v => v.count);
+    main.innerHTML = `<h3>${esc(g.label)}</h3><div class="hint">${esc(g.about)}</div><div class="cx-bars">${g.views.map(v => barRow(v, max)).join('')}</div><div id="cxRows" aria-live="polite"></div>`;
+    wireBars();
+    if (first?.count) void rows(g, first); else { remember(g.id); document.getElementById('cxRows')!.innerHTML = ''; }
+  };
+
+  const rows = async (g: Group, v: View): Promise<void> => {
+    remember(v.id);
+    main.querySelectorAll('[data-view]').forEach(b => b.classList.toggle('active', (b as HTMLElement).dataset.view === v.id));
+    const el = document.getElementById('cxRows')!;
+    const mine = ++token;
+    const read = async (offset: number, limit: number): Promise<ExplorerRows> => (await ctx.call('crawl_explorer', { siteUrl: ctx.siteUrl, view: v.id, offset, limit })).structuredContent as ExplorerRows;
+    el.innerHTML = '<p class="muted">Loading...</p>';
+    let r: ExplorerRows;
+    try { r = await read(0, PAGE); } catch (e) { if (mine === token) el.innerHTML = `<p class="muted">Couldn't load the list: ${esc(e instanceof Error ? e.message : String(e))}</p>`; return; }
+    if (mine !== token) return;
+    const cell = (value: string | number | null, kind: string): string => {
+      if (value == null || value === '') return `<td${kind === 'num' ? ' class="num"' : ''}><span class="cell-null">-</span></td>`;
+      if (kind === 'num') return `<td class="num">${typeof value === 'number' ? fmtNum(value) : esc(value)}</td>`;
+      const s = String(value);
+      if (kind === 'url' && /^https?:\/\//.test(s)) return `<td class="url" title="${esc(s)}"><a href="${esc(s)}" target="_blank" rel="noopener">${esc(ctx.shortPath(s, 60))}</a></td>`;
+      return `<td class="cx-t" title="${esc(s)}">${esc(s)}</td>`;
+    };
+    const body = (list: ExplorerRows['rows']): string => list.map(x => `<tr>${x.map((c, i) => cell(c, r.columns[i].kind)).join('')}</tr>`).join('');
+    const site = promptTarget(ctx.siteUrl);
+    // The first column of a page table is its URL; examples in the prompt come from the top of the list.
+    const examples = r.rows.slice(0, 5).map(x => String(x[0]));
+    el.innerHTML = `<div class="cx-head"><h4>${esc(v.label)} <span class="muted">${fmtNum(r.total)}</span></h4><span class="cx-tools"><button type="button" class="link-btn" data-csv>Download CSV</button>` +
+      (v.tone === 'info' ? '' : askButton(crawlViewPrompt(site, g.label, v.label, r.total, examples), 'Ask Claude to fix these')) + `</span></div>` +
+      `<div class="findings-table cx-table"><table class="grid-virtual"><thead><tr>${r.columns.map(c => `<th${c.kind === 'num' ? ' class="num"' : ''}>${esc(c.label)}</th>`).join('')}</tr></thead><tbody>${body(r.rows)}</tbody></table></div><p class="muted fi-count"></p>`;
+    let shown = r.rows.length;
+    const foot = el.querySelector<HTMLElement>('.fi-count')!;
+    const more = (): void => {
+      foot.innerHTML = `Showing ${fmtNum(shown)} of ${fmtNum(r.total)}.` + (shown < r.total ? ` <button type="button" class="link-btn">Show ${fmtNum(Math.min(PAGE, r.total - shown))} more</button>` : '');
+      const b = foot.querySelector('button');
+      if (b) b.onclick = async (): Promise<void> => {
+        b.disabled = true;
+        try {
+          const next = await read(shown, PAGE);
+          if (mine !== token) return;
+          el.querySelector('tbody')!.insertAdjacentHTML('beforeend', body(next.rows));
+          shown += next.rows.length; more();
+        } catch (e) { b.disabled = false; toast(`Couldn't load more: ${e instanceof Error ? e.message : String(e)}`, 'warn'); }
+      };
+    };
+    more();
+    const csv = el.querySelector<HTMLButtonElement>('[data-csv]')!;
+    csv.onclick = async (): Promise<void> => {
+      csv.disabled = true; csv.textContent = 'Preparing...';
+      try {
+        const all: ExplorerRows['rows'] = [];
+        while (all.length < r.total) { const p = await read(all.length, CSV_PAGE); if (!p.rows.length) break; all.push(...p.rows); }
+        await ctx.downloadCsv(`${site}-${v.id.replace('.', '-')}.csv`, [r.columns.map(c => c.label), ...all]);
+      } catch (e) { toast(`No CSV: ${e instanceof Error ? e.message : String(e)}`, 'warn'); }
+      finally { csv.disabled = false; csv.textContent = 'Download CSV'; }
+    };
+  };
+
+  const want = new URLSearchParams(location.search).get('view') ?? '';
+  open(want.split('.')[0] || OVERVIEW, want.includes('.') ? want : undefined);
+}

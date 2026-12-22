@@ -27,7 +27,10 @@ export interface DriftResult {
   summary: Record<string, number>;
   /** Set when a completed crawl is newer than the newest snapshot — the diff below is NOT current. */
   staleness?: { newestCrawl: string; newestCrawlAt: string; snapshotAt: string | null; note: string };
+  /** Set when the crawl just before the latest one was left out of the comparison: the two held very different numbers of pages. */
+  sizeJump?: SizeJump;
 }
+export interface SizeJump { from: number; to: number; fromAt: string; toAt: string }
 
 const SNAP_COLS = 'crawl_id,url_key,captured_at,status_code,indexable,indexable_reason,title,meta_description,h1,canonical_key,robots,x_robots_tag,word_count,schema_types';
 
@@ -42,12 +45,27 @@ function schemaTypes(jsonLd: string | null): string {
 // WRITE time so plain ORDER BY works; readers keep a REPLACE() guard for legacy rows.
 const normaliseAt = (at: string): string => at.replace('T', ' ').replace(/Z$/, '').slice(0, 19);
 
-/** The two most recent crawls in page_snapshots (newest first), legacy-format-safe. */
-export function latestTwoCrawls(db: Database.Database): { crawl_id: string; at: string }[] {
-  return db.prepare(
-    `SELECT crawl_id, MAX(REPLACE(REPLACE(captured_at, 'T', ' '), 'Z', '')) at FROM page_snapshots GROUP BY crawl_id ORDER BY at DESC LIMIT 2`,
-  ).all() as { crawl_id: string; at: string }[];
+/** Crawls whose page counts differ by more than this can't be compared: the smaller was partial (a
+ *  page limit, a stopped run), and every page it missed would read as added or removed. */
+const COMPARABLE = 0.5;
+
+interface SnapshotCrawl { crawl_id: string; at: string; n: number }
+/** The latest crawl, the one to compare it with, and the size jump when the crawl in between was passed over. */
+function crawlsToCompare(db: Database.Database): { crawls: SnapshotCrawl[]; sizeJump?: SizeJump } {
+  const all = db.prepare(
+    `SELECT crawl_id, MAX(REPLACE(REPLACE(captured_at, 'T', ' '), 'Z', '')) at, COUNT(*) n FROM page_snapshots GROUP BY crawl_id ORDER BY at DESC, MAX(rowid) DESC`,
+  ).all() as SnapshotCrawl[];
+  const [cur, prev] = all;
+  const base = all.slice(1).find(c => Math.min(c.n, cur.n) >= COMPARABLE * Math.max(c.n, cur.n));
+  return {
+    crawls: [cur, base].filter(c => c != null),
+    // A site that lost most of its pages looks the same as a crawl cut short, so say it and let the reader judge.
+    ...(prev && prev !== base ? { sizeJump: { from: prev.n, to: cur.n, fromAt: prev.at, toAt: cur.at } } : {}),
+  };
 }
+/** The latest crawl in page_snapshots and the most recent earlier one of comparable size (newest first), legacy-format-safe. */
+export const latestTwoCrawls = (db: Database.Database): { crawl_id: string; at: string }[] =>
+  crawlsToCompare(db).crawls.map(({ crawl_id, at }) => ({ crawl_id, at }));
 
 /** Capture the current crawl's pages into page_snapshots. Idempotent per crawl_id. */
 export function snapshotCrawl(db: Database.Database, crawlId: string, capturedAt: string): void {
@@ -78,9 +96,11 @@ const fmt = (v: unknown): string => { if (v === null || v === undefined || v ===
 
 /** Render a drift result as a human-readable markdown report (for the detect_changes tool). */
 export function buildDriftMarkdown(d: DriftResult, siteUrl: string, limit = 50): string {
-  const stale = d.staleness ? `\n> ⚠️ **This diff is not current.** ${d.staleness.note}\n` : '';
+  const j = d.sizeJump;
+  const stale = (d.staleness ? `\n> ⚠️ **This diff is not current.** ${d.staleness.note}\n` : '')
+    + (j ? `\n> ⚠️ **The crawl went from ${j.from} pages (${j.fromAt}) to ${j.to} (${j.toAt}).** Too different to compare page by page. Either one crawl was cut short or limited, or the site really ${j.to < j.from ? 'lost' : 'gained'} pages: check before relying on this.\n` : '');
   if (!d.baselineCrawl) {
-    return `# Change detection — ${siteUrl}\n${stale}\nOnly one crawl snapshot exists so far. Change detection compares two crawls — run \`refresh_property\` again (e.g. tomorrow) then re-check.`;
+    return `# Change detection — ${siteUrl}\n${stale}\nThere is no earlier crawl of a similar size to compare with. Change detection compares two crawls — run \`refresh_property\` again (e.g. tomorrow) then re-check.`;
   }
   const s = d.summary;
   const out: string[] = [
@@ -122,11 +142,11 @@ function stalenessOf(db: Database.Database, newestSnapAt: string | null): DriftR
 
 /** Diff the two most recent snapshots in the DB. */
 export function diffLatest(db: Database.Database): DriftResult {
-  const crawls = latestTwoCrawls(db);
+  const { crawls, sizeJump } = crawlsToCompare(db);
   if (crawls.length < 2) {
     return {
       baselineCrawl: null, currentCrawl: crawls[0]?.crawl_id ?? null, baselineAt: null,
-      currentAt: crawls[0]?.at ?? null, changes: [], summary: {},
+      currentAt: crawls[0]?.at ?? null, changes: [], summary: {}, sizeJump,
       staleness: stalenessOf(db, crawls[0]?.at ?? null),
     };
   }
@@ -180,7 +200,7 @@ export function diffLatest(db: Database.Database): DriftResult {
     if (c.kind === 'modified') { if (c.changes.some(x => x.severity === 'crit')) summary.crit++; if (c.changes.some(x => x.severity === 'high')) summary.high++; }
   }
   return {
-    baselineCrawl: base.crawl_id, currentCrawl: cur.crawl_id, baselineAt: base.at, currentAt: cur.at,
+    baselineCrawl: base.crawl_id, currentCrawl: cur.crawl_id, baselineAt: base.at, currentAt: cur.at, sizeJump,
     changes, summary, staleness: stalenessOf(db, cur.at),
   };
 }

@@ -24,6 +24,7 @@ import { ASSET_CHECKS } from './checks-assets.js';
 import { PROBE_CHECKS } from './checks-probes.js';
 import { RENDER_CHECKS } from './checks-render.js';
 import { HYGIENE_CHECKS } from './checks-hygiene.js';
+import { HTML_CHECKS } from './checks-html.js';
 import { urlKey, hostFormForProperty } from '../core/url-key.js';
 import { aiByPage } from '../core/gscSurfaces.js';
 import { generateJsonLd, suggestRedirect, suggestInternalLinks } from '../generators/index.js';
@@ -238,7 +239,7 @@ const jsonLdFix: FixGenerator = (finding, data) => {
   const page = data.db
     .prepare('SELECT url, url_key, title, h1, meta_description, og_tags FROM pages WHERE url_key = ?')
     .get(finding.urlKey) as Record<string, unknown> | undefined;
-  if (!page) return { outcome: 'stale', reason: `No crawled page for ${finding.urlKey} — re-crawl and re-audit.` };
+  if (!page) return { outcome: 'stale', reason: `No crawled page for ${finding.urlKey} - re-crawl and re-audit.` };
   return { outcome: 'generated', kind: 'json-ld', fix: generateJsonLd(page) };
 };
 /** orphan-with-impressions / striking-distance: internal links into the page from strong, related donors. */
@@ -284,20 +285,20 @@ export const CHECKS: CheckDef[] = [
   },
   {
     id: 'thin-content', category: 'content', severity: 'med', labels: ['D', 'N'], certainty: 0.6, effortBase: 5, fixType: 'per-page',
-    title: 'Thin content', fix: 'Expand or consolidate — under ~200 words of body text.',
+    title: 'Thin content', fix: 'Expand or consolidate - under ~200 words of body text.',
     run: (c) => rows(c, `SELECT url_key urlKey, word_count FROM pages WHERE status_code=200 AND indexable=1 AND word_count < 200`).map(r => ({ urlKey: r.urlKey, evidence: { wordCount: r.word_count } })),
   },
   {
     // N / judgement (gated). Needs find_duplicates to populate near_duplicates first; empty otherwise.
     id: 'near-duplicate-content', category: 'content', severity: 'med', labels: ['N'], certainty: 0.7, effortBase: 5, fixType: 'per-page',
-    title: 'Near-duplicate content (semantic)', fix: 'Two or more pages are semantically near-identical (local embedding cosine at/above the threshold). Consolidate to one canonical page (301 or rel=canonical the weaker variants), or genuinely differentiate them. Run `find_duplicates` to populate this; verify each pair before merging — the model reads roughly the first 200 words of title+body.',
+    title: 'Near-duplicate content (semantic)', fix: 'Two or more pages are semantically near-identical (local embedding cosine at/above the threshold). Consolidate to one canonical page (301 or rel=canonical the weaker variants), or genuinely differentiate them. Run `find_duplicates` to populate this; verify each pair before merging - the model reads roughly the first 200 words of title+body.',
     // One finding per page, citing its highest-similarity partner (SQLite returns the partner from the MAX row).
     run: (c) => rows(c, `SELECT urlKey, dup, MAX(similarity) sim FROM (SELECT url_key_a urlKey, url_key_b dup, similarity FROM near_duplicates UNION ALL SELECT url_key_b urlKey, url_key_a dup, similarity FROM near_duplicates) GROUP BY urlKey`).map(r => ({ urlKey: r.urlKey, evidence: { duplicateOf: r.dup, similarity: r.sim } })),
   },
   {
     // Response vs Render (render tier). Needs render_pages to populate render_audit first; empty otherwise.
     id: 'content-only-in-rendered-dom', category: 'crawlability', severity: 'high', labels: ['D'], certainty: 1, effortBase: 8, fixType: 'per-page',
-    title: 'Content or links only in the rendered DOM', fix: 'Links and/or body text exist only after JavaScript runs — the raw HTML (what a first-pass crawl, and Google before it renders, sees) is missing them. Server-side render or pre-render the critical content and in-site links so they are in the initial HTML; don’t rely on client-side JS for primary navigation or copy. Run render_pages to populate this.',
+    title: 'Content or links only in the rendered DOM', fix: 'Links and/or body text exist only after JavaScript runs - the raw HTML (what a first-pass crawl, and Google before it renders, sees) is missing them. Server-side render or pre-render the critical content and in-site links so they are in the initial HTML; don’t rely on client-side JS for primary navigation or copy. Run render_pages to populate this.',
     // Flag the real Response-vs-Render gaps: internal links only after JS, body only after JS, or a title only after JS.
     // Matches dependsOnJsFlag() exactly: links only after JS, body only after JS, or title only after JS
     // (raw title empty AND rendered title present) — not merely a title that changed.
@@ -376,12 +377,12 @@ export const CHECKS: CheckDef[] = [
   },
   {
     id: 'canonical-relative', category: 'indexation', severity: 'med', labels: ['D'], certainty: 1, effortBase: 1, fixType: 'per-page',
-    title: 'Canonical declared as a relative URL', fix: 'Use an absolute https URL in rel=canonical — relative canonicals are error-prone.',
+    title: 'Canonical declared as a relative URL', fix: 'Use an absolute https URL in rel=canonical - relative canonicals are error-prone.',
     run: (c) => rows(c, `SELECT url_key urlKey, canonical_url canonical FROM pages WHERE status_code=200 AND canonical_relative=1`).map(r => ({ urlKey: r.urlKey, evidence: { canonical: r.canonical } })),
   },
   {
     id: 'multiple-canonical', category: 'indexation', severity: 'high', labels: ['D'], certainty: 1, effortBase: 1, fixType: 'per-page',
-    title: 'Multiple canonical tags', fix: 'Keep exactly one rel=canonical — conflicting canonicals let Google pick (or ignore) one.',
+    title: 'Multiple canonical tags', fix: 'Keep exactly one rel=canonical - conflicting canonicals let Google pick (or ignore) one.',
     run: (c) => rows(c, `SELECT url_key urlKey, canonical_count cnt FROM pages WHERE status_code=200 AND canonical_count > 1`).map(r => ({ urlKey: r.urlKey, evidence: { canonicalCount: r.cnt } })),
   },
   // ── Extractor additions (CLS, headings, mixed content, directives, social) ───
@@ -391,17 +392,17 @@ export const CHECKS: CheckDef[] = [
     // CSS doesn't already reserve space — modern themes using aspect-ratio / fixed boxes have ~0
     // measured CLS despite missing attributes. So we report it as a hygiene lint and explicitly say
     // it's not a confirmed CWV issue; escalate only against field CLS (high-yield-cwv-fail does that).
-    title: 'Images missing width/height attributes', fix: 'Add width & height (or rely on CSS aspect-ratio) so the browser reserves space. NOTE: this is a lint — if your CSS already reserves space (aspect-ratio / fixed box) measured CLS is likely ~0 and there is nothing to fix. Confirm with field CLS before prioritising.',
-    run: (c) => rows(c, `SELECT url_key urlKey, images_missing_dimensions n, image_count total FROM pages WHERE status_code=200 AND indexable=1 AND images_missing_dimensions > 0`).map(r => ({ urlKey: r.urlKey, evidence: { missingDimensions: r.n, total: r.total, note: 'lint only — no measured CLS impact unless field data shows layout shift' } })),
+    title: 'Images missing width/height attributes', fix: 'Add width & height (or rely on CSS aspect-ratio) so the browser reserves space. NOTE: this is a lint - if your CSS already reserves space (aspect-ratio / fixed box) measured CLS is likely ~0 and there is nothing to fix. Confirm with field CLS before prioritising.',
+    run: (c) => rows(c, `SELECT url_key urlKey, images_missing_dimensions n, image_count total FROM pages WHERE status_code=200 AND indexable=1 AND images_missing_dimensions > 0`).map(r => ({ urlKey: r.urlKey, evidence: { missingDimensions: r.n, total: r.total, note: 'lint only - no measured CLS impact unless field data shows layout shift' } })),
   },
   {
     id: 'heading-hierarchy', category: 'onpage', severity: 'low', labels: ['D'], certainty: 1, effortBase: 3, fixType: 'per-page',
-    title: 'Skipped heading levels', fix: 'Use headings in order (don’t jump e.g. h1→h3) — keeps the document outline accessible and parseable.',
+    title: 'Skipped heading levels', fix: 'Use headings in order (don’t jump e.g. h1→h3) - keeps the document outline accessible and parseable.',
     run: (c) => rows(c, `SELECT url_key urlKey, heading_skips n FROM pages WHERE status_code=200 AND indexable=1 AND heading_skips > 0`).map(r => ({ urlKey: r.urlKey, evidence: { skippedLevels: r.n } })),
   },
   {
     id: 'mixed-content', category: 'security', severity: 'high', labels: ['D'], certainty: 1, effortBase: 3, fixType: 'per-page',
-    title: 'Mixed content (http on https)', fix: 'Serve every subresource over https — browsers block or warn on insecure resources.',
+    title: 'Mixed content (http on https)', fix: 'Serve every subresource over https - browsers block or warn on insecure resources.',
     run: (c) => rows(c, `SELECT url_key urlKey, mixed_content_count n FROM pages WHERE status_code=200 AND url LIKE 'https://%' AND mixed_content_count > 0`).map(r => ({ urlKey: r.urlKey, evidence: { insecureResources: r.n } })),
   },
   // ── Accessibility (static axe-core subset — decidable from raw HTML; full axe needs the render tier) ──
@@ -413,7 +414,7 @@ export const CHECKS: CheckDef[] = [
   },
   {
     id: 'a11y-button-name', category: 'accessibility', severity: 'med', labels: ['D'], certainty: 1, effortBase: 3, fixType: 'per-page',
-    title: 'Buttons with no accessible name', fix: 'Give every button text, a value (for input buttons), or an aria-label — an icon-only button with no label can’t be operated by assistive tech (axe button-name).',
+    title: 'Buttons with no accessible name', fix: 'Give every button text, a value (for input buttons), or an aria-label - an icon-only button with no label can’t be operated by assistive tech (axe button-name).',
     run: (c) => rollupA11y(c, { kind: 'buttons', countCol: 'a11y_buttons_no_name', countKey: 'namelessButtons', unit: 'occurrences' }),
   },
   {
@@ -423,17 +424,17 @@ export const CHECKS: CheckDef[] = [
   },
   {
     id: 'a11y-viewport-zoom-disabled', category: 'accessibility', severity: 'med', labels: ['D'], certainty: 1, effortBase: 1, fixType: 'per-page',
-    title: 'Pinch-zoom disabled in the viewport meta', fix: 'Remove user-scalable=no and any maximum-scale below 2 from the <meta name="viewport"> — disabling zoom is a WCAG 1.4.4 failure and hurts low-vision users on mobile (axe meta-viewport).',
+    title: 'Pinch-zoom disabled in the viewport meta', fix: 'Remove user-scalable=no and any maximum-scale below 2 from the <meta name="viewport"> - disabling zoom is a WCAG 1.4.4 failure and hurts low-vision users on mobile (axe meta-viewport).',
     run: (c) => rows(c, `SELECT url_key urlKey FROM pages WHERE status_code=200 AND indexable=1 AND a11y_viewport_zoom_disabled=1`).map(r => ({ urlKey: r.urlKey, evidence: { zoomDisabled: true } })),
   },
   {
     id: 'a11y-duplicate-id', category: 'accessibility', severity: 'low', labels: ['D'], certainty: 1, effortBase: 3, fixType: 'per-page',
-    title: 'Duplicate id attributes', fix: 'Make every id unique on the page — duplicate ids break label/for associations, aria-labelledby references and in-page anchors (axe duplicate-id).',
+    title: 'Duplicate id attributes', fix: 'Make every id unique on the page - duplicate ids break label/for associations, aria-labelledby references and in-page anchors (axe duplicate-id).',
     run: (c) => rollupA11y(c, { kind: 'dupIds', countCol: 'a11y_duplicate_ids', countKey: 'duplicateIds', unit: 'distinct' }),
   },
   {
     id: 'a11y-positive-tabindex', category: 'accessibility', severity: 'low', labels: ['D'], certainty: 1, effortBase: 3, fixType: 'per-page',
-    title: 'Positive tabindex values', fix: 'Avoid tabindex greater than 0 — it overrides the natural DOM focus order and makes keyboard navigation unpredictable. Use tabindex="0" / "-1" and order the DOM instead (axe tabindex).',
+    title: 'Positive tabindex values', fix: 'Avoid tabindex greater than 0 - it overrides the natural DOM focus order and makes keyboard navigation unpredictable. Use tabindex="0" / "-1" and order the DOM instead (axe tabindex).',
     run: (c) => rows(c, `SELECT url_key urlKey, a11y_positive_tabindex n FROM pages WHERE status_code=200 AND indexable=1 AND a11y_positive_tabindex > 0`).map(r => ({ urlKey: r.urlKey, evidence: { positiveTabindex: r.n } })),
   },
   {
@@ -507,39 +508,39 @@ export const CHECKS: CheckDef[] = [
   // ── Merged GSC × crawl (the differentiator) ─────────────────────────────
   {
     id: 'noindex-with-traffic', category: 'indexation', severity: 'crit', labels: ['D', 'G'], certainty: 1, effortBase: 1, fixType: 'per-page',
-    title: 'Noindex page still getting clicks', fix: 'Remove noindex if the page should rank — it earns clicks.',
+    title: 'Noindex page still getting clicks', fix: 'Remove noindex if the page should rank - it earns clicks.',
     run: (c) => c.gscMaxDate ? rows(c, `SELECT p.url_key urlKey, SUM(sa.clicks) clicks FROM pages p JOIN ${PT(c, 28)} sa ON sa.page_key=p.url_key WHERE p.noindex=1 AND sa.${win(c.gscMaxDate)} GROUP BY p.url_key HAVING SUM(sa.clicks)>0`).map(r => ({ urlKey: r.urlKey, evidence: { clicks: r.clicks } })) : [],
   },
   {
     id: 'orphan-with-impressions', category: 'merged', severity: 'high', labels: ['D', 'G'], certainty: 1, effortBase: 5, fixType: 'per-page',
-    title: 'Orphan page earning impressions', fix: 'Add internal links — Google ranks it but the site barely links to it. If it drives a large traffic share, protect it BEFORE any cleanup or migration (it is load-bearing).',
+    title: 'Orphan page earning impressions', fix: 'Add internal links - Google ranks it but the site barely links to it. If it drives a large traffic share, protect it BEFORE any cleanup or migration (it is load-bearing).',
     run: (c) => {
       if (!c.gscMaxDate) return [];
       const total = (rows(c, `SELECT SUM(clicks) c FROM ${PT(c, 28)} WHERE ${win(c.gscMaxDate)}`)[0]?.c) || 1;
       return rows(c, `SELECT p.url_key urlKey, SUM(sa.impressions) impressions, SUM(sa.clicks) clicks FROM pages p JOIN ${PT(c, 28)} sa ON sa.page_key=p.url_key WHERE p.inlink_count=0 AND p.indexable=1 AND sa.${win(c.gscMaxDate)} GROUP BY p.url_key HAVING SUM(sa.impressions)>0 ORDER BY clicks DESC, impressions DESC`)
-        .map(r => { const share = Math.round(r.clicks / total * 1000) / 10; return { urlKey: r.urlKey, evidence: { impressions: r.impressions, clicks: r.clicks, inlinks: 0, trafficShare: share + '%', ...(share >= 5 ? { note: `LOAD-BEARING orphan: drives ${share}% of site clicks with zero internal links — protect before any cleanup/migration` } : {}) } }; });
+        .map(r => { const share = Math.round(r.clicks / total * 1000) / 10; return { urlKey: r.urlKey, evidence: { impressions: r.impressions, clicks: r.clicks, inlinks: 0, trafficShare: share + '%', ...(share >= 5 ? { note: `LOAD-BEARING orphan: drives ${share}% of site clicks with zero internal links - protect before any cleanup/migration` } : {}) } }; });
     },
     generateFix: internalLinksFix,
   },
   {
     id: 'canonical-ignored', category: 'indexation', severity: 'high', labels: ['D', 'G'], certainty: 1, effortBase: 3, fixType: 'per-page',
-    title: 'Google may be ignoring the declared canonical', fix: 'This page declares a canonical pointing elsewhere, yet Google still ranks IT (real impressions) — Google is overriding the canonical, usually because the target is weaker or internal links favour this URL. Decide which URL you actually want indexed, then align both the canonical and the internal links to it.',
+    title: 'Google may be ignoring the declared canonical', fix: 'This page declares a canonical pointing elsewhere, yet Google still ranks IT (real impressions) - Google is overriding the canonical, usually because the target is weaker or internal links favour this URL. Decide which URL you actually want indexed, then align both the canonical and the internal links to it.',
     run: (c) => c.gscMaxDate ? rows(c, `SELECT p.url_key urlKey, p.canonical_url canonical, SUM(sa.impressions) impressions, SUM(sa.clicks) clicks FROM pages p JOIN ${PT(c, 28)} sa ON sa.page_key=p.url_key WHERE p.canonical_key IS NOT NULL AND p.canonical_key != p.url_key AND sa.${win(c.gscMaxDate)} GROUP BY p.url_key HAVING SUM(sa.impressions) >= 50 ORDER BY impressions DESC LIMIT 40`).map(r => ({ urlKey: r.urlKey, evidence: { declaredCanonical: r.canonical, impressions: r.impressions, clicks: r.clicks, note: 'ranks despite pointing its canonical elsewhere' } })) : [],
   },
   {
     id: 'indexed-junk-url', category: 'indexation', severity: 'high', labels: ['D', 'G'], certainty: 1, effortBase: 3, fixType: 'global',
-    title: 'Internal-search / faceted URL is indexed and ranking', fix: 'A URL whose signature is internal site-search, a faceted filter, or a tracking-param variant is earning Google impressions — it has been accidentally indexed. noindex or robots-block these and canonicalise filter URLs, so thin/duplicate pages stop bleeding index quality. (The query footprint proves it even when the DOM looks fine.)',
+    title: 'Internal-search / faceted URL is indexed and ranking', fix: 'A URL whose signature is internal site-search, a faceted filter, or a tracking-param variant is earning Google impressions - it has been accidentally indexed. noindex or robots-block these and canonicalise filter URLs, so thin/duplicate pages stop bleeding index quality. (The query footprint proves it even when the DOM looks fine.)',
     run: (c) => {
       if (!c.gscMaxDate) return [];
       const junk = /[?&](q|s|search|keyword|orderby|sort_by|filter|variant|pf_|dppref|replytocom)=|\/search(-results)?\//i;
       return rows(c, `SELECT page_key urlKey, SUM(impressions) impressions, SUM(clicks) clicks FROM ${PT(c, 28)} WHERE page_key IS NOT NULL AND ${win(c.gscMaxDate)} GROUP BY page_key HAVING SUM(impressions) >= 30 ORDER BY SUM(impressions) DESC`)
         .filter(r => junk.test(r.urlKey)).slice(0, 40)
-        .map(r => ({ urlKey: r.urlKey, evidence: { impressions: r.impressions, clicks: r.clicks, note: 'URL signature = internal search / facet / param — likely accidental indexation' } }));
+        .map(r => ({ urlKey: r.urlKey, evidence: { impressions: r.impressions, clicks: r.clicks, note: 'URL signature = internal search / facet / param - likely accidental indexation' } }));
     },
   },
   {
     id: 'coverage-not-indexed', category: 'indexation', severity: 'high', labels: ['G'], certainty: 1, effortBase: 5, fixType: 'per-page',
-    title: 'Crawled but not indexed', fix: 'Investigate quality/duplication — Google crawled it and chose not to index.',
+    title: 'Crawled but not indexed', fix: 'Investigate quality/duplication - Google crawled it and chose not to index.',
     collected: NEEDS_INSPECTION,
     run: (c) => rows(c, `SELECT url_key urlKey, coverage_state state FROM url_inspection WHERE coverage_state LIKE '%not indexed%'`).map(r => ({ urlKey: r.urlKey, evidence: { coverageState: r.state } })),
   },
@@ -675,7 +676,7 @@ export const CHECKS: CheckDef[] = [
   },
   {
     id: 'forbidden-schema', category: 'schema', severity: 'high', labels: ['D', 'N'], certainty: 0.7, effortBase: 1, fixType: 'per-page',
-    title: 'Restricted schema type in use', fix: 'Remove FAQPage/HowTo markup unless the page qualifies for the narrow remaining eligibility — it risks no benefit or a manual action.',
+    title: 'Restricted schema type in use', fix: 'Remove FAQPage/HowTo markup unless the page qualifies for the narrow remaining eligibility - it risks no benefit or a manual action.',
     run: (c) => schemaFindings(c, ['forbidden']),
   },
   {
@@ -685,7 +686,7 @@ export const CHECKS: CheckDef[] = [
   },
   {
     id: 'keyword-cannibalisation', category: 'merged', severity: 'high', labels: ['G'], certainty: 1, effortBase: 5, fixType: 'per-page',
-    title: 'Keyword cannibalisation', fix: 'Consolidate or differentiate — multiple URLs compete for one query.',
+    title: 'Keyword cannibalisation', fix: 'Consolidate or differentiate - multiple URLs compete for one query.',
     // A URL only "competes" if it ranks for the query (impression-weighted pos < 20) AND holds a
     // non-trivial share of the leader's impressions — ≥10% of the leader OR ≥500 impressions in its
     // own right, and ≥10 impressions minimum. Without that floor, incidental long-tail appearances
@@ -730,14 +731,14 @@ export const CHECKS: CheckDef[] = [
           positions: `${Math.round(r.bestPos * 10) / 10}–${Math.round(r.worstPos * 10) / 10}`,
           urls: items.slice(0, 4).map(it => ({ url: it.url, impressions: it.impressions, position: it.position, title: it.title })),
         };
-        if (differentiated) ev.note = 'competing URLs have distinct titles — likely intentional differentiation (e.g. pairwise comparisons), not true cannibalisation; verify before consolidating';
+        if (differentiated) ev.note = 'competing URLs have distinct titles - likely intentional differentiation (e.g. pairwise comparisons), not true cannibalisation; verify before consolidating';
         return { urlKey: null, evidence: ev };
       });
     },
   },
   {
     id: 'ctr-below-expected', category: 'merged', severity: 'high', labels: ['G'], certainty: 1, effortBase: 3, fixType: 'per-page', stakeModel: 'ctr-gap',
-    title: 'CTR far below position-expected', fix: 'Rewrite title/meta — ranking well but under-clicked (snippet opportunity).',
+    title: 'CTR far below position-expected', fix: 'Rewrite title/meta - ranking well but under-clicked (snippet opportunity).',
     // High-confidence floor: ≥500 impressions/28d. A title/meta rewrite (HIGH, ~3h) is only
     // worth flagging where the snippet earns enough visibility for a CTR lift to pay back — a
     // 100-impression page at 1% vs 3% expected is a 2-clicks gap, not a HIGH issue.
@@ -760,14 +761,14 @@ export const CHECKS: CheckDef[] = [
         }
         // Extreme case: near-zero CTR at a strong position isn't a title problem — a SERP feature
         // (image/video/AI overview) or navigational intent is taking the clicks. Different fix.
-        if (!ev.note && x.position <= 5 && x.ctr < x.exp * 0.15) ev.note = 'near-zero CTR for the position — likely a SERP feature or navigational intent taking the clicks; check the live SERP before rewriting the title/meta';
+        if (!ev.note && x.position <= 5 && x.ctr < x.exp * 0.15) ev.note = 'near-zero CTR for the position - likely a SERP feature or navigational intent taking the clicks; check the live SERP before rewriting the title/meta';
         return { urlKey: x.urlKey, evidence: ev };
       }) : []; },
   },
   // ── Period-over-period (GSC history by date) — the trend questions SEOs live in ──
   {
     id: 'traffic-decay', category: 'merged', severity: 'high', labels: ['G'], certainty: 1, effortBase: 5, fixType: 'per-page', stakeModel: 'lost-clicks',
-    title: 'Page losing clicks (period-over-period)', fix: 'Refresh and expand the content, and check for lost rankings — this page’s Search Console clicks fell sharply against the previous 28 days.',
+    title: 'Page losing clicks (period-over-period)', fix: 'Refresh and expand the content, and check for lost rankings - this page’s Search Console clicks fell sharply against the previous 28 days.',
     run: (c) => (!c.gscMaxDate || spanDays(c) < 56) ? [] : rows(c, `
       WITH cur AS (SELECT page_key, SUM(clicks) c, SUM(impressions) i, SUM(position*impressions)*1.0/NULLIF(SUM(impressions),0) pos
                    FROM ${PT(c, 56)} WHERE page_key IS NOT NULL AND ${win(c.gscMaxDate)} GROUP BY page_key),
@@ -781,7 +782,7 @@ export const CHECKS: CheckDef[] = [
   },
   {
     id: 'lost-queries', category: 'merged', severity: 'med', labels: ['G'], certainty: 1, effortBase: 5, fixType: 'per-page',
-    title: 'Query dropped out of rankings', fix: 'This query drove clicks last period and drives none now — find the page that ranked, check for de-indexing or lost rankings, and win it back.',
+    title: 'Query dropped out of rankings', fix: 'This query drove clicks last period and drives none now - find the page that ranked, check for de-indexing or lost rankings, and win it back.',
     run: (c) => (!c.gscMaxDate || spanDays(c) < 56) ? [] : rows(c, `
       WITH cur AS (SELECT query, SUM(clicks) c FROM gsc_rows WHERE query IS NOT NULL AND ${win(c.gscMaxDate)} GROUP BY query),
            prev AS (SELECT query, SUM(clicks) c, SUM(impressions) i FROM gsc_rows WHERE query IS NOT NULL AND ${winPrev(c.gscMaxDate)} GROUP BY query)
@@ -792,7 +793,7 @@ export const CHECKS: CheckDef[] = [
   },
   {
     id: 'position-slipping', category: 'merged', severity: 'high', labels: ['G'], certainty: 1, effortBase: 3, fixType: 'per-page',
-    title: 'Page-1 ranking slipping', fix: 'Average position for this query on this page worsened by 3+ spots vs the previous 28 days while it was still on page one — investigate the ranking loss before the clicks follow it down.',
+    title: 'Page-1 ranking slipping', fix: 'Average position for this query on this page worsened by 3+ spots vs the previous 28 days while it was still on page one - investigate the ranking loss before the clicks follow it down.',
     // Measured per (query, page), with real impressions in BOTH windows. Per query alone, a second
     // page starting to show at #30 dragged the query's average from 3 to 13 while the ranking page
     // never moved; and one prior impression at #2 against 150 now at #6 read as a 4-place slip.
@@ -820,14 +821,14 @@ export const CHECKS: CheckDef[] = [
   },
   {
     id: 'title-h1-mismatch', category: 'onpage', severity: 'low', labels: ['D'], certainty: 1, effortBase: 1, fixType: 'per-page',
-    title: 'Title and H1 share no significant words', fix: 'Align the <title> and <h1> — they currently have no significant words in common, which blurs the page’s topic signal.',
+    title: 'Title and H1 share no significant words', fix: 'Align the <title> and <h1> - they currently have no significant words in common, which blurs the page’s topic signal.',
     run: (c) => rows(c, `SELECT url_key urlKey, title, h1 FROM pages WHERE status_code=200 AND indexable=1 AND title IS NOT NULL AND TRIM(title)!='' AND h1 IS NOT NULL AND TRIM(h1)!=''`)
       .filter(r => { const tt = terms(r.title), th = terms(r.h1); if (tt.length < 2 || th.length < 2) return false; const set = new Set(th); return !tt.some(w => set.has(w)); })
       .map(r => ({ urlKey: r.urlKey, evidence: { title: r.title, h1: r.h1 } })),
   },
   {
     id: 'rising-pages', category: 'merged', severity: 'low', labels: ['G'], certainty: 1, effortBase: 2, fixType: 'per-page',
-    title: 'Page gaining clicks fast (double down)', fix: 'Clicks jumped vs the previous 28 days — reinforce it with internal links and related content while the momentum is there.',
+    title: 'Page gaining clicks fast (double down)', fix: 'Clicks jumped vs the previous 28 days - reinforce it with internal links and related content while the momentum is there.',
     run: (c) => (!c.gscMaxDate || spanDays(c) < 56) ? [] : rows(c, `
       WITH cur AS (SELECT page_key, SUM(clicks) c, SUM(impressions) i, SUM(position*impressions)*1.0/NULLIF(SUM(impressions),0) pos FROM ${PT(c, 56)} WHERE page_key IS NOT NULL AND ${win(c.gscMaxDate)} GROUP BY page_key),
            prev AS (SELECT page_key, SUM(clicks) c FROM ${PT(c, 56)} WHERE page_key IS NOT NULL AND ${winPrev(c.gscMaxDate)} GROUP BY page_key)
@@ -839,13 +840,13 @@ export const CHECKS: CheckDef[] = [
   },
   {
     id: 'traffic-to-dead-url', category: 'merged', severity: 'high', labels: ['D', 'G'], certainty: 1, effortBase: 3, fixType: 'per-page',
-    title: 'Search traffic to a dead (non-200) URL', fix: 'Google still sends clicks/impressions to this URL but the crawl returns a 4xx/5xx — recover the page or 301 it to the best live equivalent so the demand isn’t lost. (The "directive contradicts reality" join: you rank for a page that no longer works.)',
+    title: 'Search traffic to a dead (non-200) URL', fix: 'Google still sends clicks/impressions to this URL but the crawl returns a 4xx/5xx - recover the page or 301 it to the best live equivalent so the demand isn’t lost. (The "directive contradicts reality" join: you rank for a page that no longer works.)',
     run: (c) => c.gscMaxDate ? rows(c, `SELECT p.url_key urlKey, p.status_code st, SUM(sa.clicks) clicks, SUM(sa.impressions) impressions FROM pages p JOIN ${PT(c, 28)} sa ON sa.page_key=p.url_key WHERE p.status_code >= 400 AND sa.${win(c.gscMaxDate)} GROUP BY p.url_key HAVING SUM(sa.impressions) >= 10 ORDER BY clicks DESC, impressions DESC LIMIT 40`)
       .map(r => ({ urlKey: r.urlKey, evidence: { status: r.st, clicks: r.clicks, impressions: r.impressions, note: `HTTP ${r.st} but still earning search traffic` } })) : [],
   },
   {
     id: 'impressions-rising-clicks-flat', category: 'merged', severity: 'high', labels: ['G'], certainty: 1, effortBase: 3, fixType: 'per-page',
-    title: 'Impressions rising but clicks flat (CTR erosion)', fix: 'Google is showing this page MORE than it used to, yet you’re not winning more clicks — a stale title/meta, or a SERP feature (AI overview, snippet, pack) is taking them. Rewrite the snippet or target the feature.',
+    title: 'Impressions rising but clicks flat (CTR erosion)', fix: 'Google is showing this page MORE than it used to, yet you’re not winning more clicks - a stale title/meta, or a SERP feature (AI overview, snippet, pack) is taking them. Rewrite the snippet or target the feature.',
     run: (c) => (!c.gscMaxDate || spanDays(c) < 56) ? [] : rows(c, `
       WITH cur AS (SELECT page_key, SUM(clicks) c, SUM(impressions) i, SUM(position*impressions)*1.0/NULLIF(SUM(impressions),0) pos FROM ${PT(c, 56)} WHERE page_key IS NOT NULL AND ${win(c.gscMaxDate)} GROUP BY page_key),
            prev AS (SELECT page_key, SUM(clicks) c, SUM(impressions) i FROM ${PT(c, 56)} WHERE page_key IS NOT NULL AND ${winPrev(c.gscMaxDate)} GROUP BY page_key)
@@ -857,7 +858,7 @@ export const CHECKS: CheckDef[] = [
   },
   {
     id: 'h1-missing-top-query', category: 'merged', severity: 'med', labels: ['D', 'G'], certainty: 1, effortBase: 3, fixType: 'per-page',
-    title: 'Top query missing from the H1', fix: 'Work the page’s top-performing query into the <h1> — it ranks for this term but the main heading doesn’t mention it.',
+    title: 'Top query missing from the H1', fix: 'Work the page’s top-performing query into the <h1> - it ranks for this term but the main heading doesn’t mention it.',
     run: (c) => {
       if (!c.gscMaxDate) return [];
       const r = rows(c, `SELECT s.page_key urlKey, s.query query, s.impr impressions, p.h1 h1 FROM
@@ -872,7 +873,7 @@ export const CHECKS: CheckDef[] = [
   // ── Content cluster (AI-era / RAG layer): exploit the chunked body text captured at crawl ──
   {
     id: 'body-missing-top-query', category: 'merged', severity: 'med', labels: ['D', 'G'], certainty: 1, effortBase: 5, fixType: 'per-page',
-    title: 'Top query missing from the page body', fix: 'The page ranks for this query yet its terms appear nowhere — not the title, H1, or body copy. Add a section that actually covers the topic; if it can’t, the page is too thin to hold the ranking and a stronger page should target it.',
+    title: 'Top query missing from the page body', fix: 'The page ranks for this query yet its terms appear nowhere - not the title, H1, or body copy. Add a section that actually covers the topic; if it can’t, the page is too thin to hold the ranking and a stronger page should target it.',
     run: (c) => {
       if (!c.gscMaxDate) return [];
       const r = rows(c, `SELECT s.page_key urlKey, s.query query, s.impr impressions, p.title title, p.h1 h1, p.body_chunks bc FROM
@@ -890,19 +891,19 @@ export const CHECKS: CheckDef[] = [
   },
   {
     id: 'poor-chunkability', category: 'content', severity: 'low', labels: ['D'], certainty: 1, effortBase: 3, fixType: 'per-page',
-    title: 'Content has no heading structure (poor RAG boundaries)', fix: 'Break the copy into headed sections (h2/h3). AI search and featured snippets lift self-contained, headed passages — a wall of text with no subheadings gives them no clean chunk to quote.',
+    title: 'Content has no heading structure (poor RAG boundaries)', fix: 'Break the copy into headed sections (h2/h3). AI search and featured snippets lift self-contained, headed passages - a wall of text with no subheadings gives them no clean chunk to quote.',
     run: (c) => {
       const out: RawFinding[] = [];
       for (const x of iterRows(c, `SELECT url_key urlKey, word_count wc, body_chunks bc FROM pages WHERE status_code=200 AND indexable=1 AND ${HTML_CT} AND word_count >= 400 AND body_chunks IS NOT NULL`)) {
         let headed: number; try { headed = (JSON.parse(x.bc) as any[]).filter((k: any) => k.heading && k.level >= 2).length; } catch { continue; }
-        if (headed <= 1) out.push({ urlKey: x.urlKey, evidence: { wordCount: x.wc, note: '400+ words with ≤1 subheading — one undifferentiated block' } });
+        if (headed <= 1) out.push({ urlKey: x.urlKey, evidence: { wordCount: x.wc, note: '400+ words with ≤1 subheading - one undifferentiated block' } });
       }
       return out;
     },
   },
   {
     id: 'rag-answer-gap', category: 'merged', severity: 'med', labels: ['G', 'N'], certainty: 0.6, effortBase: 5, fixType: 'per-page',
-    title: 'No single passage answers the ranking query (RAG gap)', fix: 'The page contains the query’s terms but scattered across sections — no one chunk (heading + paragraph) holds them together. AI answers lift a single self-contained passage, so add one that directly answers the query in ~50 words. (Heuristic — confirm the query’s intent first.)',
+    title: 'No single passage answers the ranking query (RAG gap)', fix: 'The page contains the query’s terms but scattered across sections - no one chunk (heading + paragraph) holds them together. AI answers lift a single self-contained passage, so add one that directly answers the query in ~50 words. (Heuristic - confirm the query’s intent first.)',
     run: (c) => {
       if (!c.gscMaxDate) return [];
       const r = rows(c, `SELECT s.page_key urlKey, s.query query, s.impr impressions, p.title title, p.body_chunks bc FROM
@@ -921,7 +922,7 @@ export const CHECKS: CheckDef[] = [
   },
   {
     id: 'low-extractability', category: 'content', severity: 'low', labels: ['D', 'N'], certainty: 0.5, effortBase: 3, fixType: 'per-page',
-    title: 'Passages depend on context (low answer-extractability)', fix: 'Half or more of this page’s sections open with “it / this / they / there…” or never name the subject — lifted out of the page by an LLM they read as meaningless. Open key sections by naming the entity. (Heuristic.)',
+    title: 'Passages depend on context (low answer-extractability)', fix: 'Half or more of this page’s sections open with “it / this / they / there…” or never name the subject - lifted out of the page by an LLM they read as meaningless. Open key sections by naming the entity. (Heuristic.)',
     run: (c) => {
       const out: { urlKey: string | null; evidence: Record<string, unknown> }[] = [];
       const PRON = /^(it|this|that|these|those|they|he|she|there|here|such|one)\b/i;
@@ -941,7 +942,7 @@ export const CHECKS: CheckDef[] = [
     // actually ranks for, that's an incoherent internal signal. Guard against boilerplate FPs by using
     // ONLY placement='body' anchors (nav/footer/aside excluded) and requiring ≥3 of them.
     id: 'anchor-text-incoherent', category: 'merged', severity: 'med', labels: ['D', 'G'], certainty: 1, effortBase: 3, fixType: 'per-page',
-    title: 'Internal anchors don’t mention the page’s top query', fix: 'The in-content internal links pointing at this page never use its top-ranking query in their anchor text — and Google leans on internal anchors to understand what a page is about. Re-anchor the key internal links with descriptive, query-relevant text instead of generic “read more” / brand-only labels.',
+    title: 'Internal anchors don’t mention the page’s top query', fix: 'The in-content internal links pointing at this page never use its top-ranking query in their anchor text - and Google leans on internal anchors to understand what a page is about. Re-anchor the key internal links with descriptive, query-relevant text instead of generic “read more” / brand-only labels.',
     run: (c) => {
       if (!c.gscMaxDate) return [];
       const top = rows(c, `SELECT s.page_key urlKey, s.query query, s.impr impressions FROM
@@ -984,7 +985,7 @@ export const CHECKS: CheckDef[] = [
     // if it keyword-matches. Model-derived (not deterministic truth) → N label, includeJudgement-gated.
     // Requires `score_passages` to have run (like CWV needs page_lighthouse).
     id: 'weak-passage-answer', category: 'merged', severity: 'high', labels: ['G', 'N'], certainty: 0.8, effortBase: 5, fixType: 'per-page',
-    title: 'No passage strongly answers the ranking query (AI-search risk)', fix: 'A local neural reranker found no single passage on this page that confidently answers its top query — the page covers the topic loosely but offers no dense, extractable answer, so AI/passage search will prefer a clearer source. Add a focused, self-contained passage: a heading that states the question + a direct ~50-word answer up top. Run `score_passages` to (re)populate.',
+    title: 'No passage strongly answers the ranking query (AI-search risk)', fix: 'A local neural reranker found no single passage on this page that confidently answers its top query - the page covers the topic loosely but offers no dense, extractable answer, so AI/passage search will prefer a clearer source. Add a focused, self-contained passage: a heading that states the question + a direct ~50-word answer up top. Run `score_passages` to (re)populate.',
     collected: needsRows('pages', 'no passage scores. Run score_passages.', 'max_passage_score IS NOT NULL'),
     run: (c) => rows(c, `SELECT url_key urlKey, max_passage_score mps, max_passage_query q, max_passage_impr impr FROM pages
       WHERE indexable=1 AND max_passage_score IS NOT NULL AND max_passage_score < 3`)
@@ -996,7 +997,7 @@ export const CHECKS: CheckDef[] = [
     // the answer is buried. (body-missing-top-query handles total absence; this is the buried case.)
     // Informational intent only — front-loading matters less for navigational/transactional queries.
     id: 'answer-not-front-loaded', category: 'merged', severity: 'med', labels: ['G', 'N'], certainty: 0.6, effortBase: 3, fixType: 'per-page',
-    title: 'Answer to the ranking query is buried, not front-loaded', fix: 'The page covers its top query but the terms don’t appear up top (the intro / first section). Google weights the opening heavily and AI answers front-load — move a direct ~50–100-word answer to the first section. (Heuristic — informational queries.)',
+    title: 'Answer to the ranking query is buried, not front-loaded', fix: 'The page covers its top query but the terms don’t appear up top (the intro / first section). Google weights the opening heavily and AI answers front-load - move a direct ~50–100-word answer to the first section. (Heuristic - informational queries.)',
     run: (c) => {
       if (!c.gscMaxDate) return [];
       const INFO = /\b(how|what|why|when|which|who|guide|tutorial|best|vs|versus|is|are|does|do|can|should|tips|ideas|examples|meaning|definition|setup|settings)\b/i;
@@ -1019,7 +1020,7 @@ export const CHECKS: CheckDef[] = [
     // Dejan "density beats length": AI grounds ~370 words/page, diminishing past ~1,500. A very long
     // page with an over-long unbroken section grounds poorly — split it into focused, headed passages.
     id: 'content-bloat', category: 'content', severity: 'low', labels: ['D', 'N'], certainty: 0.6, effortBase: 5, fixType: 'per-page',
-    title: 'Over-long section dilutes AI-grounding (density beats length)', fix: 'This page has a very long unbroken section. AI search grounds only ~370 words per page with sharp diminishing returns past ~1,500 — break the long section into focused, headed passages (or tighten it) so each answers one thing cleanly.',
+    title: 'Over-long section dilutes AI-grounding (density beats length)', fix: 'This page has a very long unbroken section. AI search grounds only ~370 words per page with sharp diminishing returns past ~1,500 - break the long section into focused, headed passages (or tighten it) so each answers one thing cleanly.',
     run: (c) => {
       const out: { urlKey: string | null; evidence: Record<string, unknown> }[] = [];
       // Use the real (uncapped) word_count ÷ number of headed sections — chunk TEXT is capped at
@@ -1028,7 +1029,7 @@ export const CHECKS: CheckDef[] = [
         let chunks: any[]; try { chunks = JSON.parse(x.bc); } catch { continue; }
         const headed = chunks.filter((k: any) => k.heading && k.level >= 2).length;
         const wordsPerSection = Math.round(x.wc / Math.max(1, headed));
-        if (wordsPerSection > 500) out.push({ urlKey: x.urlKey, evidence: { wordCount: x.wc, headedSections: headed, wordsPerSection, note: 'long page with sparse headings — sections average >500 words, too large to ground cleanly' } });
+        if (wordsPerSection > 500) out.push({ urlKey: x.urlKey, evidence: { wordCount: x.wc, headedSections: headed, wordsPerSection, note: 'long page with sparse headings - sections average >500 words, too large to ground cleanly' } });
       }
       return out;
     },
@@ -1039,7 +1040,7 @@ export const CHECKS: CheckDef[] = [
     // AND clicks are down >25% YoY AND impressions down >15% YoY (impressions confirm ranking decay,
     // not just CTR). Needs ~13 months of GSC — guarded by spanDays so it stays silent on shallow syncs.
     id: 'stale-content', category: 'merged', severity: 'med', labels: ['D', 'G'], certainty: 1, effortBase: 5, fixType: 'per-page', stakeModel: 'lost-clicks',
-    title: 'Stale page declining year-on-year', fix: 'This page hasn’t been meaningfully updated in over a year and its Search Console clicks are down sharply versus the same period last year — refresh and expand the content (and honestly re-date it) to rebuild the freshness signal Google rewards.',
+    title: 'Stale page declining year-on-year', fix: 'This page hasn’t been meaningfully updated in over a year and its Search Console clicks are down sharply versus the same period last year - refresh and expand the content (and honestly re-date it) to rebuild the freshness signal Google rewards.',
     run: (c) => {
       if (!c.gscMaxDate || spanDays(c) < 455) return []; // YoY window reaches back 455 days — anything less truncates the prior-year period
       const d = c.gscMaxDate;
@@ -1062,7 +1063,7 @@ export const CHECKS: CheckDef[] = [
   },
   {
     id: 'high-ipr-no-traffic', category: 'merged', severity: 'med', labels: ['D', 'G'], certainty: 1, effortBase: 5, fixType: 'per-page',
-    title: 'Internal authority wasted on a no-traffic page', fix: 'High internal link equity (iPR) and Google does rank it (it earns impressions), yet it gets zero clicks — rewrite the title/snippet or improve the page, or repoint that authority to pages that convert it. (Requires impressions, so functional pages with no search demand are excluded.)',
+    title: 'Internal authority wasted on a no-traffic page', fix: 'High internal link equity (iPR) and Google does rank it (it earns impressions), yet it gets zero clicks - rewrite the title/snippet or improve the page, or repoint that authority to pages that convert it. (Requires impressions, so functional pages with no search demand are excluded.)',
     run: (c) => (!c.gscMaxDate || spanDays(c) < 90) ? [] : rows(c, `SELECT p.url_key urlKey, p.ipr ipr, p.inlink_count inl, SUM(sa.impressions) impressions
       FROM pages p JOIN ${PT(c, 90)} sa ON sa.page_key=p.url_key
       WHERE p.indexable=1 AND p.ipr >= 50 AND COALESCE(p.click_depth, 999) >= 1 AND sa.date <= '${c.gscMaxDate}' AND sa.date > date('${c.gscMaxDate}','-90 days')
@@ -1071,7 +1072,7 @@ export const CHECKS: CheckDef[] = [
   },
   {
     id: 'homepage-missing-org-schema', category: 'schema', severity: 'med', labels: ['D'], certainty: 1, effortBase: 3, fixType: 'global',
-    title: 'Homepage missing Organization / WebSite schema', fix: 'Add Organization (or LocalBusiness) and WebSite JSON-LD to the homepage — it underpins the knowledge panel, logo and sitelinks search box.',
+    title: 'Homepage missing Organization / WebSite schema', fix: 'Add Organization (or LocalBusiness) and WebSite JSON-LD to the homepage - it underpins the knowledge panel, logo and sitelinks search box.',
     run: (c) => {
       const hp = homepageRow(c);
       if (!hp) return [];
@@ -1111,7 +1112,7 @@ export const CHECKS: CheckDef[] = [
   },
   {
     id: 'breadcrumb-schema-inconsistent', category: 'schema', severity: 'low', labels: ['D'], certainty: 1, effortBase: 3, fixType: 'per-page',
-    title: 'Breadcrumb schema missing on some pages', fix: 'Add BreadcrumbList JSON-LD — most of the site has it, so these pages are inconsistent and miss breadcrumb rich results.',
+    title: 'Breadcrumb schema missing on some pages', fix: 'Add BreadcrumbList JSON-LD - most of the site has it, so these pages are inconsistent and miss breadcrumb rich results.',
     run: (c) => {
       const pages = rows(c, `SELECT url_key urlKey, json_ld jsonLd, click_depth cd FROM pages WHERE status_code=200 AND indexable=1`);
       let withBc = 0; const without: string[] = [];
@@ -1155,7 +1156,7 @@ export const CHECKS: CheckDef[] = [
   },
   {
     id: 'title-missing-top-query', category: 'merged', severity: 'high', labels: ['D', 'G'], certainty: 1, effortBase: 3, fixType: 'per-page', stakeModel: 'ctr-gap',
-    title: 'Top query missing from the title', fix: 'Work the page’s top-performing query into the <title> — it already ranks for this term but the title doesn’t mention it.',
+    title: 'Top query missing from the title', fix: 'Work the page’s top-performing query into the <title> - it already ranks for this term but the title doesn’t mention it.',
     run: (c) => {
       if (!c.gscMaxDate) return [];
       const r = rows(c, `SELECT s.page_key urlKey, s.query query, s.impr impressions, p.title title FROM
@@ -1171,12 +1172,12 @@ export const CHECKS: CheckDef[] = [
   // ── Internal link graph (iPR + click-depth + anchor text, from the crawl `links` table) ──
   {
     id: 'deep-pages', category: 'crawlability', severity: 'med', labels: ['D'], certainty: 1, effortBase: 3, fixType: 'per-page',
-    title: 'Page buried deep in the structure', fix: 'Add in-content (body) links from higher-level pages — this page is 4+ clicks from the homepage via body links.',
+    title: 'Page buried deep in the structure', fix: 'Add in-content (body) links from higher-level pages - this page is 4+ clicks from the homepage via body links.',
     run: (c) => rows(c, `SELECT url_key urlKey, click_depth d FROM pages WHERE status_code=200 AND indexable=1 AND click_depth >= 4 ORDER BY click_depth DESC`).map(r => ({ urlKey: r.urlKey, evidence: { clickDepth: r.d } })),
   },
   {
     id: 'underlinked-high-demand', category: 'merged', severity: 'high', labels: ['D', 'G'], certainty: 1, effortBase: 5, fixType: 'per-page',
-    title: 'High search demand, low internal authority', fix: 'Add internal links from high-authority (high-iPR) pages — this earns impressions but the site gives it little internal link equity.',
+    title: 'High search demand, low internal authority', fix: 'Add internal links from high-authority (high-iPR) pages - this earns impressions but the site gives it little internal link equity.',
     run: (c) => c.gscMaxDate ? rows(c, `SELECT p.url_key urlKey, p.ipr ipr, p.inlink_count inl, SUM(sa.impressions) impressions FROM pages p JOIN ${PT(c, 28)} sa ON sa.page_key=p.url_key WHERE p.indexable=1 AND p.ipr < 30 AND p.inlink_count BETWEEN 1 AND 3 AND sa.${win(c.gscMaxDate)} GROUP BY p.url_key HAVING SUM(sa.impressions) >= 300 ORDER BY impressions DESC`).map(r => ({ urlKey: r.urlKey, evidence: { impressions: r.impressions, ipr: Math.round(r.ipr), inlinks: r.inl } })) : [],
   },
   {
@@ -1185,7 +1186,7 @@ export const CHECKS: CheckDef[] = [
     // even with zero EDITORIAL links — yet Google leans on in-content links for topic + equity. We
     // count distinct in-content (placement='body') inbound sources; ≤2 + real demand = under-linked.
     id: 'underlinked-editorial', category: 'merged', severity: 'high', labels: ['D', 'G'], certainty: 1, effortBase: 3, fixType: 'per-page',
-    title: 'High demand, almost no in-content internal links', fix: 'This page earns real impressions but is reached mainly via nav/footer — add descriptive in-content links to it from related articles. Editorial body links pass more topical context and equity than templated nav links.',
+    title: 'High demand, almost no in-content internal links', fix: 'This page earns real impressions but is reached mainly via nav/footer - add descriptive in-content links to it from related articles. Editorial body links pass more topical context and equity than templated nav links.',
     run: (c) => c.gscMaxDate ? rows(c, `
       SELECT p.url_key urlKey, SUM(sa.impressions) impressions,
              (SELECT COUNT(DISTINCT l.source_key) FROM links l WHERE l.target_key = p.url_key AND l.is_internal = 1 AND l.placement = 'body' AND l.source_key <> p.url_key) bodyLinks
@@ -1193,7 +1194,7 @@ export const CHECKS: CheckDef[] = [
       WHERE p.indexable = 1 AND sa.${win(c.gscMaxDate)}
       GROUP BY p.url_key
       HAVING SUM(sa.impressions) >= 300 AND bodyLinks <= 2
-      ORDER BY impressions DESC LIMIT 40`).map(r => ({ urlKey: r.urlKey, evidence: { impressions: r.impressions, inContentLinks: r.bodyLinks, note: 'reached mainly via nav/footer — thin on editorial (in-content) links' } })) : [],
+      ORDER BY impressions DESC LIMIT 40`).map(r => ({ urlKey: r.urlKey, evidence: { impressions: r.impressions, inContentLinks: r.bodyLinks, note: 'reached mainly via nav/footer - thin on editorial (in-content) links' } })) : [],
   },
   // NOTE: internal anchor-text checks (over-optimisation + generic/empty anchors) prototyped
   // and PULLED twice. Re-evaluated 2026-06-22 against the AgricIDaniel/claude-seo and
@@ -1210,7 +1211,7 @@ export const CHECKS: CheckDef[] = [
   //    "no external links" without data) ──
   {
     id: 'backlinks-to-404', category: 'crawlability', severity: 'crit', labels: ['D'], certainty: 1, effortBase: 3, fixType: 'per-page',
-    title: 'External backlinks pointing to a dead page', fix: '301-redirect this URL to the best live equivalent — external link equity is hitting a 4xx/5xx page and being wasted.',
+    title: 'External backlinks pointing to a dead page', fix: '301-redirect this URL to the best live equivalent - external link equity is hitting a 4xx/5xx page and being wasted.',
     // Status comes from the LATEST CRAWL first (#32): the status stored with the backlink pull can be
     // weeks old, and a URL 301'd since then was reported as a crit 404. Order: the URL's own pages
     // row → a recorded redirect (judged by where it lands) → the stored pull status, labelled with
@@ -1242,7 +1243,7 @@ export const CHECKS: CheckDef[] = [
   },
   {
     id: 'orphan-no-links', category: 'crawlability', severity: 'med', labels: ['D'], certainty: 1, effortBase: 5, fixType: 'per-page',
-    title: 'Orphan page — no internal or external links', fix: 'Add internal links (and earn external ones) — this indexable page has zero inlinks and no backlinks, so it depends on the sitemap alone.',
+    title: 'Orphan page - no internal or external links', fix: 'Add internal links (and earn external ones) - this indexable page has zero inlinks and no backlinks, so it depends on the sitemap alone.',
     collected: NEEDS_BACKLINKS,
     run: (c) => {
       const has = (c.db.prepare('SELECT COUNT(*) n FROM page_backlinks').get() as { n: number }).n;
@@ -1255,7 +1256,7 @@ export const CHECKS: CheckDef[] = [
   // ── Phase 6a — expert questions where crawl (intent) and reality diverge ──
   {
     id: 'ipr-bleed-by-status', category: 'crawlability', severity: 'high', labels: ['D'], certainty: 1, effortBase: 3, fixType: 'automated',
-    title: 'Internal link equity flowing into dead URLs', fix: 'Repoint or 301 these internal links — they target non-200 URLs and waste the internal PageRank of the (often high-authority) pages linking to them.',
+    title: 'Internal link equity flowing into dead URLs', fix: 'Repoint or 301 these internal links - they target non-200 URLs and waste the internal PageRank of the (often high-authority) pages linking to them.',
     // Sum the iPR of the SOURCE pages linking to each non-200 internal target. "Found a 404" is
     // junior; "this 404 drains the equity of N high-iPR pages" is the director-level find.
     run: (c) => rows(c, `SELECT l.target_key urlKey, COUNT(DISTINCT l.source_key) linkingPages,
@@ -1271,7 +1272,7 @@ export const CHECKS: CheckDef[] = [
   },
   {
     id: 'broken-canonical-target', category: 'indexation', severity: 'high', labels: ['D'], certainty: 1, effortBase: 3, fixType: 'per-page',
-    title: 'Canonical points to a broken or unhealthy URL', fix: 'Point the canonical at a live, indexable, self-canonical HTTPS URL — Google ignores a canonical whose target is a 4xx/5xx/redirect, noindex, itself canonicalised elsewhere (a chain/loop), or an HTTPS→HTTP downgrade.',
+    title: 'Canonical points to a broken or unhealthy URL', fix: 'Point the canonical at a live, indexable, self-canonical HTTPS URL - Google ignores a canonical whose target is a 4xx/5xx/redirect, noindex, itself canonicalised elsewhere (a chain/loop), or an HTTPS→HTTP downgrade.',
     // Join the declared canonical_key back to the crawl. Only flag when we crawled the target.
     // Skip self-canonicals. Covers: non-200 target, noindex target, canonical chain/loop (target
     // canonicalises onward), and HTTPS→HTTP downgrade (the indexability-hint family).
@@ -1296,7 +1297,7 @@ export const CHECKS: CheckDef[] = [
   },
   {
     id: 'faceted-spider-trap', category: 'crawlability', severity: 'high', labels: ['D', 'G'], certainty: 1, effortBase: 5, fixType: 'global',
-    title: 'Indexable faceted URLs burning crawl budget', fix: 'noindex (or robots-disallow / canonicalise) multi-parameter filter URLs — they are indexable but earn zero search traffic, so they only waste crawl budget and risk index bloat.',
+    title: 'Indexable faceted URLs burning crawl budget', fix: 'noindex (or robots-disallow / canonicalise) multi-parameter filter URLs - they are indexable but earn zero search traffic, so they only waste crawl budget and risk index bloat.',
     // Multi-parameter (>=2 params), indexable, zero GSC impressions in-window = classic facet trap.
     // Gate on GSC so "zero search value" is a real claim, not just "no data".
     run: (c) => {
@@ -1309,7 +1310,7 @@ export const CHECKS: CheckDef[] = [
   },
   {
     id: 'soft-404-shell', category: 'indexation', severity: 'med', labels: ['D', 'G'], certainty: 1, effortBase: 3, fixType: 'per-page',
-    title: 'Soft 404 — 200 OK but Google treats it as not-found', fix: 'Either populate the page with real content, or return a true 404/410 (or noindex) — it serves 200 but Google has flagged it as a soft 404.',
+    title: 'Soft 404 - 200 OK but Google treats it as not-found', fix: 'Either populate the page with real content, or return a true 404/410 (or noindex) - it serves 200 but Google has flagged it as a soft 404.',
     // URL Inspection page-fetch-state = soft 404 while the crawler sees a 200. The crawler alone
     // would call this page fine; Google disagrees. Needs URL Inspection populated.
     collected: NEEDS_INSPECTION,
@@ -1319,7 +1320,7 @@ export const CHECKS: CheckDef[] = [
   },
   {
     id: 'rich-result-issues', category: 'schema', severity: 'med', labels: ['D', 'G'], certainty: 1, effortBase: 3, fixType: 'per-page',
-    title: 'Google-verified rich result issues (URL Inspection)', fix: 'Fix the structured-data issues Google itself reports for this page — these come from the URL Inspection API (Google’s own validation), not our local validator, so they are authoritative. Address the listed issue messages per rich-result type.',
+    title: 'Google-verified rich result issues (URL Inspection)', fix: 'Fix the structured-data issues Google itself reports for this page - these come from the URL Inspection API (Google’s own validation), not our local validator, so they are authoritative. Address the listed issue messages per rich-result type.',
     // Parses the stored richResultsResult JSON (url_inspection.rich_results) that inspect_urls
     // already captures: detectedItems[].items[].issues[] carries Google's severity + message.
     // Needs URL Inspection populated (run inspect_urls). Zero API cost — data is already in the DB.
@@ -1354,7 +1355,7 @@ export const CHECKS: CheckDef[] = [
   // ── 6a finishers — consume persisted DataForSEO enrichments (gated; need the data pulled) ──
   {
     id: 'intent-vs-pagetype-mismatch', category: 'merged', severity: 'med', labels: ['G', 'N'], certainty: 0.7, effortBase: 8, fixType: 'per-page',
-    title: 'Page type mismatches its query intent', fix: 'Reformat or retarget the page — its template doesn’t match the SERP intent for its top query (e.g. a product page ranking for an informational query, or an article for a transactional one). Run search_intent siteUrl:<property> to populate intents.',
+    title: 'Page type mismatches its query intent', fix: 'Reformat or retarget the page - its template doesn’t match the SERP intent for its top query (e.g. a product page ranking for an informational query, or an article for a transactional one). Run search_intent siteUrl:<property> to populate intents.',
     // Join each page's top GSC query → persisted keyword_intent → page schema flavour (from json_ld).
     // Judgement (N, 0.7): intent + schema-type inference is heuristic, so it only runs with includeJudgement.
     collected: needsRows('keyword_intent', 'no query intents stored. Run search_intent with siteUrl.'),
@@ -1384,7 +1385,7 @@ export const CHECKS: CheckDef[] = [
   },
   {
     id: 'high-yield-cwv-fail', category: 'performance', severity: 'med', labels: ['D', 'G'], certainty: 1, effortBase: 8, fixType: 'per-page',
-    title: 'High-traffic page failing Core Web Vitals', fix: 'Prioritise CWV work here — this page earns real clicks but fails lab Core Web Vitals (LCP > 2.5s, CLS > 0.1, or performance < 50), so engineering effort has clear ROI. Run page_lighthouse siteUrl:<property> on key URLs to populate CWV.',
+    title: 'High-traffic page failing Core Web Vitals', fix: 'Prioritise CWV work here - this page earns real clicks but fails lab Core Web Vitals (LCP > 2.5s, CLS > 0.1, or performance < 50), so engineering effort has clear ROI. Run page_lighthouse siteUrl:<property> on key URLs to populate CWV.',
     collected: needsRows('page_cwv', 'no lab Core Web Vitals stored. Run page_lighthouse with siteUrl on key URLs.'),
     run: (c) => {
       if (!c.gscMaxDate) return [];
@@ -1412,7 +1413,7 @@ export const CHECKS: CheckDef[] = [
   },
   {
     id: 'article-date-illogical', category: 'schema', severity: 'med', labels: ['D'], certainty: 1, effortBase: 1, fixType: 'per-page',
-    title: 'Article dateModified earlier than datePublished', fix: 'Fix the Article schema dates — dateModified must be on or after datePublished. An impossible date undermines trust in the markup and can suppress the freshness signal.',
+    title: 'Article dateModified earlier than datePublished', fix: 'Fix the Article schema dates - dateModified must be on or after datePublished. An impossible date undermines trust in the markup and can suppress the freshness signal.',
     run: (c) => {
       const out: RawFinding[] = [];
       // ARTICLE_LIKE, not LIKE '%Article%': a BlogPosting-only page never reached the type test.
@@ -1436,7 +1437,7 @@ export const CHECKS: CheckDef[] = [
   // ── 6d — Wikidata entity layer (heuristic H1→QID; N/judgement, gated on resolve_entities) ──
   {
     id: 'entity-internal-link-gap', category: 'crawlability', severity: 'low', labels: ['N'], certainty: 0.5, effortBase: 3, fixType: 'per-page',
-    title: 'Topically related pages not internally linked', fix: 'Add an internal link from the broader page to the more specific one — Wikidata says their entities are related (subclass-of / part-of) but no internal link connects them, leaving a gap in the topical mesh. Run resolve_entities first; verify the entity match before acting (heuristic).',
+    title: 'Topically related pages not internally linked', fix: 'Add an internal link from the broader page to the more specific one - Wikidata says their entities are related (subclass-of / part-of) but no internal link connects them, leaving a gap in the topical mesh. Run resolve_entities first; verify the entity match before acting (heuristic).',
     collected: needsRows('page_entity', 'no page entities resolved. Run resolve_entities.'),
     run: (c) => {
       if (((c.db.prepare('SELECT COUNT(*) n FROM page_entity').get() as { n: number }).n) === 0) return []; // not resolved
@@ -1453,7 +1454,7 @@ export const CHECKS: CheckDef[] = [
   // ── Sitemap ↔ crawl reconciliation (gated on a sitemap having been fetched) ──
   {
     id: 'sitemap-non-indexable', category: 'indexation', severity: 'high', labels: ['D'], certainty: 1, effortBase: 3, fixType: 'global',
-    title: 'Sitemap lists non-indexable URLs', fix: 'Remove URLs from the XML sitemap that are 4xx/5xx, redirected, noindex, canonicalised or robots-blocked — the sitemap should list only canonical, indexable pages, or Google loses trust in it.',
+    title: 'Sitemap lists non-indexable URLs', fix: 'Remove URLs from the XML sitemap that are 4xx/5xx, redirected, noindex, canonicalised or robots-blocked - the sitemap should list only canonical, indexable pages, or Google loses trust in it.',
     run: (c) => {
       if (!sitemapHasRows(c)) return [];
       return rows(c, `SELECT s.url_key urlKey, p.indexable_reason reason, p.status_code st FROM sitemap_urls s JOIN pages p ON p.url_key = s.url_key WHERE p.indexable = 0 AND COALESCE(p.indexable_reason,'') != 'non-html'`) // a PDF or feed in the sitemap is a legitimate entry
@@ -1471,7 +1472,7 @@ export const CHECKS: CheckDef[] = [
   },
   {
     id: 'sitemap-orphan', category: 'crawlability', severity: 'low', labels: ['D'], certainty: 1, effortBase: 3, fixType: 'per-page',
-    title: 'Sitemap page with no internal links', fix: 'Add internal links — this page is in the sitemap but nothing links to it, so it relies on the sitemap alone for discovery and earns little internal authority.',
+    title: 'Sitemap page with no internal links', fix: 'Add internal links - this page is in the sitemap but nothing links to it, so it relies on the sitemap alone for discovery and earns little internal authority.',
     run: (c) => {
       if (!sitemapHasRows(c)) return [];
       return rows(c, `SELECT p.url_key urlKey FROM pages p JOIN sitemap_urls s ON s.url_key = p.url_key WHERE p.status_code = 200 AND p.indexable = 1 AND p.inlink_count = 0`)
@@ -1482,13 +1483,13 @@ export const CHECKS: CheckDef[] = [
   // ── Cheap performance proxies (from data captured at crawl time — no extra fetch) ──
   {
     id: 'slow-response', category: 'performance', severity: 'med', labels: ['D'], certainty: 1, effortBase: 5, fixType: 'global',
-    title: 'Slow server response (TTFB proxy)', fix: 'Investigate slow server/TTFB — caching, CDN, or backend. Response time over ~1.5s hurts Core Web Vitals and crawl rate.',
+    title: 'Slow server response (TTFB proxy)', fix: 'Investigate slow server/TTFB - caching, CDN, or backend. Response time over ~1.5s hurts Core Web Vitals and crawl rate.',
     run: (c) => rows(c, `SELECT url_key urlKey, response_time_ms ms FROM pages WHERE status_code=200 AND ${HTML_CT} AND response_time_ms > 1500 ORDER BY response_time_ms DESC`)
       .map(r => ({ urlKey: r.urlKey, evidence: { responseMs: r.ms } })),
   },
   {
     id: 'large-html', category: 'performance', severity: 'low', labels: ['D'], certainty: 1, effortBase: 5, fixType: 'per-page',
-    title: 'Large HTML document (transferred)', fix: 'Trim the HTML payload — bloated markup slows render and First Contentful Paint (often huge inline SVG/CSS/JSON or unminified output). Judged on TRANSFERRED bytes, not raw: behind a compressing CDN (brotli/gzip) raw size matters far less.',
+    title: 'Large HTML document (transferred)', fix: 'Trim the HTML payload - bloated markup slows render and First Contentful Paint (often huge inline SVG/CSS/JSON or unminified output). Judged on TRANSFERRED bytes, not raw: behind a compressing CDN (brotli/gzip) raw size matters far less.',
     // Severity is on what the browser actually downloads, not raw bytes: a 200KB page served brotli
     // is ~45KB over the wire and is NOT a real perf problem. We estimate transfer size (raw × ~0.22
     // for br/gzip, else raw) and only flag pages whose ESTIMATED transferred HTML exceeds ~60KB.
@@ -1497,18 +1498,18 @@ export const CHECKS: CheckDef[] = [
     run: (c) => rows(c, `SELECT url_key urlKey, bytes, content_encoding enc FROM pages WHERE status_code=200 AND ${HTML_CT} AND bytes > 60000 ORDER BY bytes DESC`)
       .map(r => { const compressed = /br|gzip|deflate|zstd/i.test(r.enc || ''); const est = compressed ? Math.round(r.bytes * 0.22) : r.bytes; return { urlKey: r.urlKey, est, compressed, raw: r.bytes }; })
       .filter(x => x.est > 60000)
-      .map(x => ({ urlKey: x.urlKey, evidence: { rawBytes: x.raw, estTransferBytes: x.est, compressed: x.compressed, note: x.compressed ? 'raw HTML; estimated transferred size after CDN compression' : 'served UNCOMPRESSED — enable brotli/gzip' } })),
+      .map(x => ({ urlKey: x.urlKey, evidence: { rawBytes: x.raw, estTransferBytes: x.est, compressed: x.compressed, note: x.compressed ? 'raw HTML; estimated transferred size after CDN compression' : 'served UNCOMPRESSED - enable brotli/gzip' } })),
   },
   {
     id: 'uncompressed-html', category: 'performance', severity: 'med', labels: ['D'], certainty: 1, effortBase: 1, fixType: 'global',
-    title: 'HTML served without compression', fix: 'Enable gzip or brotli for HTML responses — uncompressed HTML wastes bandwidth and slows load. Usually a one-line server/CDN setting.',
+    title: 'HTML served without compression', fix: 'Enable gzip or brotli for HTML responses - uncompressed HTML wastes bandwidth and slows load. Usually a one-line server/CDN setting.',
     run: (c) => rows(c, `SELECT url_key urlKey FROM pages WHERE status_code=200 AND ${HTML_CT} AND (content_encoding IS NULL OR content_encoding='')`)
       .map(r => ({ urlKey: r.urlKey, evidence: {} })),
   },
   // ── Checklist-coverage additions (2026-07-20 — see plan/checklist-coverage.md) ──
   {
     id: 'robots-blocked-with-traffic', category: 'crawlability', severity: 'high', labels: ['D', 'G'], certainty: 1, effortBase: 1, fixType: 'per-page',
-    title: 'Robots-blocked page still earning search traffic', fix: 'This URL is disallowed in robots.txt yet Google still shows it (usually as a bare "no information" result) and users still land on it. Either unblock it so it can be crawled and ranked properly, or — if it genuinely shouldn\'t be found — unblock it AND add noindex (a robots-blocked page can never see the noindex).',
+    title: 'Robots-blocked page still earning search traffic', fix: 'This URL is disallowed in robots.txt yet Google still shows it (usually as a bare "no information" result) and users still land on it. Either unblock it so it can be crawled and ranked properly, or - if it genuinely shouldn\'t be found - unblock it AND add noindex (a robots-blocked page can never see the noindex).',
     run: (c) => !c.gscMaxDate ? [] : rows(c, `SELECT p.url_key urlKey, SUM(sa.clicks) clicks, SUM(sa.impressions) impressions
       FROM pages p JOIN ${PT(c, 28)} sa ON sa.page_key = p.url_key
       WHERE p.indexable_reason='robots-disallowed' AND ${win(c.gscMaxDate)}
@@ -1518,7 +1519,7 @@ export const CHECKS: CheckDef[] = [
   },
   {
     id: 'missing-lang', category: 'onpage', severity: 'low', labels: ['D'], certainty: 1, effortBase: 1, fixType: 'global',
-    title: 'Pages missing an html lang attribute', fix: 'Declare the page language on the <html> element (e.g. lang="en-GB") — it helps search engines, screen readers and translation systems know what language they\'re reading. Usually one template edit.',
+    title: 'Pages missing an html lang attribute', fix: 'Declare the page language on the <html> element (e.g. lang="en-GB") - it helps search engines, screen readers and translation systems know what language they\'re reading. Usually one template edit.',
     run: (c) => {
       const n = (c.db.prepare(`SELECT COUNT(*) n FROM pages WHERE status_code=200 AND indexable=1 AND ${HTML_CT} AND (lang IS NULL OR TRIM(lang)='')`).get() as { n: number }).n;
       return n > 0 ? [{ urlKey: null, evidence: { pages: n, note: 'indexable pages with no lang attribute' } }] : [];
@@ -1526,7 +1527,7 @@ export const CHECKS: CheckDef[] = [
   },
   {
     id: 'image-preview-restricted', category: 'indexation', severity: 'low', labels: ['D'], certainty: 1, effortBase: 1, fixType: 'per-page',
-    title: 'max-image-preview restricted below large', fix: 'The robots meta tag caps image previews at none/standard. Google Discover strongly favours large image previews — set max-image-preview:large (or remove the restriction) unless there\'s a licensing reason not to.',
+    title: 'max-image-preview restricted below large', fix: 'The robots meta tag caps image previews at none/standard. Google Discover strongly favours large image previews - set max-image-preview:large (or remove the restriction) unless there\'s a licensing reason not to.',
     run: (c) => rows(c, `SELECT url_key urlKey, robots, x_robots_tag xrt FROM pages WHERE status_code=200 AND indexable=1
         AND (LOWER(REPLACE(COALESCE(robots,'') || ',' || COALESCE(x_robots_tag,''),' ','')) LIKE '%max-image-preview:none%' OR LOWER(REPLACE(COALESCE(robots,'') || ',' || COALESCE(x_robots_tag,''),' ','')) LIKE '%max-image-preview:standard%') LIMIT 50`)
       .map(r => ({ urlKey: r.urlKey, evidence: { robots: r.robots, ...(r.xrt ? { xRobotsTag: r.xrt } : {}) } })),
@@ -1541,7 +1542,7 @@ export const CHECKS: CheckDef[] = [
   },
   {
     id: 'favicon-missing', category: 'onpage', severity: 'low', labels: ['D'], certainty: 1, effortBase: 1, fixType: 'global',
-    title: 'No favicon declared', fix: 'Add a favicon (<link rel="icon" …>) — Google shows it next to your result on mobile, and a missing one costs a little trust/recognition on every SERP appearance. One line in the template.',
+    title: 'No favicon declared', fix: 'Add a favicon (<link rel="icon" …>) - Google shows it next to your result on mobile, and a missing one costs a little trust/recognition on every SERP appearance. One line in the template.',
     // Gated on the column being populated (has_favicon is NULL on crawls from before this
     // was captured) — never flag from a pre-feature crawl.
     run: (c) => {
@@ -1551,7 +1552,7 @@ export const CHECKS: CheckDef[] = [
   },
   {
     id: 'sitemap-lastmod-untrustworthy', category: 'indexation', severity: 'med', labels: ['D'], certainty: 1, effortBase: 1, fixType: 'global',
-    title: 'Sitemap lastmod dates are not trustworthy', fix: 'Google uses <lastmod> to prioritise recrawling — but only while it stays honest; a sitemap that stamps everything with the generation date (or future dates) teaches Google to ignore yours. Make lastmod reflect the last genuine content change, or drop it entirely.',
+    title: 'Sitemap lastmod dates are not trustworthy', fix: 'Google uses <lastmod> to prioritise recrawling - but only while it stays honest; a sitemap that stamps everything with the generation date (or future dates) teaches Google to ignore yours. Make lastmod reflect the last genuine content change, or drop it entirely.',
     run: (c) => {
       const all = c.db.prepare(`SELECT url_key, lastmod FROM sitemap_urls WHERE lastmod IS NOT NULL AND lastmod <> ''`).all() as { url_key: string; lastmod: string }[];
       if (all.length < 20) return []; // too few dated URLs to judge the pattern
@@ -1564,7 +1565,7 @@ export const CHECKS: CheckDef[] = [
       const ageDays = (Date.now() - Date.parse(topDay)) / 86400000;
       if (topN / all.length > 0.9 && Number.isFinite(ageDays) && ageDays < 35) {
         tripped = true;
-        ev.sharedStamp = `${Math.round(topN / all.length * 100)}% of URLs claim ${topDay} — a generation timestamp, not a change date`;
+        ev.sharedStamp = `${Math.round(topN / all.length * 100)}% of URLs claim ${topDay} - a generation timestamp, not a change date`;
       }
       // Tell 2: dates in the future.
       const future = all.filter(r => Date.parse(r.lastmod) > Date.now() + 86400000).length;
@@ -1596,7 +1597,7 @@ export const CHECKS: CheckDef[] = [
   },
   {
     id: 'no-304-revalidation', category: 'performance', severity: 'low', labels: ['D'], certainty: 1, effortBase: 1, fixType: 'global',
-    title: 'Server ignores conditional requests (no 304)', fix: 'Pages advertise Last-Modified/ETag but the server re-serves a full 200 when asked "has this changed?" (If-Modified-Since / If-None-Match). A properly configured server answers 304 Not Modified — it saves bandwidth on every revalidating crawler and cache, and signals stability to Googlebot. Usually a server/CDN setting.',
+    title: 'Server ignores conditional requests (no 304)', fix: 'Pages advertise Last-Modified/ETag but the server re-serves a full 200 when asked "has this changed?" (If-Modified-Since / If-None-Match). A properly configured server answers 304 Not Modified - it saves bandwidth on every revalidating crawler and cache, and signals stability to Googlebot. Usually a server/CDN setting.',
     // Populated by the crawler's post-crawl probe (pages.conditional_304); NULL-gated so
     // pre-feature crawls never flag. Fires only when NO probed page honoured the request.
     run: (c) => {
@@ -1608,7 +1609,7 @@ export const CHECKS: CheckDef[] = [
   },
   {
     id: 'analytics-missing', category: 'onpage', severity: 'med', labels: ['D'], certainty: 1, effortBase: 1, fixType: 'global',
-    title: 'No client-side analytics detected', fix: 'No analytics or tag-manager snippet was found on any crawled page (GA4, GTM, Plausible, Matomo, Fathom, Clarity…). If you measure server-side, ignore this; otherwise you\'re flying blind — install an analytics package before making SEO decisions.',
+    title: 'No client-side analytics detected', fix: 'No analytics or tag-manager snippet was found on any crawled page (GA4, GTM, Plausible, Matomo, Fathom, Clarity…). If you measure server-side, ignore this; otherwise you\'re flying blind - install an analytics package before making SEO decisions.',
     // Fires only when EVERY populated page lacks a snippet — one page with analytics = installed.
     run: (c) => {
       const r = c.db.prepare(`SELECT COUNT(*) total, COALESCE(SUM(has_analytics),0) withA FROM pages WHERE status_code=200 AND ${HTML_CT} AND has_analytics IS NOT NULL`).get() as { total: number; withA: number };
@@ -1650,7 +1651,7 @@ export const CHECKS: CheckDef[] = [
     // score must sit in the top decile of pages showing any signal. Judgement-gated — a human wrote
     // "delve" long before LLMs did.
     id: 'ai-slop-signals', category: 'content', severity: 'low', labels: ['N'], certainty: 0.5, effortBase: 5, fixType: 'per-page',
-    title: 'Prose shows machine-generated (slop) signals', fix: 'This page’s copy trips several statistical tells of generic AI-generated text: stock filler phrases, unusually uniform sentence lengths, and/or sections that all open the same way. Google’s AI-search guidance rewards unique, people-first content with a first-hand point of view — rewrite the flagged sections with specifics only you can supply (real experience, real numbers, real opinions) and cut the filler. (Heuristic — verify by reading the page; competent human writing can trip these tells.)',
+    title: 'Prose shows machine-generated (slop) signals', fix: 'This page’s copy trips several statistical tells of generic AI-generated text: stock filler phrases, unusually uniform sentence lengths, and/or sections that all open the same way. Google’s AI-search guidance rewards unique, people-first content with a first-hand point of view - rewrite the flagged sections with specifics only you can supply (real experience, real numbers, real opinions) and cut the filler. (Heuristic - verify by reading the page; competent human writing can trip these tells.)',
     run: (c) => {
       const PHRASES = [
         'in today’s fast-paced world', "in today's fast-paced world", 'in today’s digital age', "in today's digital age",
@@ -1718,7 +1719,7 @@ export const CHECKS: CheckDef[] = [
           sentenceLengthCV: m.cv !== null ? Math.round(m.cv * 100) / 100 : null,
           repeatedOpener: m.opener ? `"${m.opener.text}…" opens ${m.opener.n} sections` : null,
           sentencesMeasured: m.sentences,
-          note: 'multiple statistical slop signals — verify by reading before rewriting',
+          note: 'multiple statistical slop signals - verify by reading before rewriting',
         } }));
     },
   },
@@ -1728,7 +1729,7 @@ export const CHECKS: CheckDef[] = [
     // has attribution — the real problem there is the duplicate entity, which the next check
     // reports. An author given only as an @id reference resolves against the page's graph.
     id: 'article-no-author', category: 'schema', severity: 'low', labels: ['D'], certainty: 1, effortBase: 1, fixType: 'per-page',
-    title: 'Article schema with no author attribution', fix: 'This page marks itself up as an Article/BlogPosting but no Article node declares an author. Google’s AI-search guidance rewards content with a demonstrable first-hand point of view — add `author` (a Person with a real name, ideally linking to an author page) to the Article schema and a visible byline to match.',
+    title: 'Article schema with no author attribution', fix: 'This page marks itself up as an Article/BlogPosting but no Article node declares an author. Google’s AI-search guidance rewards content with a demonstrable first-hand point of view - add `author` (a Person with a real name, ideally linking to an author page) to the Article schema and a visible byline to match.',
     run: (c) => {
       const out: RawFinding[] = [];
       for (const r of rows(c, `SELECT url_key urlKey, json_ld jsonLd FROM pages WHERE status_code=200 AND indexable=1 AND ${ARTICLE_LIKE}`)) {
@@ -1781,7 +1782,7 @@ export const CHECKS: CheckDef[] = [
   {
     id: 'discover-max-image-preview', category: 'onpage', severity: 'med', labels: ['D'], certainty: 1, effortBase: 1, fixType: 'global', yieldCoef: 0.15,
     title: 'Article missing max-image-preview:large (no large Discover card)',
-    fix: 'Add `<meta name="robots" content="max-image-preview:large">` (or the same directive in an X-Robots-Tag header). Without it Google cannot feature the article with the large, high-CTR image card in Google Discover and image search — you get a thumbnail or nothing. This is usually one site-wide change to the page template or head settings. (Some platforms emit it by default, WordPress core among them; if yours does, a plugin or theme has overridden it.)',
+    fix: 'Add `<meta name="robots" content="max-image-preview:large">` (or the same directive in an X-Robots-Tag header). Without it Google cannot feature the article with the large, high-CTR image card in Google Discover and image search - you get a thumbnail or nothing. This is usually one site-wide change to the page template or head settings. (Some platforms emit it by default, WordPress core among them; if yours does, a plugin or theme has overridden it.)',
     run: (c) => rows(c, `SELECT url_key urlKey, json_ld jsonLd, og_tags ogTags, robots, x_robots_tag xrt FROM pages WHERE ${DISCOVER_PREFILTER}`)
       .filter(r => isDiscoverEligible(r.jsonLd, r.ogTags) && !hasMaxImagePreviewLarge(r.robots, r.xrt) && !hasPreviewRestriction(r.robots, r.xrt))
       .map(r => ({ urlKey: r.urlKey, evidence: { robots: r.robots ?? null, xRobotsTag: r.xrt ?? null, note: 'article-type page without max-image-preview:large' } })),
@@ -1789,7 +1790,7 @@ export const CHECKS: CheckDef[] = [
   {
     id: 'discover-missing-og', category: 'onpage', severity: 'med', labels: ['D'], certainty: 1, effortBase: 1, fixType: 'per-page', yieldCoef: 0.12,
     title: 'Article missing og:title or og:image (Discover cards use these)',
-    fix: 'Add both `og:title` and `og:image` — Google frequently builds the Discover headline and card image straight from Open Graph. Make og:image ≥1200px wide at 16:9, and write og:title for click-through, not just for social.',
+    fix: 'Add both `og:title` and `og:image` - Google frequently builds the Discover headline and card image straight from Open Graph. Make og:image ≥1200px wide at 16:9, and write og:title for click-through, not just for social.',
     run: (c) => rows(c, `SELECT url_key urlKey, json_ld jsonLd, og_tags ogTags FROM pages WHERE ${DISCOVER_PREFILTER}`)
       .filter(r => isDiscoverEligible(r.jsonLd, r.ogTags))
       .map(r => ({ urlKey: r.urlKey, missing: ['og:title', 'og:image'].filter(k => { const v = parseOg(r.ogTags)[k]; return !(v && String(v).trim()); }) }))
@@ -1799,18 +1800,18 @@ export const CHECKS: CheckDef[] = [
   {
     id: 'discover-slow-response', category: 'performance', severity: 'med', labels: ['D', 'N'], certainty: 0.5, effortBase: 5, fixType: 'global', yieldCoef: 0.1,
     title: 'Article response looks slow for Discover (>600ms wall-time)',
-    fix: 'Aim for server response (TTFB) under 600ms — under 200ms is optimal — since Discover favours freshly-crawlable content. NOTE: the figure here is whole-fetch WALL TIME (it includes the HTML download and any retry/back-off), not a clean server TTFB, so confirm against a real TTFB or field measurement before prioritising. Caching, a CDN, or backend work are the usual levers.',
+    fix: 'Aim for server response (TTFB) under 600ms - under 200ms is optimal - since Discover favours freshly-crawlable content. NOTE: the figure here is whole-fetch WALL TIME (it includes the HTML download and any retry/back-off), not a clean server TTFB, so confirm against a real TTFB or field measurement before prioritising. Caching, a CDN, or backend work are the usual levers.',
     // Wall time only — response_time_ms is Date.now() across the whole fetch. We exclude pages that
     // resolved through a redirect chain (extra hops inflate the number) and label this JUDGEMENT (N),
     // because it is a proxy, not a measured TTFB. Do not present it as deterministic.
     run: (c) => rows(c, `SELECT url_key urlKey, json_ld jsonLd, og_tags ogTags, response_time_ms ms FROM pages WHERE ${DISCOVER_PREFILTER} AND response_time_ms > 600 AND (redirects IS NULL OR redirects='') ORDER BY response_time_ms DESC`)
       .filter(r => isDiscoverEligible(r.jsonLd, r.ogTags))
-      .map(r => ({ urlKey: r.urlKey, evidence: { wallTimeMs: r.ms, target: '<600ms (ideal <200ms)', note: 'whole-fetch wall time incl. HTML download / retries — a proxy, not a measured TTFB' } })),
+      .map(r => ({ urlKey: r.urlKey, evidence: { wallTimeMs: r.ms, target: '<600ms (ideal <200ms)', note: 'whole-fetch wall time incl. HTML download / retries - a proxy, not a measured TTFB' } })),
   },
   {
     id: 'discover-crawl-waste', category: 'crawlability', severity: 'med', labels: ['D'], certainty: 1, effortBase: 5, fixType: 'global', yieldCoef: 0.1,
     title: 'High crawl waste (budget spent on redirects / non-indexable URLs)',
-    fix: 'Google allocates a finite crawl budget per host; spending it on redirects, error pages and non-indexable URLs slows discovery of your real content (and Discover leans on fast discovery). Aim for almost everything Google crawls to be an indexable 200 — repoint internal links off redirects/404s, prune faceted/parameter URLs, and keep the sitemap to canonical indexable pages.',
+    fix: 'Google allocates a finite crawl budget per host; spending it on redirects, error pages and non-indexable URLs slows discovery of your real content (and Discover leans on fast discovery). Aim for almost everything Google crawls to be an indexable 200 - repoint internal links off redirects/404s, prune faceted/parameter URLs, and keep the sitemap to canonical indexable pages.',
     run: (c) => {
       const clause = `status_code IS NOT NULL AND status_code NOT IN (429,503)`; // 429/503 are transient throttling, not genuine waste
       const tot = (rows(c, `SELECT COUNT(*) n FROM pages WHERE ${clause}`)[0]?.n) || 0;
@@ -1830,26 +1831,26 @@ export const CHECKS: CheckDef[] = [
   {
     id: 'discover-generic-article-type', category: 'schema', severity: 'low', labels: ['D', 'N'], certainty: 0.5, effortBase: 1, fixType: 'global',
     title: 'Generic Article type where a more specific one fits',
-    fix: 'The page’s Article markup uses only the generic `Article` type. Google recommends the most specific applicable type — `NewsArticle` for news, `LiveBlogPosting` for live coverage, `ProfilePage` for a person/creator profile — which unlocks richer Discover/News treatment. Usually one template/plugin setting. Only change it if the more specific type genuinely fits (judgement).',
+    fix: 'The page’s Article markup uses only the generic `Article` type. Google recommends the most specific applicable type - `NewsArticle` for news, `LiveBlogPosting` for live coverage, `ProfilePage` for a person/creator profile - which unlocks richer Discover/News treatment. Usually one template/plugin setting. Only change it if the more specific type genuinely fits (judgement).',
     // Reads the FULL @type set of each article-family node (typesOf — array-@type aware). Fires
     // only when the article family present is exactly {article}, i.e. no more-specific subtype is
     // declared anywhere. A page typed ["Article","BlogPosting"] is NOT flagged (BlogPosting IS specific).
     run: (c) => rows(c, `SELECT url_key urlKey, json_ld jsonLd FROM pages WHERE status_code=200 AND indexable=1 AND ${HTML_CT} AND ${ARTICLE_LIKE}`)
       .map(r => { const present = new Set<string>(); for (const n of discoverArticleNodes(r.jsonLd)) for (const t of typesOf(n)) if (DISCOVER_TYPES.includes(t)) present.add(t); return { urlKey: r.urlKey, present }; })
       .filter(x => x.present.has('article') && x.present.size === 1)
-      .map(x => ({ urlKey: x.urlKey, evidence: { articleTypesDeclared: ['Article'], note: 'the Article schema declares only the generic Article type — no more specific subtype' } })),
+      .map(x => ({ urlKey: x.urlKey, evidence: { articleTypesDeclared: ['Article'], note: 'the Article schema declares only the generic Article type - no more specific subtype' } })),
   },
   {
     id: 'discover-image-schema', category: 'schema', severity: 'med', labels: ['D'], certainty: 1, effortBase: 3, fixType: 'per-page', yieldCoef: 0.12,
     title: 'Article schema declares no image (Discover needs a large image)',
-    fix: 'Add an `image` to the Article structured data — Discover cards need a big image and cannot build one from the page alone. Google wants a high-res image (≥1200px wide), ideally in three crops: 16:9 (1200×675), 4:3 (1200×900) and 1:1 (1200×1200). The main visible image at the top of the article should match the 16:9 schema image.',
+    fix: 'Add an `image` to the Article structured data - Discover cards need a big image and cannot build one from the page alone. Google wants a high-res image (≥1200px wide), ideally in three crops: 16:9 (1200×675), 4:3 (1200×900) and 1:1 (1200×1200). The main visible image at the top of the article should match the 16:9 schema image.',
     // MUST have ≥1 article node whose `image` is absent — this check is about that node. Without the
     // length guard, `![].some(...)` is true and pages with NO article schema at all get flagged for a
     // schema that doesn't exist (the .some-on-empty bug that produced 100% false positives).
     run: (c) => rows(c, `SELECT url_key urlKey, json_ld jsonLd, og_tags ogTags FROM pages WHERE ${DISCOVER_PREFILTER}`)
       .map(r => ({ urlKey: r.urlKey, nodes: discoverArticleNodes(r.jsonLd) }))
       .filter(x => x.nodes.length > 0 && !x.nodes.some(hasSchemaImage))
-      .map(x => ({ urlKey: x.urlKey, evidence: { note: 'no `image` on the Article schema — Discover cannot build a large image card from schema alone' } })),
+      .map(x => ({ urlKey: x.urlKey, evidence: { note: 'no `image` on the Article schema - Discover cannot build a large image card from schema alone' } })),
   },
   // NOTE: the Discover "front-loaded intro" angle is covered by the existing `answer-not-front-loaded`
   // check (title + first two body chunks, capped) — a dedicated discover-intro check duplicated it,
@@ -1871,6 +1872,8 @@ export const CHECKS: CheckDef[] = [
   ...RENDER_CHECKS,
   // #79 quick wins: internal nofollow, robots.txt reachability and lint, sitemap validity and size.
   ...HYGIENE_CHECKS,
+  // Page detail recorded from 1.2.0: duplicate and misplaced head tags, identical pages, forms.
+  ...HTML_CHECKS,
 ];
 
 // ── Google Discover helpers (article-eligibility + directive/schema parsing) ──
