@@ -161,7 +161,7 @@ ok('a site or country the console does not know is refused', /not in the console
   const words1 = await h.research_list_group({ id: a.listId });
   ok('grouping by wording is free and places every keyword', words1.list.groupedBy === 'words' && words1.keywords.every(k => k.clusterId != null));
   const q = await h.research_list_quote({ id: a.listId, job: 'group' });
-  ok('grouping by results: priced by the pages not yet held', Math.abs(q.usd - 6 * 0.002) < 1e-9 && /6 keywords/.test(q.lines[0].label), q); // the overview above already read one of the seven
+  ok('grouping by results: priced by the pages not yet held', Math.abs(q.usd - 6 * 0.004) < 1e-9 && /6 keywords/.test(q.lines[0].label), q); // the overview above already read one of the seven
   const p = await finish((await h.research_run({ quoteId: q.quoteId })).runId), d = await h.research_list({ id: a.listId });
   const of = k => d.clusters.find(c => c.id === d.keywords.find(x => x.keyword === k)?.clusterId);
   ok('searches with the same results are together, others apart', p.state === 'done' && d.clusters.length === 3 && of('running shoes') === of('best running shoes') && of('trail running shoes') === of('waterproof running shoes') && of('running shoes') !== of('trail running shoes'), d.clusters);
@@ -221,6 +221,12 @@ ok('the research database is not mistaken for a site', listLocalProperties(dir).
   ok('live: sharing no keywords is an empty list, not an unknown one', tab(none, 'weak').rows.length === 0 && !none.p.notes.some(n => /share with screaming/.test(n)));
   ok('live: what was charged was never above the quote', [o, i, q, g, none].every(r => r.spent > 0 && r.spent <= r.usd + 1e-9), [o, i, q, g, none].map(r => [r.usd, r.spent]));
   ok('live: the requests are the ones the real service accepted', asked.every(({ f, b }) => Object.keys(b).every(k => k in f.request)), asked.filter(({ f, b }) => !Object.keys(b).every(k => k in f.request)).map(x => x.b));
+  // Google gives machines a page of made-up rankings: grouped on those, one topic falls apart.
+  const { readSerp, topIds, likeness } = await import('../dist/core/research/serp.js'), { groupBy } = await import('../dist/core/research/lists.js');
+  const two = JSON.parse(readFileSync(new URL('./fixtures/research/live-grouping-2026-12-22.json', import.meta.url), 'utf8'));
+  const groups = set => groupBy(Object.entries(set).map(([k, items]) => ({ k, ids: topIds(readSerp({ tasks: [{ result: [{ items }] }] })) })), (x, y) => likeness(x.ids, y.ids, 3, new Set())).map(x => x.map(y => y.k).sort().join(', ')).sort();
+  ok('live: three searches one page answers are grouped, two others are not', groups(two.repaired).join(' / ') === 'best local coding model, best local llm for coding, local llm for coding / best mini pc for ai / vllm benchmark', groups(two.repaired));
+  ok('live: on the altered pages they fall apart, which is why every page read is repaired', groups(two.altered).length > groups(two.repaired).length && vendor.calls.filter(x => x.path.endsWith('organic/live/advanced')).every(x => x.body.resolve_poisoned_results === true), groups(two.altered));
   const store = JSON.stringify(live); ok('live: no account detail is in the saved replies', !/offset_token|"aid"|"id":/.test(store));
   real.close();
 }
