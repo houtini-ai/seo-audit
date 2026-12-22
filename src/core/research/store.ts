@@ -46,7 +46,14 @@ const SCHEMA = `
     id INTEGER PRIMARY KEY, site_url TEXT NOT NULL, view TEXT NOT NULL, ask TEXT NOT NULL, query TEXT NOT NULL,
     data TEXT NOT NULL, found_at TEXT NOT NULL
   );
-  CREATE INDEX IF NOT EXISTS research_gap_site ON research_gap (site_url);`;
+  CREATE INDEX IF NOT EXISTS research_gap_site ON research_gap (site_url);
+  CREATE TABLE IF NOT EXISTS research_baseline (location_code INTEGER PRIMARY KEY, read_at TEXT NOT NULL, searches INTEGER NOT NULL, sites TEXT NOT NULL);
+  CREATE TABLE IF NOT EXISTS outreach_list (id INTEGER PRIMARY KEY, name TEXT NOT NULL, created_at TEXT NOT NULL, updated_at TEXT NOT NULL);
+  CREATE TABLE IF NOT EXISTS outreach_contact (
+    id INTEGER PRIMARY KEY, list_id INTEGER NOT NULL REFERENCES outreach_list(id) ON DELETE CASCADE, key TEXT NOT NULL, kind TEXT NOT NULL, name TEXT NOT NULL,
+    link TEXT, contact TEXT, why TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'To contact', note TEXT NOT NULL DEFAULT '', added_at TEXT NOT NULL,
+    UNIQUE (list_id, key)
+  );`;
 
 export interface SavedResult { id: number; view: string; title: string; createdAt: string; costUsd: number }
 export interface KeywordMetrics { volume: number | null; difficulty: number | null; cpc: number | null; intent: string | null }
@@ -93,6 +100,18 @@ export class ResearchStore {
     const r = this.db.prepare(`SELECT fetched_at, data FROM research_serp WHERE keyword = ? AND location_code = ? AND language_code = ? AND depth >= ? AND complete >= ? AND fetched_at >= ? ORDER BY fetched_at DESC LIMIT 1`)
       .get(k.keyword, k.locationCode, k.languageCode, k.depth, k.complete ? 1 : 0, new Date(Date.now() - maxAgeDays * 86400000).toISOString()) as { fetched_at: string; data: string } | undefined;
     return r ? { fetchedAt: r.fetched_at, data: JSON.parse(r.data) as T } : null;
+  }
+
+  /** What ordinary searches show in a country, by site: how many of them each site came up in. */
+  baseline(locationCode: number, maxAgeDays: number): { at: string; searches: number; sites: Record<string, number> } | null {
+    const r = this.db.prepare('SELECT read_at at, searches, sites FROM research_baseline WHERE location_code = ? AND read_at >= ?').get(locationCode, new Date(Date.now() - maxAgeDays * 86400000).toISOString()) as { at: string; searches: number; sites: string } | undefined;
+    return r ? { ...r, sites: JSON.parse(r.sites) as Record<string, number> } : null;
+  }
+  saveBaseline(locationCode: number, searches: number, sites: Record<string, number>): void {
+    this.db.prepare('INSERT OR REPLACE INTO research_baseline (location_code, read_at, searches, sites) VALUES (?,?,?,?)').run(locationCode, new Date().toISOString(), searches, JSON.stringify(sites));
+  }
+  ofView(view: string): SavedResult[] {
+    return this.db.prepare('SELECT id, view, title, created_at createdAt, cost_usd costUsd FROM research_result WHERE view = ? ORDER BY created_at DESC LIMIT 100').all(view) as SavedResult[];
   }
 
   // ── Gaps found in AI answers ──

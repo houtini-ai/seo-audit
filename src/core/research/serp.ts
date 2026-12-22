@@ -12,7 +12,7 @@ import { urlKey } from '../url-key.js';
 
 /** A Google results page, reduced to what Research shows and compares. */
 export interface SerpPage {
-  organic: { position: number; host: string | null; url: string | null; shownAs: string | null; title: string }[];
+  organic: { position: number; host: string | null; url: string | null; shownAs: string | null; title: string; /** Who posted it, on a site that carries other people's work (a channel, a subreddit). Absent on pages stored before 1.3. */ by?: string | null; /** What Google says of it there: replies or views, and its age. */ stats?: string | null }[];
   /** Everything on the page that isn't a normal result, in page order. */
   features: { type: string; position: number | null }[];
   ai: { present: boolean; /** False when Google's sources didn't come back: nothing is known about who is cited. */ read: boolean; /** Google altered this page for automated reading: its sources are real, but another reader may see others. */ repaired: boolean; sources: { host: string | null; /** The source as Google names it ("Semrush"). */ name?: string | null; url: string | null; title: string }[]; /** What it says, with the sources of each statement. Null when Google did not return its text; absent before 1.3. */ answer?: AiAnswer | null };
@@ -35,7 +35,7 @@ export function readSerp(resp: DfsResponse): SerpPage {
   for (const it of items) {
     if (it.type === 'organic') {
       const h = organicHost(it);
-      page.organic.push({ position: Number(it.rank_group) || page.organic.length + 1, host: h.host, url: h.url, shownAs: h.via === 'platform' ? null : h.shownAs, title: it.title ?? '' });
+      page.organic.push({ position: Number(it.rank_group) || page.organic.length + 1, host: h.host, url: h.url, shownAs: h.via === 'platform' ? null : h.shownAs, title: it.title ?? '', by: h.via === 'platform' ? String(it.website_name ?? '').split('·')[1]?.trim() || null : null, stats: h.via === 'platform' && it.breadcrumb ? String(it.breadcrumb).replace(/\s+/g, ' ').trim() : null });
       const n = String(it.website_name ?? '').trim().toLowerCase();
       if (n && h.host && h.via !== 'platform') named.set(n, named.has(n) && named.get(n) !== h.host ? null : h.host);
       continue;
