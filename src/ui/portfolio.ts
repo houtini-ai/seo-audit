@@ -6,6 +6,7 @@
 // SEO Console - the in-chat portfolio widget (get_portfolio). The table and overview live in
 // portfolio-view.ts, shared with the browser dashboard's "All domains" view.
 import { App, applyDocumentTheme, applyHostStyleVariables } from '@modelcontextprotocol/ext-apps';
+import { hostDownload, routeLinksThroughHost } from './lib/host-io.js';
 import { mountPortfolio, loadPortfolio, openDomain, refreshPortfolioView, backToTable } from './portfolio-view.js';
 
 const app = new App({ name: 'SEO Console - Portfolio', version: '0.1.0' });
@@ -32,6 +33,7 @@ async function init(): Promise<void> {
       return res;
     },
     canRefresh: !fixture,
+    ...(fixture ? {} : { saveCsv: (filename: string, csv: string) => hostDownload(app, filename, csv) }),
     canMessage: () => !fixture && !!(app.getHostCapabilities?.() as any)?.message,
     sendMessage: (text: string) => app.sendMessage({ role: 'user', content: [{ type: 'text', text }] }) as Promise<{ isError?: boolean } | undefined>,
   };
@@ -40,6 +42,7 @@ async function init(): Promise<void> {
     mountPortfolio(host, { fixture, overviewFixture });
     return;
   }
+  routeLinksThroughHost(app);
   mountPortfolio(host, { defer: true });
   document.getElementById('nav-domains')?.addEventListener('click', () => backToTable());
   // get_portfolio's result names an optional domain to open.

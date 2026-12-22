@@ -155,9 +155,10 @@ export class DataForSeoClient {
         body: JSON.stringify(body),
         signal: AbortSignal.timeout(timeoutMs),
       });
-      const json: any = await res.json();
-      if (!res.ok || json?.status_code >= 40000) {
-        throw new Error(`DataForSEO ${endpoint} failed: ${res.status} ${json?.status_message ?? ''}`.trim());
+      // A gateway error page is HTML: report its HTTP status, not "Unexpected token '<'".
+      const json: any = await res.json().catch(() => null);
+      if (!res.ok || !json || json.status_code >= 40000) {
+        throw new Error(`DataForSEO ${endpoint} failed: ${res.status} ${json ? json.status_message ?? '' : 'the reply was not JSON'}`.trim());
       }
       const tasks = json.tasks ?? [];
       // Task-level failures (40xxx inside tasks[0]) must be LOUD — swallowed, they surface as a
@@ -175,14 +176,20 @@ export class DataForSeoClient {
       // all-null results must not be cached for the TTL; let a later call retry.
       const taskOk = tasks.length > 0 && (tasks[0]?.status_code ?? 20000) < 40000 && tasks.some((t: any) => t?.result != null);
       if (taskOk) {
-        this.cache
-          .prepare(
-            `INSERT INTO dataforseo_cache (cache_key, endpoint, request_json, response_json, cost, fetched_at)
-             VALUES (?, ?, ?, ?, ?, datetime('now'))
-             ON CONFLICT(cache_key) DO UPDATE SET response_json=excluded.response_json,
-               cost=excluded.cost, fetched_at=datetime('now')`,
-          )
-          .run(key, endpoint, JSON.stringify(body), JSON.stringify(tasks), cost);
+        // The answer is already paid for: a cache that can't be written (locked by another process, a
+        // full disk) must not lose it, or the retry pays a second time.
+        try {
+          this.cache
+            .prepare(
+              `INSERT INTO dataforseo_cache (cache_key, endpoint, request_json, response_json, cost, fetched_at)
+               VALUES (?, ?, ?, ?, ?, datetime('now'))
+               ON CONFLICT(cache_key) DO UPDATE SET response_json=excluded.response_json,
+                 cost=excluded.cost, fetched_at=datetime('now')`,
+            )
+            .run(key, endpoint, JSON.stringify(body), JSON.stringify(tasks), cost);
+        } catch (e) {
+          console.error(`[dataforseo] ${endpoint}: paid response returned but not cached: ${e instanceof Error ? e.message : String(e)}`);
+        }
       }
       return { tasks, cached: false, cost };
     });
@@ -232,7 +239,8 @@ export class DataForSeoClient {
       {
         keyword, ...this.loc(location), language_code: languageCode, depth,
         ...(opts.loadAsyncAiOverview ? { load_async_ai_overview: true } : {}),
-        ...(opts.resolvePoisonedResults ? { resolve_poisoned_results: true } : {}),
+        // Always explicit: since 21 Dec 2026 DataForSEO defaults this to true, which bills an extra page.
+        resolve_poisoned_results: !!opts.resolvePoisonedResults,
         ...(opts.resolveGotoUrls ? { resolve_goto_urls: true } : {}),
       },
     ], {
@@ -489,7 +497,7 @@ export class DataForSeoClient {
 
   /** Backlinks — overall profile for a domain (total backlinks, referring domains, spam). Cheap. */
   async backlinksSummary(target: string): Promise<DfsResponse> {
-    return this.call('/v3/backlinks/summary/live', [{ target, internal_list_limit: 1, backlinks_status_type: 'live' }]);
+    return this.call('/v3/backlinks/summary/live', [{ target, internal_list_limit: 100, backlinks_status_type: 'live' }]);
   }
 
   /** Backlinks — per-page backlink/referring-domain counts for a domain (top pages by backlinks). */
@@ -544,12 +552,12 @@ export class DataForSeoClient {
 
   /**
    * Labs — classify the search intent of keywords (informational / navigational /
-   * commercial / transactional) with a probability + secondary intents. Language-only
-   * (no location), up to 1000 keywords per call. Cheap (~50 credits).
+   * commercial / transactional) with a probability + secondary intents. Keywords only
+   * (no language or location field), up to 1000 per call. Cheap (~50 credits).
    */
-  async searchIntent(keywords: string[], languageCode = 'en'): Promise<DfsResponse> {
+  async searchIntent(keywords: string[]): Promise<DfsResponse> {
     return this.call('/v3/dataforseo_labs/google/search_intent/live', [
-      { keywords: keywords.slice(0, 1000), language_code: languageCode },
+      { keywords: keywords.slice(0, 1000) },
     ]);
   }
 

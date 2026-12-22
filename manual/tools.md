@@ -323,7 +323,7 @@ Internal - the widget fetches its own dataset through this (and pages the Issues
 The same dashboard as one self-contained HTML file, written to your reports folder. Open it in any browser, email it to a client - nothing to install at their end.
 > Export the report for mysite.com
 
-With `format: "a4"` it writes a printable report instead: the Summary (the verdict, headline numbers, clicks by month, page movers, the ten highest-priority fixes and findings by area) and the portfolio (this domain in its market, then every domain), laid out for A4. You get the HTML, and a PDF when the optional Playwright browser is installed (`npm i playwright && npx playwright install chromium`, the same one `render_pages` uses). Without it, open the HTML and use Print > Save as PDF.
+With `format: "a4"` it writes a printable report instead: the Summary (the verdict, headline numbers, clicks by month, page movers, the ten highest-priority fixes and findings by area) and this domain in its market. It covers that one domain only: no other property or watched domain is named, so it is safe to send to a client, laid out for A4. You get the HTML, and a PDF when the optional Playwright browser is installed (`npm i playwright && npx playwright install chromium`, the same one `render_pages` uses). Without it, open the HTML and use Print > Save as PDF.
 > Export an A4 report for mysite.com
 
 ## Utilities

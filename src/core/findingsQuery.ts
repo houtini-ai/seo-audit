@@ -3,6 +3,7 @@
  *  SPDX-License-Identifier: LicenseRef-Houtini-SUL-1.0
  */
 
+import { existsSync } from 'node:fs';
 import { AuditDatabase } from './AuditDatabase.js';
 import { dbPathFor } from './paths.js';
 import { LATEST_COMPLETED_RUN_WHERE } from '../audit/history.js';
@@ -27,7 +28,9 @@ export interface FindingsPage {
  * (latest completed), and impact is normalised to the run's top priority, the payload's scale.
  */
 export function listFindings(dataDir: string, siteUrl: string, f: { severity?: string; category?: string; checkId?: string; offset?: number; limit?: number }): FindingsPage {
-  const db = new AuditDatabase(dbPathFor(dataDir, siteUrl));
+  const dbFile = dbPathFor(dataDir, siteUrl);
+  if (!existsSync(dbFile)) return { runId: null, total: 0, offset: 0, rows: [] }; // opening it would create it
+  const db = new AuditDatabase(dbFile);
   try {
     const offset = Math.max(0, Math.floor(Number(f.offset) || 0));
     const run = db.db.prepare(`SELECT run_id FROM audit_runs WHERE ${LATEST_COMPLETED_RUN_WHERE} ORDER BY started_at DESC, rowid DESC LIMIT 1`).get() as { run_id: string } | undefined;
