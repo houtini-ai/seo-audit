@@ -18,6 +18,7 @@ const FIELDS = {
   '/v3/backlinks/domain_intersection/live': ['targets', 'order_by', 'limit', 'backlinks_status_type', 'exclude_targets'],
   '/v3/keywords_data/google_trends/explore/live': ['keywords', ...PLACE, 'type', 'time_range', 'item_types'],
   '/v3/ai_optimization/chat_gpt/llm_scraper/live/advanced': ['keyword', ...PLACE, 'force_web_search'],
+  '/v3/backlinks/referring_domains/live': ['target', 'limit', 'order_by', 'filters', 'backlinks_status_type', 'exclude_internal_backlinks'],
   '/v3/backlinks/bulk_ranks/live': ['targets', 'rank_scale'],
   '/v3/backlinks/bulk_referring_domains/live': ['targets'],
   '/v3/backlinks/summary/live': ['target', 'internal_list_limit', 'backlinks_status_type'],
@@ -79,6 +80,7 @@ export function fakeDataForSeo(o = {}) {
       return [list(all.slice(0, b.limit).map(k => kd(k)), { total_count: q ? all.length : 4210 })];
     }
     if (path.endsWith('keyword_ideas/live')) return [list([...phrases(b.keywords[0]).slice(0, 5), ...['trainers', 'marathon training plan', 'gait analysis', 'running socks', 'sports insoles']].map(k => kd(k)), { total_count: 10 })];
+    if (path === '/v3/backlinks/referring_domains/live') return [list([['both.test', 600, 3], [`only-${b.target}`, 300, 0], ['spam.test', 900, 80]].map(([domain, rank, spam]) => ({ type: 'backlinks_referring_domain', domain, rank, backlinks: 2, backlinks_spam_score: spam, first_seen: '2026-12-01 10:00:00 +00:00' })), { total_count: 40 })];
     if (path === '/v3/backlinks/domain_intersection/live') return [list([['magazine.test', 2], ['only-one.test', 1], ['links-only.test', 2]].map(([target, n]) => ({ domain_intersection: Object.fromEntries(Object.keys(b.targets).slice(0, n).map(k => [k, { type: 'backlinks_domain_intersection', target, backlinks: 3 }])), summary: { intersections_count: n } })))];
     if (path.includes('youtube')) return [list(['Shoe Lab', 'Shoe Lab', `Once ${hash(b.keyword)}`].map((c, i) => ({ type: 'youtube_video', title: `${b.keyword} tested ${i}`, video_id: `v${hash(b.keyword + i)}`, channel_name: c, channel_url: `https://www.youtube.com/@${c.replace(/ /g, '')}`, views_count: 1000 * (i + 1), timestamp: '2026-12-01 10:00:00 +00:00' })))];
     if (path.includes('google/news')) return [list([{ type: 'news_search', title: `${b.keyword}: what changed`, url: 'https://www.magazine.test/news/1', domain: 'www.magazine.test', timestamp: '2026-12-02 10:00:00 +00:00' }, { type: 'top_stories', items: [{ type: 'top_stories_element', title: 'Another', url: 'https://paper.test/a', domain: 'paper.test', timestamp: null }] }])];

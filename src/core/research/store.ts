@@ -6,6 +6,7 @@
 import Database from 'better-sqlite3';
 import { existsSync } from 'node:fs';
 import path from 'node:path';
+import type { SerpPage } from './serp.js';
 
 /**
  * Research data, in `_research.db`: saved results, the Google results pages behind them, and keyword
@@ -53,6 +54,11 @@ const SCHEMA = `
     id INTEGER PRIMARY KEY, list_id INTEGER NOT NULL REFERENCES outreach_list(id) ON DELETE CASCADE, key TEXT NOT NULL, kind TEXT NOT NULL, name TEXT NOT NULL,
     link TEXT, contact TEXT, why TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'To contact', note TEXT NOT NULL DEFAULT '', added_at TEXT NOT NULL,
     UNIQUE (list_id, key)
+  );
+  CREATE TABLE IF NOT EXISTS outreach_never (key TEXT PRIMARY KEY, name TEXT NOT NULL, added_at TEXT NOT NULL);  -- people who must not be contacted, whatever list they turn up in
+  CREATE TABLE IF NOT EXISTS story_alert (
+    id INTEGER PRIMARY KEY, title TEXT NOT NULL, ask TEXT NOT NULL, every TEXT NOT NULL, webhook TEXT NOT NULL,
+    next_at TEXT NOT NULL, last_at TEXT, last_result TEXT, seen TEXT NOT NULL DEFAULT '[]'
   );`;
 
 export interface SavedResult { id: number; view: string; title: string; createdAt: string; costUsd: number }
@@ -67,6 +73,7 @@ export class ResearchStore {
     this.db.pragma('busy_timeout = 5000');
     this.db.pragma('foreign_keys = ON');
     this.db.exec(SCHEMA);
+    if (!(this.db.pragma('table_info(outreach_contact)') as { name: string }[]).some(c => c.name === 'contacted_at')) try { this.db.exec('ALTER TABLE outreach_contact ADD COLUMN contacted_at TEXT'); } catch { /* another program just added it */ }
   }
   static exists = (dataDir: string): boolean => existsSync(path.join(dataDir, RESEARCH_DB));
   close(): void { this.db.close(); }
@@ -103,6 +110,19 @@ export class ResearchStore {
   }
 
   /** What ordinary searches show in a country, by site: how many of them each site came up in. */
+  /** Sites named in the AI Overviews held here, by how many answers name them. */
+  aiSources(): { answers: number; hosts: Map<string, number> } {
+    const hosts = new Map<string, number>(), seen = new Set<string>(); let answers = 0;
+    for (const r of this.db.prepare('SELECT keyword k, location_code l, data FROM research_serp WHERE complete = 1 ORDER BY fetched_at DESC').iterate() as Iterable<{ k: string; l: number; data: string }>) {
+      if (seen.has(`${r.k}|${r.l}`)) continue; // one search counts once, by its latest answer
+      seen.add(`${r.k}|${r.l}`);
+      const named = new Set(((JSON.parse(r.data) as SerpPage).ai?.sources ?? []).map(c => c.host?.replace(/^www\./, '')).filter((x): x is string => !!x));
+      if (!named.size) continue; // no answer, or its sources did not come back
+      answers++;
+      for (const h of named) hosts.set(h, (hosts.get(h) ?? 0) + 1);
+    }
+    return { answers, hosts };
+  }
   baseline(locationCode: number, maxAgeDays: number): { at: string; searches: number; sites: Record<string, number> } | null {
     const r = this.db.prepare('SELECT read_at at, searches, sites FROM research_baseline WHERE location_code = ? AND read_at >= ?').get(locationCode, new Date(Date.now() - maxAgeDays * 86400000).toISOString()) as { at: string; searches: number; sites: string } | undefined;
     return r ? { ...r, sites: JSON.parse(r.sites) as Record<string, number> } : null;

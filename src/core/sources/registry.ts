@@ -75,6 +75,23 @@ export const SOURCES = [
     licence: 'CC0 (public domain)', attribution: null, docsUrl: 'https://meta.wikimedia.org/wiki/Research:Wikipedia_clickstream',
     ownStore: true, note: 'One file a month of up to 450 MB, downloaded only when you ask for it. The newest is kept on this computer.',
   },
+  {
+    id: 'gdelt', name: 'GDELT world news', use: 'Finds recent news stories about a topic or a name',
+    host: 'api.gdeltproject.org', auth: 'none', minGapMs: 7000, cacheDays: 1 / 12, // it asks for one request every 5 seconds
+    licence: 'Free for any use, with a credit', attribution: 'World news from the GDELT Project (gdeltproject.org)',
+    docsUrl: 'https://www.gdeltproject.org/about.html', note: 'Headlines and links only. It is slow at busy times.',
+  },
+  {
+    id: 'nager', name: 'Nager.Date', use: 'Public holidays by country, for the story calendar',
+    host: 'date.nager.at', auth: 'none', minGapMs: 1000, cacheDays: 30,
+    licence: 'MIT', attribution: 'Public holidays from Nager.Date', docsUrl: 'https://date.nager.at/Api', note: null,
+  },
+  {
+    id: 'ons', name: 'Office for National Statistics', use: 'Dates of coming UK statistics releases, for the story calendar',
+    host: 'www.ons.gov.uk', auth: 'none', minGapMs: 2000, cacheDays: 1,
+    licence: 'Open Government Licence v3.0', attribution: 'Contains public sector information licensed under the Open Government Licence v3.0',
+    docsUrl: 'https://www.ons.gov.uk/help/termsandconditions', note: null,
+  },
 ] as const satisfies readonly SourceDef[];
 
 export type SourceId = typeof SOURCES[number]['id'];

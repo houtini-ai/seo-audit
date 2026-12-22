@@ -17,6 +17,12 @@ import { features } from './features.js';
 import { aipages } from './aipages.js';
 import { audience, compareAudiences } from './audience.js';
 import { next } from './next.js';
+import { beatable } from './beatable.js';
+import { calendar } from './calendar.js';
+import { cited } from './cited.js';
+import { pitchable } from './pitchable.js';
+import { rivalCoverage } from './rivalCoverage.js';
+import { stories } from './stories.js';
 import { type SerpPage } from './serp.js';
 
 import { type Ask, type RunCtx, type Field, type View, labs, fullSerp, LABS, where, HAS_VOLUME, QUESTION, fetchMetrics, getSerp, holds, num, round, INTENT, type KeywordData, keywordData, KW, kwCells, own, kwArg, domainArg, rivalsArg, rows, short, share, visits, cutNote, notes, KEYWORD, DOMAIN, ownHost, yours } from './base.js';
@@ -352,4 +358,4 @@ const topics: View = {
   },
 };
 
-export const VIEWS: View[] = [overview, ideas, questions, serp, gap, features, domain, competitors, pages, topics, audience, compareAudiences, next, facts, aipages, followups, aigaps];
+export const VIEWS: View[] = [overview, ideas, questions, serp, gap, features, domain, competitors, pages, topics, audience, compareAudiences, stories, cited, beatable, pitchable, calendar, rivalCoverage, next, facts, aipages, followups, aigaps];

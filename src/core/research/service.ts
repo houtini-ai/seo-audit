@@ -9,6 +9,7 @@ import { itemsOf } from '../dfsTypes.js';
 import { geminiReader, type Reader } from '../factCheck.js';
 import { localScorer } from './coverage.js';
 import { fetchPlainPage } from '../reconResearch.js';
+import { embed } from '../embeddings.js';
 import { politeReader } from '../politeReader.js';
 import { sourcesFor } from '../sources/SourceClient.js';
 import { suggestPaid, suggestPrice } from './audience.js';
@@ -26,6 +27,7 @@ import { ResearchStore, type KeywordMetrics } from './store.js';
 import { languageFor, type Payload } from './types.js';
 import { fetchMetrics, getSerp, keywordData, metricsPrice, plainSerpPrice, type Ask, type PlanLine, type RunCtx, type View } from './base.js';
 import { VIEWS } from './views.js';
+import { alerts, deleteAlert, saveAlert, send, webhookArg } from './alerts.js';
 
 /**
  * Research from the browser. Nothing paid runs without a quote the user has seen: `research_quote`
@@ -39,7 +41,7 @@ export const SERP_DAYS = 20;
 interface Quote { usd: number; lines: PlanLine[]; note: string; expires: number; work: (ctx: RunCtx) => Promise<{ resultId?: number; listId?: number; lines?: string[]; note?: string }>; fresh: boolean; after?: (id: number, spent: number) => void }
 interface Run { state: 'running' | 'done' | 'failed'; step: string; startedAt: string; spentUsd: number; resultId?: number; listId?: number; lines?: string[]; note?: string; error?: string }
 
-export interface ResearchDeps { dataDir: () => string; dfs?: () => DataForSeoClient | null; /** Stand-ins for tests. */ reader?: () => Reader | null; score?: RunCtx['score']; readPage?: RunCtx['readPage']; visit?: RunCtx['visit']; sources?: () => RunCtx['sources'] }
+export interface ResearchDeps { dataDir: () => string; dfs?: () => DataForSeoClient | null; /** Stand-ins for tests. */ reader?: () => Reader | null; score?: RunCtx['score']; embed?: RunCtx['embed']; readPage?: RunCtx['readPage']; visit?: RunCtx['visit']; sources?: () => RunCtx['sources']; post?: typeof send }
 
 export function researchHandlers(deps: ResearchDeps): WebCallHandlers {
   const { dataDir } = deps;
@@ -92,7 +94,7 @@ export function researchHandlers(deps: ResearchDeps): WebCallHandlers {
       const key = optionalSecret('GEMINI_API_KEY');
       const ctx: RunCtx = {
         dataDir: dataDir(), store: db(), maxSerpAgeDays: q.fresh ? 0 : SERP_DAYS, say: step => { run.step = step; },
-        reader: deps.reader ? deps.reader() : key ? geminiReader(key) : null, readPage: deps.readPage ?? fetchPlainPage, score: deps.score ?? localScorer,
+        reader: deps.reader ? deps.reader() : key ? geminiReader(key) : null, readPage: deps.readPage ?? fetchPlainPage, score: deps.score ?? localScorer, embed: deps.embed ?? embed,
         visit: deps.visit ?? politeReader(), sources: deps.sources?.() ?? sourcesFor(dataDir()),
         paid: async (step, call) => {
           // A lookup that wasn't in the quote is a fault in the view, never a silent charge.
@@ -124,13 +126,13 @@ export function researchHandlers(deps: ResearchDeps): WebCallHandlers {
       let watched: string[];
       try { watched = [...new Set(store.list().filter(d => d.kind === 'watched').map(d => d.domain))]; } finally { store.close(); }
       return reply({
-        views: VIEWS.map(({ id: vid, label, question, group, fields, free, needsSite }) => ({ id: vid, label, question, group, fields: fields.map(f => (f.kind === 'choice' && f.saved ? { ...f, options: [...f.options, ...db().ofView(f.saved).map(r => ({ value: String(r.id), label: `${r.title} (${r.createdAt.slice(0, 10)})` }))] } : f)), free: !!free, needsSite: !!needsSite })),
+        views: VIEWS.map(({ id: vid, label, question, group, fields, free, needsSite, country }) => ({ id: vid, label, question, group, fields: fields.map(f => (f.kind === 'choice' && f.saved ? { ...f, options: [...f.options, ...db().ofView(f.saved).map(r => ({ value: String(r.id), label: `${r.title} (${r.createdAt.slice(0, 10)})` }))] } : f)), free: !!free, needsSite: !!needsSite, country: !!country })),
         countries: Object.entries(LOCATION_LABEL).map(([code, label]) => ({ code: Number(code), label })),
         sites: listLocalProperties(dataDir()).filter(p => p.gsc && !p.hidden).map(p => {
           const pr = withSite(dataDir(), p.siteUrl, adb => getSiteProfile(adb, p.siteUrl));
           return { siteUrl: p.siteUrl, domain: targetForProperty(p.siteUrl), locationCode: pr?.markets[0] ?? DEFAULT_LOCATION_CODE, competitors: pr?.competitors ?? [], topics: pr?.topics ?? [] };
         }),
-        watched, recent: db().recent(), lists: db().lists(), outreach: outreachLists(db()), connected: !!deps.dfs?.(), budget: readBudget(dataDir()),
+        watched, recent: db().recent(), lists: db().lists(), outreach: outreachLists(db()), alerts: alerts(db()), connected: !!deps.dfs?.(), budget: readBudget(dataDir()),
       });
     },
     /** The price, and the saved answer when this was asked before. Spends nothing. */
@@ -161,6 +163,11 @@ export function researchHandlers(deps: ResearchDeps): WebCallHandlers {
     outreach_add: async (a) => reply(addContacts(db(), { ...(a.listId ? { listId: id(a.listId) } : { name: String(a.name ?? '') }), resultId: id(a.resultId), table: String(a.table ?? ''), names: (Array.isArray(a.names) ? a.names : []).map(String) })),
     outreach_edit: async (a) => { editOutreach(db(), id(a.id), (a.edit ?? {}) as ContactEdit); return reply(outreachList(db(), id(a.id))); },
     outreach_delete: async (a) => reply({ deleted: deleteOutreach(db(), id(a.id)) }),
+
+    // ── Story alerts: off until the user makes one, to an address the user gives ──
+    alert_save: async (a) => { saveAlert(db(), { resultId: id(a.resultId), every: String(a.every ?? ''), webhook: a.webhook }); return reply({ alerts: alerts(db()) }); },
+    alert_test: async (a) => { await (deps.post ?? send)(webhookArg(a.webhook), 'A test from SEO Audit Console. New stories will arrive here.'); return reply({ sent: true }); },
+    alert_delete: async (a) => { deleteAlert(db(), id(a.id)); return reply({ alerts: alerts(db()) }); },
 
     /** Runs a quote once. The page's own press of the button is the yes. */
     research_run: async (a) => {
