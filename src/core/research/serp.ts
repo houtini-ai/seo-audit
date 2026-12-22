@@ -13,7 +13,7 @@ export interface SerpPage {
   organic: { position: number; host: string | null; url: string | null; shownAs: string | null; title: string }[];
   /** Everything on the page that isn't a normal result, in page order. */
   features: { type: string; position: number | null }[];
-  ai: { present: boolean; /** False when Google's sources didn't come back: nothing is known about who is cited. */ read: boolean; repaired: boolean; sources: { host: string | null; url: string | null; title: string }[] };
+  ai: { present: boolean; /** False when Google's sources didn't come back: nothing is known about who is cited. */ read: boolean; /** Google altered this page for automated reading: its sources are real, but another reader may see others. */ repaired: boolean; sources: { host: string | null; /** The source as Google names it ("Semrush"). */ name?: string | null; url: string | null; title: string }[] };
   questions: { question: string; after: string | null }[];
   related: string[];
 }
@@ -23,12 +23,16 @@ export function readSerp(resp: DfsResponse): SerpPage {
   const r = parseSerpForRecon(resp, '');
   const page: SerpPage = {
     organic: [], features: [], questions: [], related: [],
-    ai: { present: r.aioPresent, read: r.aioResolved && !r.restoredFromWeb, repaired: r.restoredFromWeb, sources: r.aioReferences.map(x => ({ host: x.domain || null, url: x.url || null, title: x.title })) },
+    ai: { present: r.aioPresent, read: r.aioResolved, repaired: r.restoredFromWeb, sources: r.aioReferences.map(x => ({ host: x.domain || null, name: x.shownAs ?? null, url: x.url || null, title: x.title })) },
   };
+  /** Site name to site, from the results that show both. A name used by two sites names neither. */
+  const named = new Map<string, string | null>();
   for (const it of items) {
     if (it.type === 'organic') {
       const h = organicHost(it);
-      page.organic.push({ position: Number(it.rank_group) || page.organic.length + 1, host: h.host, url: h.url, shownAs: h.shownAs, title: it.title ?? '' });
+      page.organic.push({ position: Number(it.rank_group) || page.organic.length + 1, host: h.host, url: h.url, shownAs: h.via === 'platform' ? null : h.shownAs, title: it.title ?? '' });
+      const n = String(it.website_name ?? '').trim().toLowerCase();
+      if (n && h.host && h.via !== 'platform') named.set(n, named.has(n) && named.get(n) !== h.host ? null : h.host);
       continue;
     }
     page.features.push({ type: String(it.type), position: Number(it.rank_absolute) || null });
@@ -38,6 +42,7 @@ export function readSerp(resp: DfsResponse): SerpPage {
       for (const t of it.items ?? []) { const s = typeof t === 'string' ? t : t?.title; if (s) page.related.push(s); }
     }
   }
+  for (const s of page.ai.sources) s.host ??= named.get((s.name ?? '').toLowerCase()) ?? null;
   return page;
 }
 

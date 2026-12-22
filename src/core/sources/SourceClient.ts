@@ -3,6 +3,7 @@
  *  SPDX-License-Identifier: LicenseRef-Houtini-SUL-1.0
  */
 
+import { randomUUID } from 'node:crypto';
 import Database from 'better-sqlite3';
 import { existsSync, mkdirSync } from 'node:fs';
 import path from 'node:path';
@@ -10,7 +11,7 @@ import { readCappedText, MAX_HTML_BYTES } from '../cappedBody.js';
 import { optionalSecret } from '../secrets.js';
 import { parseSqliteUtc } from '../sqliteTime.js';
 import { PACKAGE_VERSION } from '../version.js';
-import { SOURCES, sourceDef, type SourceId } from './registry.js';
+import { SOURCES, sourceDef, type SourceDef, type SourceId } from './registry.js';
 
 /** One honest name for every free service: the product, its version and a page that explains it. Never the user. */
 export const SOURCE_USER_AGENT = `seo-audit-console/${PACKAGE_VERSION ?? '0'} (+https://github.com/houtini-ai/seo-audit)`;
@@ -18,8 +19,17 @@ export const SOURCE_USER_AGENT = `seo-audit-console/${PACKAGE_VERSION ?? '0'} (+
 export const SOURCES_DB = '_sources.db';
 /** A wait this short is sat out inside the request; a longer one is reported instead. */
 const MAX_WAIT_MS = 10_000;
-const DEFAULT_BACKOFF_MS = 60_000;
+/** First wait after "too many requests" with no time given, and after a server error; each doubles. */
+const RATE_BACKOFF_MS = 60_000;
+const DOWN_BACKOFF_MS = 2_000;
 const MAX_BACKOFF_MS = 60 * 60_000;
+/** Failures in a row before the source is left alone, and for how long at first. */
+const STOP_AFTER = 3;
+const STOP_MS = 5 * 60_000;
+const REQUEST_MS = 15_000;
+/** Longer than a request can last, so only a process that died loses its hold. */
+const LEASE_MS = REQUEST_MS + 5_000;
+const MAX_QUEUE_MS = 120_000;
 
 export interface SourceReply { body: string; fetchedAt: string; cached: boolean; /** Older than its cache time: the service could not be asked. */ stale: boolean }
 
@@ -40,7 +50,7 @@ export interface SourceStatus {
   ownStore: boolean;
 }
 
-export interface SourceClientOptions { fetchImpl?: typeof fetch; now?: () => number; sleep?: (ms: number) => Promise<void>; env?: NodeJS.ProcessEnv }
+export interface SourceClientOptions { fetchImpl?: typeof fetch; now?: () => number; sleep?: (ms: number) => Promise<void>; random?: () => number; env?: NodeJS.ProcessEnv }
 
 /** Retry-After as milliseconds: seconds or an HTTP date. Null when absent or unreadable. */
 function retryAfterMs(raw: string | null, now: number): number | null {
@@ -53,8 +63,8 @@ function retryAfterMs(raw: string | null, now: number): number | null {
 
 /**
  * The one way out to a free service. Requests to a host run one at a time and spaced out, across
- * every process that shares the data folder (the chat server and the dashboard each have one of
- * these); a "too many requests" answer is remembered, so nothing asks again until the time is up.
+ * every process that shares the data folder (the chat server, the dashboard and the job runner each
+ * have one of these); a refusal is remembered, so nothing asks again until the time is up.
  */
 export class SourceClient {
   private readonly db: Database.Database;
@@ -62,12 +72,14 @@ export class SourceClient {
   private readonly fetchImpl: typeof fetch;
   private readonly now: () => number;
   private readonly sleep: (ms: number) => Promise<void>;
+  private readonly random: () => number;
   private readonly env: NodeJS.ProcessEnv;
 
   constructor(dataDir: string, opts: SourceClientOptions = {}) {
     this.fetchImpl = opts.fetchImpl ?? ((input, init) => fetch(input, init));
     this.now = opts.now ?? Date.now;
     this.sleep = opts.sleep ?? (ms => new Promise(r => setTimeout(r, ms)));
+    this.random = opts.random ?? Math.random;
     this.env = opts.env ?? process.env;
     mkdirSync(dataDir, { recursive: true });
     this.db = new Database(path.join(dataDir, SOURCES_DB));
@@ -78,6 +90,11 @@ export class SourceClient {
       CREATE TABLE IF NOT EXISTS source_state (id TEXT PRIMARY KEY, enabled INTEGER NOT NULL DEFAULT 1, last_ok_at TEXT, last_error TEXT);
       CREATE TABLE IF NOT EXISTS source_host (host TEXT PRIMARY KEY, next_at INTEGER NOT NULL DEFAULT 0, blocked_until INTEGER NOT NULL DEFAULT 0, refusals INTEGER NOT NULL DEFAULT 0);
     `);
+    const have = new Set((this.db.prepare('PRAGMA table_info(source_host)').all() as { name: string }[]).map(c => c.name));
+    for (const [c, type] of [['lease_until', 'INTEGER NOT NULL DEFAULT 0'], ['lease_token', 'TEXT'], ['blocked_why', 'TEXT']]) {
+      // Two processes can start at once: the second finds the column already there.
+      if (!have.has(c)) try { this.db.exec(`ALTER TABLE source_host ADD COLUMN ${c} ${type}`); } catch (e) { if (!/duplicate column/i.test(String(e))) throw e; }
+    }
     this.importWikidataCache(path.join(dataDir, 'wikidata-cache.db'));
   }
 
@@ -143,7 +160,9 @@ export class SourceClient {
       const again = this.cached(id, url);
       if (again && again.fetched_at !== old?.fetched_at) return { body: again.body, fetchedAt: again.fetched_at, cached: true, stale: false };
       try {
-        const body = await this.request(id, url, accept);
+        const res = await this.request(def, url, { headers: { accept } }, this.fetchImpl);
+        if (!res.ok) throw new SourceUnavailable(`${def.name} answered ${res.status}.`, 'http');
+        const body = await res.text();
         const at = new Date(this.now()).toISOString();
         this.db.prepare('INSERT INTO source_cache (source, url, body, fetched_at) VALUES (?,?,?,?) ON CONFLICT(source, url) DO UPDATE SET body = excluded.body, fetched_at = excluded.fetched_at').run(id, url, body, at);
         this.note(id, at, null);
@@ -172,39 +191,77 @@ export class SourceClient {
     return mine;
   }
 
-  /** Take the host's next free slot; one statement, so two processes can't take the same one. */
-  private takeSlot(host: string, gap: number): number {
-    const now = this.now();
-    const r = this.db.prepare(`INSERT INTO source_host (host, next_at) VALUES (@host, @now + @gap)
-      ON CONFLICT(host) DO UPDATE SET next_at = MAX(next_at, @now) + @gap RETURNING next_at - @gap AS at`).get({ host, now, gap }) as { at: number };
-    return Math.max(0, r.at - now);
+  private host(host: string): { next_at: number; blocked_until: number; blocked_why: string | null; lease_until: number } {
+    return this.db.prepare('SELECT next_at, blocked_until, blocked_why, lease_until FROM source_host WHERE host = ?').get(host) as ReturnType<SourceClient['host']>;
   }
 
-  private async request(id: SourceId, url: string, accept: string): Promise<string> {
-    const def = sourceDef(id);
-    for (let attempt = 0; ; attempt++) {
-      const block = this.db.prepare('SELECT blocked_until b FROM source_host WHERE host = ?').get(def.host) as { b: number } | undefined;
-      const wait = (block?.b ?? 0) - this.now();
-      if (wait > MAX_WAIT_MS) throw new SourceUnavailable(`${def.name} asked us to wait until ${new Date(block!.b).toISOString().slice(11, 16)} UTC.`, 'waiting');
-      if (wait > 0) await this.sleep(wait);
-      const slot = this.takeSlot(def.host, def.minGapMs);
-      if (slot > 0) await this.sleep(slot);
+  /**
+   * Wait for the host to be free, then hold it. One statement claims it, so of all the processes that
+   * share this folder only one has a request out at a time. A holder that dies is let go after LEASE_MS.
+   */
+  private async hold(def: SourceDef, token: string): Promise<void> {
+    this.db.prepare('INSERT OR IGNORE INTO source_host (host) VALUES (?)').run(def.host);
+    const claim = this.db.prepare('UPDATE source_host SET lease_until = @now + @lease, lease_token = @token, next_at = @now + @gap WHERE host = @host AND next_at <= @now AND blocked_until <= @now AND lease_until <= @now');
+    const giveUp = this.now() + MAX_QUEUE_MS;
+    for (;;) {
+      const now = this.now();
+      if (claim.run({ host: def.host, now, gap: def.minGapMs, lease: LEASE_MS, token }).changes) return;
+      const h = this.host(def.host), blocked = h.blocked_until - now;
+      if (blocked > MAX_WAIT_MS) throw this.waiting(def, h.blocked_until, h.blocked_why === 'down');
+      if (now > giveUp) throw new SourceUnavailable(`${def.name} is busy with other lookups. Try again in a minute.`, 'waiting');
+      await this.sleep(Math.max(blocked, h.next_at - now, 0) || 50 + this.random() * 100);
+    }
+  }
 
-      const res = await this.fetchImpl(url, { headers: { 'user-agent': SOURCE_USER_AGENT, accept }, signal: AbortSignal.timeout(15_000) });
-      if (res.ok) {
-        const { text, truncated } = await readCappedText(res, MAX_HTML_BYTES);
-        if (truncated) throw new SourceUnavailable(`${def.name} sent more than 5 MB, which is not stored.`, 'http');
-        this.db.prepare('UPDATE source_host SET refusals = 0, blocked_until = 0 WHERE host = ?').run(def.host);
-        return text;
+  private waiting(def: SourceDef, until: number, down: boolean): SourceUnavailable {
+    const at = new Date(Math.ceil(until / 60_000) * 60_000).toISOString().slice(11, 16);
+    return new SourceUnavailable(down ? `${def.name} is not answering. Try again after ${at} UTC.` : `Rate limited by ${def.name}. Try again after ${at} UTC.`, 'waiting');
+  }
+
+  /**
+   * One request to a source, in its turn. "Too many requests", a server error or no answer slows every
+   * process down: Retry-After is honoured in full, otherwise the wait doubles each time with some
+   * jitter, and after STOP_AFTER failures in a row the source is left alone for minutes. Any other
+   * reply is returned, whatever its status. `fetchImpl` is for a client that brings its own (tests).
+   */
+  async fetch(id: SourceId, url: string, init: RequestInit = {}, fetchImpl: typeof fetch = this.fetchImpl): Promise<Response> {
+    const def = sourceDef(id);
+    if (new URL(url).hostname !== def.host) throw new Error(`${def.name} is only read from ${def.host}`);
+    return this.inTurn(def.host, () => this.request(def, url, init, fetchImpl));
+  }
+
+  private async request(def: SourceDef, url: string, init: RequestInit, fetchImpl: typeof fetch): Promise<Response> {
+    for (let attempt = 0; ; attempt++) {
+      const token = randomUUID();
+      await this.hold(def, token);
+      let status = 0, asked: number | null = null;
+      try {
+        const res = await fetchImpl(url, { ...init, headers: { ...init.headers, 'user-agent': SOURCE_USER_AGENT }, signal: AbortSignal.timeout(REQUEST_MS) });
+        status = res.status;
+        if (status !== 429 && status < 500) {
+          // Read here, while the host is held: a slow download is still a request in progress.
+          const { text, truncated } = await readCappedText(res, MAX_HTML_BYTES);
+          this.db.prepare('UPDATE source_host SET refusals = 0, blocked_until = 0, blocked_why = NULL WHERE host = ?').run(def.host);
+          if (truncated) throw new SourceUnavailable(`${def.name} sent more than 5 MB, which is not stored.`, 'http');
+          return new Response(text, { status, headers: res.headers });
+        }
+        asked = retryAfterMs(res.headers.get('retry-after'), this.now());
+        await res.body?.cancel().catch(() => { /* nothing to free */ });
+      } catch (e) {
+        if (e instanceof SourceUnavailable) throw e;
+        status = 0; // no answer: the network, or the time limit
+      } finally {
+        this.db.prepare('UPDATE source_host SET lease_until = 0, lease_token = NULL WHERE host = ? AND lease_token = ?').run(def.host, token);
       }
-      await res.body?.cancel().catch(() => { /* nothing to free */ });
-      const asked = retryAfterMs(res.headers.get('retry-after'), this.now());
-      if (res.status !== 429 && !(res.status === 503 && asked != null)) throw new SourceUnavailable(`${def.name} answered ${res.status}.`, 'http');
+      const down = status !== 429;
       const { refusals } = this.db.prepare('UPDATE source_host SET refusals = refusals + 1 WHERE host = ? RETURNING refusals').get(def.host) as { refusals: number };
-      const back = asked ?? Math.min(MAX_BACKOFF_MS, DEFAULT_BACKOFF_MS * 2 ** (refusals - 1));
-      this.db.prepare('UPDATE source_host SET blocked_until = ? WHERE host = ?').run(this.now() + back, def.host);
-      // One more try after a short wait; a second refusal is reported.
-      if (back > MAX_WAIT_MS || attempt > 0) throw new SourceUnavailable(`${def.name} asked us to slow down. Try again after ${new Date(this.now() + back).toISOString().slice(11, 16)} UTC.`, 'waiting');
+      const first = !down ? RATE_BACKOFF_MS : refusals >= STOP_AFTER ? STOP_MS / 2 ** (STOP_AFTER - 1) : DOWN_BACKOFF_MS;
+      // Jitter only ever adds, so a wait we were asked for is never cut short.
+      const back = asked != null ? asked + this.random() * 1000 : Math.min(MAX_BACKOFF_MS, first * 2 ** (refusals - 1)) * (1 + this.random() * 0.25);
+      const until = Math.ceil(this.now() + back);
+      this.db.prepare('UPDATE source_host SET blocked_until = MAX(blocked_until, ?), blocked_why = ? WHERE host = ?').run(until, down ? 'down' : 'rate', def.host);
+      if (back > MAX_WAIT_MS + 1000 || attempt >= STOP_AFTER - 1) throw this.waiting(def, until, down);
+      await this.sleep(back);
     }
   }
 
