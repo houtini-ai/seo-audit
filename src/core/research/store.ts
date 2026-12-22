@@ -41,7 +41,12 @@ const SCHEMA = `
     volume INTEGER, difficulty INTEGER, cpc REAL, intent TEXT, measured_at TEXT,
     tags TEXT NOT NULL DEFAULT '[]', added_at TEXT NOT NULL,
     PRIMARY KEY (list_id, keyword)
-  );`;
+  );
+  CREATE TABLE IF NOT EXISTS research_gap (  -- what a paid look at AI answers left to act on; read by the queue
+    id INTEGER PRIMARY KEY, site_url TEXT NOT NULL, view TEXT NOT NULL, ask TEXT NOT NULL, query TEXT NOT NULL,
+    data TEXT NOT NULL, found_at TEXT NOT NULL
+  );
+  CREATE INDEX IF NOT EXISTS research_gap_site ON research_gap (site_url);`;
 
 export interface SavedResult { id: number; view: string; title: string; createdAt: string; costUsd: number }
 export interface KeywordMetrics { volume: number | null; difficulty: number | null; cpc: number | null; intent: string | null }
@@ -88,6 +93,19 @@ export class ResearchStore {
     const r = this.db.prepare(`SELECT fetched_at, data FROM research_serp WHERE keyword = ? AND location_code = ? AND language_code = ? AND depth >= ? AND complete >= ? AND fetched_at >= ? ORDER BY fetched_at DESC LIMIT 1`)
       .get(k.keyword, k.locationCode, k.languageCode, k.depth, k.complete ? 1 : 0, new Date(Date.now() - maxAgeDays * 86400000).toISOString()) as { fetched_at: string; data: string } | undefined;
     return r ? { fetchedAt: r.fetched_at, data: JSON.parse(r.data) as T } : null;
+  }
+
+  // ── Gaps found in AI answers ──
+  /** Asking the same thing again replaces what it found before, also when it now finds nothing. */
+  saveGaps(siteUrl: string, view: string, ask: string, gaps: (object & { query: string })[]): void {
+    const put = this.db.prepare('INSERT INTO research_gap (site_url, view, ask, query, data, found_at) VALUES (?,?,?,?,?,?)'), now = new Date().toISOString();
+    this.db.transaction(() => {
+      this.db.prepare('DELETE FROM research_gap WHERE site_url = ? AND view = ? AND ask = ?').run(siteUrl, view, ask);
+      for (const g of gaps) put.run(siteUrl, view, ask, g.query, JSON.stringify(g), now);
+    })();
+  }
+  gaps<T>(siteUrl: string): (T & { foundAt: string; view: string })[] {
+    return (this.db.prepare('SELECT view, data, found_at FROM research_gap WHERE site_url = ? ORDER BY found_at DESC, id').all(siteUrl) as { view: string; data: string; found_at: string }[]).map(r => ({ ...JSON.parse(r.data) as T, foundAt: r.found_at, view: r.view }));
   }
 
   // ── Lists ──

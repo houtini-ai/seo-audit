@@ -119,6 +119,8 @@ export function isOurs(e: Pick<FeatureEntry, 'host' | 'by'>, domain: string, bra
   if (e.host && !PLATFORM.test(e.host)) return false;
   return e.by && brands.length ? false : null;
 }
+/** An AI answer's source: Google often gives only its name ("Houtini"), which a site's own domain name also matches. */
+export const isOurSource = (s: { host: string | null; name?: string | null }, domain: string, brands: string[] = []): boolean | null => isOurs({ host: s.host, by: s.name ?? null }, domain, [...brands, domain.split('.')[0]]);
 export const anyOurs = (l: (boolean | null)[]): boolean | null => (l.includes(true) ? true : !l.length || l.includes(null) ? null : false);
 
 // ── What a page has ──

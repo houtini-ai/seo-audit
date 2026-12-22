@@ -11,6 +11,11 @@ Each release is tagged `vX.Y.Z` on the release commit (tagging lapsed between 0.
 ## [Unreleased]
 
 ### Added
+- **What to do next.** In Research: one list of content work in order of return - what to write, extend, update or merge, and which gaps in AI answers to fill. Each job shows its evidence, how sure it is, and the hours it assumes. It checks your own pages first, so it does not suggest what you already answer. Free.
+- **Facts to check.** Lists the prices, versions, dates and requirements on your pages that can go out of date. With your own Gemini key it compares them with the sources your pages link to, and shows both quotes. A fact is called wrong only when the maker, or two sites, say otherwise. It never changes your site.
+- **AI winners and losers.** Which of your pages Google's AI answers show more or less than the month before, and what to do about the ones that lost. Free.
+- **AI follow-up searches.** What ChatGPT looks up when it answers a question, which of those searches people make too, and whether your site answers them.
+- **Gaps in AI Overviews.** Questions Google's answer skips, figures with no source, old sources, and prices for the wrong country, read more than once so chance findings stand out.
 - **Features to win.** In Research: which AI Overviews, videos, product grids, forum threads and other features show for the keywords you rank for, who has them, which suit your kind of site, and what your page is missing. It also counts markup for features Google has ended.
 - **Clicks by result type** (job listings, review stars, videos...) arrive with each Search Console sync, back to the start of Google's 16 months. Free.
 - **Research.** A new section of the dashboard for any keyword or site, whether or not it is yours: keyword overview, keyword ideas, questions, results page, keyword gap, domain overview, competitors, top pages and topic map. Each shows its price before it runs, and every answer is saved and opens again for free.

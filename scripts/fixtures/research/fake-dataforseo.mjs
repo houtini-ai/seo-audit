@@ -14,6 +14,7 @@ const FIELDS = {
   [`${LABS}relevant_pages/live`]: ['target', ...PLACE, 'limit', 'order_by', 'item_types'],
   '/v3/serp/google/organic/live/advanced': ['keyword', ...PLACE, 'depth', 'resolve_poisoned_results', 'load_async_ai_overview', 'people_also_ask_click_depth'],
   '/v3/keywords_data/google_trends/explore/live': ['keywords', ...PLACE, 'type', 'time_range', 'item_types'],
+  '/v3/ai_optimization/chat_gpt/llm_scraper/live/advanced': ['keyword', ...PLACE, 'force_web_search'],
   '/v3/backlinks/bulk_ranks/live': ['targets', 'rank_scale'],
   '/v3/backlinks/bulk_referring_domains/live': ['targets'],
   '/v3/backlinks/summary/live': ['target', 'internal_list_limit', 'backlinks_status_type'],
@@ -39,8 +40,17 @@ const element = (domain, rank, url) => ({ se_type: 'google', type: 'organic', ra
 /** Keywords fall into three families whose results pages overlap, so grouping has something to find. */
 const family = k => (/trail|waterproof/.test(k) ? 'trail' : /how|what|why|guide|choose/.test(k) ? 'advice' : 'shop');
 const redirect = n => `https://google.com/goto?url=${n}`;
+const AI_TEXT = `Pick a shoe that matches the shape of your foot and the ground you run on. [[1]](https://www.runner.test/guide)
+
+## What they cost
+
+A good pair costs around $140 and lasts about 500 miles before the foam goes flat.
+
+## Next
+
+If you share your weight and weekly miles, I can suggest a model for you to look at.`;
 export const serpItems = (k, depth = 10, clicks = 0) => [
-  { type: 'ai_overview', rank_group: 1, rank_absolute: 1, asynchronous_ai_overview: false, items: [], references: [{ type: 'ai_overview_reference', domain: 'www.runner.test', url: 'https://www.runner.test/guide', title: 'Runner guide', source: 'Runner' }] },
+  { type: 'ai_overview', rank_group: 1, rank_absolute: 1, asynchronous_ai_overview: false, items: [], markdown: AI_TEXT, references: [{ type: 'ai_overview_reference', domain: 'www.runner.test', url: 'https://www.runner.test/guide', title: 'Runner guide', source: 'Runner' }] },
   ...Array.from({ length: depth }, (_, i) => {
     const shared = i < 5, host = shared ? `${family(k)}-${i + 1}.test` : `only-${(hash(k) + i) % 9973}.test`;
     // As Google serves it since November 2026: most addresses hidden behind a redirect.
@@ -75,13 +85,15 @@ export function fakeDataForSeo(o = {}) {
     if (path.endsWith('competitors_domain/live')) return [list([[b.target, 647], ['rival-a.test', 212], ['rival-b.test', 160], ['big-store.test', 300]].map(([domain, n]) => ({ se_type: 'google', domain, avg_position: 14.26, intersections: n, full_domain_metrics: metrics(domain === 'big-store.test' ? 2000000 : 18450.4) })), { total_count: 4 })];
     if (path.endsWith('relevant_pages/live')) return [list(Array.from({ length: 12 }, (_, i) => ({ se_type: 'google', page_address: i === 0 ? `https://www.${b.target}/` : `https://www.${b.target}/${i % 3 ? 'shoes' : 'guides'}/p-${i}`, metrics: metrics(3000 / (i + 1)) })), { total_count: 88 })];
     if (path.includes('/serp/')) return [list(serpItems(b.keyword, b.depth, b.people_also_ask_click_depth))];
+    // Worded a little differently each time, as the real one is.
+    if (path.includes('llm_scraper')) { const nth = calls.filter(c => c.path === path && c.body.keyword === b.keyword).length; return [{ keyword: b.keyword, fan_out_queries: [`how often to replace running shoes${['', ' official', ' guide 2026'][(nth - 1) % 3]}`, `${b.keyword} ${nth}`, ...(nth === 1 ? ['ghost lacing patents history'] : [])], sources: [{ domain: 'www.runner.test', url: 'https://www.runner.test/guide', title: 'Runner guide' }, ...(nth === 2 ? [{ domain: 'myshoes.test', url: 'https://myshoes.test/trail', title: 'Trail' }] : [])], items: [] }]; }
     if (path.includes('google_trends')) return [list([{ type: 'google_trends_graph', data: Array.from({ length: 60 }, (_, i) => ({ date_from: `${2022 + Math.floor(i / 12)}-${String((i % 12) + 1).padStart(2, '0')}-01`, date_to: '', values: [Math.round(50 + 45 * Math.sin(i / 2))] })) }])];
     if (path.endsWith('bulk_ranks/live')) return [list(b.targets.map(t => ({ target: t, rank: hash(t) % 100 })))];
     if (path.endsWith('bulk_referring_domains/live')) return [list(b.targets.map(t => ({ target: t, referring_main_domains: hash(t) % 5000 })))];
     if (path.endsWith('summary/live')) return [{ target: b.target, backlinks: 5230, referring_main_domains: 412 }];
     return null;
   };
-  const cost = (path, b, r) => (path.includes('labs') ? 0.012 + 0.00012 * (r[0].items?.length ?? 0) : path.includes('/serp/') ? 0.002 + (b.resolve_poisoned_results ? 0.002 : 0) + (b.load_async_ai_overview ? 0.002 : 0) + (b.depth / 10 - 1) * 0.0015 + (b.people_also_ask_click_depth ?? 0) * 0.00015 : path.includes('trends') ? 0.011 : 0.024);
+  const cost = (path, b, r) => (path.includes('labs') ? 0.012 + 0.00012 * (r[0].items?.length ?? 0) : path.includes('/serp/') ? 0.002 + (b.resolve_poisoned_results ? 0.002 : 0) + (b.load_async_ai_overview ? 0.002 : 0) + (b.depth / 10 - 1) * 0.0015 + (b.people_also_ask_click_depth ?? 0) * 0.00015 : path.includes('trends') ? 0.011 : path.includes('llm_scraper') ? 0.004 : 0.024);
   const fetchImpl = async (url, init) => {
     const path = new URL(url).pathname, [b] = JSON.parse(init.body), n = calls.push({ path, body: b });
     const json = (x, status = 200) => new Response(JSON.stringify(x), { status, headers: { 'content-type': 'application/json' } });

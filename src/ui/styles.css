@@ -1243,6 +1243,8 @@ textarea.field-in { resize: vertical; line-height: 1.5; }
 .rt-bar button:disabled { opacity: .55; cursor: default; }
 .findings-table table .rt-c { width: 30px; min-width: 0; max-width: 30px; padding-right: 0; }
 .findings-table td.rt-k { min-width: 230px; }
+.findings-table td.rt-long { min-width: 250px; max-width: 380px; white-space: normal; line-height: 1.45; overflow-wrap: anywhere; }
+.findings-table td.rt-short { white-space: nowrap; }
 .findings-table td.rt-word { font-family: var(--font); color: var(--text-muted); }
 @media (max-width: 900px) {
   .nav-sub { padding-left: 10px; }

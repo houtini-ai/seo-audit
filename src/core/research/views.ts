@@ -11,7 +11,11 @@ import { contentArchitecture } from '../../audit/contentArchitecture.js';
 import { AUTHORITY_NOTE, DASH_NOTE, type Cell, type Column, type Payload, type ResultTable } from './types.js';
 import { cleanKeyword, OWN_DAYS, ownPages, withSite, words, type OwnRank } from './lists.js';
 import { featureName } from '../serpFeatures.js';
+import { aigaps, followups } from './aigaps.js';
+import { facts } from './facts.js';
 import { features } from './features.js';
+import { aipages } from './aipages.js';
+import { next } from './next.js';
 import { type SerpPage } from './serp.js';
 
 import { type Ask, type RunCtx, type Field, type View, labs, fullSerp, LABS, where, HAS_VOLUME, QUESTION, fetchMetrics, getSerp, holds, num, round, INTENT, type KeywordData, keywordData, KW, kwCells, own, kwArg, domainArg, rivalsArg, rows, short, share, visits, cutNote, notes, KEYWORD, DOMAIN, ownHost, yours } from './base.js';
@@ -347,4 +351,4 @@ const topics: View = {
   },
 };
 
-export const VIEWS: View[] = [overview, ideas, questions, serp, gap, features, domain, competitors, pages, topics];
+export const VIEWS: View[] = [overview, ideas, questions, serp, gap, features, domain, competitors, pages, topics, next, facts, aipages, followups, aigaps];

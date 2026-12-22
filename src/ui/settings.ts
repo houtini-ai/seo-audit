@@ -11,12 +11,13 @@ import { showSiteProfile } from './siteProfile.js';
 import type { SourceStatus } from '../core/sources/SourceClient.js';
 
 type Call = (name: string, args: Record<string, unknown>) => Promise<any>;
-interface SettingsData { sources: SourceStatus[]; accounts: { searchConsole: boolean; dataforseo: boolean; majestic: boolean } }
+interface SettingsData { sources: SourceStatus[]; accounts: { searchConsole: boolean; dataforseo: boolean; majestic: boolean; gemini: boolean } }
 
 const ACCOUNTS: { key: keyof SettingsData['accounts']; name: string; use: string; cost: string }[] = [
   { key: 'searchConsole', name: 'Google Search Console', use: 'Your clicks, impressions and positions, and how Google sees each page', cost: 'Free' },
   { key: 'dataforseo', name: 'DataForSEO', use: 'Search volumes, Google results, competitors and backlinks', cost: 'Paid per lookup, quoted first' },
   { key: 'majestic', name: 'Majestic', use: 'Trust Flow scores for linking domains', cost: 'Your Majestic plan' },
+  { key: 'gemini', name: 'Gemini', use: 'Checks facts on your pages against the sources they link to. It is sent text from public pages, never your Search Console data. On the free tier Google may use what it is sent to improve its products', cost: 'Your own key, billed by Google' },
 ];
 
 const badge = (tone: 'ok' | 'off' | 'warn', text: string): string => `<span class="set-state ${tone}">${esc(text)}</span>`;

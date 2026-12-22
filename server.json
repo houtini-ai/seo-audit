@@ -72,6 +72,13 @@
           "isRequired": false,
           "format": "string",
           "isSecret": true
+        },
+        {
+          "name": "GEMINI_API_KEY",
+          "description": "Your own Gemini API key (optional). Switches on checking facts on your pages against the sources they link to. On the free tier Google may use what is sent to improve its products.",
+          "isRequired": false,
+          "format": "string",
+          "isSecret": true
         }
       ]
     }
