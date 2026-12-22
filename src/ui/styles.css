@@ -1075,3 +1075,36 @@ select, select.sel, #cannSelect {
   .job > summary { grid-template-columns: 24px minmax(0, 1fr) 16px; } .job-bar { display: none; }
   .job-meta { grid-column: 2; grid-row: 2; } .job-body { padding-left: 14px; }
 }
+
+/* Phones and tablets: the domain on its own line, the Actions box folded to one line, and the page
+   title above its controls, so the first screen shows the page and no name is cut off. */
+.side-actions .sa-toggle { display: none; }
+.side-actions .sa-body { display: flex; flex-direction: column; gap: 8px; }
+@media (max-width: 900px) {
+  .app { grid-template-rows: auto minmax(0, 1fr); }
+  .side-actions { padding: 0; }
+  .side-actions .sa-title { display: none; }
+  .side-actions .sa-toggle { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 40px; padding: 8px 12px; border: 0; background: none; font: inherit; font-size: 13px; color: var(--text-primary); text-align: left; cursor: pointer; }
+  .side-actions .sa-toggle b { font-weight: 600; }
+  .side-actions .sa-toggle .sa-state { flex: 1; min-width: 0; color: var(--text-muted); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .side-actions .sa-toggle::after { content: ''; width: 7px; height: 7px; margin-right: 3px; border-right: 1.5px solid var(--text-muted); border-bottom: 1.5px solid var(--text-muted); transform: translateY(-2px) rotate(45deg); }
+  .side-actions.open .sa-toggle::after { transform: translateY(2px) rotate(-135deg); }
+  .side-actions .sa-body { display: none; padding: 2px 10px 10px; }
+  .side-actions.open .sa-body { display: flex; }
+}
+@media (max-width: 560px) {
+  .side-property { flex: 1 1 100%; flex-direction: row; align-items: center; gap: 10px; }
+  .side-property .site { flex: 1; min-width: 0; display: block; }
+  .side-property select { width: 100%; }
+  .topbar { height: auto; flex-wrap: wrap; gap: 8px 12px; padding: 10px 16px; }
+  .topbar .page-title { flex: 1 1 auto; white-space: normal; overflow: visible; }
+  .topbar .header-right { flex: 0 0 auto; }
+  .topbar:has(#rangeCtl:not([hidden])) .page-title,
+  .topbar:has(#rangeCtl:not([hidden])) .header-right { flex: 1 1 100%; }
+  .topbar:has(#rangeCtl:not([hidden])) .range-group { margin-right: auto; }
+  .range-seg { border-right: 1px solid var(--border-standard); border-radius: var(--radius-sm); }
+  .range-seg button:last-child { border-right: 0; }
+  .metric-card { min-width: 0; }
+  .metric-card .value { font-size: clamp(17px, 5.6vw, 24px); }
+  .note-tile .nt-v { font-size: clamp(16px, 5vw, 22px); letter-spacing: -0.04em; }
+}
