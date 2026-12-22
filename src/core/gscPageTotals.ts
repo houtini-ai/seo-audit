@@ -27,9 +27,11 @@
  * reads, so its current and previous windows never come from different sources.
  */
 import type Database from 'better-sqlite3';
-import { gscTotalsSource } from './gscRows.js';
+import { gscTotalsSource, OWN_PAGE_SQL } from './gscRows.js';
 
 export const PAGE_TOTALS = 'gsc_page_totals';
+/** The page totals without jump-link rows (OWN_PAGE_SQL): what every report reads. */
+export const PAGE_ROWS = 'gsc_page_rows';
 
 /** Days of slack at either end of a window: GSC can lack a page row for the first/last day. */
 const EDGE_DAYS = 3;
@@ -51,6 +53,7 @@ export function ensurePageTotalsSchema(db: Database.Database): void {
     CREATE UNIQUE INDEX IF NOT EXISTS idx_pt_unique ON ${PAGE_TOTALS}(date, page);
     CREATE INDEX IF NOT EXISTS idx_pt_pk_date ON ${PAGE_TOTALS}(page_key, date, clicks, impressions, position);
     CREATE INDEX IF NOT EXISTS idx_pt_date_metrics ON ${PAGE_TOTALS}(date, page_key, clicks, impressions, position);
+    CREATE VIEW IF NOT EXISTS ${PAGE_ROWS} AS SELECT * FROM ${PAGE_TOTALS} WHERE ${OWN_PAGE_SQL};
   `);
 }
 
@@ -84,7 +87,9 @@ export function pageRowsFor(
   const from = addDays(to, -(daysBack - 1)); // first day the window reads
   if (range.min > addDays(from, EDGE_DAYS)) return fallback;
   if (range.max < addDays(to, -EDGE_DAYS)) return fallback;
-  return { table: PAGE_TOTALS, source: 'page-totals' };
+  // A read-only handle on a database this version never opened has no view: filter in place.
+  const view = db.prepare(`SELECT 1 FROM sqlite_master WHERE type = 'view' AND name = ?`).get(PAGE_ROWS);
+  return { table: view ? PAGE_ROWS : `(SELECT * FROM ${PAGE_TOTALS} WHERE ${OWN_PAGE_SQL})`, source: 'page-totals' };
 }
 
 /** A per-context resolver: reads MIN/MAX once, answers per window. */

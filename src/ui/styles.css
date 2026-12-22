@@ -112,6 +112,11 @@ body {
 .link-quality { grid-template-columns: repeat(3, minmax(0, 1fr)); margin: 10px 0 14px; }
 @media (max-width: 700px) { .link-quality { grid-template-columns: 1fr; } }
 .ask-row { margin: 8px 0 14px; }
+.link-quality { display: grid; gap: 10px; }
+.note-tile { border: 1px solid var(--border-standard); border-radius: var(--radius-sm); padding: 12px 14px; }
+.nt-k { font-family: var(--font-mono); font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: var(--text-muted); }
+.nt-v { font-size: 26px; font-weight: 650; color: var(--text-primary); margin: 4px 0 2px; font-variant-numeric: tabular-nums; }
+.nt-n { font-size: 12px; color: var(--text-secondary); line-height: 1.45; }
 .theme-toggle svg { width: 16px; height: 16px; }
 
 /* Icons (inline Lucide glyphs from lib/icons.ts) */
