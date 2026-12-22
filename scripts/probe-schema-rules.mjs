@@ -64,6 +64,15 @@ t('Product with only a name → one-of flag (offers/review/aggregateRating)',
   col({ '@context': 'https://schema.org', '@type': 'Product', name: 'X' }),
   g => g.some(x => x.startsWith('required') && /at least one of/.test(x) && /offers/.test(x)));
 
+// ── results Google no longer shows ──
+t('FAQPage and HowTo → told the result is gone',
+  col({ '@context': 'https://schema.org', '@type': 'FAQPage', mainEntity: [{ '@type': 'Question', name: 'Q' }] }, { '@context': 'https://schema.org', '@type': 'HowTo', name: 'H' }),
+  g => g.some(x => /^forbidden:.*no longer shows FAQ/.test(x)) && g.some(x => /^forbidden:.*no longer shows How-to/.test(x)));
+
+t('QAPage is still a live result → not told that',
+  col({ '@context': 'https://schema.org', '@type': 'QAPage', mainEntity: { '@type': 'Question', name: 'Q' } }),
+  g => !g.some(x => x.startsWith('forbidden')));
+
 // ── datasets + travel ──
 t('Dataset missing description → required flag',
   col({ '@context': 'https://schema.org', '@type': 'Dataset', name: 'Census 2026' }),

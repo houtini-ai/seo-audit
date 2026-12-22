@@ -60,6 +60,7 @@ import { setupStatus, setupStatusLine, setupStatusText } from './core/setupStatu
 import { requireStoredProperty } from './core/auditGuard.js';
 import { dbPathFor, sanitizeProperty, jobScopeFor, CONFIG_PATH, DEFAULT_DATA_DIR, resolveDataDir } from './core/paths.js';
 import { npxInContainerWarning } from './core/startupHints.js';
+import { withToolHints } from './core/toolHints.js';
 import { fmtDuration, crawlNotes } from './core/crawlProgress.js';
 import Database from 'better-sqlite3';
 import { runQueryData, QUERYABLE_TABLES, FILTER_OPS, METRIC_FNS, truncateCell } from './core/queryData.js';
@@ -252,7 +253,7 @@ Raw access: query_data reads pages, links, search_analytics, url_inspection, sit
 ## Novel combinations (nothing else surfaces these)
 
 - **Crawl budget vs equity:** url_inspection.last_crawl_time × pages.ipr — your highest-iPR pages should be recrawled often; a high-iPR page Google rarely revisits is a freshness/priority problem (and vice versa: junk crawled daily = wasted budget).
-- **AIO sources vs your content:** recon_targets' per-page SERP read (which pages the AI Overview cites, and whether one is yours) × score_passages on your page — do you have one dense, extractable passage that answers the query the Overview is answering?
+- **AIO sources vs your content:** recon_targets' per-page SERP read (which pages the AI Overview cites, and whether one is yours) × score_passages on your page — do you have one passage that clearly answers the query the Overview is answering?
 - **Crawl-to-first-impression latency:** url_inspection.last_crawl_time vs the first date a page appears in search_analytics — how fast does Google turn a crawl into impressions, per template? Slow templates have an indexing-pipeline problem.
 - **Crawled-as vs response times:** url_inspection.crawled_as (mobile/desktop agent) × pages.response_time_ms — slow responses specifically on the agent Google uses against you.
 
@@ -365,7 +366,7 @@ _Tip: first time on a property → \`refresh_property\` then \`run_audit\`._
 _Composing your own analysis? Call \`composition_cookbook\` first — the data-surface map (grain + join keys per source) and worked multi-source recipes._`;
 
 export function createServer(): { server: McpServer; run: () => Promise<void> } {
-  const server = new McpServer({ name: SERVER_NAME, version: SERVER_VERSION }, { instructions: serverInstructions(setupStatusLine(setupStatus(dataDir()))) });
+  const server = withToolHints(new McpServer({ name: SERVER_NAME, version: SERVER_VERSION }, { instructions: serverInstructions(setupStatusLine(setupStatus(dataDir()))) }));
   // Durable registry in the data dir (#9): a later process can still report a finished job, or an
   // interrupted one whose process died. Falls back to memory-only if the file can't be opened.
   // SAC_JOB_RUNNER=external (#56): jobs are only queued here and a seo-audit-runner process runs them.
@@ -753,7 +754,7 @@ Ask the user in chat whether to ${action} ${prune.siteUrl}, and only if they say
     'query_data',
     {
       title: 'Query the raw data (aggregate first)',
-      description: 'Direct read-only access to the property database — the composition layer\'s escape hatch. AGGREGATE IN THE DATABASE: the default mode groups by the columns you name and returns counts, percentages and sum/avg/min/max ("status codes by folder", "clicks by page_key"). mode:rows returns raw rows (curated columns, 120-char cells, paging footer). Filters exact/range/like/in/match, parameterised; op:"match" is FTS5 full-text (words, "phrases", prefix*, AND/OR/NOT, NEAR) on search_analytics.query, pages.title / h1 / body_chunks and links.anchor_text, faster than like on big tables; columns are validated against the live schema. Grain: per table — search_analytics = date × query × page; pages/links = latest crawl per url_key; url_inspection / sitemap_urls / page_backlinks = one row per URL; findings = check × URL per audit run. Joins: url_key across pages/links/search_analytics.page_key/url_inspection/sitemap_urls/page_backlinks; query → keyword tools; run_id → audit runs.',
+      description: 'Read the property database directly. AGGREGATE IN THE DATABASE: the default mode groups by the columns you name and returns counts, percentages and sum/avg/min/max ("status codes by folder", "clicks by page_key"). mode:rows returns raw rows (curated columns, 120-char cells, paging footer). Filters exact/range/like/in/match, parameterised; op:"match" is FTS5 full-text (words, "phrases", prefix*, AND/OR/NOT, NEAR) on search_analytics.query, pages.title / h1 / body_chunks and links.anchor_text, faster than like on big tables; columns are validated against the live schema. Grain: search_analytics = date × query × page; pages/links = latest crawl; url_inspection / sitemap_urls / page_backlinks = one row per URL; findings = check × URL per audit run. Joins: url_key across pages/links/search_analytics.page_key/url_inspection/sitemap_urls/page_backlinks; query → keyword tools; run_id → audit runs.',
       inputSchema: {
         siteUrl: z.string(),
         table: z.enum(QUERYABLE_TABLES),
@@ -800,7 +801,7 @@ Ask the user in chat whether to ${action} ${prune.siteUrl}, and only if they say
     'score_passages',
     {
       title: 'Score passage relevance (AI-search readiness)',
-      description: 'Run a local cross-encoder reranker (ms-marco-MiniLM-L-6-v2, downloaded once to a cache, no Python) over each ranking page\'s heading chunks against its top Search Console query, and persist the single best-passage relevance score. It SCORES relevance (a classifier — it cannot hallucinate). Powers the `weak-passage-answer` check — the "RAG snippetability" test: does any passage confidently answer the query, the way AI/passage search re-ranks? Returns the score for EVERY page it scored (not just the failures) with the flag threshold, the band convention and the run\'s own distribution, so a passing page\'s score is readable without a second query_data hop. On-demand + ML-heavy (~0.6s/page), bounded to pages that already rank. `limit` caps pages (highest-impression first); `minImpressions` sets the floor (default 50). First run downloads ~25MB. Re-run after a re-crawl.',
+      description: 'Run a local cross-encoder reranker (ms-marco-MiniLM-L-6-v2, downloaded once to a cache, no Python) over each ranking page\'s heading chunks against its top Search Console query, and persist the single best-passage relevance score. It SCORES relevance (a classifier — it cannot hallucinate). Powers the `weak-passage-answer` check: does any one passage clearly answer the query? Returns the score for EVERY page it scored (not just the failures) with the flag threshold, the band convention and the run\'s own distribution, so a passing page\'s score is readable without a second query_data hop. On-demand + ML-heavy (~0.6s/page), bounded to pages that already rank. `limit` caps pages (highest-impression first); `minImpressions` sets the floor (default 50). First run downloads ~25MB. Re-run after a re-crawl.',
       inputSchema: { siteUrl: z.string(), limit: z.number().int().min(1).max(2000).optional(), minImpressions: z.number().int().min(0).optional(), urls: z.array(z.string()).optional().describe('Only report these pages (they are still scored site-wide; this filters the returned list)') },
     },
     async ({ siteUrl, limit, minImpressions, urls }) => {
@@ -1126,7 +1127,7 @@ Ask the user in chat whether to ${action} ${prune.siteUrl}, and only if they say
     'refresh_property',
     {
       title: 'Refresh a property (sync + crawl + inspect)',
-      description: '[Free, except one paid DataForSEO Labs rank call when DataForSEO is set (the full rank history, about $0.21 when not cached; cached 20 days; ranks:false skips it)] Full refresh for a property in one async job: GSC sync → site crawl → URL inspection → DataForSEO rank history → CrUX field data (when CRUX_API_KEY is set; each target at most once per 7 days). Opens a live progress widget (phases + counts). Set gsc/crawl/inspect/ranks/crux=false to run just part. GSC sync is "lite" (date×query×page) by default — set segments=true to also pull device/country breakdowns (much heavier on large sites). GSC sync is INCREMENTAL: the first sync pulls the window (default last 90 days; pass startDate to go deeper), later syncs only fetch new days, plus any days before the stored history when startDate is earlier than it — set full=true to force a full re-pull. Use this for "sync everything"; use the single-purpose tools to update just one thing.',
+      description: '[Free, except one paid DataForSEO Labs rank call when DataForSEO is set (the full rank history, about $0.21 when not cached; cached 20 days; ranks:false skips it)] Full refresh for a property in one async job: GSC sync → site crawl → URL inspection → DataForSEO rank history → CrUX field data (when CRUX_API_KEY is set; each target at most once per 7 days). Opens a live progress widget (phases + counts). Set gsc/crawl/inspect/ranks/crux=false to run just part. GSC sync is "lite" (date×query×page) by default — set segments=true to also pull device/country breakdowns (much heavier on large sites). GSC sync is INCREMENTAL: the first pulls the last 90 days (startDate goes deeper, any time), later ones only new days; full=true re-pulls everything. To update one thing, use its own tool.',
       inputSchema: {
         siteUrl: z.string(),
         gsc: z.boolean().optional(),
@@ -3093,7 +3094,7 @@ Ask the user in chat whether to ${action} ${prune.siteUrl}, and only if they say
     'pull_backlinks',
     {
       title: 'Pull backlink profile (DataForSEO)',
-      description: '[Paid: Backlinks subscription (separate - 40204 = not activated), cached 20d | Use for: authority + dead-backlink recovery] Fetch the property’s backlink profile (overall summary — total backlinks, referring domains, Domain Rank, broken backlinks/pages, nofollow share — plus per-page backlink/referring-domain counts) into page_backlinks, and resolve each backlinked page’s live HTTP status so run_audit can flag external backlinks pointing to dead (4xx/5xx) pages. Also fills the dashboard\'s Links tab: referring domains (live and lost, rank, spam score, first seen), anchors classified branded / keyword / url / generic / empty, and 12 months of new/lost history - three more cheap calls, each reported if it fails (profile:false skips them). Async job — poll check_sync_status. Grain: one row per backlinked URL (page_backlinks), per domain / anchor per pull (snapshot_at), per month (history). Joins: url_key → pages/GSC; domain → Labs tools.',
+      description: '[Paid: Backlinks subscription (separate - 40204 = not activated), cached 20d | Use for: authority + dead-backlink recovery] Fetch the property’s backlink profile (total backlinks, referring domains, Domain Rank, broken, nofollow share, and counts per page) into page_backlinks, with each page’s live HTTP status so run_audit can flag backlinks to dead pages. Also fills the dashboard\'s Links tab: referring domains (live and lost, rank, spam score, first seen), anchors classified branded / keyword / url / generic / empty, and 12 months of new/lost history - three more cheap calls, each reported if it fails (profile:false skips them). Async job — poll check_sync_status. Grain: one row per backlinked URL (page_backlinks), per domain / anchor per pull (snapshot_at), per month (history). Joins: url_key → pages/GSC; domain → Labs tools.',
       inputSchema: {
         siteUrl: z.string(),
         limit: z.number().int().min(1).max(1000).optional().describe('Backlinked pages to store (default 1000)'),
@@ -3118,7 +3119,7 @@ Ask the user in chat whether to ${action} ${prune.siteUrl}, and only if they say
     'link_intersect',
     {
       title: 'Link intersect — links your competitors have that you don’t (DataForSEO + Majestic)',
-      description: '[Paid: Backlinks subscription (separate - 40204 = not activated), one cached call ~$0.024 | Use for: prospect list for link outreach] Answers "what links do our competitors have that we don’t?" - and for a SINGLE company, "what links does company X have that we don’t?" (pass competitors:["companyx.com"]). One domain_intersection call over the targets (excluding your domain), aggregated per prospect: targets linked, domain trust (rank 0-1000), worst spam score, followed or not, anchor mix. Sorted FOLLOWED first, then domain trust, spam filtered out. When MAJESTIC_API_KEY is set, prospects are enriched with Majestic Trust Flow + Topical Trust Flow and RE-SORTED by Trust Flow (the directory-killer: a DataForSEO rank-227 domain is often Trust Flow 0). Results persist to link_prospects. Pass targets explicitly (max 20) or let it derive the top few via competitors_domain. Grain: one row per prospect domain. Join: domain.',
+      description: '[Paid: Backlinks subscription (separate - 40204 = not activated), one cached call ~$0.024 | Use for: prospect list for link outreach] Answers "what links do our competitors have that we don’t?" One competitor works too (competitors:["companyx.com"]). One domain_intersection call over the targets (excluding your domain), aggregated per prospect: targets linked, domain trust (rank 0-1000), worst spam score, followed or not, anchor mix. Sorted FOLLOWED first, then domain trust, spam filtered out. When MAJESTIC_API_KEY is set, prospects get Majestic Trust Flow + Topical Trust Flow and are RE-SORTED by Trust Flow, which drops directories. Results persist to link_prospects. Pass targets explicitly (max 20) or let it derive the top few via competitors_domain. Grain: one row per prospect domain. Join: domain.',
       inputSchema: {
         siteUrl: z.string(),
         competitors: z.array(z.string()).max(20).optional().describe('Target domains - your competitors, or a single company (max 20, e.g. ["rival.com"]). Omitted → top few derived via competitors_domain'),
