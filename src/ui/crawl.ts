@@ -7,6 +7,7 @@
 // the chosen group's counts as bars, and the rows behind whichever count is clicked, a page at a time.
 // Counts, rows and the workbook export come from one definition (src/core/crawlExplorer.ts). With no
 // server to ask (in chat, an exported report) the tab keeps its static charts instead.
+import { showSort, type SortChange, type SortDir } from './lib/data-grid.js';
 import type { ExplorerOverview, ExplorerRows } from '../core/crawlExplorer.js';
 import { crawlViewPrompt } from '../core/prompts.js';
 import { esc, fmtNum } from './lib/index.js';
@@ -33,6 +34,10 @@ const TONE_LABEL = { issue: 'Fix', warn: 'Check', info: 'For information' };
 
 let token = 0;
 
+let fromAddress: (() => void) | null = null;
+/** Show the list the page address names (the Back button). */
+export function openCrawlFromAddress(): void { fromAddress?.(); }
+
 export async function setupCrawl(ctx: CrawlCtx): Promise<void> {
   const root = document.getElementById('crawlExplorer');
   const rail = document.getElementById('cxRail'), main = document.getElementById('cxMain');
@@ -56,16 +61,19 @@ export async function setupCrawl(ctx: CrawlCtx): Promise<void> {
   const remember = (view: string | null): void => {
     const u = new URL(location.href);
     if (view) u.searchParams.set('view', view); else u.searchParams.delete('view');
-    history.replaceState(null, '', u);
+    if (u.href === location.href) { step = false; return; }
+    if (step) history.pushState(null, '', u); else history.replaceState(null, '', u);
+    step = false;
   };
+  let step = false; // the next address change comes from a click: the Back button undoes it
 
   const drawRail = (active: string): void => {
-    rail.innerHTML = `<button type="button" class="cx-item${active === OVERVIEW ? ' active' : ''}" data-group="${OVERVIEW}">Overview</button>` + o.groups.map(g => {
+    rail.innerHTML = `<button type="button" class="cx-item${active === OVERVIEW ? ' active' : ''}" data-group="${OVERVIEW}"${active === OVERVIEW ? ' aria-current="true"' : ''}>Overview</button>` + o.groups.map(g => {
       const n = problems(g);
       return `<button type="button" class="cx-item${active === g.id ? ' active' : ''}" data-group="${g.id}"${active === g.id ? ' aria-current="true"' : ''}>${esc(g.label)}` +
         (n ? `<span class="cx-n" title="${n} ${n === 1 ? 'thing' : 'things'} to fix">${n}</span>` : '') + `</button>`;
     }).join('');
-    rail.querySelectorAll<HTMLButtonElement>('[data-group]').forEach(b => { b.onclick = (): void => open(b.dataset.group!); });
+    rail.querySelectorAll<HTMLButtonElement>('[data-group]').forEach(b => { b.onclick = (): void => { step = true; open(b.dataset.group!); rail.querySelector<HTMLElement>(`[data-group="${b.dataset.group!}"]`)?.focus(); }; });
   };
 
   const barRow = (v: View, max: number, label = v.label): string => {
@@ -75,7 +83,7 @@ export async function setupCrawl(ctx: CrawlCtx): Promise<void> {
       `<span class="dot ${v.count ? DOT[v.tone] : 'dot-never'}"></span><span class="cx-l">${esc(label)}</span>` +
       `<span class="stat-track"><span class="cx-${v.tone}" style="width:${w.toFixed(1)}%"></span></span><span class="cx-c">${fmtNum(v.count)}</span></button>`;
   };
-  const wireBars = (): void => main.querySelectorAll<HTMLButtonElement>('[data-view]').forEach(b => { b.onclick = (): void => open(b.dataset.view!.split('.')[0], b.dataset.view!); });
+  const wireBars = (): void => main.querySelectorAll<HTMLButtonElement>('[data-view]').forEach(b => { b.onclick = (): void => { step = true; open(b.dataset.view!.split('.')[0], b.dataset.view!); main.querySelector<HTMLElement>(`[data-view="${b.dataset.view!}"]`)?.focus(); }; });
 
   const open = (groupId: string, viewId?: string): void => {
     const g = o.groups.find(x => x.id === groupId);
@@ -94,17 +102,22 @@ export async function setupCrawl(ctx: CrawlCtx): Promise<void> {
     }
     const max = Math.max(...g.views.map(v => v.count ?? 0), 1);
     const first = g.views.find(v => v.id === viewId) ?? g.views.find(v => v.tone === 'issue' && v.count) ?? g.views.find(v => v.tone === 'warn' && v.count) ?? g.views.find(v => v.count);
-    main.innerHTML = `<h3>${esc(g.label)}</h3><div class="hint">${esc(g.about)}</div><div class="cx-bars">${g.views.map(v => barRow(v, max)).join('')}</div><div id="cxRows" aria-live="polite"></div>`;
+    main.innerHTML = `<h3>${esc(g.label)}</h3><div class="hint">${esc(g.about)}</div><div class="cx-bars">${g.views.map(v => barRow(v, max)).join('')}</div><div id="cxRows"></div>`;
     wireBars();
     if (first?.count) void rows(g, first); else { remember(g.id); document.getElementById('cxRows')!.innerHTML = ''; }
   };
+
+  /** The host, when the address is not on this site. */
+  const own = promptTarget(ctx.siteUrl).replace(/^https?:\/\//, '').replace(/^www\./, '').replace(/\/.*$/, '').toLowerCase();
+  const elsewhere = (url: string): string => { try { const h = new URL(url).hostname.replace(/^www\./, ''); return h === own ? '' : h; } catch { return ''; } };
 
   const rows = async (g: Group, v: View): Promise<void> => {
     remember(v.id);
     main.querySelectorAll('[data-view]').forEach(b => b.classList.toggle('active', (b as HTMLElement).dataset.view === v.id));
     const el = document.getElementById('cxRows')!;
     const mine = ++token;
-    const read = async (offset: number, limit: number): Promise<ExplorerRows> => (await ctx.call('crawl_explorer', { siteUrl: ctx.siteUrl, view: v.id, offset, limit })).structuredContent as ExplorerRows;
+    let sort: { column: number; dir: SortDir; key: string } | null = null;
+    const read = async (offset: number, limit: number): Promise<ExplorerRows> => (await ctx.call('crawl_explorer', { siteUrl: ctx.siteUrl, view: v.id, offset, limit, ...(sort ? { sort: sort.key, desc: sort.dir === 'descending' } : {}) })).structuredContent as ExplorerRows;
     el.innerHTML = '<p class="muted">Loading...</p>';
     let r: ExplorerRows;
     try { r = await read(0, PAGE); } catch (e) { if (mine === token) el.innerHTML = `<p class="muted">Couldn't load the list: ${esc(e instanceof Error ? e.message : String(e))}</p>`; return; }
@@ -113,26 +126,41 @@ export async function setupCrawl(ctx: CrawlCtx): Promise<void> {
       if (value == null || value === '') return `<td${kind === 'num' ? ' class="num"' : ''}><span class="cell-null">-</span></td>`;
       if (kind === 'num') return `<td class="num">${typeof value === 'number' ? fmtNum(value) : esc(value)}</td>`;
       const s = String(value);
-      if (kind === 'url' && /^https?:\/\//.test(s)) return `<td class="url" title="${esc(s)}"><a href="${esc(s)}" target="_blank" rel="noopener">${esc(ctx.shortPath(s, 60))}</a></td>`;
+      if (kind === 'url' && /^https?:\/\//.test(s)) return `<td class="url" title="${esc(s)}"><a href="${esc(s)}" target="_blank" rel="noopener">${esc(elsewhere(s) + ctx.shortPath(s, 60))}</a></td>`;
       return `<td class="cx-t" title="${esc(s)}">${esc(s)}</td>`;
     };
     const body = (list: ExplorerRows['rows']): string => list.map(x => `<tr>${x.map((c, i) => cell(c, r.columns[i].kind)).join('')}</tr>`).join('');
     const site = promptTarget(ctx.siteUrl);
     // The first column of a page table is its URL; examples in the prompt come from the top of the list.
     const examples = r.rows.slice(0, 5).map(x => String(x[0]));
-    el.innerHTML = `<div class="cx-head"><h4>${esc(v.label)} <span class="muted">${fmtNum(r.total)}</span></h4><span class="cx-tools"><button type="button" class="link-btn" data-csv>Download CSV</button>` +
+    el.innerHTML = `<div class="cx-head"><h4 role="status">${esc(v.label)} <span class="muted">${fmtNum(r.total)}</span></h4><span class="cx-tools"><button type="button" class="link-btn" data-csv>Download CSV</button>` +
       (v.tone === 'info' ? '' : askButton(crawlViewPrompt(site, g.label, v.label, r.total, examples), 'Ask Claude to fix these')) + `</span></div>` +
       `<div class="findings-table cx-table"><table class="grid-virtual"><thead><tr>${r.columns.map(c => `<th${c.kind === 'num' ? ' class="num"' : ''}>${esc(c.label)}</th>`).join('')}</tr></thead><tbody>${body(r.rows)}</tbody></table></div><p class="muted fi-count"></p>`;
     let shown = r.rows.length;
     const foot = el.querySelector<HTMLElement>('.fi-count')!;
+    const table = el.querySelector('table')!;
+    let asked = 0; // a list re-sorted while more rows were loading drops the older answer
+    table.addEventListener('sortchange', e => void (async (): Promise<void> => {
+      const { column, dir } = (e as CustomEvent<SortChange>).detail, before = sort, my = ++asked;
+      sort = { column, dir, key: r.columns[column].key };
+      try {
+        const p = await read(0, PAGE);
+        if (mine !== token || my !== asked) return;
+        table.tBodies[0].innerHTML = body(p.rows);
+        shown = p.rows.length; showSort(table, column, dir); more();
+      } catch (err) { if (my === asked) { sort = before; toast(`Couldn't sort: ${err instanceof Error ? err.message : String(err)}`, 'warn'); } }
+    })());
     const more = (): void => {
+      // Every row is here: sort in place. Otherwise the server sorts the whole list.
+      table.toggleAttribute('data-paged', shown < r.total);
       foot.innerHTML = `Showing ${fmtNum(shown)} of ${fmtNum(r.total)}.` + (shown < r.total ? ` <button type="button" class="link-btn">Show ${fmtNum(Math.min(PAGE, r.total - shown))} more</button>` : '');
       const b = foot.querySelector('button');
       if (b) b.onclick = async (): Promise<void> => {
         b.disabled = true;
+        const my = asked;
         try {
           const next = await read(shown, PAGE);
-          if (mine !== token) return;
+          if (mine !== token || my !== asked) return;
           el.querySelector('tbody')!.insertAdjacentHTML('beforeend', body(next.rows));
           shown += next.rows.length; more();
         } catch (e) { b.disabled = false; toast(`Couldn't load more: ${e instanceof Error ? e.message : String(e)}`, 'warn'); }
@@ -151,6 +179,9 @@ export async function setupCrawl(ctx: CrawlCtx): Promise<void> {
     };
   };
 
-  const want = new URLSearchParams(location.search).get('view') ?? '';
-  open(want.split('.')[0] || OVERVIEW, want.includes('.') ? want : undefined);
+  fromAddress = (): void => {
+    const want = new URLSearchParams(location.search).get('view') ?? '';
+    open(want.split('.')[0] || OVERVIEW, want.includes('.') ? want : undefined);
+  };
+  fromAddress();
 }

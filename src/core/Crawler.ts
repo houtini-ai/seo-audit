@@ -65,7 +65,9 @@ function classifyIndexability(
   if (!isHtml) return { indexable: 0, reason: 'non-html' };
   if (headerNoindex(xRobotsTag)) return { indexable: 0, reason: 'noindex-header' }; // X-Robots-Tag (unscoped or googlebot's)
   if (noindexMeta) return { indexable: 0, reason: 'noindex-meta' };
-  if (canonicalKey && canonicalKey !== finalKey) return { indexable: 0, reason: 'canonicalised' };
+  // %e3 and %E3 are the same address: a page whose canonical differs only in that points to itself.
+  const hex = (k: string): string => k.replace(/%[0-9a-f]{2}/gi, x => x.toUpperCase());
+  if (canonicalKey && hex(canonicalKey) !== hex(finalKey)) return { indexable: 0, reason: 'canonicalised' };
   return { indexable: 1, reason: null };
 }
 

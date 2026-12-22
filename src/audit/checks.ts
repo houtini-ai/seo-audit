@@ -3,6 +3,7 @@
  *  SPDX-License-Identifier: LicenseRef-Houtini-SUL-1.0
  */
 
+import { CHUNK_CHARS, MAX_CHUNKS } from '../core/extract.js';
 import { pageRowsFor } from '../core/gscPageTotals.js';
 import { rollupA11y } from './templateRollup.js';
 import type Database from 'better-sqlite3';
@@ -170,18 +171,36 @@ const notPagination = (col = 'url_key'): string =>
 
 // Significant query terms (drop stopwords; keep ≥2 chars so "vr"/"pc"/"ai" count).
 const STOP = new Set(['the', 'a', 'an', 'and', 'or', 'of', 'for', 'to', 'in', 'on', 'with', 'your', 'you', 'is', 'are', 'best', 'how', 'what', 'vs', 'why', 'can']);
+// Accents are ignored on both sides ("telefono" is "Teléfono"), and every script's letters count.
+const fold = (s: string): string => (s || '').normalize('NFD').replace(/\p{M}+/gu, '').normalize('NFC').toLowerCase();
 const terms = (s: string): string[] =>
-  (s || '').toLowerCase().replace(/[^a-z0-9 ]+/g, ' ').split(/\s+/).filter(t => t.length >= 2 && !STOP.has(t));
+  fold(s).split(/[^\p{L}\p{N}]+/u).filter(t => t.length >= 2 && !STOP.has(t));
 // A query term is "present" in the title if a TITLE WORD matches it (exact, or a
 // plural/stem prefix either way for ≥4-char tokens), or the space-collapsed title
 // contains it (for multi-word brands like "sync mesh" ≈ "syncmesh", ≥5 chars).
 // Word-level avoids substring false-matches (e.g. "art" inside "smart").
 const titleHasTerm = (title: string, term: string): boolean => {
-  const t = title.toLowerCase();
-  const words = t.split(/[^a-z0-9]+/).filter(Boolean);
+  const t = fold(title);
+  const words = t.split(/[^\p{L}\p{N}]+/u).filter(Boolean);
   if (words.some(w => w === term || (term.length >= 4 && w.startsWith(term)) || (w.length >= 4 && term.startsWith(w)))) return true;
-  return term.length >= 5 && t.replace(/[^a-z0-9]+/g, '').includes(term);
+  // Chinese, Japanese and Thai put no spaces between words.
+  if (/[\p{sc=Han}\p{sc=Hiragana}\p{sc=Katakana}\p{sc=Thai}]/u.test(term)) return t.includes(term);
+  return term.length >= 5 && t.replace(/[^\p{L}\p{N}]+/gu, '').includes(term);
 };
+
+/** True when the stored text is not the whole page (extract.ts cuts it): "not on the page" can't be said. */
+const textCut = (chunks: { text?: string }[]): boolean => chunks.length >= MAX_CHUNKS || chunks.some(k => (k.text ?? '').length >= CHUNK_CHARS);
+
+/**
+ * The crawl behind the current pages reached its end. If it hit its page limit, was cancelled or
+ * failed, a page with no links to it, or absent, may only be one whose neighbours were not fetched.
+ * max_pages NULL = no limit.
+ */
+function completeCrawl(c: CheckContext): { id: string } | null {
+  const m = c.db.prepare('SELECT crawl_id id, status, urls_crawled c, max_pages m FROM crawl_metadata WHERE crawl_id = (SELECT crawl_id FROM pages LIMIT 1)').get() as { id: string; status: string | null; c: number; m: number | null } | undefined;
+  return !m || m.status !== 'completed' || m.c === 0 || (m.m != null && m.c >= m.m) ? null : m;
+}
+const NEEDS_WHOLE_CRAWL = (c: CheckContext): string | null => completeCrawl(c) ? null : 'The last crawl stopped before the end of the site (page limit, cancelled or failed), so pages without links to them can\'t be told apart. Crawl again with a higher limit.';
 
 // Validate captured JSON-LD per page, keeping findings whose issue-kinds match `kinds`.
 function schemaFindings(ctx: CheckContext, kinds: SchemaIssueKind[]): RawFinding[] {
@@ -514,8 +533,9 @@ export const CHECKS: CheckDef[] = [
   {
     id: 'orphan-with-impressions', category: 'merged', severity: 'high', labels: ['D', 'G'], certainty: 1, effortBase: 5, fixType: 'per-page',
     title: 'Orphan page earning impressions', fix: 'Add internal links - Google ranks it but the site barely links to it. If it drives a large traffic share, protect it BEFORE any cleanup or migration (it is load-bearing).',
+    collected: NEEDS_WHOLE_CRAWL,
     run: (c) => {
-      if (!c.gscMaxDate) return [];
+      if (!c.gscMaxDate || !completeCrawl(c)) return [];
       const total = (rows(c, `SELECT SUM(clicks) c FROM ${PT(c, 28)} WHERE ${win(c.gscMaxDate)}`)[0]?.c) || 1;
       return rows(c, `SELECT p.url_key urlKey, SUM(sa.impressions) impressions, SUM(sa.clicks) clicks FROM pages p JOIN ${PT(c, 28)} sa ON sa.page_key=p.url_key WHERE p.inlink_count=0 AND p.indexable=1 AND sa.${win(c.gscMaxDate)} GROUP BY p.url_key HAVING SUM(sa.impressions)>0 ORDER BY clicks DESC, impressions DESC`)
         .map(r => { const share = Math.round(r.clicks / total * 1000) / 10; return { urlKey: r.urlKey, evidence: { impressions: r.impressions, clicks: r.clicks, inlinks: 0, trafficShare: share + '%', ...(share >= 5 ? { note: `LOAD-BEARING orphan: drives ${share}% of site clicks with zero internal links - protect before any cleanup/migration` } : {}) } }; });
@@ -884,7 +904,10 @@ export const CHECKS: CheckDef[] = [
       return r.filter(x => {
         const q = terms(x.query); if (!q.length) return false;
         let body = `${x.title || ''} ${x.h1 || ''}`;
-        try { for (const ch of JSON.parse(x.bc)) body += ` ${ch.heading || ''} ${ch.text || ''}`; } catch { /* skip */ }
+        let chunks: any[] = [];
+        try { chunks = JSON.parse(x.bc); } catch { /* skip */ }
+        for (const ch of chunks) body += ` ${ch.heading || ''} ${ch.text || ''}`;
+        if (textCut(chunks)) return false; // the terms may be in the part not stored
         return !q.some((w: string) => titleHasTerm(body, w)); // none of the query's terms appear on the page
       }).map(x => ({ urlKey: x.urlKey, evidence: { topQuery: x.query, impressions: x.impressions, note: 'query terms absent from title, H1 and body' } }));
     },
@@ -916,6 +939,7 @@ export const CHECKS: CheckDef[] = [
         let chunks: any[]; try { chunks = JSON.parse(x.bc); } catch { return false; }
         const whole = `${x.title || ''} ${chunks.map(ch => `${ch.heading || ''} ${ch.text || ''}`).join(' ')}`;
         if (!q.every((w: string) => titleHasTerm(whole, w))) return false;             // page must contain all terms (else it's body-missing)
+        if (textCut(chunks)) return false; // the passage may be in the part not stored
         return !chunks.some(ch => { const h = `${ch.heading || ''} ${ch.text || ''}`; return q.every((w: string) => titleHasTerm(h, w)); }); // but no single chunk does
       }).map(x => ({ urlKey: x.urlKey, evidence: { topQuery: x.query, impressions: x.impressions, note: 'terms present but never together in one passage' } }));
     },
@@ -1138,11 +1162,8 @@ export const CHECKS: CheckDef[] = [
       // Only meaningful on a COMPLETE crawl — if the crawl hit its maxPages cap, "absent
       // from crawl" is unreliable. Tie the guard to the crawl that produced the CURRENT
       // pages (not the latest crawl_metadata row, which may be a later failed crawl).
-      const m = c.db.prepare('SELECT crawl_id id, status, urls_crawled c, max_pages m FROM crawl_metadata WHERE crawl_id = (SELECT crawl_id FROM pages LIMIT 1)').get() as { id: string; status: string | null; c: number; m: number } | undefined;
-      // max_pages is nullable (NULL = no cap = complete crawl) — `c >= null` coerces to
-      // `c >= 0`, which would silently disable the check forever on capless crawls.
-      // A crawl still running, cancelled or failed is not complete either: most of the site is absent.
-      if (!m || m.status !== 'completed' || m.c === 0 || (m.m != null && m.c >= m.m)) return [];
+      const m = completeCrawl(c);
+      if (!m) return [];
       const hasRs = !!c.db.prepare(`SELECT 1 FROM sqlite_master WHERE type='table' AND name='redirect_sources'`).get();
       // URLs this crawl requested and got no answer for (errors.url is raw: key it like pages.url_key).
       const failed = new Set<string>();
@@ -1247,7 +1268,7 @@ export const CHECKS: CheckDef[] = [
     collected: NEEDS_BACKLINKS,
     run: (c) => {
       const has = (c.db.prepare('SELECT COUNT(*) n FROM page_backlinks').get() as { n: number }).n;
-      if (!has) return []; // backlinks not pulled — can't credibly assert "no external links"
+      if (!has || !completeCrawl(c)) return []; // backlinks not pulled — can't credibly assert "no external links"
       return rows(c, `SELECT p.url_key urlKey FROM pages p LEFT JOIN page_backlinks b ON b.url_key=p.url_key WHERE p.status_code=200 AND p.indexable=1 AND p.inlink_count=0 AND COALESCE(b.backlinks,0)=0`)
         .map(r => ({ urlKey: r.urlKey, evidence: { inlinks: 0, backlinks: 0 } }));
     },
@@ -1473,8 +1494,9 @@ export const CHECKS: CheckDef[] = [
   {
     id: 'sitemap-orphan', category: 'crawlability', severity: 'low', labels: ['D'], certainty: 1, effortBase: 3, fixType: 'per-page',
     title: 'Sitemap page with no internal links', fix: 'Add internal links - this page is in the sitemap but nothing links to it, so it relies on the sitemap alone for discovery and earns little internal authority.',
+    collected: NEEDS_WHOLE_CRAWL,
     run: (c) => {
-      if (!sitemapHasRows(c)) return [];
+      if (!sitemapHasRows(c) || !completeCrawl(c)) return [];
       return rows(c, `SELECT p.url_key urlKey FROM pages p JOIN sitemap_urls s ON s.url_key = p.url_key WHERE p.status_code = 200 AND p.indexable = 1 AND p.inlink_count = 0`)
         .map(r => ({ urlKey: r.urlKey, evidence: { inlinks: 0, note: 'in sitemap, no internal links' } }));
     },
@@ -1820,9 +1842,10 @@ export const CHECKS: CheckDef[] = [
       // not article crawl-waste). Internal redirects are stored as the final page + hops in
       // pages.redirects (not as 3xx rows), so count redirect-chain resolutions separately.
       const byReason = rows(c, `SELECT COALESCE(indexable_reason,'(other)') reason, COUNT(*) n FROM pages WHERE ${clause} AND indexable=0 AND COALESCE(indexable_reason,'') != 'non-html' GROUP BY 1 ORDER BY 2 DESC`);
-      const nonIndexable = byReason.reduce((s, r) => s + r.n, 0);
-      const redirected = (rows(c, `SELECT COUNT(*) n FROM pages WHERE ${clause} AND redirects IS NOT NULL AND redirects != ''`)[0]?.n) || 0;
-      const waste = nonIndexable + redirected;
+      const REDIRECTED = `(redirects IS NOT NULL AND redirects != '')`;
+      const redirected = (rows(c, `SELECT COUNT(*) n FROM pages WHERE ${clause} AND ${REDIRECTED}`)[0]?.n) || 0;
+      // One count: a redirect to another site is stored as redirected AND not indexable.
+      const waste = (rows(c, `SELECT COUNT(*) n FROM pages WHERE ${clause} AND (${REDIRECTED} OR (indexable=0 AND COALESCE(indexable_reason,'') != 'non-html'))`)[0]?.n) || 0;
       const ratio = waste / tot;
       if (ratio < 0.3) return [];
       return [{ urlKey: null, evidence: { crawledUrls: tot, wasted: waste, wasteRatio: Math.round(ratio * 1000) / 10 + '%', redirected, nonIndexableByReason: Object.fromEntries(byReason.map(r => [r.reason, r.n])), note: 'crawled URLs that redirect or cannot be indexed (429/503 throttling and non-HTML assets excluded)' } }];

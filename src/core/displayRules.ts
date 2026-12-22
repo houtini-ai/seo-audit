@@ -183,8 +183,8 @@ export const QUICK_WIN_MAX_POSITION = 20;
  * Null when there is something to show.
  */
 export function quickWinsEmptyReason(o: { hasGsc: boolean; plotted: number; wins: number }): string | null {
-  if (!o.hasGsc) return 'No Search Console data yet - run sync_gsc.';
-  if (!o.plotted) return `No quick wins: no query reached ${QUICK_WIN_MIN_IMPRESSIONS} impressions at an average position of ${QUICK_WIN_MAX_POSITION} or better in the last 28 days.`;
+  if (!o.hasGsc) return 'No Search Console data yet. Click Sync GSC in Actions.';
+  if (!o.plotted) return `No quick wins: no query reached ${QUICK_WIN_MIN_IMPRESSIONS} impressions at an average position of ${QUICK_WIN_MAX_POSITION} or better in this period.`;
   if (!o.wins) return `No quick wins: each of the ${o.plotted} ${o.plotted === 1 ? 'query' : 'queries'} at positions 1-${QUICK_WIN_MAX_POSITION} with ${QUICK_WIN_MIN_IMPRESSIONS}+ impressions is clicking at or near the expected rate for its position, or has a near-zero CTR that points to a SERP feature to check first.`;
   return null;
 }
@@ -203,8 +203,8 @@ export function trappedEmptyReason(o: { backlinkPages: number; hasKey: boolean |
     return `None of the ${o.backlinkPages} backlinked page${o.backlinkPages === 1 ? '' : 's'} stored is trapped: a trapped page has ${TRAPPED_MIN_REF_DOMAINS}+ referring domains and sits ${TRAPPED_MIN_DEPTH}+ in-content clicks from the homepage (or can't be reached through content links).`;
   }
   return o.hasKey === false
-    ? 'No backlink data stored. Pulling it needs a DataForSEO key with the Backlinks subscription (pull_backlinks).'
-    : 'No backlink data stored yet - run pull_backlinks to bring in referring-domain counts, then reload.';
+    ? 'No backlink data stored. Pulling it needs a DataForSEO key with the Backlinks subscription.'
+    : 'No backlink data stored yet. Ask Claude to pull the backlink profile (a paid lookup, quoted first), then reload.';
 }
 
 // ── Field Core Web Vitals (CrUX) ─────────────────────────────────────────────────────────────

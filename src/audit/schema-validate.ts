@@ -33,12 +33,10 @@
 // on purpose — only fields Google documents as REQUIRED, and only for the standalone @type
 // (nested objects like Product.review/aggregateRating aren't extracted as nodes, so requiring
 // `author`/`ratingValue` here can't false-flag a nested review that inherits context).
+// Article types and Organization are not here: Google lists no required property for either (docs
+// checked 2026-12-22). Their recommended ones have their own checks (org-entity-incomplete, Discover).
 const REQUIRED: Record<string, string[]> = {
-  Article: ['headline', 'author', 'datePublished', 'image'],
-  BlogPosting: ['headline', 'author', 'datePublished', 'image'],
-  NewsArticle: ['headline', 'author', 'datePublished', 'image'],
   Product: ['name'], // + one-of(offers/review/aggregateRating) below
-  Organization: ['name', 'url', 'logo'],
   BreadcrumbList: ['itemListElement'],
   WebSite: ['url'],
   Event: ['name', 'startDate', 'location'],
@@ -100,6 +98,15 @@ export interface SchemaIssue {
   detail: string;         // human-readable
   fields?: string[];      // missing/offending field names
 }
+
+/** An offer's price can sit in priceSpecification, and an AggregateOffer gives a lowPrice instead of one price. */
+const nestedMissing = (o: Record<string, unknown>, sub: string[]): string[] => {
+  const has = (x: unknown, f: string): boolean => isObj(x) && x[f] !== undefined && x[f] !== null && x[f] !== '';
+  const spec = Array.isArray(o.priceSpecification) ? o.priceSpecification : [o.priceSpecification];
+  const range = typeOf(o) === 'AggregateOffer';
+  return sub.map(f => (range && f === 'price' ? 'lowPrice' : f))
+    .filter(f => !has(o, f) && !(f.startsWith('price') && spec.some(x => has(x, f))));
+};
 
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 
@@ -164,7 +171,7 @@ function validateNode(node: Record<string, unknown>, issues: SchemaIssue[]): voi
       const offers = Array.isArray(node[nested.field]) ? (node[nested.field] as unknown[]) : [node[nested.field]];
       for (const off of offers) {
         if (!isObj(off)) continue;
-        const missSub = nested.sub.filter(f => off[f] === undefined || off[f] === null || off[f] === '');
+        const missSub = nestedMissing(off, nested.sub);
         if (missSub.length) issues.push({ kind: 'required', type, detail: `${type}.${nested.field} missing: ${missSub.join(', ')}.`, fields: missSub.map(f => `${nested.field}.${f}`) });
         checkValues(off, type, issues); // price/priceCurrency value sanity inside offers
       }
@@ -195,7 +202,7 @@ function fullyComplete(node: Record<string, unknown>, type: string): boolean {
     const offers = Array.isArray(fv) ? fv : [fv];
     if (!offers.length) return false;
     for (const off of offers) {
-      if (!isObj(off) || !nested.sub.every(s => off[s] !== undefined && off[s] !== null && off[s] !== '')) return false;
+      if (!isObj(off) || nestedMissing(off, nested.sub).length) return false;
     }
   }
   return true;

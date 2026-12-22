@@ -161,3 +161,4 @@ review-screenshots/
 !scripts/probe-dfs-client.mjs
 !scripts/probe-ai-search.mjs
 !scripts/probe-crawl-explorer.mjs
+!scripts/probe-accuracy.mjs
