@@ -1465,12 +1465,14 @@ Ask the user in chat whether to ${action} ${prune.siteUrl}, and only if they say
       const seen = new Set<string>();
       const articles: any[] = [];
       const add = (a: any): void => { const k = String(a.url || a.title || '').toLowerCase(); if (k && !seen.has(k)) { seen.add(k); articles.push(a); } };
-      let cost = 0, cached = false, googleCount = 0, dfsCount = 0, googleError: string | null = null;
+      let cost = 0, cached = false, googleCount = 0, dfsCount = 0, googleError: string | null = null, staleFrom: string | null = null;
       // Free Google News RSS.
       if (src === 'google' || src === 'both') {
         try {
           const g = await fetchGoogleNews(sourcesFor(dataDir()), keyword, { limit: n });
           googleCount = g.articles.length;
+          staleFrom = g.staleFrom;
+          if (g.staleFrom) googleError = `not answering now, so these are from ${g.staleFrom.slice(0, 16).replace('T', ' ')} UTC`;
           for (const a of g.articles) add({ title: a.title, source: a.source, timestamp: a.timestamp, url: a.url, via: 'google-news' });
         } catch (e) { googleError = e instanceof Error ? e.message : 'failed'; }
       }
@@ -1491,8 +1493,8 @@ Ask the user in chat whether to ${action} ${prune.siteUrl}, and only if they say
       const srcNote = [googleCount ? `${googleCount} Google News` : '', dfsCount ? `${dfsCount} DataForSEO` : ''].filter(Boolean).join(' + ') || 'no results';
       const sourcesLine = topSources.length ? `\n\nTop sources: ${topSources.map(s => `${s.source} (${s.count})`).join(', ')}` : '';
       return {
-        content: [{ type: 'text', text: `${articles.length} news results for "${keyword}" (${srcNote}${cost ? `, $${cost.toFixed(4)}` : ', free'})${googleError ? ` [Google News error: ${googleError}]` : ''}${sourcesLine}${articles.length ? `\n\n${top}` : ''}\n\nCompose with topic_trend for direction (rising/falling); schedule this call daily/hourly for a topic radar.` }],
-        structuredContent: { keyword, articles, topSources, cached, cost, sources: { googleNews: googleCount, dataforseo: dfsCount }, googleError },
+        content: [{ type: 'text', text: `${googleError && !articles.length ? `NOT an empty result: the news feed could not be read. ` : ''}${articles.length} news results for "${keyword}" (${srcNote}${cost ? `, $${cost.toFixed(4)}` : ', free'})${googleError ? ` [Google News error: ${googleError}]` : ''}${sourcesLine}${articles.length ? `\n\n${top}` : ''}\n\nCompose with topic_trend for direction (rising/falling); schedule this call daily/hourly for a topic radar.` }],
+        structuredContent: { keyword, articles, topSources, cached, cost, sources: { googleNews: googleCount, dataforseo: dfsCount }, googleError, staleFrom },
       };
     },
   );

@@ -1210,6 +1210,7 @@ textarea.field-in { resize: vertical; line-height: 1.5; }
 .r-bars i { flex: 1 1 0; min-width: 0; height: 100%; display: flex; align-items: flex-end; }
 .r-bars span { display: block; width: 100%; background: var(--accent); border-radius: 2px 2px 0 0; opacity: .8; }
 .r-bars i:hover span { opacity: 1; }
+.r-bars.r-many { gap: 0; }
 .r-axis { display: flex; justify-content: space-between; font-size: 13px; color: var(--text-muted); margin-top: 6px; }
 .r-tree { font-size: 14px; margin-bottom: 4px; }
 .r-tree ul { list-style: none; margin: 0; padding: 0; }

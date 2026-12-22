@@ -22,13 +22,16 @@ export function compare(a: Cell, b: Cell, dir: SortDir): number {
   return sign * (ka === 0 ? (a as number) - (b as number) : String(a).localeCompare(String(b), 'en', { sensitivity: 'base', numeric: true }));
 }
 
-const path = (u: string): string => { try { const x = new URL(u); return x.hostname.replace(/^www\./, '') + (x.pathname === '/' ? '' : x.pathname) + x.search; } catch { return u; } };
+const parse = (u: unknown): URL | null => { try { return new URL(String(u)); } catch { return null; } };
+/** Where every address is on one site, its name in each row only pushes out the part that differs. */
+const path = (u: string, oneSite: boolean): string => { const x = parse(u); return !x ? u : oneSite ? x.pathname + x.search : x.hostname.replace(/^www\./, '') + (x.pathname === '/' ? '' : x.pathname) + x.search; };
 const numeric = (c: Column): boolean => ['num', 'money', 'pct', 'change', 'position'].includes(c.kind);
 
 export function cellText(v: Cell, c: Column): string {
   if (v == null || v === '') return '-';
   if (typeof v !== 'number') return v;
-  return c.kind === 'money' ? `$${v.toFixed(2)}` : c.kind === 'pct' ? `${v}%` : c.kind === 'change' ? `${v > 0 ? '+' : ''}${v}%` : fmtNum(v);
+  if (v > 0 && c.kind === 'num' && v < 1) return 'under 1';
+  return c.kind === 'money' ? `$${v.toFixed(2)}` : c.kind === 'pct' ? (v > 0 && v < 0.1 ? 'under 0.1%' : `${v}%`) : c.kind === 'change' ? `${v > 0 ? '+' : ''}${v}%` : fmtNum(v);
 }
 export interface TableOpts {
   /** Where a keyword or site leads. */
@@ -65,12 +68,13 @@ export function drawTable(root: HTMLElement, t: ResultTable, o: TableOpts): void
   const ticked = new Set<Cell[]>();
   let view = t.rows, shown = 0, sort: { c: number; dir: SortDir } | null = null;
 
+  const oneSite = new Set(t.columns.map((c, i) => (c.kind === 'url' && t.rows.length > 1 && new Set(t.rows.filter(r => r[i] != null).map(r => parse(r[i])?.hostname ?? '')).size === 1 ? i : -1)));
   const cell = (v: Cell, c: Column, i: number): string => {
     if (v == null || v === '') return `<td${numeric(c) ? ' class="num"' : ''}><span class="cell-null">-</span></td>`;
     if (numeric(c)) return `<td class="num${typeof v === 'number' ? '' : ' rt-word'}">${esc(cellText(v, c))}</td>`;
     const s = String(v);
     if (i === 0 && t.opens && o.onOpen) return `<td><button type="button" class="link-btn" data-open="${esc(s)}">${esc(s)}</button></td>`;
-    if (c.kind === 'url') return /^https?:\/\/\S+$/.test(s) ? `<td class="url" title="${esc(s)}"><a href="${esc(s)}" target="_blank" rel="noopener">${esc(path(s))}</a></td>` : `<td class="url" title="${esc(s)}">${esc(s.replace(/^https?:\/\/(www\.)?/, ''))}</td>`;
+    if (c.kind === 'url') return /^https?:\/\/\S+$/.test(s) ? `<td class="url" title="${esc(s)}"><a href="${esc(s)}" target="_blank" rel="noopener">${esc(path(s, oneSite.has(i)))}</a></td>` : `<td class="url" title="${esc(s)}">${esc(s.replace(/^https?:\/\/(www\.)?/, ''))}</td>`;
     if ((c.kind === 'keyword' || c.kind === 'domain') && o.href) return `<td class="rt-k"><a href="${esc(o.href(c.kind, s))}">${esc(s)}</a></td>`;
     return `<td class="cx-t" title="${esc(s)}">${esc(s)}</td>`;
   };
