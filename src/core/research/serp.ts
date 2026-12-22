@@ -4,6 +4,7 @@
  */
 
 import type { DfsResponse } from '../DataForSeoClient.js';
+import { readAnswer, type AiAnswer } from '../aiAnswer.js';
 import { featureEntries, type FeatureEntry } from '../serpFeatures.js';
 import { organicHost } from '../serpHost.js';
 import { parseSerpForRecon } from '../serpRecon.js';
@@ -14,7 +15,7 @@ export interface SerpPage {
   organic: { position: number; host: string | null; url: string | null; shownAs: string | null; title: string }[];
   /** Everything on the page that isn't a normal result, in page order. */
   features: { type: string; position: number | null }[];
-  ai: { present: boolean; /** False when Google's sources didn't come back: nothing is known about who is cited. */ read: boolean; /** Google altered this page for automated reading: its sources are real, but another reader may see others. */ repaired: boolean; sources: { host: string | null; /** The source as Google names it ("Semrush"). */ name?: string | null; url: string | null; title: string }[] };
+  ai: { present: boolean; /** False when Google's sources didn't come back: nothing is known about who is cited. */ read: boolean; /** Google altered this page for automated reading: its sources are real, but another reader may see others. */ repaired: boolean; sources: { host: string | null; /** The source as Google names it ("Semrush"). */ name?: string | null; url: string | null; title: string }[]; /** What it says, with the sources of each statement. Null when Google did not return its text; absent before 1.3. */ answer?: AiAnswer | null };
   questions: { question: string; after: string | null }[];
   related: string[];
   /** What each feature shows. Absent on pages stored before 1.3. */
@@ -24,9 +25,10 @@ export interface SerpPage {
 export function readSerp(resp: DfsResponse): SerpPage {
   const items: any[] = (resp.tasks?.[0]?.result?.[0]?.items ?? []).filter(Boolean);
   const r = parseSerpForRecon(resp, '');
+  const ai = items.find(i => i.type === 'ai_overview' && i.markdown), refs = ai ? [...(ai.references ?? []), ...(ai.items ?? []).flatMap((x: any) => x?.references ?? [])] : [];
   const page: SerpPage = {
     organic: [], features: [], questions: [], related: [], shown: featureEntries(items),
-    ai: { present: r.aioPresent, read: r.aioResolved, repaired: r.restoredFromWeb, sources: r.aioReferences.map(x => ({ host: x.domain || null, name: x.shownAs ?? null, url: x.url || null, title: x.title })) },
+    ai: { present: r.aioPresent, read: r.aioResolved, repaired: r.restoredFromWeb, sources: r.aioReferences.map(x => ({ host: x.domain || null, name: x.shownAs ?? null, url: x.url || null, title: x.title })), answer: ai ? readAnswer(ai.markdown, refs) : null },
   };
   /** Site name to site, from the results that show both. A name used by two sites names neither. */
   const named = new Map<string, string | null>();
@@ -45,7 +47,7 @@ export function readSerp(resp: DfsResponse): SerpPage {
       for (const t of it.items ?? []) { const s = typeof t === 'string' ? t : t?.title; if (s) page.related.push(s); }
     }
   }
-  for (const s of page.ai.sources) s.host ??= named.get((s.name ?? '').toLowerCase()) ?? null;
+  for (const s of [...page.ai.sources, ...(page.ai.answer?.sources ?? [])]) s.host ??= named.get((s.name ?? '').toLowerCase()) ?? null;
   return page;
 }
 

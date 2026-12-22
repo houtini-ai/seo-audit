@@ -5,7 +5,7 @@
 
 import type Database from 'better-sqlite3';
 import { firstResult, itemsOf } from '../dfsTypes.js';
-import { appearanceName, anyOurs, covers, ENDED_FEATURES, featureName, isOurs, missingFor, pageFacts, serpFeature, type PageFacts, type SerpFeature } from '../serpFeatures.js';
+import { appearanceName, anyOurs, covers, ENDED_FEATURES, featureName, isOurs, isOurSource, missingFor, pageFacts, serpFeature, type PageFacts, type SerpFeature } from '../serpFeatures.js';
 import { appearanceTotals } from '../gscAppearance.js';
 import { gscFreshness } from '../gscFreshness.js';
 import { targetForProperty } from '../portfolioTarget.js';
@@ -87,7 +87,7 @@ export const features: View = {
     const owned = (x: Kw, t: string): boolean | null => {
       if (x.held.has(t) && !x.serp) return true;
       if (!x.serp) return null;
-      if (t === 'ai_overview') { const ai = x.serp.ai; return !ai.read ? null : ai.sources.some(s => hostMatchesDomain(s.host, d)) ? true : ai.repaired || ai.sources.some(s => !s.host) ? null : false; }
+      if (t === 'ai_overview') { const ai = x.serp.ai; return !ai.read ? null : ai.sources.some(s => isOurSource(s, d, brands)) ? true : ai.repaired || ai.sources.some(s => !s.host) ? null : false; }
       return anyOurs((x.serp.shown ?? []).filter(e => e.type === t).map(e => isOurs(e, d, brands)));
     };
     const holders = (x: Kw, t: string): string[] => (!x.serp ? [] : [...new Set(t === 'ai_overview' ? x.serp.ai.sources.map(s => s.name ?? s.host) : (x.serp.shown ?? []).filter(e => e.type === t).map(e => e.by ?? e.host))].filter((n): n is string => !!n));

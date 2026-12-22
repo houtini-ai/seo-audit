@@ -76,7 +76,7 @@ export function drawTable(root: HTMLElement, t: ResultTable, o: TableOpts): void
     if (i === 0 && t.opens && o.onOpen) return `<td><button type="button" class="link-btn" data-open="${esc(s)}">${esc(s)}</button></td>`;
     if (c.kind === 'url') return /^https?:\/\/\S+$/.test(s) ? `<td class="url" title="${esc(s)}"><a href="${esc(s)}" target="_blank" rel="noopener">${esc(path(s, oneSite.has(i)))}</a></td>` : `<td class="url" title="${esc(s)}">${esc(s.replace(/^https?:\/\/(www\.)?/, ''))}</td>`;
     if ((c.kind === 'keyword' || c.kind === 'domain') && o.href) return `<td class="rt-k"><a href="${esc(o.href(c.kind, s))}">${esc(s)}</a></td>`;
-    return `<td class="cx-t" title="${esc(s)}">${esc(s)}</td>`;
+    return t.read ? `<td class="${s.length > 32 ? 'rt-long' : 'rt-short'}">${esc(s)}</td>` : `<td class="cx-t" title="${esc(s)}">${esc(s)}</td>`;
   };
   const rowHtml = (r: Cell[]): string => `<tr>${o.bar ? `<td class="rt-c"><input type="checkbox" aria-label="Choose ${esc(String(r[first] ?? 'row'))}"${ticked.has(r) ? ' checked' : ''}></td>` : ''}${drawn.map(i => cell(r[i], t.columns[i], i)).join('')}</tr>`;
   const count = (): void => {

@@ -203,6 +203,7 @@ Don't commit real credential paths to a shared repo unless the team shares the s
 | `MAJESTIC_API_KEY` | optional | Switches on the **Majestic** tier in `link_intersect`: every prospect gains **Trust Flow** and **Topical Trust Flow**, and the list re-sorts by real editorial authority instead of DataForSEO's link-volume rank. `pull_backlinks` also adds Trust Flow to your own most-backlinked pages (up to 500), for the dashboard's Trapped authority report. Get a key on [Majestic's plans page](https://majestic.com/plans-pricing). Both tools work without it. |
 | `MAJESTIC_CACHE_DAYS` | optional | Majestic response cache TTL (default 30 days). Cache hits cost no Majestic units, so leave this generous. |
 | `CRUX_API_KEY` | optional | Switches on `sync_crux` and the CrUX step of `refresh_property`: real-user Core Web Vitals from the Chrome UX Report, and the `crux-field-*` / `crux-regression` checks. Free; see [CrUX key (optional)](#crux-key-optional). |
+| `GEMINI_API_KEY` | optional | Switches on checking in Research, **Facts to check**: compares prices, versions, dates and requirements on your pages with the sources they link to. It is your own key and Google bills it. On the free tier Google may use what is sent to improve its products; only text from public pages is sent, never Search Console data. |
 
 A few more exist for people who need them, and you almost certainly don't:
 

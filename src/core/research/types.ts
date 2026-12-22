@@ -9,6 +9,8 @@ export type ColumnKind = 'keyword' | 'text' | 'num' | 'money' | 'pct' | 'change'
 export interface Column { key: string; label: string; kind: ColumnKind }
 export interface ResultTable {
   id: string; label: string; about?: string; columns: Column[]; rows: Cell[][];
+  /** Its sentences are the point: they wrap in full instead of being cut at the cell's edge. */
+  read?: true;
   /** The rows' keywords can be saved to a list. */
   keywords?: true;
   /** The rows' sites can be compared or saved as competitors. */
@@ -24,7 +26,7 @@ export interface Fact { label: string; value: Cell; kind: ColumnKind; note?: str
 export interface Payload {
   verdict?: string | null;
   facts: Fact[];
-  charts: { label: string; /** y null: that week or month has no figure. It keeps its place on the axis. */ points: { x: string; y: number | null }[] }[];
+  charts: { label: string; /** One point a day; otherwise a week or a month. */ daily?: true; /** y null: that week or month has no figure. It keeps its place on the axis. */ points: { x: string; y: number | null }[] }[];
   tables: ResultTable[];
   /** "People also ask", each question under the one that opened it. */
   tree?: { question: string; after: string | null }[];

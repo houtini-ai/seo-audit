@@ -22,6 +22,7 @@ export const PLUGIN_OPTION_ENV = {
   DATAFORSEO_PASSWORD: 'DATAFORSEO_PASSWORD',
   MAJESTIC_API_KEY: 'MAJESTIC_API_KEY',
   CRUX_API_KEY: 'CRUX_API_KEY',
+  GEMINI_API_KEY: 'GEMINI_API_KEY',
 } as const;
 
 /** Copies usable CLAUDE_PLUGIN_OPTION_* values onto their env names. Returns the names it set. */
