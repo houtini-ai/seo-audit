@@ -24,7 +24,7 @@ export interface ResultTable {
   /** What an empty table means. */
   empty?: string;
 }
-export type ContactKind = 'site' | 'show' | 'channel' | 'group';
+export type ContactKind = 'site' | 'show' | 'channel' | 'group' | 'writer' | 'page';
 /** A source found for a topic, kept with the result so topics can be compared. */
 export interface AudienceSource { kind: 'Site' | 'Podcast' | 'Channel' | 'Community'; name: string; searches: number; of: number }
 export interface Fact { label: string; value: Cell; kind: ColumnKind; note?: string }
@@ -39,7 +39,7 @@ export interface Payload {
   notes: string[];
 }
 /** Calls that can spend money: refused unless the browser proves the request came from this dashboard's own page. */
-export const PAID_CALLS: ReadonlySet<string> = new Set(['research_run']);
+export const PAID_CALLS: ReadonlySet<string> = new Set(['research_run', 'alert_save', 'alert_test']);
 export const DASH_NOTE = 'A dash means not measured, never zero.';
 export const AUTHORITY_NOTE = "Site rank is DataForSEO's 0-100 measure of a site's backlinks. It is not a Google score.";
 

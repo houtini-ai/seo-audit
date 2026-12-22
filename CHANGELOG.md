@@ -11,6 +11,13 @@ Each release is tagged `vX.Y.Z` on the release commit (tagging lapsed between 0.
 ## [Unreleased]
 
 ### Added
+- **Stories to react to.** In Research: recent stories from sites you name, Google News, and government and statistics newsrooms, ranked by how close they are to your topics and whether people are searching for it more. Free. It can send new ones to your own webhook address, but only if you set that up.
+- **What publications cite.** Reads recent articles from publications you choose and shows which sources they link to, what kind they are, and who writes about your topic. Free.
+- **Cited pages to beat.** Of those sources, which are dead, moved, old, or give figures with no method, and who cites them. Free.
+- **Pages worth pitching.** Which of your pages have figures of your own that a writer could use, and what each one is missing. Free.
+- **Story calendar.** Public holidays, shopping dates and UK statistics releases for the next 12 months, matched to your topics, with a date to start. Free.
+- **Competitor coverage.** Which sites have started linking to your competitors, and the news about them. Shows its price first.
+- Outreach lists gain writers, follow-up reminders after a week, and a "Never contact" list. Writers you do not contact are removed after 180 days.
 - **Audience.** In Research: name a topic and see where its searches lead - the sites, podcasts, YouTube channels and communities that are prominent for it, the words people use, the questions they ask, and what Wikipedia readers open next. Sites are compared with ordinary searches, so Wikipedia and YouTube do not top every list. It shows what is prominent for a topic, not who the people are.
 - **Compare audiences.** Two saved topics side by side: what they share, and what only one has. Free.
 - **Suggested searches.** The Audience form can fill itself from your own Search Console, then from paid keyword data if you want more.

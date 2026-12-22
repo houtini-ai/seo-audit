@@ -28,6 +28,8 @@ export interface RunCtx {
   say: (step: string) => void;
   /** Scores passages against a question, on this computer. */
   score: Scorer;
+  /** Turns texts into numbers that can be compared for closeness, on this computer. */
+  embed: (texts: string[]) => Promise<Float32Array[]>;
   /** Reads text with the user's own Gemini key; null = none set. */
   reader: Reader | null;
   readPage: (url: string, maxChars: number) => Promise<{ title: string | null; content: string }>;
@@ -39,17 +41,19 @@ export interface RunCtx {
   maxSerpAgeDays: number;
 }
 export type Field =
-  | { id: string; kind: 'text' | 'lines'; label: string; example: string; what: 'keyword' | 'domain' | 'topic'; max?: number; help?: string; /** Offers searches for the topic typed above it. */ suggest?: true }
+  | { id: string; kind: 'text' | 'lines'; label: string; example: string; what: 'keyword' | 'domain' | 'topic' | 'address'; max?: number; help?: string; /** Offers searches for the topic typed above it. */ suggest?: true }
   | { id: string; kind: 'choice'; label: string; options: { value: string; label: string }[]; help?: string; /** Also offers the saved results of this view. */ saved?: string }
   | { id: string; kind: 'tick'; label: string; on: boolean; help?: string };
 /** A page's title without the site's name after it, and never cut inside a bracket. */
 export const shortTitle = (t: string): string => { const s = t.split(/\s[|·–-]\s/)[0]; return s.split('(').length > s.split(')').length ? t : s; };
 export interface View {
-  id: string; label: string; question: string; group: 'Keywords' | 'Sites' | 'AI answers' | 'Audience' | 'Your plan';
+  id: string; label: string; question: string; group: 'Keywords' | 'Sites' | 'AI answers' | 'Audience' | 'Stories and PR' | 'Your plan';
   fields: Field[];
   /** Free views read what the console already holds. */
   free?: true;
   needsSite?: true;
+  /** A free view whose answer depends on the country. */
+  country?: true;
   /** Worked out again each time it is opened: a free view of data that keeps changing. */
   live?: true;
   title: (a: Ask) => string;
