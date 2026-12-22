@@ -14,6 +14,7 @@ import { snapshotCrawl } from './drift.js';
 import { checkIdsWithGrain, computeHealth, runScope, serverVersion } from './history.js';
 import { CHECKS, expectedCtr, type CheckContext, type CheckDef, type RawFinding } from './checks.js';
 import { PAGE_EXPERIENCE_STAKE_SHARE } from './stakes.js';
+import { chosenSiteType } from '../core/siteProfileStore.js';
 import { replyFor, guidanceReply, type FixData, type FixFinding, type FixOptions, type FixReply } from './fixes.js';
 
 const MAX_PER_CHECK = 500; // bound findings/check so a huge site can't balloon the table
@@ -74,6 +75,8 @@ export interface AuditResult {
   truncatedChecks?: { checkId: string; stored: number; totalFound: number }[];
   /** Checks whose source data was never collected (CheckDef.collected): unknown, not passed. */
   notCollected?: { checkId: string; note: string }[];
+  /** Industry checks left out because the user set another site type. */
+  notForThisSite?: string[];
   /** The highest-priority findings (topLimit, default 10), as parsed objects with compact evidence. */
   top: TopFinding[];
   /** Each check in `top` once: its title and fix (the text is not repeated per finding). */
@@ -196,6 +199,11 @@ export function runAudit(dataDir: string, siteUrl: string, opts: AuditOptions = 
     // carry certainty 0.9 (external-broken, external-redirected, duplicate-article-entities) and were
     // silently left out of every default audit, so a broken outbound link read as a pass.
     if (!opts.includeJudgement) checks = checks.filter(c => !c.labels.includes('N'));
+    // Industry checks run unless the user said the site is another type. A suggestion switches nothing
+    // off: these checks read the pages' own markup, so on the wrong kind of site they find nothing.
+    const siteType = chosenSiteType(db.db, siteUrl);
+    const notForSite = siteType ? checks.filter(c => c.siteTypes && !c.siteTypes.includes(siteType)).map(c => c.id) : [];
+    if (notForSite.length) checks = checks.filter(c => !notForSite.includes(c.id));
 
     // Precompute per-page traffic for the window in ONE covering scan, instead of a query per
     // finding (which was hundreds of windowed aggregations on a 1.8M-row GSC table — seconds).
@@ -382,6 +390,7 @@ export function runAudit(dataDir: string, siteUrl: string, opts: AuditOptions = 
       runId, siteUrl, integrityOk: pageCount > 0, total, bySeverity, byCategory, byCheck, top, checks: checkText,
       ...(truncatedChecks.length ? { truncatedChecks } : {}),
       ...(notCollected.length ? { notCollected } : {}),
+      ...(notForSite.length ? { notForThisSite: notForSite } : {}),
       elapsedMs: Date.now() - t0, indexability,
       ...(maxDate ? { pageTotalsSource: pageSrc.source } : {}),
     };

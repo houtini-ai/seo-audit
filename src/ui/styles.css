@@ -1145,5 +1145,23 @@ select, select.sel, #cannSelect {
 .domains-view .chart-card .ask-claude { margin-top: 12px; }
 .side-fresh:empty { display: none; }
 .set-error { color: var(--intent-danger); font-size: 14px; }
-.domains-view > .chart-card + .chart-card { margin-top: 16px; }
+.domains-view .chart-card + .chart-card, .domains-view .chart-card + div:not(.ask-claude):not(.findings-table) { margin-top: 16px; }
 @media (max-width: 900px) { .app-nav { border-top: 0; padding-top: 0; } }
+/* The site profile form. */
+.sp-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px 24px; flex-wrap: wrap; }
+.sp-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px 28px; margin-top: 16px; }
+.sp-field { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.sp-field > label { font-size: 14px; font-weight: 600; color: var(--text-primary); }
+.sp-help { font-size: 13px; color: var(--text-muted); }
+.field-in { font: inherit; font-size: 14px; color: var(--text-primary); background: var(--bg-surface); border: 1px solid var(--border-strong, var(--border-standard)); border-radius: var(--radius-sm); padding: 8px 10px; width: 100%; min-width: 0; }
+.field-in:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.sp-add { display: flex; gap: 8px; }
+.sp-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.sp-chips:empty { display: none; }
+.sp-chip { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; font-size: 14px; padding: 3px 4px 3px 10px; border-radius: var(--radius-pill); background: var(--accent-bg); color: var(--text-primary); overflow-wrap: anywhere; }
+.sp-chip button { width: 24px; height: 24px; border: 0; border-radius: 50%; background: none; color: var(--text-secondary); font-size: 16px; line-height: 1; cursor: pointer; }
+.sp-chip button:hover { background: var(--bg-surface-hover); color: var(--text-primary); }
+.sp-foot { display: flex; align-items: center; gap: 12px; margin-top: 18px; flex-wrap: wrap; }
+.btn-primary { font: inherit; font-size: 14px; font-weight: 600; padding: 8px 16px; border: 1px solid var(--accent); border-radius: var(--radius-sm); background: var(--accent); color: var(--accent-on, #fff); cursor: pointer; }
+.btn-primary:disabled { opacity: .55; cursor: default; }
+@media (max-width: 760px) { .sp-grid { grid-template-columns: minmax(0, 1fr); } }

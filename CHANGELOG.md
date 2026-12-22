@@ -11,6 +11,7 @@ Each release is tagged `vX.Y.Z` on the release commit (tagging lapsed between 0.
 ## [Unreleased]
 
 ### Added
+- **Site profile.** In Settings, say what kind of site it is, its brand names, competitors, countries and topics. The type is suggested from the crawled pages. Searches with your brand names count as branded, and audits leave out checks made for other kinds of site.
 - **Settings page.** See which accounts are connected and which free data sources are on, off or need a key, with the licence of each. Switch off any source you would rather not use.
 - **Ten site-architecture and content methods for Claude**, from topic maps to seasonal calendars, each with its steps and the data it needs. Ask for one by name, such as "make a topic map for this site".
 
