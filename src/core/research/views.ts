@@ -124,7 +124,11 @@ const rivalsArg = (a: Ask): string[] => {
 };
 const rows = (...n: number[]): { value: string; label: string }[] => n.map(v => ({ value: String(v), label: v.toLocaleString('en-GB') }));
 const short = (n: number | null): string => (n == null ? 'unknown' : n.toLocaleString('en-GB'));
-const cutNote = (shown: number, total: number | null, what: string): string | null => (total != null && total > shown ? `Showing ${short(shown)} of the ${short(total)} ${what} DataForSEO holds.` : null);
+/** One decimal, but a share too small for that keeps its size: it is not nothing. */
+const share = (n: number | null, of: number | null | undefined): number | null => { if (n == null || !of) return null; const p = (n / of) * 100; return round(p, p > 0 && p < 0.1 ? 4 : 1); };
+/** Whole visits; under one keeps its size for the same reason. */
+const visits = (v: number | null): number | null => round(v, v != null && v > 0 && v < 1 ? 2 : 0);
+const cutNote = (shown: number, total: number | null, what: string): string | null => (total != null && total > shown ? `Showing ${short(shown)} of the ${short(total)} in DataForSEO: ${what}.` : null);
 const notes = (...n: (string | null | undefined | false)[]): string[] => n.filter((x): x is string => !!x);
 
 const KEYWORD: Field = { id: 'keyword', kind: 'text', what: 'keyword', label: 'Keyword', example: 'running shoes' };
@@ -152,7 +156,7 @@ const overview: View = {
     const p: Payload = {
       verdict: verdictFor(k, mine),
       facts: [
-        { label: 'Searches a month', value: k?.volume ?? null, kind: 'num' }, { label: 'Difficulty (0-100)', value: k?.difficulty ?? null, kind: 'num' },
+        { label: 'Searches a month', value: k?.volume ?? null, kind: 'num', note: 'Average over 12 months' }, { label: 'Difficulty (0-100)', value: k?.difficulty ?? null, kind: 'num' },
         { label: 'Reason for searching', value: k?.intent ?? null, kind: 'text' }, { label: 'Cost per click', value: k?.cpc ?? null, kind: 'money' },
         ...(site.held ? [{ label: 'Your position', value: mine?.position ?? 'Not shown', kind: 'position' as const, note: `Search Console, ${OWN_DAYS} days` }] : []),
       ],
@@ -163,8 +167,8 @@ const overview: View = {
     if (a.trends) {
       const t = await ctx.paid('Reading Google Trends', (dfs, o) => dfs.call('/v3/keywords_data/google_trends/explore/live', [{ keywords: [kw], ...where(a), type: 'web', time_range: 'past_5_years', item_types: ['google_trends_graph'] }], o));
       const g = itemsOf(t).find((i: any) => i.type === 'google_trends_graph') as any;
-      const points = (g?.data ?? []).filter((d: any) => d?.values?.[0] != null).map((d: any) => ({ x: String(d.date_from).slice(0, 10), y: Number(d.values[0]) }));
-      if (points.length > 1) p.charts.push({ label: 'Interest over five years (100 = the busiest week)', points }); else p.notes.push('Google Trends has too few searches to chart this.');
+      const points = (g?.data ?? []).map((d: any) => ({ x: String(d.date_from).slice(0, 10), y: num(d?.values?.[0]) }));
+      if (points.filter((x: { y: number | null }) => x.y != null).length > 1) p.charts.push({ label: 'Interest over five years (100 = the busiest week)', points }); else p.notes.push('Google Trends has too few searches to chart this.');
     }
     if (s) { p.tables.push(...serpTables(a, s.page)); p.notes.push(serpNote(s.page, s.at)); if (rank) p.facts.push({ label: 'You, on this results page', value: rank.position, kind: 'position' }); }
     return p;
@@ -183,13 +187,14 @@ function verdictFor(k: KeywordData | null, mine: OwnRank | null): string | null 
 }
 /** A dash only where it can't be told: no site chosen, or a result that does not name its site. */
 const yours = (a: Ask, host: string | null): string | null => (!a.siteUrl || !host ? null : ownHost(a, host) ? 'Yes' : 'No');
+const REPAIRED = 'Google altered this results page because it was read by a machine. These sources are the ones it gave, but people may see others, so a source missing here proves nothing.';
 function serpTables(a: Ask, p: SerpPage, authority?: Map<string, { rank: number | null; ref: number | null }>): ResultTable[] {
   const auth = authority ? [{ key: 'rank', label: 'Site rank (0-100)', kind: 'num' }, { key: 'ref', label: 'Sites linking to it', kind: 'num' }] as Column[] : [];
   return [
     { id: 'results', label: 'Who ranks', columns: [{ key: 'position', label: 'Position', kind: 'position' }, { key: 'site', label: 'Site', kind: 'domain' }, { key: 'title', label: 'Title', kind: 'text' }, { key: 'page', label: 'Page', kind: 'url' }, ...auth, { key: 'yours', label: 'Yours', kind: 'text' }],
       rows: p.organic.map(o => [o.position, o.host, o.title, o.url ?? o.shownAs, ...(authority ? [o.host ? authority.get(o.host)?.rank ?? null : null, o.host ? authority.get(o.host)?.ref ?? null : null] : []), yours(a, o.host)]) },
-    { id: 'ai', label: 'Cited by the AI Overview', columns: [{ key: 'site', label: 'Site', kind: 'domain' }, { key: 'title', label: 'Title', kind: 'text' }, { key: 'page', label: 'Page', kind: 'url' }, { key: 'yours', label: 'Yours', kind: 'text' }],
-      rows: p.ai.read ? p.ai.sources.map(s => [s.host, s.title, s.url, yours(a, s.host)]) : [],
+    { id: 'ai', label: 'Cited by the AI Overview', ...(p.ai.read && p.ai.repaired ? { about: REPAIRED } : {}), columns: [{ key: 'name', label: 'Source', kind: 'text' }, { key: 'site', label: 'Site', kind: 'domain' }, { key: 'title', label: 'Title', kind: 'text' }, { key: 'page', label: 'Page', kind: 'url' }, { key: 'yours', label: 'Yours', kind: 'text' }],
+      rows: p.ai.read ? p.ai.sources.map(s => { const y = yours(a, s.host); return [s.name ?? s.host, s.host, s.title, s.url, p.ai.repaired && y === 'No' ? null : y]; }) : [],
       empty: !p.ai.present ? 'There was no AI Overview on this page.' : 'There was an AI Overview, but Google did not return its sources, so who it cites is unknown.' },
     { id: 'features', label: 'What else is on the page', columns: [{ key: 'feature', label: 'Feature', kind: 'text' }, { key: 'at', label: 'Place on the page', kind: 'num' }], rows: p.features.map(f => [featureName(f.type), f.position]) },
   ];
@@ -287,7 +292,9 @@ const gap: View = {
       for (const both of [false, true]) {
         const r = await ctx.paid(both ? `Finding what you and ${rival} both rank for` : `Finding what ${rival} ranks for and you do not`, (dfs, o) => dfs.call(`${LABS}/domain_intersection/live`, [{
           target1: rival, target2: you, intersections: both, ...where(a), item_types: ['organic'], filters: [['keyword_data.keyword_info.search_volume', '>', 0]], order_by: ['keyword_data.keyword_info.search_volume,desc'], limit }], o));
-        const items = itemsOf(r) as any[], total = num((firstResult(r) as any)?.total_count);
+        const items = itemsOf(r) as any[], held = firstResult(r) as any;
+        // Nothing found comes back as no count at all, with items_count 0.
+        const total = num(held?.total_count) ?? (held?.items_count === 0 ? 0 : null);
         if (total == null || total > items.length) complete = false;
         cut.push(cutNote(items.length, total, both ? `keywords you share with ${rival}` : `keywords only ${rival} ranks for`));
         for (const it of items) {
@@ -319,11 +326,11 @@ const gap: View = {
 const traffic = 'Estimated organic search traffic';
 const labsMetrics = (o: any): { etv: number | null; count: number | null; top3: number | null; top10: number | null } => {
   const c = num(o?.count), p = (...k: string[]): number | null => (o ? k.reduce((s, x) => s + (num(o[x]) ?? 0), 0) : null);
-  return { etv: round(num(o?.etv)), count: c, top3: p('pos_1', 'pos_2_3'), top10: p('pos_1', 'pos_2_3', 'pos_4_10') };
+  return { etv: num(o?.etv), count: c, top3: p('pos_1', 'pos_2_3'), top10: p('pos_1', 'pos_2_3', 'pos_4_10') };
 };
 const ranked = (ctx: RunCtx, a: Ask, d: string, limit: number): Promise<DfsResponse> => ctx.paid(`Reading the keywords ${d} ranks for`, (dfs, o) => dfs.call(`${LABS}/ranked_keywords/live`, [{ target: d, ...where(a), limit, order_by: ['ranked_serp_element.serp_item.etv,desc'], item_types: ['organic'] }], o));
 interface Ranked { k: KeywordData; position: number | null; etv: number | null; url: string | null }
-const rankedRows = (r: DfsResponse): Ranked[] => (itemsOf(r) as any[]).map(it => { const s = it.ranked_serp_element?.serp_item ?? {}; return { k: keywordData(it.keyword_data), position: num(s.rank_group), etv: round(num(s.etv)), url: s.url ?? null }; }).filter(x => x.k.keyword);
+const rankedRows = (r: DfsResponse): Ranked[] => (itemsOf(r) as any[]).map(it => { const s = it.ranked_serp_element?.serp_item ?? {}; return { k: keywordData(it.keyword_data), position: num(s.rank_group), etv: visits(num(s.etv)), url: s.url ?? null }; }).filter(x => x.k.keyword);
 
 const domain: View = {
   id: 'domain', group: 'Sites', label: 'Domain overview', question: 'How visible is this site in search?',
@@ -339,7 +346,7 @@ const domain: View = {
     const site = own(a, ctx, list.map(x => x.k.keyword)), self = ownHost(a, d);
     const bands: [string, string[]][] = [['1', ['pos_1']], ['2 to 3', ['pos_2_3']], ['4 to 10', ['pos_4_10']], ['11 to 20', ['pos_11_20']], ['21 to 50', ['pos_21_30', 'pos_31_40', 'pos_41_50']], ['51 to 100', ['pos_51_60', 'pos_61_70', 'pos_71_80', 'pos_81_90', 'pos_91_100']]];
     return {
-      facts: [{ label: `${traffic} a month`, value: m.etv, kind: 'num' }, { label: 'Keywords it ranks for', value: m.count, kind: 'num' }, { label: 'In the top 3', value: m.top3, kind: 'num' }, { label: 'In the top 10', value: m.top10, kind: 'num' },
+      facts: [{ label: `${traffic} a month`, value: visits(m.etv), kind: 'num' }, { label: 'Keywords it ranks for', value: m.count, kind: 'num' }, { label: 'In the top 3', value: m.top3, kind: 'num' }, { label: 'In the top 10', value: m.top10, kind: 'num' },
         ...(a.links ? [{ label: 'Sites linking to it', value: num(b?.referring_main_domains), kind: 'num' as const }, { label: 'Backlinks', value: num(b?.backlinks), kind: 'num' as const }] : [])],
       charts: [],
       tables: [{ id: 'keywords', label: 'Top keywords', keywords: true, columns: [...KW, { key: 'position', label: 'Its position', kind: 'position' }, { key: 'etv', label: traffic, kind: 'num' }, { key: 'page', label: 'Its page', kind: 'url' }, ...(self ? [] : site.columns)],
@@ -362,12 +369,11 @@ const competitors: View = {
     const items = (itemsOf(r) as any[]).map(it => ({ d: normaliseDomain(String(it.domain ?? '')), shared: num(it.intersections), avg: round(num(it.avg_position), 1), ...labsMetrics(it.full_domain_metrics?.organic) }));
     const self = items.find(i => i.d === d);
     const list = items.filter(i => i.d && i.d !== d && !i.d.endsWith(`.${d}`)).sort((x, y) => (y.shared ?? 0) - (x.shared ?? 0));
-    const pct = (n: number | null, of: number | null | undefined): number | null => (n != null && of ? round((n / of) * 100, 1) : null);
     return {
-      facts: [{ label: `Keywords ${d} ranks for`, value: self?.count ?? null, kind: 'num' }, { label: `${traffic} a month`, value: self?.etv ?? null, kind: 'num' }, { label: 'Competing sites shown', value: list.length, kind: 'num' }], charts: [],
+      facts: [{ label: `Keywords ${d} ranks for`, value: self?.count ?? null, kind: 'num' }, { label: `${traffic} a month`, value: visits(self?.etv ?? null), kind: 'num' }, { label: 'Competing sites shown', value: list.length, kind: 'num' }], charts: [],
       tables: [{ id: 'competitors', label: 'Competing sites', domains: true, columns: [{ key: 'domain', label: 'Site', kind: 'domain' }, { key: 'shared', label: 'Keywords in common', kind: 'num' }, { key: 'ofYours', label: `Share of ${d}'s keywords`, kind: 'pct' }, { key: 'ofTheirs', label: 'Share of its own keywords', kind: 'pct' }, { key: 'avg', label: 'Its average position', kind: 'position' }, { key: 'count', label: 'Keywords it ranks for', kind: 'num' }, { key: 'etv', label: traffic, kind: 'num' }],
-        rows: list.map(i => [i.d, i.shared, pct(i.shared, self?.count), pct(i.shared, i.count), i.avg, i.count, i.etv]), empty: `DataForSEO holds no competitors for ${d} in ${a.country}.` }],
-      notes: notes('A site that shares a large part of its own keywords is a close rival. A big site sharing a small part of them is not. The largest general sites are left out.', cutNote(items.length, num((firstResult(r) as any)?.total_count), 'sites'), TRAFFIC_NOTE, DASH_NOTE),
+        rows: list.map(i => [i.d, i.shared, share(i.shared, self?.count), share(i.shared, i.count), i.avg, i.count, visits(i.etv)]), empty: `DataForSEO holds no competitors for ${d} in ${a.country}.` }],
+      notes: notes('A site that shares a large part of its own keywords is a close rival. A big site sharing a small part of them is not. The largest general sites are left out.', cutNote(list.length, num((firstResult(r) as any)?.total_count), 'sites'), TRAFFIC_NOTE, DASH_NOTE),
     };
   },
 };
@@ -385,16 +391,15 @@ const pages: View = {
     const best = new Map<string, Ranked>();
     for (const x of rankedRows(k)) if (x.url && !best.has(plainUrl(x.url))) best.set(plainUrl(x.url), x);
     const list = (itemsOf(r) as any[]).map(it => { const u = String(it.page_address ?? ''), m = labsMetrics(it.metrics?.organic), b = best.get(plainUrl(u)); return { u, m, b, folder: folderOf(u) }; }).filter(x => x.u);
-    const share = (v: number | null): number | null => (v != null && total ? round((v / total) * 100, 1) : null);
     const folders = new Map<string, { n: number; etv: number; count: number }>();
     for (const x of list) { const f = folders.get(x.folder) ?? { n: 0, etv: 0, count: 0 }; f.n++; f.etv += x.m.etv ?? 0; f.count += x.m.count ?? 0; folders.set(x.folder, f); }
     return {
-      facts: [{ label: `${traffic} a month`, value: round(total), kind: 'num' }, { label: 'Pages shown', value: list.length, kind: 'num' }, { label: 'Share of traffic they bring', value: share(list.reduce((s, x) => s + (x.m.etv ?? 0), 0)), kind: 'pct' }], charts: [],
+      facts: [{ label: `${traffic} a month`, value: visits(total), kind: 'num' }, { label: 'Pages shown', value: list.length, kind: 'num' }, { label: 'Share of traffic they bring', value: share(list.reduce((s, x) => s + (x.m.etv ?? 0), 0), total), kind: 'pct' }], charts: [],
       tables: [
         { id: 'pages', label: 'Pages', facet: 'folder', columns: [{ key: 'page', label: 'Page', kind: 'url' }, { key: 'etv', label: traffic, kind: 'num' }, { key: 'share', label: 'Share of the site', kind: 'pct' }, { key: 'count', label: 'Keywords', kind: 'num' }, { key: 'top10', label: 'In the top 10', kind: 'num' }, { key: 'keyword', label: 'Top keyword', kind: 'keyword' }, { key: 'position', label: 'Its position', kind: 'position' }, { key: 'volume', label: 'Searches a month', kind: 'num' }, { key: 'folder', label: 'Folder', kind: 'text' }],
-          rows: list.map(x => [x.u, x.m.etv, share(x.m.etv), x.m.count, x.m.top10, x.b?.k.keyword ?? null, x.b?.position ?? null, x.b?.k.volume ?? null, x.folder]), keywords: true },
+          rows: list.map(x => [x.u, visits(x.m.etv), share(x.m.etv, total), x.m.count, x.m.top10, x.b?.k.keyword ?? null, x.b?.position ?? null, x.b?.k.volume ?? null, x.folder]), keywords: true },
         { id: 'folders', label: 'Folders', opens: { table: 'pages', column: 'folder' }, columns: [{ key: 'folder', label: 'Folder', kind: 'text' }, { key: 'pages', label: 'Pages shown', kind: 'num' }, { key: 'etv', label: traffic, kind: 'num' }, { key: 'share', label: 'Share of the site', kind: 'pct' }, { key: 'count', label: 'Keywords', kind: 'num' }],
-          rows: [...folders].sort((x, y) => y[1].etv - x[1].etv).map(([f, v]) => [f, v.n, round(v.etv), share(v.etv), v.count]) }],
+          rows: [...folders].sort((x, y) => y[1].etv - x[1].etv).map(([f, v]) => [f, v.n, visits(v.etv), share(v.etv, total), v.count]) }],
       notes: notes(cutNote(list.length, num((firstResult(r) as any)?.total_count), 'pages'), `A dash for the top keyword means it is not among the site's best ${short(Number(a.top))} keywords by traffic.`, TRAFFIC_NOTE, DASH_NOTE),
     };
   },
@@ -423,7 +428,7 @@ const serp: View = {
     return {
       facts: [...(a.siteUrl ? [{ label: 'Your position', value: mine?.position ?? (hidden ? null : `Not in the top ${a.depth}`), kind: 'position' as const }] : []),
         { label: 'AI Overview', value: page.ai.present ? 'Shown' : 'Not shown', kind: 'text' },
-        ...(a.siteUrl && page.ai.present ? [{ label: 'It cites you', value: !page.ai.read ? null : cited ? 'Yes' : unknown ? null : 'No', kind: 'text' as const }] : []),
+        ...(a.siteUrl && page.ai.present ? [{ label: 'It cites you', value: !page.ai.read ? null : cited ? 'Yes' : unknown || page.ai.repaired ? null : 'No', kind: 'text' as const }] : []),
         { label: 'Different sites ranking', value: hosts.length, kind: 'num' }],
       charts: [], tables: serpTables(a, page, auth), notes: notes(serpNote(page, s.at), auth && AUTHORITY_NOTE, DASH_NOTE),
     };

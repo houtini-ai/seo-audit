@@ -1,6 +1,6 @@
 // Research: every view priced, run and read against made-up DataForSEO answers (no network, no cost);
 // the one-use quote; the paid gate and its ledger; grouping; and seed keyword to grouped list with a page.
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import os from 'node:os';
 import path from 'node:path';
@@ -196,6 +196,33 @@ ok('the research database is not mistaken for a site', listLocalProperties(dir).
   ok('its own page: runs', (await finish(r.runId)).state === 'done');
   ok('Research has its own address', (await (await fetch(`${url.replace(/\/$/, '')}/research`)).text()).includes('"view":"research"'));
   await stopDashboardServer();
+}
+// 9. Real replies, saved on 22 Dec 2026 (scripts/fixtures/research/live-2026-12-22.json).
+{
+  const live = JSON.parse(readFileSync(new URL('./fixtures/research/live-2026-12-22.json', import.meta.url), 'utf8'));
+  const KEY = { 'keyword_overview/live': () => 'keyword_overview', 'keyword_suggestions/live': b => (JSON.stringify(b.filters).includes('regex') ? 'question_searches' : 'keyword_suggestions'), 'keyword_ideas/live': () => 'keyword_ideas', 'domain_intersection/live': b => (!b.intersections ? 'gap_only_them' : /screaming/.test(b.target1) ? 'gap_both_none' : 'gap_both'), 'live/advanced': () => 'results_page', 'explore/live': () => 'trends' };
+  const asked = [];
+  const real = new DataForSeoClient('u', 'p', path.join(dir, 'live-cache.db'), 20, { fetchImpl: async (u, i) => {
+    const p = new URL(u).pathname, [b] = JSON.parse(i.body), f = live[KEY[Object.keys(KEY).find(k => p.endsWith(k))](b)];
+    asked.push({ f, b }); return new Response(JSON.stringify({ status_code: 20000, cost: f.cost, tasks: [{ status_code: 20000, cost: f.cost, result: [f.result] }] })); } });
+  const lh = buildWebCallHandlers({ dataDir: () => dir, apiKeys: () => ({ dataforseo: true, majestic: false }), dfs: () => real });
+  const go = async (view, input) => { const q = await lh.research_quote({ view, fresh: true, input: { locationCode: 2840, siteUrl: site, ...input } }), { runId } = await lh.research_run({ quoteId: q.quoteId }); let p; do { p = await lh.research_progress({ runId }); await new Promise(r => setTimeout(r, 5)); } while (p.state === 'running'); if (p.state === 'failed') throw new Error(p.error); return { usd: q.usd, spent: p.spentUsd, p: (await lh.research_result({ id: p.resultId })).payload }; };
+  const tab = (r, id) => r.p.tables.find(t => t.id === id), at = (t, k) => t.columns.findIndex(c => c.key === k);
+  const kw = 'technical seo audit', o = await go('keyword', { keyword: kw, trends: true }), i = await go('ideas', { keyword: kw }), q = await go('questions', { keyword: kw });
+  const g = await go('gap', { domain: 'houtini.com', rivals: ['layer3labs.io'] }), none = await go('gap', { domain: 'houtini.com', rivals: ['screamingfrog.co.uk'] });
+  ok('live: the overview reads volume, difficulty and intent', o.p.facts[0].value === 1000 && o.p.facts[1].value === 72 && o.p.facts[2].value === 'To compare', o.p.facts);
+  ok('live: Trends keeps the weeks it could not measure, in their place', o.p.charts[1].points.length === 262 && o.p.charts[1].points.filter(x => x.y === null).length === 156 && o.p.charts[1].points.findIndex(x => x.y === 100) === 176, o.p.charts[1].points.length);
+  const ai = tab(o, 'ai');
+  ok('live: every source the AI Overview names is shown, matched to a site only when the page itself ties them', ai.rows.length === 12 && ai.rows.some(r => r[0] === 'Semrush' && r[1] === 'semrush.com') && ai.rows.some(r => r[0] === 'SEOptimer' && r[1] === null), ai.rows);
+  ok('live: on a page Google altered, not being cited is unknown, never No', /altered/.test(ai.about) && ai.rows.every(r => r[at(ai, 'yours')] !== 'No'));
+  ok('live: a view count is not shown as a page address', !tab(o, 'results').rows.some(r => /views/.test(String(r[at(tab(o, 'results'), 'page')]))));
+  ok('live: ideas and questions are read', tab(i, 'ideas').rows.length >= 3 && tab(q, 'searches').rows.length === 3 && q.p.tree.some(x => x.after));
+  ok('live: a gap keyword has both positions', [...tab(g, 'weak').rows, ...tab(g, 'shared').rows].length === 3 && tab(g, 'missing').rows.length === 3 && [...tab(g, 'weak').rows, ...tab(g, 'shared').rows].every(r => typeof r.at(-1) === 'number' && typeof r.at(-2) === 'number'), g.p.tables.map(t => t.rows.length));
+  ok('live: sharing no keywords is an empty list, not an unknown one', tab(none, 'weak').rows.length === 0 && !none.p.notes.some(n => /share with screaming/.test(n)));
+  ok('live: what was charged was never above the quote', [o, i, q, g, none].every(r => r.spent > 0 && r.spent <= r.usd + 1e-9), [o, i, q, g, none].map(r => [r.usd, r.spent]));
+  ok('live: the requests are the ones the real service accepted', asked.every(({ f, b }) => Object.keys(b).every(k => k in f.request)), asked.filter(({ f, b }) => !Object.keys(b).every(k => k in f.request)).map(x => x.b));
+  const store = JSON.stringify(live); ok('live: no account detail is in the saved replies', !/offset_token|"aid"|"id":/.test(store));
+  real.close();
 }
 dfs.close();
 console.log(`\n${pass} passed, ${fail} failed`);

@@ -24,7 +24,7 @@ export interface Fact { label: string; value: Cell; kind: ColumnKind; note?: str
 export interface Payload {
   verdict?: string | null;
   facts: Fact[];
-  charts: { label: string; points: { x: string; y: number }[] }[];
+  charts: { label: string; /** y null: that week or month has no figure. It keeps its place on the axis. */ points: { x: string; y: number | null }[] }[];
   tables: ResultTable[];
   /** "People also ask", each question under the one that opened it. */
   tree?: { question: string; after: string | null }[];

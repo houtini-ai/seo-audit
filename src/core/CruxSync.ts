@@ -21,7 +21,7 @@ import { pageRowsFor } from './gscPageTotals.js';
 import type Database from 'better-sqlite3';
 import { AuditDatabase } from './AuditDatabase.js';
 import { dbPathFor } from './paths.js';
-import { sourcesFor } from './sources/SourceClient.js';
+import { SourceUnavailable, sourcesFor } from './sources/SourceClient.js';
 import { urlKey, hostFormForProperty, type UrlKeyOptions } from './url-key.js';
 import { gscFreshness } from './gscFreshness.js';
 import { CruxApiError, CruxClient, type CruxFormFactor, type CruxParsed, type CruxQuery, type CruxScope } from './CruxClient.js';
@@ -136,6 +136,8 @@ export interface CruxSyncResult {
   insufficientData: number;
   errors: { target: string; formFactor: string; error: string }[];
   calls: number;
+  /** Set when the service refused part-way: why, and what was not read. */
+  stopped?: string;
   rowsWritten: { metrics: number; fractions: number };
   windows: { first: string | null; last: string | null };
 }
@@ -150,7 +152,8 @@ export class CruxSync {
   async run(siteUrl: string, opts: CruxSyncOptions, update: (p: Record<string, unknown>) => void, signal: AbortSignal): Promise<CruxSyncResult> {
     const sources = sourcesFor(this.dataDir);
     if (sources.state('crux') === 'off') sources.assertOn('crux');
-    const client = new CruxClient(this.key, this.clientOpts);
+    // The shared client spaces and backs off, across every process; this one only builds and reads.
+    const client = new CruxClient(this.key, { ...this.clientOpts, minIntervalMs: 0, retries: 0, fetchImpl: (u, i) => sources.fetch('crux', String(u), i, this.clientOpts?.fetchImpl) });
     const adb = new AuditDatabase(dbPathFor(this.dataDir, siteUrl));
     try {
       const db = adb.db;
@@ -205,6 +208,12 @@ export class CruxSync {
           if (gotData) res.ok++; else res.insufficientData++;
         } catch (err) {
           const msg = err instanceof Error ? err.message : String(err);
+          // Rate limited or down: every later target would be refused too, and none of them failed.
+          if (err instanceof SourceUnavailable) {
+            if (!res.ok && !res.insufficientData) { sources.note('crux', null, msg); throw err; }
+            res.stopped = `${msg} ${targets.length - i + 1} of ${targets.length} targets were not read; run it again then.`;
+            break;
+          }
           // A bad or unauthorised key fails every call the same way: stop, don't burn the quota.
           if (err instanceof CruxApiError && [400, 401, 403].includes(err.httpStatus) && res.ok === 0 && res.insufficientData === 0) {
             throw new Error(`CrUX API rejected the request (${msg}). Check CRUX_API_KEY is a Google API key with the Chrome UX Report API enabled.`);
@@ -214,7 +223,7 @@ export class CruxSync {
         }
       }
       res.calls = client.calls;
-      if (res.queried) sources.note('crux', res.ok + res.insufficientData ? new Date().toISOString() : null, res.errors[0]?.error ?? null);
+      if (res.queried) sources.note('crux', res.ok + res.insufficientData ? new Date().toISOString() : null, res.stopped ?? res.errors[0]?.error ?? null);
       update({ phase: 'crux', done: targets.length, total: targets.length, queried: res.queried, ok: res.ok, insufficientData: res.insufficientData, errors: res.errors.length });
       return res;
     } finally {
