@@ -182,6 +182,7 @@ In the browser dashboard only, under **Research** in the menu. It works for any 
 | Questions | What do people ask? | Google's "People also ask", and searches worded as questions |
 | Results page | Who ranks and why? | Google's results, who the AI Overview cites, link strength if ticked |
 | Keyword gap | Where do rivals rank and we do not? | You against up to four competitors: missing, untapped, weak, holding your own |
+| Features to win | Which search features could we win? | For the keywords you rank for: which AI Overviews, videos, products, threads and other features show, who has them, and what your page is missing |
 | Domain overview, Competitors, Top pages | How visible is a site, who competes with it, which pages win? | DataForSEO rankings; traffic is an estimate |
 | Topic map | What should this site cover? | Your own Search Console data, free |
 | Saved lists | What am I working on? | Keywords you saved |

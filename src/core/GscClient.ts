@@ -123,6 +123,7 @@ export class GscClient {
             dataState: options.dataState || 'all',
             ...(options.searchType ? { type: options.searchType } : {}),
             ...(options.scope ? { scope: options.scope } : {}),
+            ...(options.filters?.length ? { dimensionFilterGroups: [{ filters: options.filters.map(f => ({ ...f, operator: 'equals' })) }] } : {}),
           } as searchconsole_v1.Schema$SearchAnalyticsQueryRequest,
         }),
       );
