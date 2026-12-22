@@ -226,7 +226,7 @@ export async function showResearch(ctx: ResearchCtx): Promise<void> {
     form.querySelector('form')!.onsubmit = e => { e.preventDefault(); void ask(false); };
     if (saved) drawResult(out, v, saved, () => { window.scrollTo({ top: 0, behavior: 'smooth' }); void ask(true); });
     else if (!q.get('id')) form.querySelector<HTMLInputElement>('.r-form input')?.focus();
-    if (q.get('from') === 'map' || (v.free && stored && !saved && !q.get('id') && v.id !== 'stories' && !v.fields.some(f => f.kind === 'choice' && f.saved))) void ask(false);
+    if (q.get('from') === 'map' || (v.free && stored && !saved && !q.get('id') && v.id !== 'stories' && v.id !== 'merchant' && !v.fields.some(f => f.kind === 'choice' && f.saved))) void ask(false);
   }
 
   /** The price, what it is for, and the one button that spends it. */
@@ -282,13 +282,21 @@ export async function showResearch(ctx: ResearchCtx): Promise<void> {
 
   function drawResult(out: HTMLElement, v: ViewInfo, r: SavedResult & { input: Input; payload: Payload }, again: () => void): void {
     const p = r.payload;
-    out.innerHTML = `<div class="r-head"><div><h2>${esc(r.title)}</h2><span class="muted">${esc(home.countries.find(c => c.code === r.input.locationCode)?.label ?? '')}, ${fmtDate(r.createdAt)}${v.free || !r.costUsd ? '' : `, cost $${r.costUsd.toFixed(3)}`}</span></div><div class="r-go">${v.id === 'domain' ? '<button type="button" class="btn" data-watch>Watch this site</button>' : ''}<button type="button" class="btn" data-again>${v.free ? 'Build it again' : 'Get new figures'}</button><button type="button" class="link-btn" data-del>Delete</button></div></div>
+    out.innerHTML = `<div class="r-head"><div><h2>${esc(r.title)}</h2><span class="muted">${v.free && !v.country ? '' : `${esc(home.countries.find(c => c.code === r.input.locationCode)?.label ?? '')}, `}${fmtDate(r.createdAt)}${v.free || !r.costUsd ? '' : `, cost $${r.costUsd.toFixed(3)}`}</span></div><div class="r-go">${v.id === 'domain' ? '<button type="button" class="btn" data-watch>Watch this site</button>' : ''}<button type="button" class="btn" data-again>${v.free ? 'Build it again' : 'Get new figures'}</button><button type="button" class="link-btn" data-del>Delete</button></div></div>
       ${p.verdict ? `<p class="r-verdict">${esc(p.verdict)}</p>` : ''}
       <div class="kpis r-facts">${p.facts.map(fact).join('')}</div>${p.charts.map(chart).join('')}
       ${p.outline?.length ? `<div class="chart-card"><h2>Your site now, and as proposed</h2><div class="hint">Open a group to see its pages. Each has the mark that says what to do with it.</div><div class="r-outline">${p.outline.map(outline).join('')}</div></div>` : ''}
       ${p.tree?.length ? `<div class="chart-card"><h2>People also ask</h2><div class="hint">Each question is under the one Google showed it after.</div><div class="r-tree">${tree(p.tree)}</div></div>` : ''}
       ${p.tables.length ? `<div class="chart-card">${p.tables.length > 1 ? `<div class="r-tabs" role="tablist">${p.tables.map(t => `<button type="button" role="tab" class="r-tab" data-t="${t.id}">${esc(t.label)} <span class="r-tabn">${fmtNum(t.rows.length)}</span></button>`).join('')}</div>` : `<h2>${esc(p.tables[0].label)}</h2>`}<div id="rTable" role="tabpanel"></div></div>` : ''}
-      ${v.id === 'stories' ? '<div id="rAlert"></div>' : ''}${p.notes.length ? `<div class="r-notes">${p.notes.map(n => `<p>${esc(n)}</p>`).join('')}</div>` : ''}`;
+      ${p.register ? '<div id="rRegister"></div>' : ''}${v.id === 'stories' ? '<div id="rAlert"></div>' : ''}${p.notes.length ? `<div class="r-notes">${p.notes.map(n => `<p>${esc(n)}</p>`).join('')}</div>` : ''}`;
+    const reg = out.querySelector<HTMLElement>('#rRegister');
+    if (reg) {
+      reg.innerHTML = `<form class="chart-card sp-form"><h2>Register the project with Google</h2><div class="hint">This sends the address below to Google as the contact for account ${esc(p.register!.account)}. It changes nothing in your feed.</div><div class="sp-field"><label for="rRegE">Address of an Admin of this Merchant Center</label><input class="field-in" id="rRegE" type="email" required autocomplete="off"></div><div class="sp-foot"><button class="btn-primary">Send it to Google</button></div><p class="set-error" role="alert" hidden></p></form>`;
+      reg.querySelector('form')!.onsubmit = async e => {
+        e.preventDefault(); const b = reg.querySelector('button')!, err = reg.querySelector<HTMLElement>('.set-error')!; b.disabled = true; err.hidden = true;
+        try { await call('merchant_register', { account: p.register!.account, email: reg.querySelector('input')!.value }); reg.innerHTML = '<p class="r-verdict">Registered. Wait five minutes, then press "Build it again".</p>'; } catch (x) { err.textContent = errText(x); err.hidden = false; b.disabled = false; }
+      };
+    }
     const show = (id: string, facetValue?: string): void => {
       const t = p.tables.find(x => x.id === id)!;
       out.querySelectorAll<HTMLElement>('.r-tab').forEach(b => { const on = b.dataset.t === id; b.classList.toggle('active', on); b.setAttribute('aria-selected', String(on)); });

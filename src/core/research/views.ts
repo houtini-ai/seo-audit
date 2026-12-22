@@ -23,6 +23,7 @@ import { cited } from './cited.js';
 import { pitchable } from './pitchable.js';
 import { brandCheck } from './brandCheck.js';
 import { filterPages } from './filterPages.js';
+import { merchant } from './merchant.js';
 import { linksToAdd } from './linksToAdd.js';
 import { lostPages } from './lostPages.js';
 import { seasons } from './seasons.js';
@@ -365,4 +366,4 @@ const topics: View = {
   },
 };
 
-export const VIEWS: View[] = [overview, ideas, questions, serp, gap, features, domain, competitors, pages, topics, audience, compareAudiences, stories, cited, beatable, pitchable, calendar, rivalCoverage, sitePlan, linksToAdd, topicCover, seasons, lostPages, filterPages, brandCheck, next, facts, aipages, followups, aigaps];
+export const VIEWS: View[] = [overview, ideas, questions, serp, gap, features, domain, competitors, pages, topics, audience, compareAudiences, stories, cited, beatable, pitchable, calendar, rivalCoverage, sitePlan, linksToAdd, topicCover, seasons, lostPages, filterPages, brandCheck, merchant, next, facts, aipages, followups, aigaps];

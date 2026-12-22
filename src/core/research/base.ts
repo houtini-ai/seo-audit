@@ -3,6 +3,7 @@
  *  SPDX-License-Identifier: LicenseRef-Houtini-SUL-1.0
  */
 
+import type { Google } from '../googleApi.js';
 import type { DataForSeoClient, DfsResponse } from '../DataForSeoClient.js';
 import type { Reader } from '../factCheck.js';
 import type { Scorer } from './coverage.js';
@@ -35,6 +36,8 @@ export interface RunCtx {
   readPage: (url: string, maxChars: number) => Promise<{ title: string | null; content: string }>;
   /** Reads a page on someone else's site, as a polite guest. */
   visit: ReadPublic;
+  /** Google services beyond Search Console, with the user's own service account; null = no key. */
+  google: Google | null;
   /** The free data services. */
   sources: SourceClient;
   /** How old a stored results page may be. 0 = the user asked for new data. */
@@ -47,7 +50,7 @@ export type Field =
 /** A page's title without the site's name after it, and never cut inside a bracket. */
 export const shortTitle = (t: string): string => { const s = t.split(/\s[|·–-]\s/)[0]; return s.split('(').length > s.split(')').length ? t : s; };
 export interface View {
-  id: string; label: string; question: string; group: 'Keywords' | 'Sites' | 'AI answers' | 'Audience' | 'Stories and PR' | 'Site plan' | 'Your plan';
+  id: string; label: string; question: string; group: 'Keywords' | 'Sites' | 'AI answers' | 'Audience' | 'Stories and PR' | 'Site plan' | 'By industry' | 'Your plan';
   fields: Field[];
   /** Free views read what the console already holds. */
   free?: true;

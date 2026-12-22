@@ -205,6 +205,7 @@ In the browser dashboard only, under **Research** in the menu. It works for any 
 | Lost pages | Which old pages of mine had value and now fail? | Internet Archive, Search Console and stored backlinks, then your site is asked for each. Free |
 | Filter pages | Which filters of my shop deserve a page of their own? | Product markup, category links, Search Console, and paid search volumes if ticked |
 | Brand check | Can search engines tell who we are? | Your home page markup, the profiles it links to, Wikidata and Search Console. Free |
+| Merchant Center | What stops my products from showing on Google? | Google Merchant Center, read only, beside your crawl. Free. Needs setting up once |
 | Topic map | What should this site cover? | Your own Search Console data, free |
 | Saved lists | What am I working on? | Keywords you saved |
 
@@ -215,6 +216,15 @@ In the browser dashboard only, under **Research** in the menu. It works for any 
 **Stories and PR.** Start with What publications cite: it feeds Cited pages to beat, and its writers can be saved to an outreach list. The checks read words, not meaning, so open a page before you tell anyone it is wrong. World news from GDELT is off by default because it often refuses to answer. Alerts are off until you give a webhook address on a stories result. They read your sites and the official newsrooms, not Google News, and need the dashboard or Claude to be running. No outreach message is ever sent from here.
 
 **Site plan.** It proposes how pages should link to each other, not new addresses. Changing an address costs a redirect and some of its links. Sections and their names are worked out on your computer from what the pages say, so move a page if it reads better elsewhere. A page is never proposed only because an encyclopaedia covers the subject: it needs searches behind it.
+
+**Merchant Center.** It uses the service account that reads Search Console. The page finds the first step that is missing and says what to do. The steps:
+
+1. In the Google Cloud project that holds the service account, turn on **Merchant API**.
+2. In Merchant Center, under Settings, Access and services, add the service account's address. Give it Admin for now.
+3. Back in the page, type the address of an Admin of that Merchant Center and press "Send it to Google". Google requires this contact once per project.
+4. In Merchant Center, lower the service account to read only, plus Performance and insights.
+
+Only the third step writes anything, and only when you press the button. Prices and stock are compared with the markup on your pages from the last crawl, so crawl again before acting on a small difference. Google offers benchmarks, best sellers and competitor figures only to some accounts; where it refuses, the page says so.
 
 **Groups.** Two searches go together when at least 3 (or 4) of Google's first 10 results are the same page, and every pair in a group must pass. Pages that rank for more than 40% of a list are left out of that count, unless two searches share half their results. Google hides most result addresses, so pages are matched by address where it is known and by site and title where it is not. A group's page is the one Google already shows for its searches, else one whose title or heading matches, else a new page. A page you choose yourself is kept when you group again.
 

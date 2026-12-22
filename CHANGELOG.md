@@ -11,6 +11,7 @@ Each release is tagged `vX.Y.Z` on the release commit (tagging lapsed between 0.
 ## [Unreleased]
 
 ### Added
+- **Merchant Center.** In Research, for shops: what stops products from showing, where your feed and your pages disagree on price or stock, products no page links to, prices against Google's benchmark, and best sellers you do not stock. It finds the first missing setup step and says how to fix it. Reads only; free. Built from Google's published definitions and not yet run on a real account.
 - **Site plan.** In Research: your pages grouped into sections by what they say, beside how they are grouped now, each page marked keep, improve, merge, split or decide, and each new page marked create. Free.
 - **Links to add.** Sentences you have already written that name another of your pages without linking to it, strongest page first. Free.
 - **Topic coverage.** What a subject is made of, from Wikidata and Wikipedia, against what your pages answer and what people search for. Shows its price first if you want search volumes.
