@@ -57,7 +57,7 @@ export function cwvTile(d: any): string {
   const cf = d.cwvField;
   const ffs = formFactors(cf);
   if (!cf || !ffs.length) {
-    return `<div class="metric-card"><div class="label">Field CWV</div><div class="value">–</div>` +
+    return `<div class="metric-card"><div class="label">Real-user speed</div><div class="value">–</div>` +
       `<div class="metric-sub">ask Claude to pull CrUX field data</div></div>`;
   }
   const per = ffs.map(f => ({ f, a: assessField(cf.formFactors[f].metrics) }));
@@ -85,7 +85,7 @@ export function cwvTile(d: any): string {
     (w.historyOnly ? ` No current 28-day record: CrUX had too little recent traffic, so this is the newest weekly history window${w.lag != null ? `, ${w.lag} days before the last check` : ''}.` : '') +
     ` Pass = LCP, INP and CLS all good at p75 (LCP ≤ 2.5 s, INP ≤ 200 ms, CLS ≤ 0.1, Google's thresholds); a metric with too little traffic is left out, never counted as 0. ${lines.join(' ')}` +
     (lcpHist.length >= 2 ? ` Sparkline: LCP p75 over ${lcpHist.length} windows.` : '');
-  return `<div class="metric-card" title="${esc(title)}"><div class="label">Field CWV · CrUX</div>` +
+  return `<div class="metric-card" title="${esc(title)}"><div class="label">Real-user speed (CrUX)</div>` +
     `<div class="value"><span class="n" style="color:${tone}">${value}</span></div>` +
     `<div class="metric-foot"><span class="fc-chips">${chips}</span>${lcpHist.length >= 2 ? sparkline(lcpHist, true) : ''}</div>` +
     `<div class="metric-sub">${subs.join(' · ')}</div></div>`;
@@ -168,7 +168,7 @@ export function renderFieldCwv(d: any, ctx: CwvCtx): void {
     const few = `${a.missing.join(' and ')} ${a.missing.length > 1 ? 'have' : 'has'} too little Chrome traffic to measure`;
     const why = a.status === 'unknown' ? `<div class="fm-note">${few}, so there's no pass or fail.</div>`
       : a.missing.length ? `<div class="fm-note">Assessed on ${assessed.join(' and ')}; ${few}.</div>` : '';
-    return `<div class="fcwv-col"><div class="fcwv-h"><h4>${FF_LABEL[ff]}</h4>${verdict}<span class="fcwv-win">${esc(day(f.period.first))} to ${esc(day(f.period.last, true))}${f.source === 'record' ? '' : ' · history'}</span></div>${why}` +
+    return `<div class="fcwv-col"><div class="fcwv-h"><h3>${FF_LABEL[ff]}</h3>${verdict}<span class="fcwv-win">${esc(day(f.period.first))} to ${esc(day(f.period.last, true))}${f.source === 'record' ? '' : ' · history'}</span></div>${why}` +
       `<div class="fm-rows">${(['lcp', 'inp', 'cls'] as Metric[]).map(m => metricRow(cf, ff, m)).join('')}` +
       `<div class="fm-sep">Diagnostics</div>${(['fcp', 'ttfb'] as Metric[]).map(m => metricRow(cf, ff, m)).join('')}</div>${breakdown(cf, ff)}</div>`;
   }).join(''));
@@ -195,14 +195,14 @@ export function renderFieldCwv(d: any, ctx: CwvCtx): void {
   const unit: Record<string, string> = { lcp: 's', inp: 'ms', cls: '' };
   ctx.wrap('fieldCwvTrend').setOption({
     aria: { enabled: true }, animation: false,
-    legend: { top: 0, right: 0, itemWidth: 12, itemHeight: 8, textStyle: { color: col.text, fontSize: 11 }, data: ffs.map(f => FF_LABEL[f]) },
+    legend: { top: 0, right: 0, itemWidth: 12, itemHeight: 8, textStyle: { color: col.text, fontSize: 13 }, data: ffs.map(f => FF_LABEL[f]) },
     tooltip: ctx.redacted ? { show: false } : { ...tooltipDefaults(col), trigger: 'axis' },
     axisPointer: { link: [{ xAxisIndex: 'all' }] },
     grid: metrics.map((_, i) => ({ left: 52, right: 16, top: 40 + i * 96, height: 62 })),
-    title: metrics.map((m, i) => ({ text: `${METRIC[m].label} p75${unit[m] ? ` (${unit[m]})` : ''}`, left: 52, top: 22 + i * 96, textStyle: { color: col.text, fontSize: 11, fontWeight: 600 } })),
+    title: metrics.map((m, i) => ({ text: `${METRIC[m].label} p75${unit[m] ? ` (${unit[m]})` : ''}`, left: 52, top: 22 + i * 96, textStyle: { color: col.text, fontSize: 13, fontWeight: 600 } })),
     xAxis: metrics.map((_, i) => ({
       type: 'category', gridIndex: i, data: dates, boundaryGap: false, axisTick: { show: false }, axisLine: { lineStyle: { color: col.border } },
-      axisLabel: i === H - 1 ? { color: col.axisText, fontSize: 10, fontFamily: monoFont(), formatter: (v: string) => day(v), hideOverlap: true } : { show: false },
+      axisLabel: i === H - 1 ? { color: col.axisText, fontSize: 13, fontFamily: monoFont(), formatter: (v: string) => day(v), hideOverlap: true } : { show: false },
     })),
     // A fixed, round scale that always shows the "good" line: 0-3 s, 0-300 ms, 0-0.15 (or the
     // data's own max when it's above that), in three steps.
@@ -220,7 +220,7 @@ export function renderFieldCwv(d: any, ctx: CwvCtx): void {
         name: FF_LABEL[ff], type: 'line', xAxisIndex: i, yAxisIndex: i, connectNulls: false, symbol: 'circle', symbolSize: 5,
         lineStyle: { width: 1.75, color: ffColor[ff] }, itemStyle: { color: ffColor[ff] },
         data: dates.map(dt => byDate.get(dt) ?? null),
-        ...(j === 0 && t ? { markLine: { silent: true, symbol: 'none', label: { show: true, position: 'insideEndTop', formatter: 'good', color: col.muted, fontSize: 9.5 }, lineStyle: { type: 'dashed', color: col.green, width: 1 }, data: [{ yAxis: toUnit(m, t.good) }] } } : {}),
+        ...(j === 0 && t ? { markLine: { silent: true, symbol: 'none', label: { show: true, position: 'insideEndTop', formatter: 'good', color: col.muted, fontSize: 13 }, lineStyle: { type: 'dashed', color: col.green, width: 1 }, data: [{ yAxis: toUnit(m, t.good) }] } } : {}),
       };
     })),
   });

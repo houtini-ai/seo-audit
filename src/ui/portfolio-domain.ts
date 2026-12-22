@@ -71,20 +71,20 @@ function ensureStyles(): void {
     .pf-domain .pf-card{background:var(--bg-card);border:1px solid var(--border-standard);border-radius:var(--radius);padding:16px 18px;min-width:0;}
     .pf-domain .pf-card{overflow-x:auto;}
     .pf-domain .pf-search-grid>*,.pf-domain .pf-two-col>*,.pf-domain .pf-ai-grid-two>*,.pf-domain .pf-donut-wrap>*{min-width:0;}
-    .pf-domain .pf-section-label{font-family:var(--font-mono);font-size:11px;text-transform:uppercase;letter-spacing:.08em;color:var(--text-muted);margin:0 0 12px;}
+    .pf-domain .pf-section-label{font-family:var(--font-mono);font-size:13px;text-transform:uppercase;letter-spacing:.08em;color:var(--text-muted);margin:0 0 12px;}
     .pf-domain .pf-card-head{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:14px;}
     .pf-domain .pf-topline{display:flex;align-items:center;gap:10px;flex-wrap:wrap;font-size:13px;}
     .pf-domain .pf-back{background:none;border:0;padding:0;color:var(--accent);cursor:pointer;font-size:13px;text-decoration:underline;text-underline-offset:2px;}
     .pf-domain .pf-breadcrumb{color:var(--text-muted);}
     .pf-domain .pf-title-row{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:8px;}
     .pf-domain .pf-title{font-family:var(--font-mono);font-size:22px;line-height:1.2;margin:0;color:var(--text-primary);word-break:break-word;}
-    .pf-domain .pf-badge{display:inline-flex;align-items:center;border-radius:var(--radius-pill);padding:2px 8px;font-size:11px;font-weight:500;font-family:var(--font-mono);}
+    .pf-domain .pf-badge{display:inline-flex;align-items:center;border-radius:var(--radius-pill);padding:2px 8px;font-size:13px;font-weight:500;font-family:var(--font-mono);}
     .pf-domain .pf-badge-owned{color:var(--intent-success);background:color-mix(in srgb, var(--intent-success) 12%, transparent);}
     .pf-domain .pf-badge-watched{color:var(--text-secondary);background:var(--bg-inset);}
-    .pf-domain .pf-country{font-family:var(--font-mono);font-size:12px;color:var(--text-secondary);background:var(--bg-inset);border-radius:var(--radius-sm);padding:2px 8px;}
-    .pf-domain .pf-group{color:var(--text-muted);font-size:12px;}
+    .pf-domain .pf-country{font-family:var(--font-mono);font-size:13px;color:var(--text-secondary);background:var(--bg-inset);border-radius:var(--radius-sm);padding:2px 8px;}
+    .pf-domain .pf-group{color:var(--text-muted);font-size:13px;}
     .pf-domain .pf-header-spacer{flex:1;}
-    .pf-domain .pf-meta{display:flex;align-items:center;gap:12px;flex-wrap:wrap;color:var(--text-secondary);font-size:12px;}
+    .pf-domain .pf-meta{display:flex;align-items:center;gap:12px;flex-wrap:wrap;color:var(--text-secondary);font-size:13px;}
     .pf-domain .pf-meta a{color:var(--accent);text-decoration:none;}
     .pf-domain .pf-meta a:hover{text-decoration:underline;}
     .pf-domain .pf-attention{background:color-mix(in srgb, var(--intent-danger) 8%, transparent);border:1px solid color-mix(in srgb, var(--intent-danger) 25%, transparent);border-radius:var(--radius-sm);padding:8px 12px;margin-top:12px;}
@@ -95,12 +95,12 @@ function ensureStyles(): void {
     .pf-domain .pf-kpis{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;}
     .pf-domain .pf-kpis.pf-gsc{grid-template-columns:1fr;}
     .pf-domain .pf-kpi-tile{background:var(--bg-inset);border:1px solid var(--border-subtle);border-radius:var(--radius-sm);padding:10px 12px;min-width:0;}
-    .pf-domain .pf-kpi-label{font-size:12px;color:var(--text-secondary);margin-bottom:6px;}
+    .pf-domain .pf-kpi-label{font-size:13px;color:var(--text-secondary);margin-bottom:6px;}
     .pf-domain .pf-kpi-value{font-family:var(--font-mono);font-size:18px;line-height:1.15;color:var(--text-primary);font-variant-numeric:tabular-nums;display:flex;align-items:center;gap:8px;flex-wrap:wrap;}
-    .pf-domain .pf-kpi-caption{display:block;font-size:11px;color:var(--text-muted);margin-top:4px;}
+    .pf-domain .pf-kpi-caption{display:block;font-size:13px;color:var(--text-muted);margin-top:4px;}
     .pf-domain .pf-kpi-caption.pf-empty{font-style:italic;}
     .pf-domain .pf-null{color:var(--text-muted);}
-    .pf-domain .pf-chip{display:inline-flex;align-items:center;padding:1px 7px;border-radius:var(--radius-pill);font-family:var(--font-mono);font-size:11px;font-weight:500;white-space:nowrap;}
+    .pf-domain .pf-chip{display:inline-flex;align-items:center;padding:1px 7px;border-radius:var(--radius-pill);font-family:var(--font-mono);font-size:13px;font-weight:500;white-space:nowrap;}
     .pf-domain .pf-up{color:var(--intent-success);background:color-mix(in srgb, var(--intent-success) 12%, transparent);}
     .pf-domain .pf-down{color:var(--intent-danger);background:color-mix(in srgb, var(--intent-danger) 12%, transparent);}
     .pf-domain .pf-neutral{color:var(--text-muted);background:var(--bg-inset);}
@@ -110,46 +110,46 @@ function ensureStyles(): void {
     .pf-domain .pf-share-track{display:flex;height:10px;border-radius:var(--radius-pill);overflow:hidden;background:var(--bg-inset);border:1px solid var(--border-subtle);}
     .pf-domain .pf-share-seg{height:100%;min-width:2px;}
     .pf-domain .pf-share-seg.pf-own{outline:2px solid var(--text-primary);outline-offset:-2px;}
-    .pf-domain .pf-share-legend{display:flex;flex-wrap:wrap;gap:12px;margin-top:8px;font-size:12px;color:var(--text-secondary);}
+    .pf-domain .pf-share-legend{display:flex;flex-wrap:wrap;gap:12px;margin-top:8px;font-size:13px;color:var(--text-secondary);}
     .pf-domain .pf-share-legend-item{display:inline-flex;align-items:center;gap:6px;font-family:var(--font-mono);}
     .pf-domain .pf-dot{width:8px;height:8px;border-radius:50%;display:inline-block;}
     .pf-domain .pf-segmented{display:inline-flex;background:var(--bg-inset);border:1px solid var(--border-subtle);border-radius:var(--radius-pill);padding:2px;gap:2px;}
-    .pf-domain .pf-seg-btn{appearance:none;border:0;background:transparent;color:var(--text-secondary);padding:5px 10px;border-radius:var(--radius-pill);font-size:12px;cursor:pointer;white-space:nowrap;}
+    .pf-domain .pf-seg-btn{appearance:none;border:0;background:transparent;color:var(--text-secondary);padding:5px 10px;border-radius:var(--radius-pill);font-size:13px;cursor:pointer;white-space:nowrap;}
     .pf-domain .pf-seg-btn.is-active{background:var(--bg-surface);color:var(--text-primary);box-shadow:0 0 0 1px var(--border-standard);}
     .pf-domain .pf-ai-kpis{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-bottom:16px;}
     .pf-domain .pf-chart{height:260px;width:100%;}
     .pf-domain .pf-chart-sm{height:280px;width:100%;}
     .pf-domain .pf-chart-tall{height:300px;width:100%;}
     .pf-domain .pf-chart-pie{height:260px;width:100%;}
-    .pf-domain .pf-ai-note{color:var(--text-muted);font-size:12px;margin-top:10px;line-height:1.5;}
+    .pf-domain .pf-ai-note{color:var(--text-muted);font-size:13px;margin-top:10px;line-height:1.5;}
     .pf-domain .pf-two-col{display:grid;grid-template-columns:1fr 1fr;gap:16px;}
     .pf-domain .pf-ai-grid-two{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-top:18px;}
     .pf-domain .pf-donut-wrap{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(200px,1fr);gap:16px;align-items:center;}
     .pf-domain .pf-table{width:100%;border-collapse:collapse;border-spacing:0;font-variant-numeric:tabular-nums;}
-    .pf-domain .pf-table th{font-size:12px;color:var(--text-muted);font-weight:500;text-align:left;white-space:nowrap;padding:7px 10px;border-bottom:1px solid var(--border-subtle);}
+    .pf-domain .pf-table th{font-size:13px;color:var(--text-muted);font-weight:500;text-align:left;white-space:nowrap;padding:7px 10px;border-bottom:1px solid var(--border-subtle);}
     .pf-domain .pf-table td{padding:7px 10px;font-size:13px;color:var(--text-primary);border-bottom:1px solid var(--border-subtle);vertical-align:top;}
     .pf-domain .pf-table tr:last-child td{border-bottom:0;}
     .pf-domain .pf-table td.n,.pf-domain .pf-table th.n{text-align:right;font-family:var(--font-mono);}
-    .pf-domain .pf-pill{display:inline-flex;align-items:center;border-radius:var(--radius-pill);padding:1px 8px;font-size:11px;white-space:nowrap;}
+    .pf-domain .pf-pill{display:inline-flex;align-items:center;border-radius:var(--radius-pill);padding:1px 8px;font-size:13px;white-space:nowrap;}
     .pf-domain .pf-pill.pf-yes{color:var(--intent-success);background:color-mix(in srgb, var(--intent-success) 12%, transparent);}
     .pf-domain .pf-pill.pf-no{color:var(--text-secondary);background:var(--bg-inset);}
     .pf-domain .pf-pill.pf-unknown{color:var(--text-muted);background:transparent;border:1px dashed var(--border-standard);}
     .pf-domain .pf-pill.pf-warn{color:var(--intent-warning);background:color-mix(in srgb, var(--intent-warning) 12%, transparent);}
     .pf-domain .pf-pill.pf-danger{color:var(--intent-danger);background:color-mix(in srgb, var(--intent-danger) 12%, transparent);}
     .pf-domain .pf-row-error td{background:color-mix(in srgb, var(--intent-danger) 7%, transparent);}
-    .pf-domain .pf-row-note{color:var(--intent-danger);font-size:11px;margin-top:3px;}
-    .pf-domain .pf-url{display:inline-block;max-width:240px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;vertical-align:middle;color:var(--accent);text-decoration:none;font-family:var(--font-mono);font-size:12px;}
+    .pf-domain .pf-row-note{color:var(--intent-danger);font-size:13px;margin-top:3px;}
+    .pf-domain .pf-url{display:inline-block;max-width:240px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;vertical-align:middle;color:var(--accent);text-decoration:none;font-family:var(--font-mono);font-size:13px;}
     .pf-domain .pf-url:hover{text-decoration:underline;}
     .pf-domain .pf-inline-bar{height:6px;background:var(--bg-inset);border-radius:var(--radius-pill);overflow:hidden;min-width:70px;}
     .pf-domain .pf-inline-fill{height:100%;background:var(--accent);}
     .pf-domain .pf-sources{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px;}
     .pf-domain .pf-sources li{display:flex;flex-direction:column;gap:4px;border:1px solid var(--border-subtle);border-radius:var(--radius-sm);padding:7px 10px;}
-    .pf-domain .pf-src-top{display:flex;justify-content:space-between;gap:10px;font-size:12.5px;}
+    .pf-domain .pf-src-top{display:flex;justify-content:space-between;gap:10px;font-size:13px;}
     .pf-domain .pf-src-d{font-family:var(--font-mono);color:var(--text-primary);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0;}
     .pf-domain .pf-src-n{font-family:var(--font-mono);color:var(--text-secondary);white-space:nowrap;}
-    .pf-domain .pf-caption{color:var(--text-muted);font-size:12px;margin-top:8px;}
+    .pf-domain .pf-caption{color:var(--text-muted);font-size:13px;margin-top:8px;}
     .pf-domain .pf-ai-panel{margin-top:18px;}
-    .pf-domain .pf-muted-inline{color:var(--text-secondary);font-size:12px;word-break:break-word;}
+    .pf-domain .pf-muted-inline{color:var(--text-secondary);font-size:13px;word-break:break-word;}
     .pf-domain .pf-tabs{display:flex;gap:6px;border-bottom:1px solid var(--border-subtle);width:100%;flex-wrap:wrap;margin-bottom:12px;}
     .pf-domain .pf-tab{appearance:none;background:transparent;border:0;color:var(--text-secondary);padding:8px 10px;border-bottom:2px solid transparent;cursor:pointer;font-size:13px;}
     .pf-domain .pf-tab.is-active{color:var(--text-primary);border-color:var(--accent);}
@@ -349,7 +349,7 @@ export function renderDomainOverview(root: HTMLElement, o: any, opts: { onBack: 
     if (!data.countries.length) { body.innerHTML = '<div class="pf-muted">No country breakdown yet.</div>'; return; }
     body.innerHTML = `<table class="pf-table"><thead><tr><th>Country</th><th class="n">Organic traffic (estimated)</th><th class="n">Keywords</th><th>Share</th></tr></thead>
       <tbody>${data.countries.slice(0, 8).map(c => `<tr><td>${esc(c.name)}</td><td class="n">${fmtCompact(Math.round(c.etv))}</td><td class="n">${fmtNum(c.count)}</td>
-        <td><div style="display:flex;align-items:center;gap:8px;"><div class="pf-inline-bar" style="flex:1"><div class="pf-inline-fill" style="width:${Math.max(0, Math.min(100, c.share))}%"></div></div><span style="font-family:var(--font-mono);font-size:12px">${c.share.toFixed(1)}%</span></div></td></tr>`).join('')}</tbody></table>`;
+        <td><div style="display:flex;align-items:center;gap:8px;"><div class="pf-inline-bar" style="flex:1"><div class="pf-inline-fill" style="width:${Math.max(0, Math.min(100, c.share))}%"></div></div><span style="font-family:var(--font-mono);font-size:13px">${c.share.toFixed(1)}%</span></div></td></tr>`).join('')}</tbody></table>`;
   };
 
   const renderTopPages = (tab: string): void => {
@@ -477,7 +477,7 @@ export function renderDomainOverview(root: HTMLElement, o: any, opts: { onBack: 
         const months = data.series.map(s => (s.partial ? `${fmtMonth(s.month)} (to date)` : fmtMonth(s.month)));
         combo.setOption({
           tooltip: tooltipDefaults(pal, 'axis'),
-          legend: { type: 'scroll', top: 0, left: 0, itemGap: 14, textStyle: { color: pal.text, fontFamily: monoFont(), fontSize: 11 } },
+          legend: { type: 'scroll', top: 0, left: 0, itemGap: 14, textStyle: { color: pal.text, fontFamily: monoFont(), fontSize: 13 } },
           grid: { left: 52, right: 60, top: 58, bottom: 28 },
           xAxis: { type: 'category', data: months, ...(axisDefaults(pal) as any) },
           yAxis: [
@@ -514,7 +514,7 @@ export function renderDomainOverview(root: HTMLElement, o: any, opts: { onBack: 
           grid: { left: 60, right: 20, top: 30, bottom: 36 },
           xAxis: { type: 'value', min: 1, max: 100, inverse: true, name: 'organic rank', nameLocation: 'middle', nameGap: 24, ...(axisDefaults(pal, { numeric: true }) as any) },
           yAxis: { type: 'value', min: -0.2, max: 1.2, interval: 0.5, ...(axisDefaults(pal) as any),
-            axisLabel: { color: pal.axisText, fontFamily: monoFont(), fontSize: 10.5, formatter: (v: number) => (v === 0 ? 'not cited' : v === 0.5 ? 'unknown' : v === 1 ? 'cited' : '') } },
+            axisLabel: { color: pal.axisText, fontFamily: monoFont(), fontSize: 13, formatter: (v: number) => (v === 0 ? 'not cited' : v === 0.5 ? 'unknown' : v === 1 ? 'cited' : '') } },
           series: [{
             type: 'scatter', itemStyle: { color: pal.accent, opacity: 0.75 },
             data: rows.map((r, i) => {
@@ -528,10 +528,10 @@ export function renderDomainOverview(root: HTMLElement, o: any, opts: { onBack: 
             }),
           }],
           graphic: [
-            { type: 'text', left: 70, top: 6, style: { text: 'Cited, not ranking', fill: pal.muted, fontFamily: monoFont(), fontSize: 11 } },
-            { type: 'text', right: 26, top: 6, style: { text: 'Ranks and cited', fill: pal.muted, fontFamily: monoFont(), fontSize: 11 } },
-            { type: 'text', left: 70, bottom: 40, style: { text: 'Neither', fill: pal.muted, fontFamily: monoFont(), fontSize: 11 } },
-            { type: 'text', right: 26, bottom: 40, style: { text: 'Ranks, not cited', fill: pal.muted, fontFamily: monoFont(), fontSize: 11 } },
+            { type: 'text', left: 70, top: 6, style: { text: 'Cited, not ranking', fill: pal.muted, fontFamily: monoFont(), fontSize: 13 } },
+            { type: 'text', right: 26, top: 6, style: { text: 'Ranks and cited', fill: pal.muted, fontFamily: monoFont(), fontSize: 13 } },
+            { type: 'text', left: 70, bottom: 40, style: { text: 'Neither', fill: pal.muted, fontFamily: monoFont(), fontSize: 13 } },
+            { type: 'text', right: 26, bottom: 40, style: { text: 'Ranks, not cited', fill: pal.muted, fontFamily: monoFont(), fontSize: 13 } },
           ],
         } as any);
       }
@@ -552,7 +552,7 @@ export function renderDomainOverview(root: HTMLElement, o: any, opts: { onBack: 
     if (hasGsc) series.push({ name: 'Search Console clicks (measured)', type: 'line', yAxisIndex: 1, showSymbol: false, data: pts(s => s.gscClicks), lineStyle: { color: pal.categorical[1], width: 1.5, type: 'dashed' }, itemStyle: { color: pal.categorical[1] } });
     chart.setOption({
       tooltip: tooltipDefaults(pal, 'axis'),
-      legend: { type: 'scroll', top: 0, left: 0, itemGap: 14, textStyle: { color: pal.text, fontFamily: monoFont(), fontSize: 11 } },
+      legend: { type: 'scroll', top: 0, left: 0, itemGap: 14, textStyle: { color: pal.text, fontFamily: monoFont(), fontSize: 13 } },
       grid: { left: 56, right: hasGsc ? 64 : 24, top: 62, bottom: 28 },
       xAxis: { type: 'category', data: rows.map(s => (s.partial ? `${fmtMonth(s.month)} (to date)` : fmtMonth(s.month))), ...(axisDefaults(pal) as any) },
       yAxis: [
@@ -575,7 +575,7 @@ export function renderDomainOverview(root: HTMLElement, o: any, opts: { onBack: 
     chart.setOption({
       tooltip: tooltipDefaults(pal, 'axis'),
       // One row (scrolls when narrow): a wrapped second row landed on the y-axis name.
-      legend: { type: 'scroll', top: 0, left: 0, itemGap: 14, textStyle: { color: pal.text, fontFamily: monoFont(), fontSize: 11 } },
+      legend: { type: 'scroll', top: 0, left: 0, itemGap: 14, textStyle: { color: pal.text, fontFamily: monoFont(), fontSize: 13 } },
       grid: { left: 52, right: 20, top: 62, bottom: 28 },
       xAxis: { type: 'category', data: rows.map(r => fmtMonth(r.month)), ...(axisDefaults(pal) as any) },
       yAxis: { type: 'value', name: 'keywords', ...(axisDefaults(pal, { numeric: true }) as any) },
@@ -621,7 +621,7 @@ export function renderDomainOverview(root: HTMLElement, o: any, opts: { onBack: 
     if (!rows.length) { chart.setEmpty('No backlinks history yet.', pal); return; }
     chart.setOption({
       tooltip: { ...(tooltipDefaults(pal, 'axis') as any), valueFormatter: (v: number) => (v == null ? '-' : fmtNum(Math.abs(v))) },
-      legend: { type: 'scroll', top: 0, left: 0, itemGap: 14, textStyle: { color: pal.text, fontFamily: monoFont(), fontSize: 11 } },
+      legend: { type: 'scroll', top: 0, left: 0, itemGap: 14, textStyle: { color: pal.text, fontFamily: monoFont(), fontSize: 13 } },
       grid: { left: 52, right: 64, top: 62, bottom: 28 },
       xAxis: { type: 'category', data: rows.map(s => fmtMonth(s.month)), ...(axisDefaults(pal) as any) },
       yAxis: [

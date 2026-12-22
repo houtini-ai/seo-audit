@@ -33,7 +33,7 @@ export const SEV_ORDER = ['crit', 'high', 'med', 'low', 'info'] as const;
 export const SEV_LABEL: Record<string, string> = { crit: 'Critical', high: 'High', med: 'Medium', low: 'Low', info: 'Info' };
 const SEV = [
   { key: 'crit', label: SEV_LABEL.crit, dot: 'dot-crit', bar: 'var(--intent-danger)' },
-  { key: 'high', label: SEV_LABEL.high, dot: 'dot-high', bar: 'var(--intent-warning)' },
+  { key: 'high', label: SEV_LABEL.high, dot: 'dot-high', bar: 'var(--mark-warning)' },
   { key: 'med', label: SEV_LABEL.med, dot: 'dot-med', bar: 'var(--intent-info)' },
   { key: 'low', label: SEV_LABEL.low, dot: 'dot-low', bar: 'var(--text-faint)' },
 ] as const;
@@ -103,11 +103,11 @@ function trendMultiples(d: Dash, ctx: OverviewCtx): void {
     tooltip: { ...tooltipDefaults(col), trigger: 'axis' },
     grid: series.map((_, i) => ({ left: 52, right: 64, top: `${TOP + i * (H + GAP)}%`, height: `${H}%` })),
     // Each multiple is titled above its own plot (axis names collide on an inverted axis).
-    title: series.map((x, i) => ({ text: x.name + (x.inverse ? '  (1 = top)' : ''), left: 52, top: `${TOP + i * (H + GAP) - 5.5}%`, textStyle: { color: col.text, fontSize: 11.5, fontWeight: 600 } })),
+    title: series.map((x, i) => ({ text: x.name + (x.inverse ? '  (1 = top)' : ''), left: 52, top: `${TOP + i * (H + GAP) - 5.5}%`, textStyle: { color: col.text, fontSize: 13, fontWeight: 600 } })),
     xAxis: series.map((_, i) => ({
       type: 'category', gridIndex: i, data: dates, boundaryGap: false,
       axisLine: { lineStyle: { color: col.border } }, axisTick: { show: false },
-      axisLabel: i === series.length - 1 ? { color: col.axisText, fontSize: 10.5, fontFamily: monoFont(), formatter: (v: string) => fmtDate(v, true), hideOverlap: true } : { show: false },
+      axisLabel: i === series.length - 1 ? { color: col.axisText, fontSize: 13, fontFamily: monoFont(), formatter: (v: string) => fmtDate(v, true), hideOverlap: true } : { show: false },
     })),
     yAxis: series.map((s, i) => ({
       type: 'value', gridIndex: i, inverse: s.inverse, scale: s.inverse, splitNumber: 2,
@@ -117,7 +117,7 @@ function trendMultiples(d: Dash, ctx: OverviewCtx): void {
       name: s.name, type: 'line', xAxisIndex: i, yAxisIndex: i, showSymbol: false, smooth: 0.25, connectNulls: false,
       lineStyle: { width: 1.75, color: s.color }, itemStyle: { color: s.color },
       areaStyle: s.inverse ? undefined : { color: s.color, opacity: 0.08 },
-      endLabel: { show: !ctx.redacted, color: col.text, fontFamily: monoFont(), fontSize: 11, formatter: (p: any) => (p.value == null ? '' : s.fmtV(Number(p.value))) },
+      endLabel: { show: !ctx.redacted, color: col.text, fontFamily: monoFont(), fontSize: 13, formatter: (p: any) => (p.value == null ? '' : s.fmtV(Number(p.value))) },
       data: s.data,
     })),
   });
@@ -137,7 +137,7 @@ function crawlCard(d: Dash): string {
   const mix = [
     { k: '2xx', n: byCls(/^200/), c: 'var(--intent-success)' },
     { k: '3xx', n: byCls(/^3xx/), c: 'var(--chart-context)' },
-    { k: '4xx', n: byCls(/^4xx/), c: 'var(--intent-warning)' },
+    { k: '4xx', n: byCls(/^4xx/), c: 'var(--mark-warning)' },
     { k: '5xx / failed', n: byCls(/^5xx|Fetch failed/), c: 'var(--intent-danger)' },
   ].filter(m => m.n > 0);
   const tot = mix.reduce((s, m) => s + m.n, 0) || 1;
@@ -161,42 +161,31 @@ function crawlCard(d: Dash): string {
   return bar + legend + `<div class="stat-rows">${statRows}</div>`;
 }
 
-/** Why a mapped page has no in-content link: an orphan, or linked only from navigation / footer. */
-export const isolatedText = (n: { inlinks: number; bodyInlinks: number }): string =>
-  n.inlinks === 0 ? 'Orphan: no internal link points to it.'
-    : n.bodyInlinks === 0 ? `Linked only from navigation or the footer (${fmt(n.inlinks)} internal links in, none in content), so it has no in-content link in this map.`
-      : `${fmt(n.bodyInlinks)} in-content links in, none from the other mapped pages.`;
-
 /** The network force graph - shared by the Overview preview (compact) and the Network tab (full). */
 export function drawNetwork(d: Dash, ctx: OverviewCtx, id: string, opts: { compact: boolean }): boolean {
   const sg = d.structureGraph;
   const { col } = ctx;
   if (!sg?.nodes?.length) { ctx.wrap(id).setEmpty(actionTo('crawl', 'to map the internal link network'), col); return false; }
-  const nodes = opts.compact ? [...sg.nodes].sort((a: any, b: any) => b.ipr - a.ipr).slice(0, 90) : sg.nodes;
+  // Pages with no in-content link inside the map have nothing to be placed by: the card lists them below.
+  const loose = new Set<string>((sg.isolated ?? []).map((n: any) => n.id));
+  const linked = sg.nodes.filter((n: any) => !loose.has(n.id));
+  const nodes = opts.compact ? [...linked].sort((a: any, b: any) => b.ipr - a.ipr).slice(0, 90) : linked;
   const keep = new Set(nodes.map((n: any) => n.id));
   const catOf = (n: any): number => ((n.status == null || n.status >= 300) ? 2 : (n.indexable ? 0 : 1));
   const maxIpr = Math.max(...nodes.map((n: any) => n.ipr), 1);
   // Label only the highest-PageRank hubs (the rest are in the tooltip): more labels overlap.
   const narrow = (document.getElementById(id)?.clientWidth ?? 800) < 500;
-  const labelled = new Set([...nodes].sort((a: any, b: any) => b.ipr - a.ipr).slice(0, opts.compact || narrow ? 6 : 10).map((n: any) => n.id));
-  // Pages with no in-content link inside the map float free in a force layout: always label them
-  // and draw them hollow, so a detached dot reads as a finding, not a rendering glitch.
-  const isolated = new Map<string, any>((sg.isolated ?? []).map((n: any) => [n.id, n]));
-  const isoIndex = new Map<string, number>([...isolated.keys()].map((id, i) => [id, i]));
-  const H = document.getElementById(id)?.clientHeight || 560;
+  const labelled = new Set([...nodes].sort((a: any, b: any) => b.ipr - a.ipr).slice(0, narrow ? 0 : opts.compact ? 6 : 10).map((n: any) => n.id));
   const gnodes = nodes.map((n: any) => ({
     id: n.id, name: n.id, value: n.ipr, category: catOf(n),
     symbolSize: (opts.compact ? 4 : 5) + Math.round((n.ipr / maxIpr) * (opts.compact ? 18 : 26)),
-    label: ((labelled.has(n.id) || isolated.has(n.id)) && !ctx.redacted)
-      ? { show: true, formatter: isolated.has(n.id) ? `${ctx.shortPath(n.id, 22)} (no in-content link)` : ctx.shortPath(n.id, 22), color: col.muted, fontSize: 10, fontFamily: monoFont() } : { show: false },
-    // Pinned in a column at the bottom left, so they never drift to (and clip at) the canvas edge.
-    ...(isolated.has(n.id) ? { itemStyle: { color: col.surface, borderColor: catOf(n) === 0 ? col.green : catOf(n) === 1 ? col.amber : col.red, borderWidth: 2, borderType: 'dashed' }, fixed: true, x: 28, y: H - 26 - isoIndex.get(n.id)! * 28 } : {}),
-    _s: n.status, _d: n.depth, _iso: isolated.get(n.id),
+    label: labelled.has(n.id) && !ctx.redacted ? { show: true, formatter: ctx.shortPath(n.id, 22), color: col.muted, fontSize: 13, fontFamily: monoFont() } : { show: false },
+    _s: n.status, _d: n.depth,
   }));
   const edgeColor = getComputedStyle(document.documentElement).getPropertyValue('--chart-edge').trim() || col.border;
   ctx.wrap(id).setOption({
     aria: { enabled: true },
-    tooltip: { ...tooltipDefaults(col, 'item'), formatter: (p: any) => p.dataType === 'edge' ? '' : `${esc(ctx.shortPath(p.data.id, 48))}<br/>iPR ${p.data.value} · status ${p.data._s ?? '-'} · depth ${p.data._d ?? '-'}${p.data._iso ? `<br/>${isolatedText(p.data._iso)}` : ''}` },
+    tooltip: { ...tooltipDefaults(col, 'item'), formatter: (p: any) => p.dataType === 'edge' ? '' : `${esc(ctx.shortPath(p.data.id, 48))}<br/>iPR ${p.data.value} · status ${p.data._s ?? '-'} · depth ${p.data._d ?? '-'}` },
     // No in-canvas legend: force-placed nodes ignore the layout box and ran under it. The card's
     // hint names the three colours.
     legend: undefined,

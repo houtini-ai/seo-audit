@@ -44,11 +44,18 @@ const parseAt = (at: string | null | undefined): number => {
 };
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const monthLabel = (ym: string): string => `${MONTHS[Number(ym.slice(5, 7)) - 1]} ${ym.slice(2, 4)}`;
+/** The day; with the time too when the other crawl was the same day. */
+const crawlLabel = (at: string | null | undefined, other: string | null | undefined): string => {
+  const day = dayLabel(at);
+  if (!at || day !== dayLabel(other)) return day;
+  const t = new Date(/[zZ]|[+-]\d\d:?\d\d$/.test(at) ? at : `${at.replace(' ', 'T')}Z`);
+  return isNaN(t.getTime()) ? day : `${day} ${String(t.getHours()).padStart(2, '0')}:${String(t.getMinutes()).padStart(2, '0')}`;
+};
 const dayLabel = (at: string | null | undefined): string => {
   const t = parseAt(at); if (!Number.isFinite(t)) return '-';
   const d = new Date(t); return `${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]}`;
 };
-const SEV_BAR: Record<string, string> = { crit: 'var(--intent-danger)', high: 'var(--intent-warning)', med: 'var(--intent-info)', low: 'var(--text-faint)', info: 'var(--text-faint)' };
+const SEV_BAR: Record<string, string> = { crit: 'var(--intent-danger)', high: 'var(--mark-warning)', med: 'var(--intent-info)', low: 'var(--text-faint)', info: 'var(--text-faint)' };
 
 /** Clicks, last 28 days vs the prior 28, each day counted once (clickWindows), else the older totals.
  *  `prior` is null when the prior 28 days aren't held: no comparison is made. */
@@ -74,7 +81,7 @@ function freshness(d: any): string {
       `<div class="sf-v">${esc(line)}${flag ? ` <span class="sf-flag">${esc(flag)}</span>` : ''}</div></div>`);
     if (s.error) problems.push(`<div class="sf-err"><b>${esc(LABEL[kind])}:</b> ${esc(String(s.error).slice(0, 160))}</div>`);
   }
-  if (!cells.length) return empty(getCtaMode() === 'actions' ? 'No data sources recorded yet. Use Crawl and Sync GSC in the Actions panel.' : getCtaMode() === 'ask' ? 'No data sources recorded yet. Ask Claude to crawl the site and sync Search Console.' : 'No data sources recorded yet.');
+  if (!cells.length) return empty(getCtaMode() === 'actions' ? 'No data sources recorded yet. Use Crawl and Sync search data in the Actions panel.' : getCtaMode() === 'ask' ? 'No data sources recorded yet. Ask Claude to crawl the site and sync Search Console.' : 'No data sources recorded yet.');
   const sh = d.gscShape;
   const shapeNote = sh ? `<div class="sf-warn">Search Console history holds two row shapes (${esc((sh.shapes ?? ['all-country', 'per-country']).join(' and '))} rows) on <span class="n">${fmt(sh.mixedDays)}</span> days, ${esc(dayLabel(sh.from))} to ${esc(dayLabel(sh.to))}. Every figure in the dashboard reads one shape per day (the fuller one), so each of those days counts once.</div>` : '';
   return `<div class="sf-row">${cells.join('')}</div>${problems.join('')}${shapeNote}`;
@@ -251,7 +258,7 @@ function trend(d: any, ctx: SummaryCtx): void {
     },
     grid: [{ left: 44, right: 10, top: 12, bottom: 66 }, { left: 44, right: 10, height: 26, bottom: 10 }],
     xAxis: [
-      { type: 'category', gridIndex: 0, data: months.map(mm => monthLabel(mm.month)), axisTick: { show: false }, axisLine: { lineStyle: { color: col.border } }, axisLabel: { color: col.axisText, fontSize: 10.5, fontFamily: monoFont(), hideOverlap: true } },
+      { type: 'category', gridIndex: 0, data: months.map(mm => monthLabel(mm.month)), axisTick: { show: false }, axisLine: { lineStyle: { color: col.border } }, axisLabel: { color: col.axisText, fontSize: 13, fontFamily: monoFont(), hideOverlap: true } },
       { type: 'value', gridIndex: 1, min: -0.5, max: months.length - 0.5, show: false },
     ],
     yAxis: [
@@ -276,7 +283,7 @@ function trend(d: any, ctx: SummaryCtx): void {
         name: k === 'crawl' ? 'Crawl' : 'Audit', type: 'scatter', xAxisIndex: 1, yAxisIndex: 1, symbol: 'rect', symbolSize: [3, 9],
         itemStyle: { color: evColor[k] }, tooltip: { show: false }, silent: true,
         // "2×" to the right of a tick when a month had several, in that kind's own lane.
-        label: { show: true, position: 'right', distance: 3, fontSize: 9, fontFamily: monoFont(), color: evColor[k], formatter: (p: any) => (p.value[2] > 1 ? `${p.value[2]}×` : '') },
+        label: { show: true, position: 'right', distance: 3, fontSize: 13, fontFamily: monoFont(), color: evColor[k], formatter: (p: any) => (p.value[2] > 1 ? `${p.value[2]}×` : '') },
         data: perMonth(k),
       })),
     ],
@@ -327,7 +334,7 @@ function health(d: any, ctx: SummaryCtx): void {
   const chartEl = document.getElementById('sumHealthChart');
   chartEl?.classList.toggle('chart-health-only', !bars);
   const ax = axisDefaults(col);
-  const xLabel = { color: col.axisText, fontSize: 10, fontFamily: monoFont(), hideOverlap: true };
+  const xLabel = { color: col.axisText, fontSize: 13, fontFamily: monoFont(), hideOverlap: true };
   ctx.wrap('sumHealthChart').setOption({
     aria: { enabled: true }, animation: false,
     tooltip: ctx.redacted ? { show: false } : {
@@ -340,7 +347,7 @@ function health(d: any, ctx: SummaryCtx): void {
         return `${labels[i]}<br/>${hs}<br/>${dl}`;
       },
     },
-    legend: { top: 0, right: 0, itemWidth: 10, itemHeight: 8, textStyle: { color: col.text, fontSize: 11 }, data: bars ? ['Health', 'Opened', 'Resolved'] : ['Health'] },
+    legend: { top: 0, right: 0, itemWidth: 10, itemHeight: 8, textStyle: { color: col.text, fontSize: 13 }, data: bars ? ['Health', 'Opened', 'Resolved'] : ['Health'] },
     axisPointer: { link: [{ xAxisIndex: 'all' }] },
     // Fixed pixel heights: the axis titles keep a constant gap at any chart height.
     grid: bars ? [{ left: 34, right: 10, top: 46, height: 64 }, { left: 34, right: 10, top: 152, bottom: 24 }] : [{ left: 34, right: 10, top: 46, bottom: 26 }],
@@ -349,8 +356,8 @@ function health(d: any, ctx: SummaryCtx): void {
       ...(bars ? [{ type: 'category', gridIndex: 1, data: labels, axisTick: { show: false }, axisLine: { lineStyle: { color: col.border } }, axisLabel: xLabel }] : []),
     ],
     yAxis: [
-      { type: 'value', gridIndex: 0, min: 0, max: 100, splitNumber: 2, name: 'health /100', nameGap: 14, nameTextStyle: { ...ax.nameTextStyle, align: 'left', fontSize: 10, padding: [0, 0, 0, -30] }, ...{ axisLabel: { ...ax.axisLabel, show: !ctx.redacted }, axisLine: { show: false }, splitLine: ax.splitLine } },
-      ...(bars ? [{ type: 'value', gridIndex: 1, splitNumber: 2, minInterval: 1, name: 'issues', nameGap: 14, nameTextStyle: { ...ax.nameTextStyle, align: 'left', fontSize: 10, padding: [0, 0, 0, -30] }, ...{ axisLabel: { ...ax.axisLabel, show: !ctx.redacted }, axisLine: { show: false }, splitLine: ax.splitLine } }] : []),
+      { type: 'value', gridIndex: 0, min: 0, max: 100, splitNumber: 2, name: 'health /100', nameGap: 14, nameTextStyle: { ...ax.nameTextStyle, align: 'left', fontSize: 13, padding: [0, 0, 0, -30] }, ...{ axisLabel: { ...ax.axisLabel, show: !ctx.redacted }, axisLine: { show: false }, splitLine: ax.splitLine } },
+      ...(bars ? [{ type: 'value', gridIndex: 1, splitNumber: 2, minInterval: 1, name: 'issues', nameGap: 14, nameTextStyle: { ...ax.nameTextStyle, align: 'left', fontSize: 13, padding: [0, 0, 0, -30] }, ...{ axisLabel: { ...ax.axisLabel, show: !ctx.redacted }, axisLine: { show: false }, splitLine: ax.splitLine } }] : []),
     ],
     series: [
       { name: 'Health', type: 'line', step: 'end', xAxisIndex: 0, yAxisIndex: 0, connectNulls: false, data: hist.map(h => h.score), symbol: 'circle', symbolSize: 5, lineStyle: { width: 1.75, color: col.accent }, itemStyle: { color: col.accent } },
@@ -410,14 +417,14 @@ function areas(d: any, ctx: SummaryCtx): string {
       `<td class="num sevs">${cnt(r.crit, 'crit')}${cnt(r.high, 'high')}${cnt(r.med, 'med')}${cnt(r.low, 'low')}</td><td class="num">${since}${regroupedTag}</td></tr>`;
   }).join('');
   const judgement = rows.reduce((s, r) => s + (r.judgement || 0), 0);
-  const notes: string[] = ['C / H / M / L: pages (or the site) with a critical, high, medium or low issue.'];
+  const notes: string[] = ['Each count is pages (or the site) with an issue of that severity.'];
   if (judgement) notes.push(`Includes <span class="n">${fmt(judgement)}</span> judgement findings (the audit ran with <code>includeJudgement</code>).`);
   if (rows.some(r => r.capped)) notes.push('≥: a check hit the 500-findings storage cap, so the count is a floor.');
   if (!d.summary && !rows.some(r => r.category === 'merged')) notes.push('Search-demand checks need Search Console, so they did not run.');
   notes.push(anyCompared ? 'Change: issues opened (+) and resolved (−) since the last comparable audit.' : 'Change needs two comparable audits.');
   if (anyCompared && excludedNote) notes.push(`${esc(excludedNote.charAt(0).toUpperCase() + excludedNote.slice(1))} (${esc(lastDelta.excluded.checkIds.join(', '))}).`);
   return `<div class="findings-table areas-table"><table><thead><tr><th>Area</th><th class="num">Pages</th>` +
-    `<th class="num sevs"><span class="sev-h" title="Critical">C</span><span class="sev-h" title="High">H</span><span class="sev-h" title="Medium">M</span><span class="sev-h" title="Low and info">L</span></th>` +
+    `<th class="num sevs"><span class="sev-h" title="Critical">Crit.</span><span class="sev-h" title="High">High</span><span class="sev-h" title="Medium">Med.</span><span class="sev-h" title="Low and info">Low</span></th>` +
     `<th class="num" title="Opened (+) and resolved (−) since the last comparable audit">Change</th></tr></thead><tbody>${body}</tbody></table></div>` +
     `<div class="sum-note">${notes.join(' ')}</div>`;
 }
@@ -447,13 +454,13 @@ function actions(d: any, ctx: SummaryCtx): string {
     const sz = String(f.size ?? '');
     const risk = b.clicksAtRisk != null && d.summary
       ? ` · <span class="n">${fmt(b.clicksAtRisk)}</span> clicks (28d) on affected pages` : '';
-    return `<li class="df-row" data-check="${esc(f.check_id)}" tabindex="0" role="button" title="Show this check's findings">` +
+    return `<li><div class="df-row" data-check="${esc(f.check_id)}" tabindex="0" role="button" title="Show this check's findings">` +
       `<span class="df-n">${i + 1}</span><div class="df-main"><div class="df-title" title="${esc(rec.title || f.check_id)}">${esc(rec.title || f.check_id)}</div>` +
       `<div class="df-sub">${pages ? `<span class="n">${fmt(pages)}</span> ${pages === 1 ? 'page' : 'pages'}` : 'site-wide'}${risk}</div></div>` +
       `<span class="df-chips"><span class="impact impact-${(sz || 's').toLowerCase()}" title="Impact band ${esc(sz)}: XL 50-100, L 20-49, M 5-19, S under 5">${esc(sz)}</span>` +
       `<span class="tag-badge ${judgement ? 'tag-warning' : 'tag-neutral'}" title="${esc(evidenceTitle(labels))}">${esc(evidenceLabel(labels))}</span></span>` +
       `<span class="df-impact" title="Impact ${f.impact ?? ''} of 100 (relative to this audit's top finding); bar colour = ${esc(SEV_LABEL[f.severity] ?? f.severity)} severity">` +
-      `<b class="n">${f.impact ?? '–'}</b><span class="ti-bar df-bar"><span style="width:${w}%;background:${SEV_BAR[f.severity] ?? SEV_BAR.low}"></span></span></span></li>`;
+      `<b class="n">${f.impact ?? '–'}</b><span class="ti-bar df-bar"><span style="width:${w}%;background:${SEV_BAR[f.severity] ?? SEV_BAR.low}"></span></span></span></div></li>`;
   }).join('')}</ol>` +
     `<div class="df-key"><span><b>Impact</b> 0-100 vs this audit's top finding; bar colour = severity</span>` +
     `<span><b>XL / L / M / S</b> impact band</span><span><b>D</b> deterministic · <b>N</b> judgement · <b>G</b> uses Search Console data</span></div>` +
@@ -481,7 +488,7 @@ function drift(d: any, ctx: SummaryCtx): string {
     `<li><span class="dot dot-${t.severity === 'info' ? 'low' : t.severity}"></span><span class="url" title="${esc(t.urlKey)}">${esc(ctx.shortPath(t.urlKey, 30))}</span><span class="dr-f">${esc(t.kind === 'modified' ? t.fields.join(', ').replace(/_/g, ' ') : t.kind === 'added' ? 'new page' : 'not reached')}</span></li>`).join('');
   return `${j && j.to < j.from ? jump : ''}<div class="dr-rows">${rows.map(r => `<div class="dr-row"><span class="dot ${r.dot}"></span><span>${r.k}</span><b class="n">${fmt(r.v)}</b></div>`).join('')}</div>` +
     (top ? `<div class="dr-top-h">Most severe of <span class="n">${fmt(dr.total)}</span> changed</div><ul class="dr-top">${top}</ul>` : '<div class="sum-note">No changes between the two crawls.</div>') +
-    `<div class="sum-note">Crawls of ${esc(dayLabel(dr.baselineAt))} and ${esc(dayLabel(dr.currentAt))}. Ask Claude for the full change log.</div>`;
+    `<div class="sum-note">Crawls of ${esc(crawlLabel(dr.baselineAt, dr.currentAt))} and ${esc(crawlLabel(dr.currentAt, dr.baselineAt))}. Ask Claude for the full change log.</div>`;
 }
 
 // ── Panel 7a: ranking mix (now vs prior 28 days) ──────────────────────────────────────────────
@@ -557,7 +564,7 @@ export function aiSignalsHtml(d: any): string {
   if (fp) aio.push(`<p class="ai-line">AI Overviews appear on <span class="n">${fp.volumeSharePct}%</span> of sampled search volume (top <span class="n">${fmt(d.serpFootprint.sampleKeywords)}</span> keywords).</p>`);
   aio.push('<div class="not-measured">Mentions in AI Overviews and ChatGPT come from DataForSEO, on the AI visibility tab. Perplexity, Gemini and AI Mode: <b>not measured</b>.</div>');
 
-  return `<div class="ai-grid"><div><h4>Agent readiness</h4>${readiness}</div><div><h4>AI bots in robots.txt</h4>${botsHtml}</div><div><h4>AI Overviews</h4>${aio.join('')}</div></div>`;
+  return `<div class="ai-grid"><div><h3>Agent readiness</h3>${readiness}</div><div><h3>AI bots in robots.txt</h3>${botsHtml}</div><div><h3>AI Overviews</h3>${aio.join('')}</div></div>`;
 }
 
 // ── Panel 9: data coverage footer ─────────────────────────────────────────────────────────────
