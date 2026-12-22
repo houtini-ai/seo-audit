@@ -25,6 +25,7 @@ import { PROBE_CHECKS } from './checks-probes.js';
 import { RENDER_CHECKS } from './checks-render.js';
 import { HYGIENE_CHECKS } from './checks-hygiene.js';
 import { urlKey, hostFormForProperty } from '../core/url-key.js';
+import { aiByPage } from '../core/gscSurfaces.js';
 import { generateJsonLd, suggestRedirect, suggestInternalLinks } from '../generators/index.js';
 import { SITE_PROBE_SOURCE, HOST_FAIL } from '../core/siteProbes.js';
 import { isAffiliateRedirect } from '../core/affiliate.js';
@@ -740,16 +741,28 @@ export const CHECKS: CheckDef[] = [
     // High-confidence floor: ≥500 impressions/28d. A title/meta rewrite (HIGH, ~3h) is only
     // worth flagging where the snippet earns enough visibility for a CTR lift to pay back — a
     // 100-impression page at 1% vs 3% expected is a 2-clicks gap, not a HIGH issue.
-    run: (c) => c.gscMaxDate ? rows(c, `SELECT page_key urlKey, SUM(position*impressions)*1.0/NULLIF(SUM(impressions),0) position, SUM(clicks) clicks, SUM(impressions) impressions FROM ${PT(c, 28)} WHERE page_key IS NOT NULL AND ${win(c.gscMaxDate)} GROUP BY page_key HAVING SUM(position*impressions)*1.0/NULLIF(SUM(impressions),0) <= 10 AND SUM(impressions) >= 500`)
-      .map(r => { const ctr = r.clicks / r.impressions; const exp = expectedCtr(r.position); return { urlKey: r.urlKey, ctr, exp, position: r.position, impressions: r.impressions }; })
+    run: (c) => { let ai: ReturnType<typeof aiByPage> | undefined; return c.gscMaxDate ? rows(c, `SELECT page_key urlKey, SUM(position*impressions)*1.0/NULLIF(SUM(impressions),0) position, SUM(clicks) clicks, SUM(impressions) impressions FROM ${PT(c, 28)} WHERE page_key IS NOT NULL AND ${win(c.gscMaxDate)} GROUP BY page_key HAVING SUM(position*impressions)*1.0/NULLIF(SUM(impressions),0) <= 10 AND SUM(impressions) >= 500`)
+      .map(r => { const ctr = r.clicks / r.impressions; const exp = expectedCtr(r.position); return { urlKey: r.urlKey, ctr, exp, position: r.position, impressions: r.impressions, clicks: r.clicks }; })
       .filter(x => x.ctr < x.exp * 0.5)
-      .map(x => {
+      .map((x, _i, all) => {
+        if (ai === undefined) ai = all.length ? aiByPage(c.db, c.gscMaxDate!, 28) : null;
         const ev: Record<string, unknown> = { position: Math.round(x.position * 10) / 10, ctr: Math.round(x.ctr * 1000) / 10 + '%', expectedCtr: Math.round(x.exp * 1000) / 10 + '%', impressions: x.impressions };
+        // Google's AI features show a page without sending many clicks. Say how much of this gap they are,
+        // so a page that loses its clicks there isn't handed a title rewrite as the whole answer.
+        const g = ai?.get(x.urlKey);
+        if (g && g.webImpressions > 0) {
+          const pct1 = (n: number, d: number): string => `${Math.round(n / d * 1000) / 10}%`;
+          const share = g.impressions / g.webImpressions, rest = g.webImpressions - g.impressions;
+          ev.shareShownInGoogleAi = `${Math.round(share * 100)}%`;
+          if (g.impressions) ev.ctrInGoogleAi = pct1(g.clicks, g.impressions);
+          if (rest > 0) ev.ctrOutsideGoogleAi = pct1(g.webClicks - g.clicks, rest);
+          if (share >= 0.4) ev.note = "a large share of this page's impressions are in Google's AI features, which send few clicks: judge the title and description on the click-through rate outside them";
+        }
         // Extreme case: near-zero CTR at a strong position isn't a title problem — a SERP feature
         // (image/video/AI overview) or navigational intent is taking the clicks. Different fix.
-        if (x.position <= 5 && x.ctr < x.exp * 0.15) ev.note = 'near-zero CTR for the position — likely a SERP feature or navigational intent taking the clicks; check the live SERP before rewriting the title/meta';
+        if (!ev.note && x.position <= 5 && x.ctr < x.exp * 0.15) ev.note = 'near-zero CTR for the position — likely a SERP feature or navigational intent taking the clicks; check the live SERP before rewriting the title/meta';
         return { urlKey: x.urlKey, evidence: ev };
-      }) : [],
+      }) : []; },
   },
   // ── Period-over-period (GSC history by date) — the trend questions SEOs live in ──
   {

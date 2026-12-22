@@ -11,6 +11,7 @@ import { GscClient } from './GscClient.js';
 import { dbPathFor } from './paths.js';
 import { PAGE_TOTALS, pageTotalsRange } from './gscPageTotals.js';
 import { urlKey, hostFormForProperty } from './url-key.js';
+import { syncSurfaces, type SurfaceSyncResult } from './gscSurfaces.js';
 import type { FetchOptions, GscApiRow } from './types.js';
 
 // Lean default: date×query×page is everything the audit + merged checks need, without
@@ -79,6 +80,8 @@ export interface SyncResult {
    * sync after the upgrade backfills the span the query rows already cover (GSC keeps 16 months).
    */
   pageTotals?: { rowsFetched: number; startDate: string; endDate: string; backfill?: boolean };
+  /** Google's AI features, Lens / image and Discover, by date and page: rows fetched, and any that failed. */
+  surfaces?: SurfaceSyncResult;
 }
 
 /** The dimensions of the page-totals request: no query, so anonymised traffic is counted (#118). */
@@ -186,6 +189,8 @@ export function storedSearchTypes(db: Database.Database): string[] {
 export interface GscSyncOptions {
   /** Test seam: free bytes on the data volume, for the storage migration's disk check. */
   freeBytes?: (dir: string) => number;
+  /** Also sync Google's AI, Lens / image and Discover data (default true). */
+  surfaces?: boolean;
 }
 
 /**
@@ -466,8 +471,11 @@ export class GscSync {
         settled = settled ? { days: settled.days + s.days, derivedDays: settled.derivedDays + s.derivedDays, recordedDays: settled.recordedDays + s.recordedDays } : s;
       }
       db.db.prepare(`UPDATE property_meta SET last_synced_at = datetime('now') WHERE site_url = ?`).run(siteUrl);
+      // The web data is stored: the other surfaces follow, and nothing they do can undo it.
+      const surfaces = this.opts.surfaces !== false && wantType === 'web'
+        ? await syncSurfaces(db.db, this.gsc, siteUrl, { endDate: options.endDate, retentionStart: gscRetentionStart(), hostForm, signal, update }) : undefined;
       // startDate / endDate stay the main (incremental) range; the earlier days ride in `backfill`.
-      return result(total, { ...(backfill ? { backfill: { ...backfill, rowsFetched: backfillRows } } : {}), ...(settled ? { settled } : {}), ...ptResult });
+      return result(total, { ...(surfaces ? { surfaces } : {}), ...(backfill ? { backfill: { ...backfill, rowsFetched: backfillRows } } : {}), ...(settled ? { settled } : {}), ...ptResult });
     } finally {
       db.close();
     }

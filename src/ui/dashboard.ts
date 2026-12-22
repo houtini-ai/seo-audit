@@ -18,7 +18,7 @@ import { renderSummary, aiSignalsHtml, repaintAges, type SummaryCtx } from './su
 import { renderFieldCwv } from './cwv.js';
 import { buildDomainPicker, showDomainsView, showWatchedDomain, setupOverviewTabs, setupActions, repaintDomainViews, type WebBoot } from './shell.js';
 import { clickCta, askChip, askText, askButton, askClaudePrompt, promptTarget, actionTo, actionPhrase, setCtaContext, getCtaMode } from './askClaude.js';
-import { diagnosePrompt, lostLinksPrompt } from '../core/prompts.js';
+import { diagnosePrompt, lostLinksPrompt, aiPagePrompt } from '../core/prompts.js';
 
 // Local view types (avoid importing core, which pulls node-only deps into the bundle).
 interface Totals { clicks: number; impressions: number; ctr: number; position: number }
@@ -204,7 +204,7 @@ function evidenceSummary(ev: Record<string, unknown>): string {
 
 // Human labels for the evidence keys our checks emit (the rest fall back to a camelCase splitter).
 const FI_LABEL: Record<string, string> = {
-  competingUrls: 'Competing URLs', expectedCtr: 'Expected CTR', ctr: 'CTR', position: 'Position', positions: 'Position range',
+  competingUrls: 'Competing URLs', expectedCtr: 'Expected CTR', shareShownInGoogleAi: 'Share shown in Google AI', ctrInGoogleAi: 'CTR in Google AI', ctrOutsideGoogleAi: 'CTR outside Google AI', ctr: 'CTR', position: 'Position', positions: 'Position range',
   inboundInContentLinks: 'Inbound in-content links', linkingPages: 'Linking pages', impressionsChange: 'Impressions change',
   previousImpressions: 'Prev impressions', currentImpressions: 'Current impressions', previousClicks: 'Prev clicks',
   currentClicks: 'Current clicks', previousPosition: 'Prev position', currentPosition: 'Current position',
@@ -585,6 +585,7 @@ function applyMode(data: DashboardData): void {
   // The free AI signals are in the payload, so the AI visibility tab has them in every mode.
   const sig = document.getElementById('aiSignals');
   if (sig) sig.innerHTML = aiSignalsHtml(data);
+  renderAiSearch(data);
   // In chat, a click on a keyword bar runs paid lookups: say so where the click is offered.
   const cost = document.getElementById('kwCostHint');
   if (cost) cost.textContent = __embedded && data.apiKeys?.dataforseo ? ' (paid DataForSEO lookups, cached 20 days)' : '';
@@ -1439,7 +1440,7 @@ function markWindow(): void {
 }
 
 /** Tabs whose data is monthly DataForSEO history, not a Search Console window. */
-const MONTHLY_TABS = new Set(['market', 'ai']);
+const MONTHLY_TABS = new Set(['market']);
 
 /** The window control shows on the tabs it drives; on the Summary a fixed label says what it uses;
  * the Market and AI visibility tabs (monthly DataForSEO data) show neither. */
@@ -1626,6 +1627,60 @@ function upsellCard(o: { title: string; lead: string; provider: keyof typeof AFF
   </div>`;
 }
 
+/** A figure with a line saying what it means. */
+const noteTile = (label: string, value: string, note: string): string =>
+  `<div class="note-tile"><div class="nt-k">${esc(label)}</div><div class="nt-v">${esc(value)}</div><div class="nt-n">${esc(note)}</div></div>`;
+
+/** AI visibility, first card: Google's own count of AI Overview / AI Mode, Lens and Discover traffic. */
+function renderAiSearch(data: DashboardData): void {
+  const tiles = document.getElementById('aiSearchTiles'), hint = document.getElementById('aiSearchHint'), pagesEl = document.getElementById('aiSearchPages'), chart = document.getElementById('aiSearchChart');
+  if (!tiles || !hint || !pagesEl || !chart) return;
+  const a = data.aiSearch;
+  if (!a) {
+    hint.textContent = 'How often Google shows this site in AI Overviews and AI Mode, and the clicks that follow. Free, from your own Search Console.';
+    tiles.innerHTML = `<div class="empty-state">Not synced yet. ${clickCta('sync', 'to collect it')}</div>`; pagesEl.innerHTML = ''; chart.hidden = true;
+    return;
+  }
+  const pc = (n: number, d: number, dp = 0): string => (d > 0 ? `${(n / d * 100).toFixed(dp)}%` : '–');
+  const chg = (now: number, prev: number | null): string => (prev == null || prev < 10 ? '' : `${now >= prev ? '+' : ''}${Math.round((now - prev) / prev * 100)}% on the ${a.days} days before`);
+  const w = a.surfaces.ai_web, web = a.web;
+  hint.textContent = `${a.from} to ${a.to}. AI Overviews and AI Mode are already counted inside your web search totals, not on top of them. Google gives no searches and no position for them.`;
+  const tile = noteTile;
+  const join = (...x: string[]): string => x.filter(Boolean).join('. ');
+  tiles.innerHTML = `<div class="metrics link-quality">` +
+    tile('Clicks from AI features', fmt(w.clicks), join(web ? `${pc(w.clicks, web.clicks)} of all web clicks` : '', chg(w.clicks, w.prevClicks))) +
+    tile('Impressions in AI features', fmt(w.impressions), join(web ? `${pc(w.impressions, web.impressions)} of all web impressions` : '', chg(w.impressions, w.prevImpressions))) +
+    tile('Click-through rate in AI', pc(w.clicks, w.impressions, 1), web ? `${pc(web.clicks - w.clicks, web.impressions - w.impressions, 1)} in the rest of web search` : 'Clicks divided by impressions') +
+    tile('Discover clicks', fmt(a.surfaces.discover.clicks), join(`${fmt(a.surfaces.discover.impressions)} impressions`, chg(a.surfaces.discover.clicks, a.surfaces.discover.prevClicks))) +
+    tile('Lens and image-search clicks', fmt(a.surfaces.visual.clicks), join(`${fmt(a.surfaces.visual.impressions)} impressions`, chg(a.surfaces.visual.clicks, a.surfaces.visual.prevClicks))) +
+    tile('AI answers inside Discover and Lens', fmt(a.surfaces.ai_discover.clicks + a.surfaces.ai_visual.clicks), `${fmt(a.surfaces.ai_discover.impressions + a.surfaces.ai_visual.impressions)} impressions`) + `</div>`;
+  chart.hidden = !a.daily.length;
+  if (a.daily.length) {
+    const col = palette(), axis = axisDefaults(col);
+    wrap('aiSearchChart').setOption({
+      ...ARIA,
+      grid: { left: 48, right: 16, top: 28, bottom: 28 },
+      legend: { top: 0, textStyle: { color: col.text, fontSize: 12 } },
+      tooltip: { ...tooltipDefaults(col), axisPointer: { type: 'shadow' } },
+      xAxis: { type: 'category', data: a.daily.map(d => d.date), ...axis },
+      yAxis: { type: 'value', name: 'Clicks a day', ...axis },
+      series: [
+        { name: 'From AI features', type: 'bar', stack: 'c', data: a.daily.map(d => d.ai), itemStyle: { color: col.green } },
+        { name: 'Rest of web search', type: 'bar', stack: 'c', data: a.daily.map(d => d.other), itemStyle: { color: col.muted, opacity: 0.45 } },
+      ],
+    });
+  }
+  const p = promptTarget(data.siteUrl);
+  pagesEl.innerHTML = a.pages.length ? `<h4>Pages Google's AI features show most</h4><div class="findings-table"><table><thead><tr><th>Page</th><th class="num">AI impressions</th><th class="num">Change</th><th class="num" title="Share of the page's web impressions that were in AI features">Share in AI</th><th class="num">AI clicks</th><th class="num">CTR in AI</th><th class="num">CTR elsewhere</th><th></th></tr></thead><tbody>${
+    a.pages.slice(0, 25).map(x => {
+      const share = x.webImpressions ? pc(Math.min(x.aiImpressions, x.webImpressions), x.webImpressions) : '–';
+      const out = x.webImpressions != null && x.webClicks != null && x.webImpressions > x.aiImpressions ? pc(Math.max(0, x.webClicks - x.aiClicks), x.webImpressions - x.aiImpressions, 1) : '–';
+      const ch = x.prevAiImpressions != null && x.prevAiImpressions >= 50 ? `${x.aiImpressions >= x.prevAiImpressions ? '+' : ''}${Math.round((x.aiImpressions - x.prevAiImpressions) / x.prevAiImpressions * 100)}%` : '–';
+      let path = x.url; try { path = new URL(x.url).pathname; } catch { /* keep the URL */ }
+      return `<tr><td class="url"><a href="${esc(x.url)}" target="_blank" rel="noopener">${esc(path)}</a></td><td class="num">${fmt(x.aiImpressions)}</td><td class="num">${ch}</td><td class="num">${share}</td><td class="num">${fmt(x.aiClicks)}</td><td class="num">${pc(x.aiClicks, x.aiImpressions, 1)}</td><td class="num">${out}</td><td>${askButton(aiPagePrompt(p, { url: x.url, aiImpressions: x.aiImpressions, aiClicks: x.aiClicks, aiShare: share, ctrOutside: out }), 'Ask Claude')}</td></tr>`;
+    }).join('')}</tbody></table></div>` : '<p class="muted">Google showed no pages from this site in its AI features in this window.</p>';
+}
+
 // Links tab, top half (#47): OUR backlink profile from pull_backlinks. Every number is a stored
 // row; a section whose table was never filled says "not collected" rather than showing zero.
 function renderBacklinkProfile(data: DashboardData): void {
@@ -1691,7 +1746,7 @@ function renderBacklinkProfile(data: DashboardData): void {
         ['Worth having', rd.quality.good, 'Ranked, follow, spam score under 30'],
         ['Nofollow only', rd.quality.nofollowOnly, 'Every link from the domain is nofollow'],
         ['High spam score', rd.quality.highSpam, 'DataForSEO spam score 30 or more'],
-      ].map(([k, n, why]) => `<div class="metric" title="${esc(String(why))}"><div class="k">${esc(String(k))}</div><div class="v">${fmtNum(Number(n))}</div><div class="hint">${sharePct(Number(n), rd.live)} of live domains. ${esc(String(why))}.</div></div>`).join('') + `</div>` +
+      ].map(([k, n, why]) => noteTile(String(k), fmtNum(Number(n)), `${sharePct(Number(n), rd.live)} of live domains. ${why}.`)).join('') + `</div>` +
       linkList(`Gained in the 90 days before the pull (${fmtNum(rd.gainedCount)})`, rd.gained, 'First seen', d => d.firstSeen, 'No new referring domains in that window.') +
       linkList(`Lost (${fmtNum(rd.lost)})`, rd.lostList, 'Lost', d => d.lostDate, 'No lost referring domains recorded.') +
       (rd.lostList.length ? `<div class="ask-row">${askButton(lostLinksPrompt(promptTarget(data.siteUrl), rd.lostList), 'Ask Claude to review the lost links')}</div>` : '') +

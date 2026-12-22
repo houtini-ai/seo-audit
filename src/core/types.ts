@@ -23,6 +23,8 @@ export interface FetchOptions {
   rowLimit?: number;
   dataState?: string;
   searchType?: string;
+  /** 'generativeAi' = only results from Google's AI features (no query dimension, no position). */
+  scope?: 'generativeAi';
   fullResync?: boolean; // ignore the incremental resume point and re-pull the whole window
 }
 

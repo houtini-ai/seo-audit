@@ -28,6 +28,7 @@ import {
   type MonthlyClicks, type YearOnYear, type SummaryEvent, type DriftSummary, type CategoryRow, type AiOverviewSummary, type PageMovers, type Coverage,
   type GscShape, type ClickWindows,
 } from './summaryData.js';
+import { buildAiSearch, type AiSearch } from './gscSurfaces.js';
 import { monthlyFromHistory, type HistoryRow, type MonthRow } from './backlinkProfile.js';
 import { cwvFieldPayload, type CwvField } from './CruxSync.js';
 
@@ -180,6 +181,8 @@ export interface DashboardData {
   // Backlink profile (#47) — our OWN links, from pull_backlinks. Every number traces to a stored row;
   // a section that was never collected is null (the panel says "not collected"), never zero.
   backlinkProfile?: BacklinkProfile | null;
+  /** Google's AI features, Lens / image and Discover, from Search Console; null = never synced. */
+  aiSearch?: AiSearch | null;
   // Site Health Score (the headline every paid tool has): % of crawled internal pages with no
   // error-class (critical/high) finding. Honest + defensible; banded Weak/Fair/Good/Excellent.
   healthScore?: { score: number; band: string; errorPages: number; totalPages: number; definition: string } | null;
@@ -252,7 +255,7 @@ interface Totals { clicks: number; impressions: number; position: number }
 // 31: auditDeltas[].excluded and findings.byCategory[].regrouped (regrouped checks left out of the counts).
 // 32: segmentsLastDate + breakdownWindowStart (the device / country panels' empty state, the coverage chip).
 // 33: page/site totals read GSC page totals (date × page, #118); pageTotalsSource names the source.
-const PAYLOAD_VERSION = '34'; // 34: link quality, gained and lost domain lists
+const PAYLOAD_VERSION = '35'; // 35: aiSearch. 34: link quality, gained and lost domain lists
 
 /** Build the dashboard payload for a property from its synced GSC history. */
 /** The Search Console window lengths the dashboard offers; 28 is the default and the only one cached. */
@@ -282,7 +285,7 @@ export function getDashboardData(dataDir: string, siteUrl: string, opts: { days?
     // Lazy, one-time health backfill for past audit runs (a no-op probe once every run is visited).
     backfillAuditHealth(db.db);
     const ver = db.db.prepare(
-      `SELECT (SELECT MAX(date)||':'||COALESCE(MAX(rowid),0) FROM search_analytics)||':'||(SELECT COALESCE(MAX(rowid),0) FROM search_analytics_segments)||':'||(SELECT COALESCE(MAX(date),'')||':'||COALESCE(MAX(rowid),0) FROM gsc_page_totals) sa,
+      `SELECT (SELECT MAX(date)||':'||COALESCE(MAX(rowid),0) FROM search_analytics)||':'||(SELECT COALESCE(MAX(rowid),0) FROM search_analytics_segments)||':'||(SELECT COALESCE(MAX(date),'')||':'||COALESCE(MAX(rowid),0) FROM gsc_page_totals)||':'||(SELECT COALESCE(MAX(date),'')||':'||COUNT(*) FROM gsc_surface_totals WHERE surface='ai_web') sa,
               (SELECT run_id FROM audit_runs ORDER BY started_at DESC LIMIT 1)||':'||(SELECT COUNT(*)||':'||COALESCE(MAX(finished_at),'')||':'||COUNT(health_basis) FROM audit_runs) run,
               (SELECT COALESCE(MAX(rowid),0) FROM pages) pg,
               (SELECT COALESCE(MAX(checked_at),'') FROM agent_readiness) ar,
@@ -1032,12 +1035,14 @@ export function getDashboardData(dataDir: string, siteUrl: string, opts: { days?
     } catch { /* no page_backlinks / no crawl */ }
 
     const backlinkProfile = buildBacklinkProfile(db.db, siteUrl);
+    const aiSearch = buildAiSearch(db.db, maxDate, days);
 
     const payload: DashboardData = {
       siteUrl,
       linkProspects,
       trappedAuthority,
       backlinkProfile,
+      aiSearch,
       dateRange: { current: `last ${days}d to ${maxDate}`, prior: `prior ${days}d`, maxDate, rawMaxDate: fresh.rawMax ?? maxDate, trimmedDays: fresh.trimmedDays, days,
         minDate: (db.db.prepare('SELECT MIN(date) d FROM search_analytics').get() as { d: string | null }).d },
       equityScatter,
