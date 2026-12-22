@@ -6,7 +6,7 @@
 import { pageRowsFor } from '../core/gscPageTotals.js';
 import { randomUUID } from 'node:crypto';
 import { AuditDatabase, type Severity } from '../core/AuditDatabase.js';
-import { dbPathFor } from '../core/paths.js';
+import { requireStoredProperty, assertNoLiveCrawl, assertHasData } from '../core/auditGuard.js';
 import { finalizeLinkGraph } from '../core/linkGraph.js';
 import { gscFreshness } from '../core/gscFreshness.js';
 import { brandToken } from '../core/url-key.js';
@@ -155,9 +155,12 @@ function effortScale(fixType: CheckDef['fixType'], n: number): number {
 
 export function runAudit(dataDir: string, siteUrl: string, opts: AuditOptions = {}): AuditResult {
   const t0 = Date.now();
-  const db = new AuditDatabase(dbPathFor(dataDir, siteUrl));
+  const dbFile = requireStoredProperty(dataDir, siteUrl);
+  assertNoLiveCrawl(dataDir, siteUrl);
+  const db = new AuditDatabase(dbFile);
   let startedRunId: string | null = null; // set once the audit_runs row exists, cleared on completion
   try {
+    assertHasData(db.db, siteUrl);
     // Finalised GSC date (trailing partial days trimmed) — keeps the audit's 28d windows and the
     // per-page traffic map consistent with the dashboard, and free of unfinalised-data distortion.
     const maxDate = gscFreshness(db.db).effectiveMax;
@@ -397,7 +400,7 @@ export function runAudit(dataDir: string, siteUrl: string, opts: AuditOptions = 
 export function runSingleCheck(dataDir: string, siteUrl: string, checkId: string, limit = 100, offset = 0): { check: string; findings: any[]; total: number; notCollected?: string } {
   const chk = CHECKS.find(c => c.id === checkId);
   if (!chk) throw new Error(`Unknown check: ${checkId}. See list_checks.`);
-  const db = new AuditDatabase(dbPathFor(dataDir, siteUrl));
+  const db = new AuditDatabase(requireStoredProperty(dataDir, siteUrl));
   try {
     const maxDate = gscFreshness(db.db).effectiveMax;
     const ctx = { db: db.db, gscMaxDate: maxDate, brand: brandToken(siteUrl), siteUrl };

@@ -3,6 +3,7 @@
  *  SPDX-License-Identifier: LicenseRef-Houtini-SUL-1.0
  */
 
+import { existsSync } from 'node:fs';
 import type Database from 'better-sqlite3';
 import { pageRowsFor } from './gscPageTotals.js';
 import { AuditDatabase } from './AuditDatabase.js';
@@ -260,7 +261,9 @@ export function getDashboardData(dataDir: string, siteUrl: string, opts: { days?
   const days = (WINDOW_DAYS as readonly number[]).includes(Number(opts.days)) ? Number(opts.days) : 28;
   const cacheable = days === 28;
   const W1 = `-${days} days`, W2 = `-${days * 2} days`;
-  const db = new AuditDatabase(dbPathFor(dataDir, siteUrl));
+  const dbFile = dbPathFor(dataDir, siteUrl);
+  if (!existsSync(dbFile)) return { siteUrl, empty: true }; // opening it would create an empty database for a mistyped name
+  const db = new AuditDatabase(dbFile);
   try {
     // Cache: the payload is ~20 GROUP-BY scans over search_analytics (~6s at 1.8M rows) but only
     // changes on sync/audit. Probe a cheap data-version; serve the cached JSON on a hit.

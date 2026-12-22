@@ -142,6 +142,10 @@
 @media (max-width: 1100px) {
   .pf-root .page-header { flex-direction: column; }
 }
+@media (max-width: 600px) {
+  .pf-root .tabs-row { flex-wrap: wrap; }
+  .pf-root .tabs { max-width: 100%; overflow-x: auto; }
+}
 
 /* Design pass: tab counts, a totals line, one-click fixes on needs-attention reasons, primary submit. */
 .pf-root .tab .tab-n { font-family: var(--font-mono); font-size: 11px; color: var(--text-muted); margin-left: 4px; }

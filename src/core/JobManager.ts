@@ -739,6 +739,22 @@ export class JobManager {
     }
   }
 
+  /**
+   * Whether cancel(id) can do anything from this process: it runs the job, the job is still queued,
+   * or a job runner owns it (stored arguments). A job another MCP or dashboard process runs has none
+   * of these, so only that process can stop it.
+   */
+  canCancel(id: string): boolean {
+    if (this.controllers.has(id)) return true;
+    if (!this.db) return false;
+    try {
+      return !!this.db.prepare(`SELECT 1 FROM jobs WHERE id = ? AND (state = 'queued' OR (state = 'running' AND args IS NOT NULL))`).get(id);
+    } catch (err) {
+      this.warn(`reading the job registry failed (${errText(err)}).`);
+      return false;
+    }
+  }
+
   /** Close the registry file (tests, shutdown). Later writes are skipped; memory keeps working. */
   close(): void {
     try { this.db?.close(); } catch { /* already closed */ }

@@ -56,6 +56,7 @@ import { suggestPages } from './audit/opportunities.js';
 import { computeTopicGaps, type GapKeywordRow } from './audit/topicGaps.js';
 import { AuditDatabase } from './core/AuditDatabase.js';
 import { setupStatus, setupStatusLine, setupStatusText } from './core/setupStatus.js';
+import { requireStoredProperty } from './core/auditGuard.js';
 import { dbPathFor, sanitizeProperty, jobScopeFor, CONFIG_PATH, DEFAULT_DATA_DIR, resolveDataDir } from './core/paths.js';
 import { npxInContainerWarning } from './core/startupHints.js';
 import { fmtDuration, crawlNotes } from './core/crawlProgress.js';
@@ -481,7 +482,7 @@ export function createServer(): { server: McpServer; run: () => Promise<void> } 
       inputSchema: { siteUrl: z.string(), minMembers: z.number().int().min(2).max(100).optional() },
     },
     async ({ siteUrl, minMembers }) => {
-      const db = new AuditDatabase(dbPathFor(dataDir(), siteUrl));
+      const db = new AuditDatabase(requireStoredProperty(dataDir(), siteUrl));
       try {
         const clusters = detectTemplates(db.db, minMembers != null ? { minMembers } : {});
         const summary = clusters.slice(0, 20).map(c => `• ${c.morphology} [${c.schemaType}] — ${c.count} pages (e.g. ${c.exemplarUrl})`).join('\n');
@@ -975,7 +976,7 @@ Ask the user in chat whether to ${action} ${prune.siteUrl}, and only if they say
       inputSchema: { siteUrl: z.string(), limit: z.number().int().min(1).max(500).optional() },
     },
     async ({ siteUrl, limit }) => {
-      const adb = new AuditDatabase(dbPathFor(dataDir(), siteUrl));
+      const adb = new AuditDatabase(requireStoredProperty(dataDir(), siteUrl));
       try {
         const d = diffLatest(adb.db);
         // Cap the changes array in structuredContent to `limit` — the full diff can be tens of
@@ -1023,7 +1024,7 @@ Ask the user in chat whether to ${action} ${prune.siteUrl}, and only if they say
       },
     },
     async ({ siteUrl, findingId, check, url, redirectFormat }) => {
-      const db = new AuditDatabase(dbPathFor(dataDir(), siteUrl));
+      const db = new AuditDatabase(requireStoredProperty(dataDir(), siteUrl));
       try {
         // Resolve the finding → checkId, affected url_key, evidence.
         let checkId: string | undefined = check;
@@ -1299,7 +1300,7 @@ Ask the user in chat whether to ${action} ${prune.siteUrl}, and only if they say
       },
     },
     async ({ siteUrl, minImpressions, minScore, limit, verify }) => {
-      const db = new AuditDatabase(dbPathFor(dataDir(), siteUrl));
+      const db = new AuditDatabase(requireStoredProperty(dataDir(), siteUrl));
       let rows: ReturnType<typeof triage404s>;
       try {
         rows = triage404s(db.db, { minImpressions, minScore, limit });
@@ -1546,7 +1547,7 @@ Ask the user in chat whether to ${action} ${prune.siteUrl}, and only if they say
       inputSchema: { siteUrl: z.string(), minImpressions: z.number().int().min(1).optional(), maxProposals: z.number().int().min(1).max(200).optional() },
     },
     async ({ siteUrl, minImpressions, maxProposals }) => {
-      const db = new AuditDatabase(dbPathFor(dataDir(), siteUrl));
+      const db = new AuditDatabase(requireStoredProperty(dataDir(), siteUrl));
       try {
         const r = suggestPages(db.db, { ...(minImpressions != null ? { minImpressions } : {}), ...(maxProposals != null ? { maxProposals } : {}) });
         const top = r.proposals.slice(0, 15).map(p => `• "${p.headTerm}" — ${p.totalImpressions} impr, currently pos ${p.bestPosition}${p.intent ? `, ${p.intent}` : ''} (${p.queries.length} queries)`).join('\n');
@@ -1574,7 +1575,7 @@ Ask the user in chat whether to ${action} ${prune.siteUrl}, and only if they say
     },
     async ({ siteUrl, limit }) => {
       const n = limit ?? 10;
-      const db = new AuditDatabase(dbPathFor(dataDir(), siteUrl));
+      const db = new AuditDatabase(requireStoredProperty(dataDir(), siteUrl));
       let proposals: ReturnType<typeof suggestPages>['proposals'];
       let weak: ReturnType<typeof clusterKeywordList>['clusters'];
       let crawling: ReturnType<typeof suggestPages>['crawlInProgress'];
@@ -1705,7 +1706,7 @@ Ask the user in chat whether to ${action} ${prune.siteUrl}, and only if they say
       },
     },
     async ({ siteUrl, urlKey: rawUrl, status, id, note, remeasure, location }) => {
-      const db = new AuditDatabase(dbPathFor(dataDir(), siteUrl));
+      const db = new AuditDatabase(requireStoredProperty(dataDir(), siteUrl));
       try {
         if (id != null) {
           const row = db.db.prepare(`SELECT * FROM recon_todo WHERE id=?`).get(id) as any;
@@ -1784,7 +1785,7 @@ Ask the user in chat whether to ${action} ${prune.siteUrl}, and only if they say
       },
     },
     async ({ siteUrl, keywords, limit }) => {
-      const db = new AuditDatabase(dbPathFor(dataDir(), siteUrl));
+      const db = new AuditDatabase(requireStoredProperty(dataDir(), siteUrl));
       try {
         const fresh = gscFreshness(db.db);
         const r = clusterKeywordList(db.db, keywords, { maxDate: fresh.effectiveMax });
