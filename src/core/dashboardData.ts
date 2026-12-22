@@ -255,7 +255,7 @@ interface Totals { clicks: number; impressions: number; position: number }
 // 31: auditDeltas[].excluded and findings.byCategory[].regrouped (regrouped checks left out of the counts).
 // 32: segmentsLastDate + breakdownWindowStart (the device / country panels' empty state, the coverage chip).
 // 33: page/site totals read GSC page totals (date × page, #118); pageTotalsSource names the source.
-const PAYLOAD_VERSION = '35'; // 35: aiSearch. 34: link quality, gained and lost domain lists
+const PAYLOAD_VERSION = '36'; // 36: aiSearch. 34: link quality, gained and lost domain lists
 
 /** Build the dashboard payload for a property from its synced GSC history. */
 /** The Search Console window lengths the dashboard offers; 28 is the default and the only one cached. */
