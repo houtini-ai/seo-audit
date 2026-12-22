@@ -18,6 +18,9 @@ Each release is tagged `vX.Y.Z` on the release commit (tagging lapsed between 0.
 - **Site structure** lists the pages with no in-content links under the map, instead of stacking them on top of it.
 - **Phones.** The first column of a table stays put while the numbers scroll, a fading edge shows there is more, and chart legends no longer cover the chart.
 
+### Internal
+- **One gate for paid lookups** (`src/core/paidGate.ts`, #122). Four tools each decided for themselves whether to quote, refuse or run; they now share one rule, one wording and one spend record. DataForSEO replies are read through typed helpers (`src/core/dfsTypes.ts`).
+
 ### Fixed
 - **Accessibility.** An automated scan of every tab found 509 low-contrast texts, headings out of order and pages with no main region. It now finds none, in light or dark.
 - The period buttons no longer show on Links and Content research, which never used them.
