@@ -113,6 +113,7 @@ scripts/*
 !scripts/probe-startup-hints.mjs
 !scripts/probe-portfolio.mjs
 !scripts/probe-portfolio-tracking.mjs
+!scripts/probe-paid-gate.mjs
 !scripts/probe-ai-panel.mjs
 !scripts/probe-external.mjs
 !scripts/probe-ssrf.mjs
