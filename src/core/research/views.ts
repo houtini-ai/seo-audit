@@ -21,6 +21,13 @@ import { beatable } from './beatable.js';
 import { calendar } from './calendar.js';
 import { cited } from './cited.js';
 import { pitchable } from './pitchable.js';
+import { brandCheck } from './brandCheck.js';
+import { filterPages } from './filterPages.js';
+import { linksToAdd } from './linksToAdd.js';
+import { lostPages } from './lostPages.js';
+import { seasons } from './seasons.js';
+import { topicCover } from './topicCover.js';
+import { sitePlan } from './sitePlan.js';
 import { rivalCoverage } from './rivalCoverage.js';
 import { stories } from './stories.js';
 import { type SerpPage } from './serp.js';
@@ -358,4 +365,4 @@ const topics: View = {
   },
 };
 
-export const VIEWS: View[] = [overview, ideas, questions, serp, gap, features, domain, competitors, pages, topics, audience, compareAudiences, stories, cited, beatable, pitchable, calendar, rivalCoverage, next, facts, aipages, followups, aigaps];
+export const VIEWS: View[] = [overview, ideas, questions, serp, gap, features, domain, competitors, pages, topics, audience, compareAudiences, stories, cited, beatable, pitchable, calendar, rivalCoverage, sitePlan, linksToAdd, topicCover, seasons, lostPages, filterPages, brandCheck, next, facts, aipages, followups, aigaps];
