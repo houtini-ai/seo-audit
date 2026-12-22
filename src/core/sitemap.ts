@@ -90,6 +90,22 @@ async function fetchText(url: string, ua: string, ownHost: string, failedStatus?
 /** sitemaps.org limits, per file: 50,000 URLs (or child sitemaps in an index) and 50 MB uncompressed. */
 export const SITEMAP_MAX_ENTRIES = 50000;
 
+/** What a news sitemap holds, against Google's rules for one. */
+export interface NewsSitemap { entries: number; /** Older than two days, with an hour allowed. */ old: number; oldest: string | null; incomplete: number; missing: string[] }
+const NEWS_TAGS: [string, RegExp][] = [['publication name', /<news:name>\s*[^<\s]/i], ['language', /<news:language>\s*[^<\s]/i], ['date', /<news:publication_date>\s*[^<\s]/i], ['title', /<news:title>\s*[^<\s]/i]];
+function readNews(blocks: string[], now = Date.now()): NewsSitemap | null {
+  const l = blocks.filter(b => /<news:news[\s>]/i.test(b)); if (!l.length) return null;
+  const out: NewsSitemap = { entries: l.length, old: 0, oldest: null, incomplete: 0, missing: [] }; let first = Infinity;
+  for (const b of l) {
+    const lack = NEWS_TAGS.filter(([, re]) => !re.test(b)).map(([n]) => n); if (lack.length) { out.incomplete++; out.missing = [...new Set([...out.missing, ...lack])]; }
+    const d = /<news:publication_date>\s*([^<\s]+)/i.exec(b)?.[1] ?? '', at = Date.parse(d); if (!Number.isFinite(at)) continue;
+    // A date with no time could be any moment of that day, so it counts from the day's end.
+    if (now - (d.length === 10 ? at + 86400000 : at) > 49 * 3600000) out.old++;
+    if (at < first) { first = at; out.oldest = d; }
+  }
+  return out;
+}
+
 /** One sitemap document the crawl requested, and what came back. */
 export interface SitemapFile {
   url: string;
@@ -104,6 +120,8 @@ export interface SitemapFile {
   bytes: number | null;
   /** <loc> values that are not absolute http(s) URLs. */
   invalidLocs: number;
+  /** Null: not a news sitemap. */
+  news: NewsSitemap | null;
 }
 
 export interface SitemapResult {
@@ -186,7 +204,7 @@ export async function fetchSitemapUrls(
     const failed = { status: 0 };
     const got = await fetchText(sm, ua, ownHost, failed, signal, chromeFallback);
     fetched++;
-    const file: SitemapFile = { url: sm, source: sourceOf.get(sm) ?? 'index', outcome: 'ok', httpStatus: null, kind: null, entries: null, bytes: null, invalidLocs: 0 };
+    const file: SitemapFile = { url: sm, source: sourceOf.get(sm) ?? 'index', outcome: 'ok', httpStatus: null, kind: null, entries: null, bytes: null, invalidLocs: 0, news: null };
     if (!got) { files.push({ ...file, outcome: failed.status ? 'http-error' : 'no-response', httpStatus: failed.status || null }); continue; }
     file.httpStatus = 200;
     if (got.oversized) { oversized.push(sm); files.push({ ...file, outcome: 'oversized' }); continue; }
@@ -230,6 +248,7 @@ export async function fetchSitemapUrls(
       if (!isAbsoluteHttp(u)) { file.invalidLocs++; continue; }
       if (out.size < maxUrls) add(u, b[1].match(LASTMOD_ONE)?.[1] ?? null);
     }
+    file.news = readNews([...txt.matchAll(URL_BLOCK)].map(b => b[1]));
     // Defensive fallback for malformed sitemaps that list bare <loc>s without <url> wrappers.
     if (entries === 0) {
       for (const m of txt.matchAll(LOC)) {
