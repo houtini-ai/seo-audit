@@ -35,20 +35,21 @@
   --border-standard: #E3E7EC;
   --text-primary: #10141A;
   --text-secondary: #3A4350;
-  --text-muted: #6B7480;
-  --text-faint: #98A0AA;
+  --text-muted: #5A636E;
+  --text-faint: #626B76;
 
   /* The one accent (signal green) */
-  --accent: #0F8F66;
-  --accent-strong: #0B6E4F;
+  --accent: #0C7A57;
+  --accent-strong: #095C42;
   --accent-bg: #E2F3EC;
   --accent-on: #FFFFFF;
 
   /* --- 2. Status (state only; always with a label) --- */
-  --intent-success: #0F8F66;  --intent-success-bg: #E2F3EC;
-  --intent-danger: #C43D48;   --intent-danger-bg: #FBE9EB;
-  --intent-warning: #B7801A;  --intent-warning-bg: #F8EFDC;
-  --intent-info: #2F6FB5;     --intent-info-bg: #E6EFF9;
+  --intent-success: #0C7A57;  --intent-success-bg: #E2F3EC;
+  --intent-danger: #B8323E;   --intent-danger-bg: #FBE9EB;
+  --intent-warning: #855A0A;  --intent-warning-bg: #F8EFDC;
+  --mark-warning: #B7801A;    /* bars and dots only: 3:1 on white; text uses --intent-warning */
+  --intent-info: #2A66A8;     --intent-info-bg: #E6EFF9;
 
   /* --- 3. Chart categorical (validated, identity only) --- */
   --chart-categorical-1: #2F6FB5;
@@ -60,7 +61,7 @@
   --chart-categorical-7: #8A939E;
   --chart-categorical-8: #8A939E;
   --chart-grid: #EDF0F3;
-  --chart-axis: #6B7480;
+  --chart-axis: #5A636E;
   --chart-context: #C9CFD6;
   --chart-edge: rgba(58, 67, 80, .22);
 
@@ -80,17 +81,17 @@
   --font: "Schibsted Grotesk Variable", "Schibsted Grotesk", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   --font-display: var(--font);
   --font-mono: "JetBrains Mono Variable", "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-  --fs-axis: 11px;
-  --fs-badge: 12px;
-  --fs-table: 13px;
+  --fs-axis: 13px;
+  --fs-badge: 13px;
+  --fs-table: 14px;
   --fs-body: 14px;
   --fs-title: 18px;
-  --fs-kpi: 26px;
+  --fs-kpi: 28px;
   --fs-hero: 32px;
 
   /* Radii + motion */
   --radius: 10px;
-  --sidebar-w: 232px;
+  --sidebar-w: 264px;
   --radius-sm: 7px;
   --radius-pill: 20px;
   --ease: cubic-bezier(.2, .7, .2, 1);
@@ -160,8 +161,8 @@
   --border-standard: #262C35;
   --text-primary: #E8ECF1;
   --text-secondary: #B7BFCA;
-  --text-muted: #7D8794;
-  --text-faint: #5C6672;
+  --text-muted: #929CA9;
+  --text-faint: #8791A0;
 
   --accent: #2BD39B;
   --accent-strong: #5BE0B3;
@@ -170,6 +171,7 @@
 
   --intent-success: #2BD39B;  --intent-success-bg: #12291F;
   --intent-danger: #F0616D;   --intent-danger-bg: #2E161A;
+  --mark-warning: #E9B44C;
   --intent-warning: #E9B44C;  --intent-warning-bg: #2B2414;
   --intent-info: #5AA9F5;     --intent-info-bg: #14233A;
 
@@ -182,7 +184,7 @@
   --chart-categorical-7: #6E7885;
   --chart-categorical-8: #6E7885;
   --chart-grid: #1F242C;
-  --chart-axis: #7D8794;
+  --chart-axis: #929CA9;
   --chart-context: #3A424D;
   --chart-edge: rgba(167, 176, 188, .18);
 
@@ -193,53 +195,8 @@
   --chart-purple-fill: rgba(134, 112, 218, 0.08);
 }
 
-@media (prefers-color-scheme: dark) {
-  :root:not(.light):not([data-theme="light"]) {
-    --bg-canvas: #0F1115;
-    --bg-surface: #161A20;
-    --bg-surface-hover: #1C2129;
-    --bg-inset: #1C2129;
-    --bg-sidebar: #12151A;
-    --border-subtle: #1F242C;
-    --border-standard: #262C35;
-    --text-primary: #E8ECF1;
-    --text-secondary: #B7BFCA;
-    --text-muted: #7D8794;
-    --text-faint: #5C6672;
-
-    --accent: #2BD39B;
-    --accent-strong: #5BE0B3;
-    --accent-bg: #12291F;
-    --accent-on: #07130E;
-
-    --intent-success: #2BD39B;  --intent-success-bg: #12291F;
-    --intent-danger: #F0616D;   --intent-danger-bg: #2E161A;
-    --intent-warning: #E9B44C;  --intent-warning-bg: #2B2414;
-    --intent-info: #5AA9F5;     --intent-info-bg: #14233A;
-
-    --chart-categorical-1: #3F8AD6;
-    --chart-categorical-2: #C98422;
-    --chart-categorical-3: #16A391;
-    --chart-categorical-4: #8670DA;
-    --chart-categorical-5: #D14F88;
-    --chart-categorical-6: #7D9A3C;
-    --chart-categorical-7: #6E7885;
-    --chart-categorical-8: #6E7885;
-    --chart-grid: #1F242C;
-    --chart-axis: #7D8794;
-    --chart-context: #3A424D;
-    --chart-edge: rgba(167, 176, 188, .18);
-
-    --shadow: 0 8px 26px -8px rgba(0, 0, 0, .6);
-    --shadow-sm: 0 1px 2px rgba(0, 0, 0, .45);
-    --overlay: rgba(0, 0, 0, 0.66);
-    --chart-cyan-fill: rgba(43, 211, 155, 0.12);
-    --chart-purple-fill: rgba(134, 112, 218, 0.08);
-  }
-}
-
 /* --- Global polish --- */
-html { color-scheme: light dark; }
+html { color-scheme: light; }
 html.dark, html[data-theme="dark"] { color-scheme: dark; }
 html.light, html[data-theme="light"] { color-scheme: light; }
 

@@ -183,7 +183,7 @@ export const QUICK_WIN_MAX_POSITION = 20;
  * Null when there is something to show.
  */
 export function quickWinsEmptyReason(o: { hasGsc: boolean; plotted: number; wins: number }): string | null {
-  if (!o.hasGsc) return 'No Search Console data yet. Click Sync GSC in Actions.';
+  if (!o.hasGsc) return 'No Search Console data yet. Click Sync search data in Actions.';
   if (!o.plotted) return `No quick wins: no query reached ${QUICK_WIN_MIN_IMPRESSIONS} impressions at an average position of ${QUICK_WIN_MAX_POSITION} or better in this period.`;
   if (!o.wins) return `No quick wins: each of the ${o.plotted} ${o.plotted === 1 ? 'query' : 'queries'} at positions 1-${QUICK_WIN_MAX_POSITION} with ${QUICK_WIN_MIN_IMPRESSIONS}+ impressions is clicking at or near the expected rate for its position, or has a near-zero CTR that points to a SERP feature to check first.`;
   return null;

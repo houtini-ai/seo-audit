@@ -51,7 +51,7 @@ export function renderJobs(el: HTMLElement, fc: Findings, ctx: IssuesCtx): (chec
       `<span class="rec-count">${pages(c)}${c.clicksAtRisk ? ` · ${fmtNum(c.clicksAtRisk)} clicks` : ''}</span><span class="rec-chev" aria-hidden="true">${icons.chevron}</span></summary><div class="rec-body"></div></details>`).join('');
     return `<details class="job" data-job="${j.id}"><summary><span class="job-n">${i + 1}</span><span class="job-main"><span class="job-title">${esc(j.label)}</span><span class="job-why">${esc(j.why)}</span></span>` +
       `<span class="job-meta">${sevBadge(worst)}<span class="n">${j.checks.length} issue${j.checks.length === 1 ? '' : 's'}</span><span class="n muted">${fmtNum(j.findings)} finding${j.findings === 1 ? '' : 's'}</span></span>` +
-      `<span class="stat-track job-bar" title="Value for the effort, against the biggest job"><span style="width:${Math.max(2, (j.value / max) * 100).toFixed(0)}%"></span></span>` +
+      `<span class="stat-track job-bar b-${worst}" title="Value for the effort, against the biggest job"><span style="width:${Math.max(2, (j.value / max) * 100).toFixed(0)}%"></span></span>` +
       `<span class="rec-chev" aria-hidden="true">${icons.chevron}</span></summary><div class="job-body">${issues}</div></details>`;
   }).join('');
 

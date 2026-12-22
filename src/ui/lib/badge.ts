@@ -20,7 +20,8 @@ export const tag = (label: string, variant: BadgeVariant = 'neutral', title = ''
 const SEV_VARIANT: Record<string, BadgeVariant> = {
   crit: 'danger', high: 'warning', med: 'info', low: 'neutral', info: 'neutral',
 };
-export const sevBadge = (sev: string): string => badge(sev, SEV_VARIANT[sev] ?? 'neutral');
+const SEV_WORD: Record<string, string> = { crit: 'Critical', high: 'High', med: 'Medium', low: 'Low', info: 'Info' };
+export const sevBadge = (sev: string): string => badge(SEV_WORD[sev] ?? sev, SEV_VARIANT[sev] ?? 'neutral');
 
 const SIZE_VARIANT: Record<string, BadgeVariant> = { xl: 'danger', l: 'warning', m: 'accent', s: 'neutral' };
 export const sizeVariant = (size: string): BadgeVariant => SIZE_VARIANT[size.toLowerCase()] ?? 'neutral';
