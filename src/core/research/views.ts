@@ -49,9 +49,10 @@ export interface View {
 
 // ── Prices and calls ──
 const labs = (rows: number): number => DFS_PRICES.labsCompetitorsTask + rows * DFS_PRICES.labsCompetitorsRow;
-/** A Google results page with its AI Overview loaded and poisoned results repaired. */
+/** A Google results page with altered results repaired, and its AI Overview loaded. */
 const fullSerp = (depth: number, clicks = 0): number => DFS_PRICES.serpFirstPage + (depth / 10 - 1) * DFS_PRICES.serpExtraPage + DFS_PRICES.serpResolvePoisoned + 0.002 + clicks * 0.00015;
-export const plainSerpPrice = DFS_PRICES.serpFirstPage;
+/** Repaired, without the Overview. Never unrepaired: Google gives machines a page of made-up rankings. */
+export const plainSerpPrice = DFS_PRICES.serpFirstPage + DFS_PRICES.serpResolvePoisoned;
 export const metricsPrice = (keywords: number): number => Math.ceil(keywords / 700) * DFS_PRICES.labsCompetitorsTask + keywords * DFS_PRICES.labsCompetitorsRow;
 const LABS = '/v3/dataforseo_labs/google';
 const where = (m: Market): Record<string, unknown> => ({ location_code: m.locationCode, language_code: languageFor(m.locationCode) });
@@ -68,7 +69,7 @@ export async function getSerp(ctx: RunCtx, a: Market, keyword: string, o: { dept
   const held = o.clicks ? null : ctx.store.serp<SerpPage>(k, ctx.maxSerpAgeDays);
   if (held) return { page: held.data, at: held.fetchedAt };
   const r = await ctx.paid(o.step ?? "Reading Google's results", (dfs, opts) => dfs.call('/v3/serp/google/organic/live/advanced', [{
-    keyword, ...where(a), depth: k.depth, resolve_poisoned_results: o.complete, ...(o.complete ? { load_async_ai_overview: true } : {}), ...(o.clicks ? { people_also_ask_click_depth: o.clicks } : {}),
+    keyword, ...where(a), depth: k.depth, resolve_poisoned_results: true, ...(o.complete ? { load_async_ai_overview: true } : {}), ...(o.clicks ? { people_also_ask_click_depth: o.clicks } : {}),
   }], opts));
   const page = readSerp(r);
   ctx.store.saveSerp(k, page);

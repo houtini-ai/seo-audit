@@ -21,7 +21,7 @@ const SCHEMA = `
   );
   CREATE TABLE IF NOT EXISTS research_serp (
     keyword TEXT NOT NULL, location_code INTEGER NOT NULL, language_code TEXT NOT NULL, depth INTEGER NOT NULL,
-    complete INTEGER NOT NULL,       -- 1 = AI Overview loaded and poisoned pages repaired
+    complete INTEGER NOT NULL,       -- 1 = AI Overview loaded; altered pages are always repaired
     fetched_at TEXT NOT NULL, data TEXT NOT NULL,
     PRIMARY KEY (keyword, location_code, language_code, depth, complete)
   );
