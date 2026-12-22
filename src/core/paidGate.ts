@@ -1,0 +1,100 @@
+/*! SEO Audit Console. Copyright (c) 2024-2026 Houtini Ltd. All rights reserved, except as granted in LICENSE.
+ *  Licensed under the Houtini Single User Licence: see LICENSE, or https://github.com/houtini-ai/seo-audit
+ *  SPDX-License-Identifier: LicenseRef-Houtini-SUL-1.0
+ */
+
+import type Database from 'better-sqlite3';
+import { PortfolioStore } from './PortfolioStore.js';
+import { readSchedule } from './portfolioData.js';
+
+/**
+ * The one gate every quoted DataForSEO operation passes. It takes a quote and what the user has
+ * agreed to, and answers: ask first, refuse as over the monthly budget, or run. The chat tools and
+ * the dashboard's Research section both use it, so a paid run is never decided in two ways.
+ *
+ * Order matters: without a yes the answer is always "ask", whatever the budget says, so a quote is
+ * shown even when the budget is used up. The budget is the portfolio's monthly cap, checked against
+ * the ledger (portfolio_run), which records what each run really cost.
+ */
+
+export interface Budget { cap: number | null; spent: number }
+export interface GateInput { quoteUsd: number; confirm?: boolean; overBudget?: boolean; budget: Budget }
+export type GateDecision =
+  | { action: 'ask' }
+  | { action: 'over-budget'; cap: number; spent: number }
+  /** `budgetUsd`: the cap the run itself must keep to; null = none, or the user agreed to go over it. */
+  | { action: 'run'; budgetUsd: number | null };
+
+export function decidePaid(q: GateInput): GateDecision {
+  // A price that can't be read must never pass as free.
+  if (!Number.isFinite(q.quoteUsd) || q.quoteUsd < 0) throw new Error('No price could be worked out for this, so it was not run.');
+  if (q.confirm !== true) return { action: 'ask' };
+  const { cap, spent } = q.budget;
+  if (cap != null && !q.overBudget && spent + q.quoteUsd > cap + 1e-9) return { action: 'over-budget', cap, spent };
+  return { action: 'run', budgetUsd: q.overBudget ? null : cap };
+}
+
+export const usd = (v: number | null | undefined): string => (v == null ? '-' : `$${v < 0.1 ? v.toFixed(4) : v.toFixed(2)}`);
+export const budgetLine = (b: Budget): string => (b.cap != null ? `Budget: $${b.cap}/month, ${usd(b.spent)} spent so far this month.` : '');
+
+/** The monthly cap (null = no schedule, or it is off) and this month's recorded spend. */
+export function readBudget(dataDir: string): Budget {
+  const st = PortfolioStore.openReadonly(dataDir);
+  if (!st) return { cap: null, spent: 0 };
+  try { const s = readSchedule(st.db); return { cap: s?.enabled ? s.budgetUsd : null, spent: st.spentThisMonth() }; } finally { st.close(); }
+}
+
+type ToolReply = { content: { type: 'text'; text: string }[]; structuredContent: Record<string, unknown> };
+
+/**
+ * The gate for a chat tool: a reply to send back (the quote, or the refusal), or null with the cap
+ * to run under. `repeat` names the call to make after a yes; `cheaper` says how to spend less.
+ */
+export function gateTool(o: {
+  dataDir: string; quoteMd: string; quote: { usd: number }; confirm?: boolean; overBudget?: boolean;
+  repeat: string; cheaper: string; structured?: Record<string, unknown>;
+}): { reply: ToolReply } | { reply: null; budgetUsd: number | null } {
+  const budget = readBudget(o.dataDir);
+  const d = decidePaid({ quoteUsd: o.quote.usd, confirm: o.confirm, overBudget: o.overBudget, budget });
+  if (d.action === 'run') return { reply: null, budgetUsd: d.budgetUsd };
+  const line = budgetLine(budget);
+  const head = `${o.quoteMd}${line ? `\n${line}` : ''}`;
+  const quote = { ...o.quote, ...o.structured };
+  if (d.action === 'ask') {
+    return { reply: { content: [{ type: 'text', text: `${head}\n\nNothing has been spent. Ask the user to confirm, then call ${o.repeat} again with confirm:true.` }], structuredContent: { quote, confirmed: false } } };
+  }
+  return { reply: {
+    content: [{ type: 'text', text: `${head}\n\nNot started: ${usd(d.spent)} spent + ${usd(o.quote.usd)} would exceed the $${d.cap} monthly budget. ${o.cheaper}, or pass overBudget:true only if the user explicitly agrees.` }],
+    structuredContent: { quote, confirmed: false, overBudget: true },
+  } };
+}
+
+
+/**
+ * Run a paid operation with its ledger row: opened before the first call, closed with what was
+ * really spent, also when it fails. `spend` is how the operation reports each paid response as it
+ * arrives, so money spent before a failure is still recorded.
+ */
+export async function withLedger<T>(
+  db: Database.Database, o: { tier: string; quotedUsd: number; note: string },
+  run: (spend: (cost: number, cached: boolean) => void) => Promise<T>,
+): Promise<{ value: T; spentUsd: number; cacheHits: number }> {
+  const id = db.prepare(`INSERT INTO portfolio_run (started_at, tier, trigger, quoted_usd, status) VALUES (?, ?, 'manual', ?, 'running')`)
+    .run(new Date().toISOString(), o.tier, o.quotedUsd).lastInsertRowid;
+  let spent = 0, calls = 0, hits = 0;
+  const close = (status: string, note: string): void => {
+    db.prepare(`UPDATE portfolio_run SET finished_at = ?, status = ?, spent_usd = ?, calls = ?, cache_hits = ?, note = ? WHERE id = ?`)
+      .run(new Date().toISOString(), status, spent, calls, hits, note, id);
+  };
+  try {
+    const value = await run((cost, cached) => {
+      calls++; if (cached) hits++; else spent += cost || 0;
+      db.prepare('UPDATE portfolio_run SET spent_usd = ?, calls = ?, cache_hits = ? WHERE id = ?').run(spent, calls, hits, id);
+    });
+    close('completed', o.note);
+    return { value, spentUsd: spent, cacheHits: hits };
+  } catch (e) {
+    close('failed', `${o.note}: ${(e instanceof Error ? e.message : String(e)).slice(0, 300)}`);
+    throw e;
+  }
+}

@@ -100,6 +100,8 @@ import { selectEvidenceColumns } from './core/evidenceColumns.js';
 import { versionInfo, versionLine } from './core/versionInfo.js';
 import { quotePortfolioRefresh } from './core/PortfolioRefresh.js';
 import { getPortfolioData, getDomainOverview, readSchedule } from './core/portfolioData.js';
+import { gateTool, usd } from './core/paidGate.js';
+import { firstResult, itemsOf, resultsOf, type DfsSearchVolume, type DfsSearchIntent, type DfsCompetitor, type DfsRelevantPage, type DfsRankedKeyword } from './core/dfsTypes.js';
 import { previewSchedule, saveSchedule, disableSchedule, startPortfolioScheduler } from './core/portfolioSchedule.js';
 import { quoteSuggest, runSuggest, ownedRowFor, SUGGEST_DEFAULT_LIMIT, SUGGEST_MAX_LIMIT } from './core/competitorSuggest.js';
 import {
@@ -1375,7 +1377,7 @@ Ask the user in chat whether to ${action} ${prune.siteUrl}, and only if they say
     async ({ keywords, location, languageCode }) => {
       const client = requireDfs(dfs);
       const r = await client.searchVolume(keywords, location, languageCode);
-      const items = (r.tasks[0]?.result ?? []).map((k: any) => ({
+      const items = resultsOf<DfsSearchVolume>(r).map(k => ({
         keyword: k.keyword, searchVolume: k.search_volume, cpc: k.cpc, competition: k.competition,
       }));
       return {
@@ -1821,11 +1823,11 @@ Ask the user in chat whether to ${action} ${prune.siteUrl}, and only if they say
       const client = requireDfs(dfs);
       if (siteUrl) requireStoredProperty(dataDir(), siteUrl); // before paying: a mistyped property has nowhere to save to
       const r = await client.searchIntent(keywords);
-      const items = (r.tasks[0]?.result?.[0]?.items ?? []).map((it: any) => ({
+      const items = itemsOf<DfsSearchIntent>(r).map(it => ({
         keyword: it.keyword,
         intent: it.keyword_intent?.label ?? null,
         probability: it.keyword_intent?.probability ?? null,
-        secondary: (it.secondary_keyword_intents ?? []).map((s: any) => ({ intent: s.label, probability: s.probability })),
+        secondary: (it.secondary_keyword_intents ?? []).map(s => ({ intent: s.label, probability: s.probability })),
       }));
       let persisted = 0;
       if (siteUrl) {
@@ -1855,7 +1857,7 @@ Ask the user in chat whether to ${action} ${prune.siteUrl}, and only if they say
       const client = requireDfs(dfs);
       const mobile = forMobile ?? true;
       const r = await client.lighthouse(url, mobile);
-      const res = r.tasks[0]?.result?.[0] ?? {};
+      const res = firstResult<any>(r) ?? {};
       const audits: Record<string, any> = res.audits ?? {};
       const cwv = (id: string) => ({ score: audits[id]?.score ?? null, value: audits[id]?.displayValue ?? null });
       const numeric = (id: string): number | null => audits[id]?.numericValue ?? null;
@@ -1912,9 +1914,9 @@ Ask the user in chat whether to ${action} ${prune.siteUrl}, and only if they say
       const client = requireDfs(dfs);
       const cleaned = dfsHost(target);
       const r = await client.competitorsDomain(cleaned, location, languageCode, limit ?? 20);
-      const items = (r.tasks[0]?.result?.[0]?.items ?? [])
-        .filter((it: any) => it.domain && it.domain.replace(/^www\./, '') !== cleaned) // drop the target itself
-        .map((it: any) => ({
+      const items = itemsOf<DfsCompetitor>(r)
+        .filter(it => it.domain && it.domain.replace(/^www\./, '') !== cleaned) // drop the target itself
+        .map(it => ({
         domain: it.domain,
         intersections: it.intersections ?? null,
         avgPosition: it.avg_position ?? null,
@@ -1944,7 +1946,7 @@ Ask the user in chat whether to ${action} ${prune.siteUrl}, and only if they say
     async ({ competitorUrls, excludePages, location, languageCode, limit }) => {
       const client = requireDfs(dfs);
       const r = await client.pageIntersection(competitorUrls, excludePages ?? [], location, languageCode, limit ?? 100);
-      const items = (r.tasks[0]?.result?.[0]?.items ?? [])
+      const items = itemsOf<any>(r)
         .map((it: any) => {
           const kd = it.keyword_data ?? {}; // actual shape: item.keyword_data.{keyword,keyword_info}
           return {
@@ -2006,7 +2008,7 @@ Ask the user in chat whether to ${action} ${prune.siteUrl}, and only if they say
       const windowMonths = months ?? 12;
       const dateFrom = historicalDateFrom(windowMonths);
       const r = await client.historicalRankOverview(cleaned, location, 'en', languageName, dateFrom);
-      const items: any[] = r.tasks[0]?.result?.[0]?.items ?? [];
+      const items: any[] = itemsOf<any>(r);
       const n = (v: unknown): number => Number(v) || 0;
       // Guard year/month — a malformed item would emit an "undefined-NaN" period row.
       const series = items
@@ -2076,10 +2078,10 @@ Ask the user in chat whether to ${action} ${prune.siteUrl}, and only if they say
       const client = requireDfs(dfs);
       const cleaned = dfsHost(target);
       const r = await client.relevantPages(cleaned, location, languageCode ?? 'en', limit ?? 25);
-      const items: any[] = r.tasks[0]?.result?.[0]?.items ?? [];
+      const items = itemsOf<DfsRelevantPage>(r);
       const n = (v: unknown): number => Number(v) || 0;
       const pages = items
-        .map((it: any) => {
+        .map(it => {
           const page = it.page_address ?? it.relative_url ?? null;
           if (!page) return null; // skip malformed rows
           const o = it.metrics?.organic ?? {};
@@ -2154,7 +2156,7 @@ Ask the user in chat whether to ${action} ${prune.siteUrl}, and only if they say
       if (aioOnly) clauses.push(['keyword_data.serp_info.serp_item_types', 'has', 'ai_overview']);
       const filters = clauses.length === 0 ? undefined : clauses.length === 1 ? clauses : [clauses[0], 'and', clauses[1]];
       const r = await client.rankedKeywords(dfsTarget, location, languageCode ?? 'en', limit ?? 50, order, filters as unknown[] | undefined);
-      const result = r.tasks[0]?.result?.[0] ?? {};
+      const result = firstResult<any>(r) ?? {};
       const items: any[] = result.items ?? [];
       const kws = items
         .map((it: any) => {
@@ -2224,7 +2226,7 @@ Ask the user in chat whether to ${action} ${prune.siteUrl}, and only if they say
   // The location to store beside a Labs result: the one asked for, else the one the response says it used.
   const dfsLocationLabel = (loc: string | number | undefined, r: { tasks: any[] }): string | null => {
     if (typeof loc === 'string') return loc;
-    const code = loc ?? r.tasks[0]?.result?.[0]?.location_code;
+    const code = loc ?? firstResult<{ location_code?: number }>(r)?.location_code;
     return code != null ? String(code) : null;
   };
 
@@ -2251,15 +2253,15 @@ Ask the user in chat whether to ${action} ${prune.siteUrl}, and only if they say
       // client falls back to the United States, and a UK site was charted on US volumes.
       const loc = location ?? savedDfsLocation(siteUrl);
       const r = await client.rankedKeywords(domain, loc, languageCode ?? 'en', limit ?? 1000, 'keyword_data.keyword_info.search_volume,desc');
-      const items: any[] = r.tasks[0]?.result?.[0]?.items ?? [];
-      const sample = items.map((it: any) => {
+      const items = itemsOf<DfsRankedKeyword>(r);
+      const sample = items.map(it => {
         const kd = it.keyword_data ?? {};
         const serp = it.ranked_serp_element?.serp_item ?? {};
         return {
           keyword: kd.keyword as string,
           position: Number(serp.rank_absolute) || null,
           searchVolume: kd.keyword_info?.search_volume ?? null,
-          serpFeatures: Array.isArray(kd.serp_info?.serp_item_types) ? kd.serp_info.serp_item_types as string[] : null,
+          serpFeatures: kd.serp_info?.serp_item_types ?? null,
         };
       }).filter(s => s.keyword);
       const fp = computeSerpFootprint(domain, dfsLocationLabel(loc, r), sample);
@@ -2308,15 +2310,15 @@ Ask the user in chat whether to ${action} ${prune.siteUrl}, and only if they say
         const r = await client.rankedKeywords(domain, loc, languageCode ?? 'en', limitPerDomain ?? 1000, 'keyword_data.keyword_info.search_volume,desc');
         cost += r.cost; cachedAll = cachedAll && r.cached;
         locLabel ??= dfsLocationLabel(loc, r);
-        const items: any[] = r.tasks[0]?.result?.[0]?.items ?? [];
+        const items = itemsOf<DfsRankedKeyword>(r);
         inputs.push({
           domain,
-          keywords: items.map((it: any) => ({
+          keywords: items.map(it => ({
             keyword: it.keyword_data?.keyword as string,
             volume: it.keyword_data?.keyword_info?.search_volume ?? null,
             position: Number(it.ranked_serp_element?.serp_item?.rank_absolute) || null,
             etv: it.ranked_serp_element?.serp_item?.etv != null ? Number(it.ranked_serp_element.serp_item.etv) : null,
-          })).filter((k: any) => k.keyword),
+          })).filter(k => k.keyword),
         });
       }
       const m = computeMarketSizing(inputs, locLabel);
@@ -2380,9 +2382,9 @@ Ask the user in chat whether to ${action} ${prune.siteUrl}, and only if they say
         if (!comps.length) {
           const r = await dfs.competitorsDomain(ourHost, loc, 'en', 10);
           tally(r);
-          const items: any[] = r.tasks[0]?.result?.[0]?.items ?? [];
+          const items = itemsOf<DfsCompetitor>(r);
           comps = items
-            .map((it: any) => String(it.domain ?? '').replace(/^www\./, ''))
+            .map(it => String(it.domain ?? '').replace(/^www\./, ''))
             .filter(d => d && d !== ourHost)
             .slice(0, 2);
           derived = true;
@@ -2400,7 +2402,7 @@ Ask the user in chat whether to ${action} ${prune.siteUrl}, and only if they say
         for (const c of comps) {
           const r = await dfs.rankedKeywords(c, loc, 'en', 1000, 'ranked_serp_element.serp_item.etv,desc');
           tally(r);
-          const items: any[] = r.tasks[0]?.result?.[0]?.items ?? [];
+          const items = itemsOf<DfsRankedKeyword>(r);
           for (const it of items) {
             const kd = it.keyword_data ?? {};
             const serp = it.ranked_serp_element?.serp_item ?? {};
@@ -2489,16 +2491,6 @@ Ask the user in chat whether to ${action} ${prune.siteUrl}, and only if they say
     return `\n\nSee it in chat with get_portfolio${domain ? ` (domain: ${domain})` : ''}, or in the browser via serve_dashboard (All domains is the first entry in the domain dropdown).`;
   };
 
-  /** The portfolio's monthly cap (null = no schedule) and this month's ledger spend. Keyword checks and
-   * competitor suggestions are portfolio spend too: they are recorded in the same ledger and refused
-   * over the cap like refresh_portfolio, unless the user explicitly agrees (overBudget). */
-  const portfolioBudget = (): { cap: number | null; spent: number } => {
-    const st = PortfolioStore.openReadonly(dataDir());
-    if (!st) return { cap: null, spent: 0 };
-    try { const s = readSchedule(st.db); return { cap: s?.enabled ? s.budgetUsd : null, spent: st.spentThisMonth() }; } finally { st.close(); }
-  };
-  const usd = (v: number | null | undefined): string => (v == null ? '-' : `$${v < 0.1 ? v.toFixed(4) : v.toFixed(2)}`);
-
   const portfolioSuggest = async (domain: string | undefined, limit: number | undefined, confirm: boolean | undefined, overBudget: boolean | undefined) => {
     if (!domain) throw new Error('suggest needs domain: an owned property (e.g. example.com or sc-domain:example.com).');
     const st = new PortfolioStore(dataDir());
@@ -2507,14 +2499,13 @@ Ask the user in chat whether to ${action} ${prune.siteUrl}, and only if they say
     const n = limit ?? SUGGEST_DEFAULT_LIMIT;
     const q = quoteSuggest(n);
     const where = LOCATION_LABEL[owned.locationCode] ?? `location ${owned.locationCode}`;
-    const { cap, spent } = portfolioBudget();
-    const quoteMd = `Competitor suggestions for ${owned.domain} in ${where} (its saved DataForSEO location): one Labs competitors_domain call for the top ${n} competitors by shared keywords (${q.rows} rows incl. ${owned.domain} itself), about ${usd(q.usd)}. Cached for 20 days: asking again within that is free.`
-      + (cap != null ? `\nBudget: $${cap}/month, ${usd(spent)} spent so far this month.` : '');
-    if (!confirm) return { content: [{ type: 'text' as const, text: `${quoteMd}\n\nNothing has been spent. Ask the user to confirm, then call portfolio action "suggest" again with confirm:true.` }], structuredContent: { quote: { ...q, domain: owned.domain, locationCode: owned.locationCode }, confirmed: false } };
+    const quoteMd = `Competitor suggestions for ${owned.domain} in ${where} (its saved DataForSEO location): one Labs competitors_domain call for the top ${n} competitors by shared keywords (${q.rows} rows incl. ${owned.domain} itself), about ${usd(q.usd)}. Cached for 20 days: asking again within that is free.`;
+    const gate = gateTool({
+      dataDir: dataDir(), quoteMd, quote: q, confirm, overBudget, repeat: 'portfolio action "suggest"', cheaper: 'Ask for fewer competitors',
+      structured: { domain: owned.domain, locationCode: owned.locationCode },
+    });
+    if (gate.reply) return gate.reply;
     const client = requireDfs(dfs);
-    if (cap != null && spent + q.usd > cap && !overBudget) {
-      return { content: [{ type: 'text' as const, text: `${quoteMd}\n\nNot run: ${usd(spent)} spent + ${usd(q.usd)} would exceed the $${cap} monthly portfolio budget. Pass overBudget:true only if the user explicitly agrees.` }], structuredContent: { quote: q, confirmed: false, overBudget: true } };
-    }
     const r = await runSuggest(dataDir(), client, owned.domain, n);
     const f = (v: number | null) => (v == null ? '-' : fmtN(v));
     const rows = r.suggestions.map(s => `| ${s.rank} | ${s.domain} | ${f(s.sharedKeywords)} | ${s.avgPosition ?? '-'} | ${f(s.sharedEtv)} | ${f(s.domainKeywords)} | ${f(s.domainEtv)} | ${s.sizeVsYou == null ? '-' : `${s.sizeVsYou}x`} |`);
@@ -2638,21 +2629,14 @@ Ask the user in chat whether to ${action} ${prune.siteUrl}, and only if they say
     async ({ tier = 'all', domains, confirm, overBudget }) => {
       const q = quotePortfolioRefresh(dataDir(), tier, domains);
       if (!q.domains) return { content: [{ type: 'text' as const, text: 'Nothing to refresh: the portfolio is empty (or none of those domains is in it).' }], structuredContent: { quote: q } };
-      const st = PortfolioStore.openReadonly(dataDir());
-      let sched: ReturnType<typeof readSchedule> = null, spent = 0;
-      if (st) { try { sched = readSchedule(st.db); spent = st.spentThisMonth(); } finally { st.close(); } }
-      const cap = sched?.enabled ? sched.budgetUsd : null;
       const famLines = q.families.map(f => `| ${f.label} | ${f.calls} | $${f.usd.toFixed(3)} |`).join('\n');
-      const quoteMd = `Quote for a ${tier} refresh of ${q.domains} domain${q.domains === 1 ? '' : 's'}: ${q.calls} calls, about ${usd(q.usd)}.\n\n| Family | Calls | Estimate |\n|---|---|---|\n${famLines}\n\n${q.note}`
-        + (cap != null ? `\nBudget: ${cap}/month, ${spent.toFixed(2)} spent so far this month.` : '');
-      if (!confirm) return { content: [{ type: 'text' as const, text: `${quoteMd}\n\nNothing has been spent. Ask the user to confirm, then call refresh_portfolio again with confirm:true.` }], structuredContent: { quote: q, confirmed: false } };
+      const quoteMd = `Quote for a ${tier} refresh of ${q.domains} domain${q.domains === 1 ? '' : 's'}: ${q.calls} calls, about ${usd(q.usd)}.\n\n| Family | Calls | Estimate |\n|---|---|---|\n${famLines}\n\n${q.note}`;
+      const gate = gateTool({ dataDir: dataDir(), quoteMd, quote: q, confirm, overBudget, repeat: 'refresh_portfolio', cheaper: 'Refresh fewer domains or tier "weekly", raise the budget with schedule_portfolio_refresh' });
+      if (gate.reply) return gate.reply;
       requireDfs(dfs);
       const live = liveJobTypes(dataDir(), PORTFOLIO_JOB_SCOPE);
       if (live && (live.has('portfolio') || live.queued?.has('portfolio'))) throw new Error('A portfolio refresh is already running or queued: poll check_sync_status.');
-      if (cap != null && spent + q.usd > cap && !overBudget) {
-        return { content: [{ type: 'text' as const, text: `${quoteMd}\n\nNot started: ${usd(spent)} spent + ${usd(q.usd)} would exceed the $${cap} monthly budget. Refresh fewer domains or tier "weekly", raise the budget with schedule_portfolio_refresh, or pass overBudget:true if the user explicitly agrees.` }], structuredContent: { quote: q, confirmed: false, overBudget: true } };
-      }
-      const jobId = submitJob(jobs, 'portfolio', { tier, trigger: 'manual', domains, budgetUsd: overBudget ? null : cap }, jobDeps, PORTFOLIO_JOB_SCOPE);
+      const jobId = submitJob(jobs, 'portfolio', { tier, trigger: 'manual', domains, budgetUsd: gate.budgetUsd }, jobDeps, PORTFOLIO_JOB_SCOPE);
       return jobStarted({ jobId, status: 'running', tier, quotedUsd: q.usd }, `Portfolio ${tier} refresh started (job ${jobId}), quoted about ${usd(q.usd)}. Poll check_sync_status; then portfolio or get_portfolio shows the table.`);
     },
   );
@@ -2706,17 +2690,13 @@ Ask the user in chat whether to ${action} ${prune.siteUrl}, and only if they say
         let q;
         try { q = quoteKeywordCheck(st, { keywords, locationCode: loc?.code }, depth); } finally { st.close(); }
         if (!q.keywords) return { content: [{ type: 'text' as const, text: `Nothing to check: no tracked keywords${keywords?.length ? ' match' : ''}${loc ? ` in ${where(loc.code)}` : ''}. Add some with track_keywords action "add".` }], structuredContent: { quote: q } };
-        const { cap, spent } = portfolioBudget();
         const locLines = q.byLocation.map(l => `| ${l.label} | ${l.keywords} | ${l.domains.length ? l.domains.join(', ') : '(no portfolio domain here)'} |`).join('\n');
         const quoteMd = `Quote: ${q.keywords} keyword${q.keywords === 1 ? '' : 's'} x ${usd(q.usdPerKeyword)} = about ${usd(q.usd)} (top ${q.depth} organic results each).\n\n| Location | Keywords | Domains reported |\n|---|---|---|\n${locLines}\n\n${q.note}`
-          + (q.notTracked.length ? `\nNot tracked, so not in the quote: ${q.notTracked.join(', ')}.` : '')
-          + (cap != null ? `\nBudget: $${cap}/month, ${usd(spent)} spent so far this month.` : '');
-        if (!confirm) return { content: [{ type: 'text' as const, text: `${quoteMd}\n\nNothing has been spent. Ask the user to confirm, then call track_keywords action "check" again with confirm:true.` }], structuredContent: { quote: q, confirmed: false } };
+          + (q.notTracked.length ? `\nNot tracked, so not in the quote: ${q.notTracked.join(', ')}.` : '');
+        const gate = gateTool({ dataDir: dataDir(), quoteMd, quote: q, confirm, overBudget, repeat: 'track_keywords action "check"', cheaper: 'Check fewer keywords' });
+        if (gate.reply) return gate.reply;
         const client = requireDfs(dfs);
-        if (cap != null && spent + q.usd > cap && !overBudget) {
-          return { content: [{ type: 'text' as const, text: `${quoteMd}\n\nNot started: ${usd(spent)} spent + ${usd(q.usd)} would exceed the $${cap} monthly portfolio budget. Check fewer keywords, or pass overBudget:true only if the user explicitly agrees.` }], structuredContent: { quote: q, confirmed: false, overBudget: true } };
-        }
-        const args = { keywords, locationCode: loc?.code, depth, trigger: 'manual' as const, budgetUsd: overBudget ? null : cap };
+        const args = { keywords, locationCode: loc?.code, depth, trigger: 'manual' as const, budgetUsd: gate.budgetUsd };
         if (q.keywords <= SYNC_MAX_KEYWORDS) {
           const r = await runKeywordCheck(dataDir(), client, args, () => {}, new AbortController().signal);
           const want = new Set((keywords ?? []).map(normalizeKeyword));
@@ -2804,19 +2784,15 @@ Ask the user in chat whether to ${action} ${prune.siteUrl}, and only if they say
         const n = q.alreadyThisMonth.length;
         const doneLine = n ? `${n} prompt x engine pair${n === 1 ? ' was' : 's were'} already answered in ${q.month} and ${n === 1 ? 'is' : 'are'} left out; pass rerun:true to ask again (paid).` : '';
         if (!q.calls) return { content: [{ type: 'text' as const, text: q.prompts ? `Nothing to run for ${q.month}. ${doneLine}` : `No prompts${prompts?.length ? ' match' : ''}${loc ? ` for ${where(loc.code)}` : ''}. Add some with ai_prompt_panel action "add".` }], structuredContent: { quote: q } };
-        const { cap, spent } = portfolioBudget();
         const engineRows = q.byEngine.map(e => `| ${e.label} | ${e.model ?? '(Google AI Mode has no model choice)'} | ${e.calls} | ${usd(e.usdPerCall)} | ${usd(e.usd)} |`).join('\n');
         const quoteMd = `Quote for the ${q.month} run: ${q.prompts} prompt${q.prompts === 1 ? '' : 's'}, ${q.calls} answer${q.calls === 1 ? '' : 's'}, about ${usd(q.usd)}. Each answer is read for ${q.domains.length} portfolio domain${q.domains.length === 1 ? '' : 's'}.\n\n| Engine | Model asked | Answers | Price each (observed) | Estimate |\n|---|---|---|---|---|\n${engineRows}\n\n${q.note}`
-          + (doneLine ? `\n${doneLine}` : '') + (q.notInPanel.length ? `\nNot in the panel, so not quoted: ${q.notInPanel.join(' | ')}` : '')
-          + (cap != null ? `\nBudget: $${cap}/month, ${usd(spent)} spent so far this month.` : '');
-        if (!confirm) return { content: [{ type: 'text' as const, text: `${quoteMd}\n\nNothing has been spent. Ask the user to confirm, then call ai_prompt_panel action "run" again with confirm:true.` }], structuredContent: { quote: q, confirmed: false } };
+          + (doneLine ? `\n${doneLine}` : '') + (q.notInPanel.length ? `\nNot in the panel, so not quoted: ${q.notInPanel.join(' | ')}` : '');
+        const gate = gateTool({ dataDir: dataDir(), quoteMd, quote: q, confirm, overBudget, repeat: 'ai_prompt_panel action "run"', cheaper: 'Run fewer prompts or engines' });
+        if (gate.reply) return gate.reply;
         const client = requireDfs(dfs);
-        if (cap != null && spent + q.usd > cap && !overBudget) {
-          return { content: [{ type: 'text' as const, text: `${quoteMd}\n\nNot started: ${usd(spent)} spent + ${usd(q.usd)} would exceed the $${cap} monthly portfolio budget. Run fewer prompts or engines, or pass overBudget:true only if the user explicitly agrees.` }], structuredContent: { quote: q, confirmed: false, overBudget: true } };
-        }
         const live = liveJobTypes(dataDir(), PORTFOLIO_JOB_SCOPE);
         if (live && (live.has('ai_panel') || live.queued?.has('ai_panel'))) throw new Error('An AI prompt panel run is already running or queued: poll check_sync_status.');
-        const args = { ...sel, trigger: 'manual' as const, budgetUsd: overBudget ? null : cap };
+        const args = { ...sel, trigger: 'manual' as const, budgetUsd: gate.budgetUsd };
         if (q.calls <= AI_PANEL_SYNC_MAX_CALLS) {
           const r = await runPanel(dataDir(), client, args, () => {}, new AbortController().signal);
           const failed = r.failed.length ? `\nFailed: ${r.failed.map(f => `${AI_ENGINES[f.engine].label} on "${f.prompt}": ${f.error}`).join('; ')}` : '';
@@ -3166,7 +3142,7 @@ Ask the user in chat whether to ${action} ${prune.siteUrl}, and only if they say
         const loc = location ?? (() => { const d = new AuditDatabase(dbPathFor(dataDir(), siteUrl)); try { return d.getDfsLocation(siteUrl) ?? undefined; } finally { d.close(); } })();
         const r = await client.competitorsDomain(ownHost, loc, 'en', 10);
         deriveCost = r.cost;
-        comps = ((r.tasks[0]?.result?.[0]?.items ?? []) as any[])
+        comps = itemsOf<DfsCompetitor>(r)
           .map(it => dfsHost(String(it.domain ?? '')))
           .filter(d => d && d !== ownHost)
           .slice(0, 5);
