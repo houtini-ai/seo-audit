@@ -86,6 +86,7 @@ export function setupStatusText(s: SetupStatus): string {
     row('Majestic', s.majestic),
     row('CrUX', s.crux),
     row('Gemini', s.gemini),
+    `- **Merchant Center:** ${s.gsc.ok ? `uses the same service account. The dashboard's Merchant Center page (Research, By industry) finds the first missing step and says how to fix it. It needs: "Merchant API" turned on in the Google Cloud project; ${s.gsc.clientEmail} added in Merchant Center under Settings, Access and services; and a one-time registration there` : 'off: it needs the Search Console service account first'}. Read only.`,
     `- **Data:** ${s.properties} Search Console propert${s.properties === 1 ? 'y' : 'ies'} with local data in ${s.dataDir}${s.otherDomains ? `, plus ${s.otherDomains} other domain${s.otherDomains === 1 ? '' : 's'} (crawls or backlink lookups of sites that are not your properties)` : ''}.${s.properties ? '' : ' Run refresh_property for a property list_properties shows.'}`,
     `- **Jobs:** ${s.runner === 'external' ? 'queued for a separate seo-audit-runner process (SAC_JOB_RUNNER=external)' : 'run inside this server'}.`,
     s.gsc.ok ? '- Next: `list_properties` (free) confirms the service account can see your properties; an empty list means its email is not yet a user on them.' : '- Search Console is required for most of this tool; everything that needs it fails until it is set.',

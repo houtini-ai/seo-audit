@@ -40,10 +40,12 @@ export interface Payload {
   /** Drawn side by side: the site now, and as proposed. */
   outline?: Outline[];
   sources?: AudienceSource[];
+  /** Google needs this project registered before it answers: the page asks for the contact address. */
+  register?: { account: string };
   notes: string[];
 }
-/** Calls that can spend money: refused unless the browser proves the request came from this dashboard's own page. */
-export const PAID_CALLS: ReadonlySet<string> = new Set(['research_run', 'alert_save', 'alert_test']);
+/** Calls that can spend money, or tell someone outside something: refused unless the browser proves the request came from this dashboard's own page. */
+export const PAID_CALLS: ReadonlySet<string> = new Set(['research_run', 'alert_save', 'alert_test', 'merchant_register']);
 export const DASH_NOTE = 'A dash means not measured, never zero.';
 export const AUTHORITY_NOTE = "Site rank is DataForSEO's 0-100 measure of a site's backlinks. It is not a Google score.";
 
