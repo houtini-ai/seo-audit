@@ -20,6 +20,7 @@ import { RankTracker } from './RankTracker.js';
 import { Backlinks } from './Backlinks.js';
 import { MajesticClient } from './MajesticClient.js';
 import { WikidataClient } from './WikidataClient.js';
+import { sourcesFor } from './sources/SourceClient.js';
 import { Entities } from './Entities.js';
 import { CruxSync } from './CruxSync.js';
 import { dataForSeoCredentials, optionalSecret, cruxApiKey } from './secrets.js';
@@ -97,7 +98,7 @@ export function buildJobDeps(dataDir: string, env: NodeJS.ProcessEnv = process.e
     ? new MajesticClient(majesticKey, path.join(dataDir, 'majestic-cache.db'), Number(env.MAJESTIC_CACHE_DAYS) || 30)
     : null;
   const backlinks = dfs ? new Backlinks(dfs, dataDir, majestic) : null;
-  const entities = new Entities(new WikidataClient(path.join(dataDir, 'wikidata-cache.db')), dataDir);
+  const entities = new Entities(new WikidataClient(sourcesFor(dataDir)), dataDir);
   const cruxKey = cruxApiKey(env);
   const cruxSync = cruxKey ? new CruxSync(cruxKey, dataDir) : null;
   const refresh = new Refresh(sync, crawler, inspector, rankTracker, cruxSync);

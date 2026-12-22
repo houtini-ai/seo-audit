@@ -21,6 +21,7 @@ import { pageRowsFor } from './gscPageTotals.js';
 import type Database from 'better-sqlite3';
 import { AuditDatabase } from './AuditDatabase.js';
 import { dbPathFor } from './paths.js';
+import { sourcesFor } from './sources/SourceClient.js';
 import { urlKey, hostFormForProperty, type UrlKeyOptions } from './url-key.js';
 import { gscFreshness } from './gscFreshness.js';
 import { CruxApiError, CruxClient, type CruxFormFactor, type CruxParsed, type CruxQuery, type CruxScope } from './CruxClient.js';
@@ -147,6 +148,8 @@ export class CruxSync {
   constructor(private readonly key: string, private readonly dataDir: string, private readonly clientOpts: ConstructorParameters<typeof CruxClient>[1] = {}) {}
 
   async run(siteUrl: string, opts: CruxSyncOptions, update: (p: Record<string, unknown>) => void, signal: AbortSignal): Promise<CruxSyncResult> {
+    const sources = sourcesFor(this.dataDir);
+    if (sources.state('crux') === 'off') sources.assertOn('crux');
     const client = new CruxClient(this.key, this.clientOpts);
     const adb = new AuditDatabase(dbPathFor(this.dataDir, siteUrl));
     try {
@@ -211,6 +214,7 @@ export class CruxSync {
         }
       }
       res.calls = client.calls;
+      if (res.queried) sources.note('crux', res.ok + res.insufficientData ? new Date().toISOString() : null, res.errors[0]?.error ?? null);
       update({ phase: 'crux', done: targets.length, total: targets.length, queried: res.queried, ok: res.ok, insufficientData: res.insufficientData, errors: res.errors.length });
       return res;
     } finally {
