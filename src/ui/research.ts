@@ -1,0 +1,362 @@
+/*! SEO Audit Console. Copyright (c) 2024-2026 Houtini Ltd. All rights reserved, except as granted in LICENSE.
+ *  Licensed under the Houtini Single User Licence: see LICENSE, or https://github.com/houtini-ai/seo-audit
+ *  SPDX-License-Identifier: LicenseRef-Houtini-SUL-1.0
+ */
+
+// Research: any keyword or site, whether or not it is yours. A landing page, one form per view with its
+// price before it runs, the saved result, and keyword lists grouped with a page for each group.
+import { esc, fmtDate, fmtNum } from './lib/index.js';
+import { toast } from './lib/host-io.js';
+import { askChip, askClaudePrompt } from './askClaude.js';
+import { cellText, drawTable } from './result-table.js';
+import type { Payload, ResultTable } from '../core/research/types.js';
+import type { Field, PlanLine } from '../core/research/views.js';
+import type { ListView } from '../core/research/lists.js';
+import type { ListRow, SavedResult } from '../core/research/store.js';
+
+type Call = (name: string, args: Record<string, unknown>) => Promise<any>;
+type Input = Record<string, any>;
+interface ViewInfo { id: string; label: string; question: string; group: string; fields: Field[]; free: boolean; needsSite: boolean }
+interface Site { siteUrl: string; domain: string; locationCode: number; competitors: string[]; topics: string[] }
+interface Home { views: ViewInfo[]; countries: { code: number; label: string }[]; sites: Site[]; watched: string[]; recent: SavedResult[]; lists: (ListRow & { keywords: number; clusters: number })[]; connected: boolean; budget: { cap: number | null; spent: number } }
+interface Quote { quoteId: string; usd: number; lines: PlanLine[]; budget: Home['budget']; connected: boolean; seconds?: number }
+export interface ResearchCtx { root: HTMLElement; call: Call; downloadCsv: (name: string, rows: unknown[][]) => Promise<void>; setTitle: (t: string) => void; forSite?: string }
+
+const errText = (e: unknown): string => (e instanceof Error ? e.message : String(e));
+const usd = (v: number): string => (v === 0 ? 'nothing' : v < 0.01 ? 'less than $0.01' : `$${v.toFixed(2)}`);
+/** A quote is a ceiling, so it rounds up. */
+const upTo = (v: number): string => `$${(Math.ceil(v * 100 - 1e-9) / 100).toFixed(2)}`;
+const SITE_KEY = 'research-site';
+const wait = (ms: number): Promise<void> => new Promise(r => setTimeout(r, ms));
+
+export async function showResearch(ctx: ResearchCtx): Promise<void> {
+  const { root, setTitle } = ctx;
+  const call = async (name: string, args: Record<string, unknown> = {}): Promise<any> => (await ctx.call(name, args)).structuredContent;
+  let home: Home;
+  root.innerHTML = '<div class="state">Loading Research...</div>';
+  try { home = await call('research_home'); } catch (e) { root.innerHTML = `<div class="state error-state">${esc(errText(e))}</div>`; return; }
+  let turn = 0; // a page left behind must not draw over the one that replaced it
+  const site = (): Site | undefined => home.sites.find(s => s.siteUrl === stored) ?? undefined;
+  let stored = ctx.forSite ?? (() => { try { return localStorage.getItem(SITE_KEY) ?? ''; } catch { return ''; } })();
+  if (!home.sites.some(s => s.siteUrl === stored)) stored = home.sites.length === 1 ? home.sites[0].siteUrl : '';
+  const href = (p: Record<string, string | number>): string => `/research?${new URLSearchParams(Object.entries(p).map(([k, v]) => [k, String(v)]))}`;
+  const link = (kind: 'keyword' | 'domain', v: string): string => href({ view: kind, [kind]: v });
+
+  // ── Moving about ──
+  const go = (url: string): void => { history.pushState(null, '', url); route(); };
+  root.addEventListener('click', e => {
+    const a = (e.target as Element).closest<HTMLAnchorElement>('a[href^="/research"]');
+    if (!a || e.ctrlKey || e.metaKey || e.shiftKey || e.button) return;
+    e.preventDefault(); go(a.getAttribute('href')!);
+  });
+  window.addEventListener('popstate', () => route());
+  const nav = document.getElementById('researchNav');
+  nav?.addEventListener('click', e => {
+    const a = (e.target as Element).closest<HTMLAnchorElement>('a');
+    if (!a || e.ctrlKey || e.metaKey || e.shiftKey) return;
+    e.preventDefault(); go(a.getAttribute('href')!);
+  });
+  const drawNav = (active: string): void => {
+    if (!nav) return;
+    nav.hidden = false;
+    nav.innerHTML = [...home.views.map(v => ({ id: v.id, label: v.label, href: href({ view: v.id }) })), { id: 'lists', label: 'Saved lists', href: href({ view: 'lists' }) }]
+      .map(v => `<a class="nav-item nav-sub${v.id === active ? ' active' : ''}" href="${v.href}"${v.id === active ? ' aria-current="page"' : ''}>${esc(v.label)}</a>`).join('');
+    nav.querySelector('.active')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  };
+  const refreshHome = async (): Promise<void> => { try { home = await call('research_home'); } catch { /* the old one will do */ } };
+
+  function route(): void {
+    turn++;
+    const q = new URLSearchParams(location.search), v = home.views.find(x => x.id === q.get('view'));
+    window.scrollTo(0, 0);
+    if (q.get('list')) void openList(Number(q.get('list')));
+    else if (q.get('view') === 'lists') lists();
+    else if (v) void openView(v, q);
+    else landing();
+  }
+
+  // ── Landing ──
+  const listTable = (): string => home.lists.length
+    ? `<div class="findings-table"><table><thead><tr><th>List</th><th>Site</th><th class="num">Keywords</th><th class="num">Groups</th><th>Changed</th></tr></thead><tbody>${home.lists.map(l => `<tr><td><a class="r-link" href="${href({ list: l.id })}">${esc(l.name)}</a></td><td>${esc(l.siteUrl?.replace(/^sc-domain:/, '') ?? 'No site')}</td><td class="num">${fmtNum(l.keywords)}</td><td class="num">${l.clusters ? fmtNum(l.clusters) : '-'}</td><td>${fmtDate(l.updatedAt)}</td></tr>`).join('')}</tbody></table></div>`
+    : '<p class="muted">None yet. Tick keywords in any result and choose Save to a list.</p>';
+  function landing(): void {
+    setTitle('Research'); drawNav('');
+    const groups = [...new Set(home.views.map(v => v.group))];
+    root.innerHTML = `${home.connected ? '' : `<div class="chart-card"><h2>Connect DataForSEO to run new research</h2><div class="hint">Saved results, lists and the topic map work without it.</div>${askChip('Help me connect DataForSEO to SEO Audit Console', 'Ask Claude:')}</div>`}
+      <div class="chart-card"><h2>Look something up</h2><div class="hint">Any keyword or site, whether or not it is yours. You see the price before anything runs, and every answer is saved.</div>
+        <form class="r-quick"><input class="field-in" aria-label="A keyword or a domain" placeholder="A keyword, or a domain such as example.com" autofocus><button class="btn-primary">Look up</button></form></div>
+      ${groups.map(g => `<h2 class="r-group">${esc(g)}</h2><div class="r-cards">${[...home.views.filter(v => v.group === g).map(v => ({ href: href({ view: v.id }), label: v.label, q: v.question, free: v.free })), ...(g === 'Your plan' ? [{ href: href({ view: 'lists' }), label: 'Saved lists', q: 'What am I working on?', free: true }] : [])]
+        .map(v => `<a class="r-card" href="${v.href}"><b>${esc(v.label)}</b><span>${esc(v.q)}</span>${v.free ? '<em>Free</em>' : ''}</a>`).join('')}</div>`).join('')}
+      <div class="chart-card"><h2>Saved lists</h2>${listTable()}</div>
+      <div class="chart-card"><h2>Recent research</h2>${home.recent.length ? `<div class="findings-table"><table><thead><tr><th>Looked up</th><th>View</th><th>Date</th><th class="num">Cost</th></tr></thead><tbody>${home.recent.map(r => `<tr><td><a class="r-link" href="${href({ view: r.view, id: r.id })}">${esc(r.title)}</a></td><td>${esc(home.views.find(v => v.id === r.view)?.label ?? r.view)}</td><td>${fmtDate(r.createdAt)}</td><td class="num">$${r.costUsd.toFixed(3)}</td></tr>`).join('')}</tbody></table></div>` : '<p class="muted">Nothing yet.</p>'}</div>`;
+    root.querySelector('form')!.onsubmit = e => {
+      e.preventDefault();
+      const s = root.querySelector<HTMLInputElement>('.r-quick input')!.value.trim();
+      if (s) go(/^(https?:\/\/)?[a-z0-9-]+(\.[a-z0-9-]+)+(\/\S*)?$/i.test(s) ? link('domain', s) : link('keyword', s));
+    };
+  }
+  function lists(): void {
+    setTitle('Saved lists'); drawNav('lists');
+    root.innerHTML = `<div class="chart-card"><h2>Saved lists</h2><div class="hint">Keywords you are working on, grouped so that each group has one page to answer it.</div>${listTable()}</div>
+      <div class="chart-card"><h2>Start a list from your own keywords</h2><form class="sp-form"><div class="sp-grid"><div class="sp-field"><label for="nlName">Name</label><input class="field-in" id="nlName" required maxlength="100"></div>${siteField(false)}${countryField(site()?.locationCode ?? 2840)}
+        <div class="sp-field r-wide"><label for="nlKw">Keywords, one per line</label><textarea class="field-in" id="nlKw" rows="6" required></textarea></div></div><div class="sp-foot"><button class="btn-primary">Save list</button><span class="set-error" role="alert"></span></div></form></div>`;
+    const f = root.querySelector('form')!;
+    f.onsubmit = e => {
+      e.preventDefault();
+      const get = (id: string): string => f.querySelector<HTMLInputElement>(`#${id}`)!.value;
+      void call('research_list_add', { name: get('nlName'), siteUrl: get('rSite') || null, locationCode: Number(get('rCountry')), keywords: get('nlKw').split(/\n/).map(x => x.trim()).filter(Boolean) })
+        .then(async r => { await refreshHome(); go(href({ list: r.listId })); }).catch(err => { f.querySelector('.set-error')!.textContent = errText(err); });
+    };
+  }
+
+  // ── A view: form, price, run, result ──
+  const siteField = (needed: boolean, value = stored): string => (home.sites.length ? `<div class="sp-field"><label for="rSite">Your site</label><select class="field-in" id="rSite">${needed ? '' : '<option value="">None</option>'}${home.sites.map(s => `<option value="${esc(s.siteUrl)}"${s.siteUrl === value ? ' selected' : ''}>${esc(s.siteUrl.replace(/^sc-domain:/, ''))}</option>`).join('')}</select>${needed ? '' : '<span class="sp-help">Adds where you already rank.</span>'}</div>` : '<input type="hidden" id="rSite" value="">');
+  const countryField = (code: number): string => `<div class="sp-field"><label for="rCountry">Country</label><select class="field-in" id="rCountry">${home.countries.map(c => `<option value="${c.code}"${c.code === code ? ' selected' : ''}>${esc(c.label)}</option>`).join('')}</select></div>`;
+
+  async function openView(v: ViewInfo, q: URLSearchParams): Promise<void> {
+    const my = turn;
+    setTitle(v.label); drawNav(v.id);
+    let saved: (SavedResult & { input: Input; payload: Payload }) | null = null;
+    root.innerHTML = `<div class="chart-card" id="rForm"></div><div id="rOut"></div>`;
+    const out = root.querySelector<HTMLElement>('#rOut')!;
+    if (q.get('id')) {
+      out.innerHTML = '<div class="state">Loading...</div>';
+      try { saved = await call('research_result', { id: Number(q.get('id')) }); out.innerHTML = ''; } catch (e) { out.innerHTML = `<div class="state error-state">${esc(errText(e))}</div>`; }
+      if (my !== turn) return;
+    }
+    const s = site();
+    const start: Input = saved?.input ?? { siteUrl: stored || null, locationCode: s?.locationCode ?? 2840, domain: v.id === 'domain' ? '' : s?.domain ?? '', rivals: s?.competitors.slice(0, 4) ?? [], ...Object.fromEntries([...q].filter(([k]) => ['keyword', 'domain'].includes(k))), ...(q.get('rivals') ? { rivals: q.get('rivals')!.split(',') } : {}) };
+    const form = root.querySelector<HTMLElement>('#rForm')!;
+    const field = (f: Field): string => {
+      const id = `rf-${f.id}`, val = start[f.id], help = f.kind !== 'text' && f.kind !== 'lines' && f.help ? `<span class="sp-help">${esc(f.help)}</span>` : '';
+      if (f.kind === 'tick') return `<div class="sp-field r-tick"><label><input type="checkbox" id="${id}"${(val ?? f.on) ? ' checked' : ''}> ${esc(f.label)}</label>${help}</div>`;
+      if (f.kind === 'choice') return `<div class="sp-field"><label for="${id}">${esc(f.label)}</label><select class="field-in" id="${id}">${f.options.map(o => `<option value="${o.value}"${String(val) === o.value ? ' selected' : ''}>${esc(o.label)}</option>`).join('')}</select>${help}</div>`;
+      if (f.kind === 'lines') return `<div class="sp-field"><label for="${id}">${esc(f.label)}</label><textarea class="field-in" id="${id}" rows="4" placeholder="${esc(f.example)}">${esc((val ?? []).join('\n'))}</textarea></div>`;
+      return `<div class="sp-field"><label for="${id}">${esc(f.label)}</label><input class="field-in" id="${id}" value="${esc(String(val ?? ''))}" placeholder="${esc(f.example)}" autocomplete="off"${f.what === 'domain' ? ' list="rDomains"' : ''}></div>`;
+    };
+    form.innerHTML = `<h2>${esc(v.question)}</h2><form class="sp-form"><div class="sp-grid r-form">${v.fields.map(field).join('')}${siteField(v.needsSite, start.siteUrl ?? '')}${v.needsSite ? '' : countryField(start.locationCode)}</div>
+      <datalist id="rDomains">${[...new Set([...home.sites.flatMap(x => [x.domain, ...x.competitors]), ...home.watched])].map(d => `<option value="${esc(d)}">`).join('')}</datalist>
+      <div class="sp-foot"><button class="btn-primary">${v.free ? 'Build it' : 'Check the price'}</button><span class="muted">${v.free ? 'Free: it reads data you already hold.' : 'Nothing is spent until you agree to the price.'}</span></div></form><div class="r-quote" aria-live="polite"></div>`;
+    const quoteEl = form.querySelector<HTMLElement>('.r-quote')!;
+    const read = (): Input => {
+      const el = (id: string): HTMLInputElement => form.querySelector<HTMLInputElement>(`#${id}`)!;
+      const i: Input = { siteUrl: el('rSite').value || null, ...(v.needsSite ? {} : { locationCode: Number(el('rCountry').value) }) };
+      for (const f of v.fields) { const x = el(`rf-${f.id}`); i[f.id] = f.kind === 'tick' ? x.checked : f.kind === 'lines' ? x.value.split(/[\n,]/) : x.value; }
+      return i;
+    };
+    form.querySelector<HTMLSelectElement>('select#rSite')?.addEventListener('change', e => {
+      const before = site();
+      stored = (e.target as HTMLSelectElement).value;
+      try { localStorage.setItem(SITE_KEY, stored); } catch { /* private window */ }
+      // Follow the site's own country, and its domain where the form still holds the last site's.
+      const now = site(), c = form.querySelector<HTMLSelectElement>('#rCountry'), d = form.querySelector<HTMLInputElement>('#rf-domain'), r = form.querySelector<HTMLTextAreaElement>('#rf-rivals');
+      if (!now) return;
+      if (c) c.value = String(now.locationCode);
+      if (d && v.id !== 'domain' && (!d.value || d.value === before?.domain)) d.value = now.domain;
+      if (r && (!r.value.trim() || r.value.trim() === before?.competitors.slice(0, 4).join('\n'))) r.value = now.competitors.slice(0, 4).join('\n');
+    });
+    form.querySelector('form')!.addEventListener('input', () => { quoteEl.innerHTML = ''; }); // a price for other settings is no price
+    const ask = async (fresh: boolean): Promise<void> => {
+      quoteEl.innerHTML = '<p class="muted">Working out the price...</p>';
+      try {
+        const r = await call('research_quote', { view: v.id, input: read(), fresh });
+        if (my !== turn) return;
+        if (r.saved) { quoteEl.innerHTML = ''; go(href({ view: v.id, id: r.saved.id })); return; }
+        const done = async (run: { resultId?: number }): Promise<void> => { await refreshHome(); if (my === turn && run.resultId) { history.replaceState(null, '', href({ view: v.id, id: run.resultId })); route(); } };
+        if (r.usd === 0) await runQuote(quoteEl, r, done, () => my === turn); else showQuote(quoteEl, r, done, () => my === turn);
+      } catch (e) { if (my === turn) quoteEl.innerHTML = `<p class="set-error" role="alert">${esc(errText(e))}</p>`; }
+    };
+    form.querySelector('form')!.onsubmit = e => { e.preventDefault(); void ask(false); };
+    if (saved) drawResult(out, v, saved, () => { window.scrollTo({ top: 0, behavior: 'smooth' }); void ask(true); });
+    else if (!q.get('id')) form.querySelector<HTMLInputElement>('.r-form input')?.focus();
+    if (q.get('from') === 'map' || (v.free && stored && !saved && !q.get('id'))) void ask(false);
+  }
+
+  /** The price, what it is for, and the one button that spends it. */
+  function showQuote(el: HTMLElement, q: Quote, done: (r: any) => Promise<void>, here: () => boolean, over = false): void {
+    const b = q.budget, left = b.cap != null ? `$${b.spent.toFixed(2)} of this month's $${b.cap.toFixed(2)} budget is spent.` : '';
+    el.innerHTML = `<div class="r-price"><div><b>This costs up to ${upTo(q.usd)}.</b> ${q.seconds && q.seconds > 60 ? `It takes about ${Math.ceil(q.seconds / 60)} minutes. ` : ''}${esc(left)}
+      <ul>${q.lines.map(l => `<li>${esc(l.label)} <span class="r-usd">$${l.usd.toFixed(4)}</span></li>`).join('')}</ul></div>
+      ${over ? `<p class="set-error">That would go over the monthly budget.</p>` : ''}
+      ${q.connected ? `<div class="r-go"><button type="button" class="btn-primary" data-run>${over ? 'Go over the budget' : `Run it for up to ${upTo(q.usd)}`}</button><button type="button" class="btn" data-no>Cancel</button></div>` : `<p class="muted">DataForSEO is not connected, so this can't run yet. <a class="r-link" href="/settings">Open Settings</a></p>`}</div>`;
+    el.querySelector<HTMLButtonElement>('[data-no]')?.addEventListener('click', () => { el.innerHTML = ''; });
+    el.querySelector<HTMLButtonElement>('[data-run]')?.addEventListener('click', () => void runQuote(el, q, done, here, over));
+  }
+  async function runQuote(el: HTMLElement, q: Quote, done: (r: any) => Promise<void>, here: () => boolean, over = false): Promise<void> {
+    const say = (t: string): void => { el.innerHTML = `<p class="r-run"><span class="r-spin" aria-hidden="true"></span>${esc(t)}</p>`; };
+    say('Starting...');
+    try {
+      const r = await call('research_run', { quoteId: q.quoteId, ...(over ? { overBudget: true } : {}) });
+      if (r.overBudget) { showQuote(el, q, done, here, true); return; }
+      for (;;) {
+        await wait(700);
+        const p = await call('research_progress', { runId: r.runId });
+        if (p.state === 'failed') throw new Error(`${p.error}${p.spentUsd ? ` ${usd(p.spentUsd)} was spent before it stopped.` : ' Nothing was spent.'}`);
+        if (p.state === 'done') { if (p.note) toast(p.note, 'warn'); el.innerHTML = ''; await done(p); return; }
+        if (here()) say(`${p.step}...`);
+      }
+    } catch (e) { if (here()) el.innerHTML = `<p class="set-error" role="alert">${esc(errText(e))}</p>`; else toast(errText(e), 'warn'); }
+  }
+
+  const fact = (f: Payload['facts'][number]): string => `<div class="metric-card"><div class="label">${esc(f.label)}</div><div class="value${typeof f.value === 'string' ? ' r-word' : ''}">${esc(f.value == null ? 'Not measured' : cellText(f.value, { key: '', label: '', kind: f.kind }))}</div>${f.note ? `<div class="metric-sub">${esc(f.note)}</div>` : ''}</div>`.replace('class="value">Not measured', 'class="value r-word">Not measured');
+  const chart = (c: Payload['charts'][number]): string => {
+    const max = Math.max(...c.points.map(p => p.y), 1), a = c.points[0], b = c.points[c.points.length - 1], top = c.points.reduce((x, p) => (p.y > x.y ? p : x));
+    const day = (x: string): string => (x.length === 7 ? fmtDate(`${x}-01`).replace(/^\d+ /, '') : fmtDate(x));
+    return `<div class="chart-card r-chart"><h2>${esc(c.label)}</h2><div class="hint">Highest: ${fmtNum(top.y)}, ${top.x.length === 7 ? 'in' : 'in the week of'} ${esc(day(top.x))}.</div><div class="r-bars" role="img" aria-label="${esc(`${c.label}: from ${fmtNum(a.y)} in ${day(a.x)} to ${fmtNum(b.y)} in ${day(b.x)}, highest ${fmtNum(top.y)} in ${day(top.x)}`)}">${c.points.map(p => `<i title="${esc(day(p.x))}: ${fmtNum(p.y)}"><span style="height:${Math.max(1, (p.y / max) * 100).toFixed(1)}%"></span></i>`).join('')}</div><div class="r-axis"><span>${esc(day(a.x))}</span><span>${esc(day(b.x))}</span></div></div>`;
+  };
+  /** Each question under the one that opened it. */
+  const tree = (list: NonNullable<Payload['tree']>): string => {
+    const known = new Set(list.map(q => q.question)), seen = new Set<string>();
+    const kids = (of: string | null): string => {
+      const l = list.filter(q => !seen.has(q.question) && (of === null ? !q.after || !known.has(q.after) || q.after === q.question : q.after === of));
+      l.forEach(q => seen.add(q.question));
+      return l.length ? `<ul>${l.map(q => `<li><a class="r-link" href="${esc(link('keyword', q.question.replace(/\?+$/, '')))}">${esc(q.question)}</a>${kids(q.question)}</li>`).join('')}</ul>` : '';
+    };
+    return kids(null);
+  };
+
+  function drawResult(out: HTMLElement, v: ViewInfo, r: SavedResult & { input: Input; payload: Payload }, again: () => void): void {
+    const p = r.payload;
+    out.innerHTML = `<div class="r-head"><div><h2>${esc(r.title)}</h2><span class="muted">${esc(home.countries.find(c => c.code === r.input.locationCode)?.label ?? '')}, ${fmtDate(r.createdAt)}${v.free ? '' : `, cost $${r.costUsd.toFixed(3)}`}</span></div><div class="r-go">${v.id === 'domain' ? '<button type="button" class="btn" data-watch>Watch this site</button>' : ''}<button type="button" class="btn" data-again>${v.free ? 'Build it again' : 'Get new figures'}</button><button type="button" class="link-btn" data-del>Delete</button></div></div>
+      ${p.verdict ? `<p class="r-verdict">${esc(p.verdict)}</p>` : ''}
+      <div class="kpis r-facts">${p.facts.map(fact).join('')}</div>${p.charts.map(chart).join('')}
+      ${p.tree?.length ? `<div class="chart-card"><h2>People also ask</h2><div class="hint">Each question is under the one Google showed it after.</div><div class="r-tree">${tree(p.tree)}</div></div>` : ''}
+      ${p.tables.length ? `<div class="chart-card">${p.tables.length > 1 ? `<div class="r-tabs" role="tablist">${p.tables.map(t => `<button type="button" role="tab" class="r-tab" data-t="${t.id}">${esc(t.label)} <span class="r-tabn">${fmtNum(t.rows.length)}</span></button>`).join('')}</div>` : `<h2>${esc(p.tables[0].label)}</h2>`}<div id="rTable" role="tabpanel"></div></div>` : ''}
+      ${p.notes.length ? `<div class="r-notes">${p.notes.map(n => `<p>${esc(n)}</p>`).join('')}</div>` : ''}`;
+    const show = (id: string, facetValue?: string): void => {
+      const t = p.tables.find(x => x.id === id)!;
+      out.querySelectorAll<HTMLElement>('.r-tab').forEach(b => { const on = b.dataset.t === id; b.classList.toggle('active', on); b.setAttribute('aria-selected', String(on)); });
+      drawTable(out.querySelector<HTMLElement>('#rTable')!, t, {
+        href: link, facetValue, downloadCsv: ctx.downloadCsv, csvName: `${v.id}-${r.title}-${t.id}`.toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 80),
+        ...(t.opens ? { onOpen: (x: string) => show(t.opens!.table, x) } : {}),
+        ...(t.keywords ? { bar: saveBar(t, r) } : t.domains ? { bar: rivalBar(t, r) } : {}),
+      });
+    };
+    out.querySelectorAll<HTMLElement>('.r-tab').forEach(b => { b.onclick = () => show(b.dataset.t!); });
+    const firstFull = p.tables.find(t => t.rows.length) ?? p.tables[0];
+    if (firstFull) show(firstFull.id);
+    out.querySelector<HTMLButtonElement>('[data-again]')!.onclick = again;
+    out.querySelector<HTMLButtonElement>('[data-del]')!.onclick = () => {
+      if (!window.confirm('Delete this saved result? Lists made from it stay.')) return;
+      void call('research_delete', { id: r.id }).then(async () => { await refreshHome(); go(href({ view: v.id })); }).catch(e => toast(errText(e), 'warn'));
+    };
+    const watch = out.querySelector<HTMLButtonElement>('[data-watch]');
+    if (watch) watch.onclick = () => { watch.disabled = true; void call('portfolio_add_domain', { domain: r.title, location: r.input.locationCode }).then(() => { watch.textContent = 'Watched'; toast(`${r.title} is in All domains. Its history starts with the next refresh.`); }).catch(e => { watch.disabled = false; toast(errText(e), 'warn'); }); };
+  }
+
+  const saveBar = (t: ResultTable, r: SavedResult & { input: Input }): { html: string; wire: (b: HTMLElement, ticked: () => (string | number | null)[][]) => void } => ({
+    html: `<select class="field-in" aria-label="Save to">${`<option value="">New list</option>`}${home.lists.map(l => `<option value="${l.id}">${esc(l.name)}</option>`).join('')}</select><input class="field-in" aria-label="Name of the new list" maxlength="100" value="${esc(r.title.slice(0, 100))}"><button type="button" class="btn-primary">Save to a list</button>`,
+    wire: (bar, ticked) => {
+      const sel = bar.querySelector('select')!, name = bar.querySelector('input')!, b = bar.querySelector('button')!;
+      sel.onchange = () => { name.hidden = !!sel.value; };
+      b.onclick = () => {
+        const k = t.columns.findIndex(c => c.key === 'keyword'), keywords = ticked().map(x => x[k]).filter(x => x != null);
+        b.disabled = true;
+        void call('research_list_add', { keywords, resultId: r.id, ...(sel.value ? { listId: Number(sel.value) } : { name: name.value, siteUrl: r.input.siteUrl ?? null, locationCode: r.input.locationCode }) })
+          .then(async x => {
+            const extra = [x.already ? `${x.already} were already there` : '', x.over ? `${x.over} did not fit: a list holds 2,000` : ''].filter(Boolean).join(', ');
+            toast(`${fmtNum(x.added)} saved to ${x.name}${extra ? ` (${extra})` : ''}.`, x.over ? 'warn' : 'ok');
+            await refreshHome();
+            sel.innerHTML = `<option value="">New list</option>${home.lists.map(l => `<option value="${l.id}">${esc(l.name)}</option>`).join('')}`;
+            sel.value = String(x.listId); name.hidden = true; b.disabled = false;
+            let open = bar.querySelector<HTMLAnchorElement>('.r-link');
+            if (!open) { open = document.createElement('a'); open.className = 'r-link'; bar.appendChild(open); }
+            open.href = href({ list: x.listId }); open.textContent = `Open ${x.name}`;
+          }).catch(e => { b.disabled = false; toast(errText(e), 'warn'); });
+      };
+    },
+  });
+  const rivalBar = (t: ResultTable, r: SavedResult & { input: Input }): ReturnType<typeof saveBar> => ({
+    html: `<button type="button" class="btn-primary" data-gap>Compare keywords</button>${home.sites.some(s => s.domain === r.title) ? '<button type="button" class="btn" data-keep>Add to the site profile</button>' : ''}`,
+    wire: (bar, ticked) => {
+      const picked = (): string[] => { const k = t.columns.findIndex(c => c.key === 'domain'); return ticked().map(x => String(x[k])); };
+      bar.querySelector<HTMLButtonElement>('[data-gap]')!.onclick = () => { const p = picked(); if (p.length > 4) { toast('Choose up to 4 sites to compare.', 'warn'); return; } go(href({ view: 'gap', domain: r.title, rivals: p.join(',') })); };
+      const keep = bar.querySelector<HTMLButtonElement>('[data-keep]'), s = home.sites.find(x => x.domain === r.title);
+      if (keep && s) keep.onclick = () => void call('save_site_profile', { siteUrl: s.siteUrl, profile: { competitors: [...new Set([...s.competitors, ...picked()])] } }).then(async () => { await refreshHome(); toast(`Added to the profile of ${s.domain}.`); }).catch(e => toast(errText(e), 'warn'));
+    },
+  });
+
+  // ── A saved list ──
+  const BASIS: Record<string, string> = { ranking: 'Google shows it for these searches', closest: 'Its title or heading matches', new: 'No page fits yet', yours: 'Your choice' };
+  async function openList(id: number, tab = 'groups'): Promise<void> {
+    const my = ++turn;
+    setTitle('Saved list'); drawNav('lists');
+    if (!root.querySelector(`[data-list="${id}"]`)) root.innerHTML = '<div class="state">Loading...</div>';
+    let d: ListView;
+    try { d = await call('research_list', { id }); } catch (e) { root.innerHTML = `<div class="state error-state">${esc(errText(e))}</div>`; return; }
+    if (my === turn) drawList(d, d.clusters.length ? tab : 'keywords');
+  }
+  function drawList(d: ListView, tab: string): void {
+    const my = turn, l = d.list, total = d.keywords.reduce((s, k) => s + (k.volume ?? 0), 0), measured = d.keywords.filter(k => k.volume != null).length;
+    setTitle(l.name);
+    const edit = async (e: object, to = tab): Promise<void> => { try { const n = await call('research_list_edit', { id: l.id, edit: e }); await refreshHome(); if (my === turn) drawList(n, n.clusters.length ? to : 'keywords'); } catch (err) { toast(errText(err), 'warn'); } };
+    const how = !l.groupedBy ? '' : l.groupedBy === 'words' ? `Grouped by wording and your own ranking pages, ${fmtDate(l.groupedAt)}` : `Grouped by shared Google results (${l.groupedBy.slice(-1)} or more in common), ${fmtDate(l.groupedAt)}`;
+    const loose = d.keywords.filter(k => k.clusterId == null).length;
+    root.innerHTML = `<div data-list="${l.id}"><div class="r-head"><div><h2>${esc(l.name)}</h2><span class="muted">${esc(l.siteUrl?.replace(/^sc-domain:/, '') ?? 'No site')}, ${esc(home.countries.find(c => c.code === l.locationCode)?.label ?? '')}</span></div><div class="r-go"><button type="button" class="btn" data-rename>Rename</button><button type="button" class="link-btn" data-del>Delete list</button></div></div>
+      <div class="kpis r-facts">${[fact({ label: 'Keywords', value: d.keywords.length, kind: 'num' }), fact({ label: 'Searches a month, together', value: measured ? total : null, kind: 'num', note: measured && measured < d.keywords.length ? `${measured} of ${d.keywords.length} measured` : 'Similar searches are often counted in each other' }), fact({ label: 'Groups', value: d.clusters.length || 'Not grouped', kind: 'num' }), fact({ label: 'Groups that need a new page', value: d.clusters.length ? d.clusters.filter(c => !c.page).length : null, kind: 'num' })].join('')}</div>
+      <div class="chart-card"><h2>Group these keywords</h2><div class="hint">A group is a set of searches one page can answer. ${esc(how)}${loose && d.clusters.length ? `. ${loose} ${loose === 1 ? 'keyword is' : 'keywords are'} not in a group: group again to place ${loose === 1 ? 'it' : 'them'}` : ''}${how ? '.' : ''}</div>
+        <div class="r-ways"><div><b>By Google's results</b><span class="sp-help">Two searches go together when Google answers them with the same pages. The more reliable way.</span><div class="r-go"><select class="field-in" aria-label="How alike" data-strict><option value="3">3 results in common</option><option value="4"${l.groupedBy === 'google-4' ? ' selected' : ''}>4 results in common, smaller groups</option></select><button type="button" class="btn-primary" data-serp>Check the price</button></div></div>
+        <div><b>By wording</b><span class="sp-help">Searches that share most of their words, or that your site already answers with one page.</span><div class="r-go"><button type="button" class="btn" data-words>Group for free</button></div></div>
+        <div><b>New figures</b><span class="sp-help">Volume, difficulty and reason for searching, for every keyword in the list.</span><div class="r-go"><button type="button" class="btn" data-measure>Check the price</button></div></div></div><div class="r-quote" aria-live="polite"></div></div>
+      <div class="chart-card"><div class="r-tabs" role="tablist">${d.clusters.length ? `<button type="button" role="tab" class="r-tab" data-t="groups">Groups and pages <span class="r-tabn">${d.clusters.length}</span></button>` : ''}<button type="button" role="tab" class="r-tab" data-t="keywords">Keywords <span class="r-tabn">${d.keywords.length}</span></button></div><div id="rTable" role="tabpanel"></div></div></div>`;
+    const quoteEl = root.querySelector<HTMLElement>('.r-quote')!, $ = (s: string): HTMLButtonElement => root.querySelector<HTMLButtonElement>(s)!;
+    const paid = async (args: object, to: string): Promise<void> => {
+      quoteEl.innerHTML = '<p class="muted">Working out the price...</p>';
+      const done = async (): Promise<void> => { await refreshHome(); if (my === turn) await openList(l.id, to); };
+      try { const q = await call('research_list_quote', { id: l.id, ...args }); if (my !== turn) return; if (q.usd === 0) await runQuote(quoteEl, q, done, () => my === turn); else showQuote(quoteEl, q, done, () => my === turn); } catch (e) { quoteEl.innerHTML = `<p class="set-error" role="alert">${esc(errText(e))}</p>`; }
+    };
+    $('[data-serp]').onclick = () => void paid({ job: 'group', strict: root.querySelector<HTMLSelectElement>('[data-strict]')!.value === '4' }, 'groups');
+    $('[data-measure]').onclick = () => void paid({ job: 'measure' }, tab);
+    $('[data-words]').onclick = () => { $('[data-words]').disabled = true; void call('research_list_group', { id: l.id }).then(async n => { await refreshHome(); if (my === turn) drawList(n, 'groups'); }).catch(e => { toast(errText(e), 'warn'); $('[data-words]').disabled = false; }); };
+    $('[data-rename]').onclick = () => { const n = window.prompt('Name of the list', l.name); if (n?.trim()) void edit({ rename: n }); };
+    $('[data-del]').onclick = () => { if (window.confirm(`Delete "${l.name}" and its ${d.keywords.length} keywords? This cannot be undone.`)) void call('research_list_delete', { id: l.id }).then(async () => { await refreshHome(); go(href({ view: 'lists' })); }).catch(e => toast(errText(e), 'warn')); };
+    const file = l.name.toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 60) || 'list';
+    const show = (t: string): void => {
+      tab = t;
+      root.querySelectorAll<HTMLElement>('.r-tab').forEach(b => { const on = b.dataset.t === t; b.classList.toggle('active', on); b.setAttribute('aria-selected', String(on)); });
+      const el = root.querySelector<HTMLElement>('#rTable')!;
+      if (t === 'groups') groupsTable(el); else keywordsTable(el);
+    };
+    const groupName = new Map(d.clusters.map(c => [c.id, c.name]));
+    const groupsTable = (el: HTMLElement): void => {
+      const inGroup = (id: number): ListView['keywords'] => d.keywords.filter(k => k.clusterId === id);
+      const sum = (ks: ListView['keywords']): number | null => (ks.some(k => k.volume != null) ? ks.reduce((s, k) => s + (k.volume ?? 0), 0) : null);
+      const best = (ks: ListView['keywords']): number | null => { const p = ks.map(k => k.position).filter((x): x is number => x != null); return p.length ? Math.min(...p) : null; };
+      const rows = d.clusters.map(c => ({ c, ks: inGroup(c.id) })).sort((a, b) => (sum(b.ks) ?? -1) - (sum(a.ks) ?? -1));
+      const short = (u: string): string => { try { const x = new URL(u); return x.pathname === '/' ? x.hostname : x.pathname; } catch { return u; } };
+      const target = l.siteUrl?.replace(/^sc-domain:/, '') ?? 'my site';
+      // Every address offered: the page in use is always one of them.
+      const options = (c: ListView['clusters'][number]): string => { const all = [...new Set([...(c.page ? [c.page] : []), ...c.choices.map(x => x.page)])]; return `<option value=""${c.page ? '' : ' selected'}>A new page</option>${all.map(u => `<option value="${esc(u)}"${u === c.page ? ' selected' : ''}>${esc(short(u))}</option>`).join('')}<option value="?">Another address...</option>`; };
+      el.innerHTML = `<div class="rt-tools"><button type="button" class="link-btn rt-csv">Download CSV</button></div><div class="findings-table r-groups"><table><thead><tr><th>Group</th><th class="num">Keywords</th><th class="num">Searches a month</th>${d.ownData ? '<th class="num">Your best position</th>' : ''}<th>Page to answer it</th><th data-nosort>Outline</th></tr></thead><tbody>${rows.map(({ c, ks }) => `<tr data-c="${c.id}"><td><button type="button" class="link-btn r-open" aria-expanded="false">${esc(c.name)}</button></td><td class="num">${ks.length}</td><td class="num">${sum(ks) == null ? '-' : fmtNum(sum(ks)!)}</td>${d.ownData ? `<td class="num">${best(ks) ?? '-'}</td>` : ''}<td data-sort="${esc(c.page ?? '')}"><select class="field-in" aria-label="Page for ${esc(c.name)}">${options(c)}</select>${c.page ? `<span class="sp-help">${esc(BASIS[c.basis] ?? '')}</span>` : ''}</td><td><button type="button" class="ask-copy" data-ask-copy="${esc(briefFor(c.name, ks, c.page, target))}">Copy for Claude</button></td></tr>
+        <tr class="fi-detail-row" hidden><td colspan="${d.ownData ? 6 : 5}"><div class="r-in">${ks.map(k => `<a class="r-link" href="${esc(link('keyword', k.keyword))}">${esc(k.keyword)}</a>`).join('')}</div></td></tr>`).join('')}</tbody></table></div>`;
+      el.querySelectorAll<HTMLButtonElement>('.r-open').forEach(b => { b.onclick = () => { const x = b.closest('tr')!.nextElementSibling as HTMLElement; x.hidden = !x.hidden; b.setAttribute('aria-expanded', String(!x.hidden)); }; });
+      el.querySelectorAll<HTMLSelectElement>('tr[data-c] select').forEach(s => { s.onchange = () => {
+        const clusterId = Number(s.closest('tr')!.dataset.c);
+        let page: string | null = s.value || null;
+        if (page === '?') { page = window.prompt('Page address', l.siteUrl?.startsWith('sc-domain:') ? `https://${target}/` : l.siteUrl ?? 'https://'); if (!page) { drawList(d, 'groups'); return; } }
+        void edit({ assign: { clusterId, page } }, 'groups').then(() => { if (my === turn && !root.querySelector(`[data-c="${clusterId}"] option[selected]`)) drawList(d, 'groups'); });
+      }; });
+      el.querySelector<HTMLButtonElement>('.rt-csv')!.onclick = () => void ctx.downloadCsv(`${file}-groups.csv`, [['Group', 'Keyword', 'Searches a month', 'Difficulty (0-100)', 'Your position', 'Page to answer it', 'Why this page'], ...rows.flatMap(({ c, ks }) => ks.map(k => [c.name, k.keyword, k.volume, k.difficulty, k.position, c.page ?? 'A new page', BASIS[c.basis] ?? '']))]);
+    };
+    const keywordsTable = (el: HTMLElement): void => {
+      const t: ResultTable = { id: 'list', label: 'Keywords', keywords: true, facet: 'tags', empty: 'This list is empty.', columns: [{ key: 'keyword', label: 'Keyword', kind: 'keyword' }, { key: 'volume', label: 'Searches a month', kind: 'num' }, { key: 'difficulty', label: 'Difficulty (0-100)', kind: 'num' }, { key: 'intent', label: 'Reason for searching', kind: 'text' }, { key: 'cpc', label: 'Cost per click', kind: 'money' },
+        ...(d.ownData ? [{ key: 'pos', label: 'Your position', kind: 'position' as const }, { key: 'page', label: 'Your page', kind: 'url' as const }] : []), { key: 'group', label: 'Group', kind: 'text' }, { key: 'tags', label: 'Tags', kind: 'text' }],
+        rows: d.keywords.map(k => [k.keyword, k.volume, k.difficulty, k.intent, k.cpc, ...(d.ownData ? [k.position, k.page] : []), k.clusterId != null ? groupName.get(k.clusterId) ?? null : null, k.tags.join(', ') || null]) };
+      drawTable(el, t, { href: link, csvName: file, downloadCsv: ctx.downloadCsv, bar: {
+        html: `<input class="field-in" aria-label="Tag" placeholder="Tag" maxlength="40"><button type="button" class="btn" data-tag>Add tag</button><button type="button" class="btn" data-untag>Remove tag</button>${d.clusters.length ? `<select class="field-in" aria-label="Move to group">${d.clusters.map(c => `<option value="${c.id}">${esc(c.name)}</option>`).join('')}</select><button type="button" class="btn" data-move>Move to group</button>` : ''}<button type="button" class="btn" data-remove>Remove from list</button>`,
+        wire: (bar, ticked) => {
+          const ks = (): string[] => ticked().map(r => String(r[0])), tag = (): string => bar.querySelector('input')!.value;
+          bar.querySelector<HTMLButtonElement>('[data-tag]')!.onclick = () => void edit({ tag: { keywords: ks(), tag: tag(), on: true } }, 'keywords');
+          bar.querySelector<HTMLButtonElement>('[data-untag]')!.onclick = () => void edit({ tag: { keywords: ks(), tag: tag(), on: false } }, 'keywords');
+          bar.querySelector<HTMLButtonElement>('[data-remove]')!.onclick = () => { if (window.confirm(`Remove ${ks().length} from this list?`)) void edit({ remove: ks() }, 'keywords'); };
+          const mv = bar.querySelector<HTMLButtonElement>('[data-move]');
+          if (mv) mv.onclick = () => void edit({ move: { keywords: ks(), clusterId: Number(bar.querySelector('select')!.value) } }, 'keywords');
+        } } });
+    };
+    root.querySelectorAll<HTMLElement>('.r-tab').forEach(b => { b.onclick = () => show(b.dataset.t!); });
+    show(tab);
+  }
+  const briefFor = (name: string, ks: ListView['keywords'], page: string | null, target: string): string => `${askClaudePrompt.articleBrief(name, target)} It must answer these searches: ${ks.slice(0, 15).map(k => k.keyword).join(', ')}${ks.length > 15 ? ` and ${ks.length - 15} more in my saved list` : ''}. ${page ? `It is for the existing page ${page}: say what to change.` : 'It is a new page: suggest an address and title.'}`;
+
+  route();
+}

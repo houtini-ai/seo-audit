@@ -41,7 +41,7 @@ Thumbs.db
 .preview/
 
 # Internal research workspace (kept locally, not part of the public repo)
-research/
+/research/
 
 # Internal working docs — not part of the public repo (kept locally)
 CLAUDE.md
@@ -113,6 +113,7 @@ scripts/*
 !scripts/probe-startup-hints.mjs
 !scripts/probe-portfolio.mjs
 !scripts/probe-portfolio-tracking.mjs
+!scripts/probe-research.mjs
 !scripts/probe-site-profile.mjs
 !scripts/probe-sources.mjs
 !scripts/probe-paid-gate.mjs

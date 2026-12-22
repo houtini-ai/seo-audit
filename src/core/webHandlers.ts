@@ -24,6 +24,8 @@ import { runAuditAsync } from '../audit/runAuditAsync.js';
 import { checkAndSaveAgentReadiness } from './agentReadinessStore.js';
 import { setPropertyHidden } from './hiddenProperties.js';
 import { probeUrls } from './probeUrls.js';
+import type { DataForSeoClient } from './DataForSeoClient.js';
+import { researchHandlers } from './research/service.js';
 
 /**
  * The web UI's server-side call handlers (POST /api/call allowlist), factored out so BOTH
@@ -34,6 +36,8 @@ import { probeUrls } from './probeUrls.js';
 export interface WebHandlerDeps {
   dataDir: () => string;
   apiKeys: () => { dataforseo: boolean; majestic: boolean };
+  /** The DataForSEO client for Research, the one place the browser can start paid work: quoted first, then run with a one-use code. */
+  dfs?: () => DataForSeoClient | null;
   /**
    * Dashboard actions (free work only: crawl, Search Console sync, URL inspection, audit, agent
    * readiness). `pick` chooses the manager for each job: the MCP passes its own; the sidecar
@@ -91,7 +95,7 @@ export function buildWebCallHandlers(deps: WebHandlerDeps): WebCallHandlers {
   const locationArg = (a: Record<string, unknown>): number | undefined => (typeof a.locationCode === 'number' ? a.locationCode : undefined);
   return {
     // Portfolio: free reads, and add/remove/group of WATCHED domains, which cost nothing (no API
-    // call). Paid refreshes are deliberately NOT here: they start only from chat, after a quote.
+    // call). Paid portfolio refreshes are deliberately NOT here: they start from chat, after a quote.
     get_portfolio_data: async () => getPortfolioData(dataDir()) as unknown as Record<string, unknown>,
     // The domain dropdown: cheap (no per-property work), so every page can call it on load.
     list_domains: async () => {
@@ -245,10 +249,12 @@ export function buildWebCallHandlers(deps: WebHandlerDeps): WebCallHandlers {
       return { sources: c.list() } as unknown as Record<string, unknown>;
     },
 
-    // Content research: the free source only (Google News RSS). The DataForSEO lookups (related
-    // terms, search volume, the news / YouTube SERPs, Google Trends) spend money, so the browser
-    // can't reach them: they run from chat, where paid work is quoted first. They used to be here,
-    // and any page that could POST to the dashboard could spend the user's DataForSEO credit.
+    // Research: paid lookups on any keyword or site. Every one is priced first and runs only with the
+    // one-use code that came with the price, from this dashboard's own page (webServer.ts checks).
+    ...researchHandlers({ dataDir, dfs: deps.dfs }),
+
+    // Content research on a property: the free source only (Google News RSS). A direct paid call must
+    // never be added here: any page that could POST to the dashboard could spend the user's credit.
     news_discovery: async (a) => {
       const kw = String(a.keyword ?? '');
       const g = await fetchGoogleNews(sourcesFor(dataDir()), kw, { limit: 20 });

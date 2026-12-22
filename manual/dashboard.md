@@ -171,6 +171,25 @@ Link intersect: the domains linking to your competitors but not to you - a ready
 
 On-demand topic research: type a keyword and pull recent **News** (free Google News plus DataForSEO), the ranking **Videos** (YouTube SERP), or the **Trend** direction (Google Trends - rising, falling or flat). The "what's being published and who's covering it" panel - each button is a live lookup, and the DataForSEO calls are cached for 20 days. **In chat** (`get_dashboard`) all three run, and need DataForSEO credentials (without them the tab shows a prompt to connect an account); clicking a keyword there also looks up its related searches and volume, a paid call. **In the browser dashboard** only the free Google News lookup runs: anything that spends DataForSEO money starts from chat, where it's quoted first, so a web page can never spend your credit. Research never runs in an export.
 
+## Research
+
+In the browser dashboard only, under **Research** in the menu. It works for any keyword or site.
+
+| View | Answers | Source |
+|---|---|---|
+| Keyword overview | Is this keyword worth targeting? | DataForSEO keyword data, Google's first page, Google Trends if ticked, your Search Console position |
+| Keyword ideas | What else do people search? | Searches that contain the keyword, searches on the same topic |
+| Questions | What do people ask? | Google's "People also ask", and searches worded as questions |
+| Results page | Who ranks and why? | Google's results, who the AI Overview cites, link strength if ticked |
+| Keyword gap | Where do rivals rank and we do not? | You against up to four competitors: missing, untapped, weak, holding your own |
+| Domain overview, Competitors, Top pages | How visible is a site, who competes with it, which pages win? | DataForSEO rankings; traffic is an estimate |
+| Topic map | What should this site cover? | Your own Search Console data, free |
+| Saved lists | What am I working on? | Keywords you saved |
+
+**Prices.** "Check the price" costs nothing. It lists what will be bought and the most it can cost, and the price is good for one run within 15 minutes. Runs count towards the same monthly budget as the portfolio. A saved answer opens again for free; "Get new figures" asks for a new price.
+
+**Groups.** Two searches go together when at least 3 (or 4) of Google's first 10 results are the same page, and every pair in a group must pass. Pages that rank for more than 40% of a list are left out of that count, unless two searches share half their results. Google hides most result addresses, so pages are matched by address where it is known and by site and title where it is not. A group's page is the one Google already shows for its searches, else one whose title or heading matches, else a new page. A page you choose yourself is kept when you group again.
+
 ## Exporting: `export_report`
 
 > Export the report for mysite.com

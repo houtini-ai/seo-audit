@@ -23,6 +23,8 @@ const CACHE_DB_NAMES = new Set([
   '_portfolio.db',
   // Answers from the free services (src/core/sources).
   '_sources.db',
+  // Saved research and keyword lists (src/core/research).
+  '_research.db',
   // Legacy: caches of the competitor fetchers removed in 0.15.0. Still listed so a leftover file on
   // an existing install is reported as a (deletable) cache, never mistaken for a property database.
   'firecrawl-cache.db', 'supadata-cache.db',
