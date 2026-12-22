@@ -12,9 +12,10 @@ import { esc } from './lib/h.js';
 import { domainPickerOptions, pickerHref, type DomainPickerLists } from '../core/domainPicker.js';
 import { mountPortfolio, refreshPortfolioView } from './portfolio-view.js';
 import { renderDomainOverview } from './portfolio-domain.js';
+import { showSettings } from './settings.js';
 
 export type CallServer = (name: string, args: Record<string, unknown>) => Promise<any>;
-export interface WebBoot { siteUrl: string; properties?: string[]; others?: string[]; view?: 'domains'; domain?: string; locationCode?: number }
+export interface WebBoot { siteUrl: string; properties?: string[]; others?: string[]; view?: 'domains' | 'settings'; domain?: string; locationCode?: number }
 
 const sc = (res: any): any => res?.structuredContent ?? res;
 const errText = (e: unknown): string => (e instanceof Error ? e.message : String(e));
@@ -104,6 +105,22 @@ export function showDomainsView(boot: WebBoot, callServer: CallServer): void {
   const root = document.getElementById('pfMount')!;
   mountPortfolio({ root, callServer, web: true, onChanged: () => { void buildDomainPicker(boot, callServer); } });
   void paintHidden(boot, callServer);
+}
+
+/** The pages that belong to no domain, linked from the sidebar on every page. */
+export function setupAppNav(boot: WebBoot): void {
+  const nav = document.getElementById('appNav');
+  if (!nav) return;
+  nav.hidden = false;
+  const here = boot.view ? nav.querySelector(`[data-view="${boot.view}"]`) : null;
+  here?.classList.add('active');
+  here?.setAttribute('aria-current', 'page');
+}
+
+export function showSettingsView(callServer: CallServer): void {
+  const view = propertyChrome(false);
+  setTitle('Settings');
+  void showSettings(view, callServer);
 }
 
 /** The properties the user hid, each with a way to show it again. */

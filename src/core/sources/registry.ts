@@ -1,0 +1,63 @@
+/*! SEO Audit Console. Copyright (c) 2024-2026 Houtini Ltd. All rights reserved, except as granted in LICENSE.
+ *  Licensed under the Houtini Single User Licence: see LICENSE, or https://github.com/houtini-ai/seo-audit
+ *  SPDX-License-Identifier: LicenseRef-Houtini-SUL-1.0
+ */
+
+/**
+ * The free data sources the console reads, in one list: who runs each one, how fast we may ask,
+ * how long an answer keeps, what the licence asks of us, and whether it needs the user's own key.
+ * A new free API is added here first; SourceClient then gives it the queue, the cache, the shared
+ * User-Agent and the back-off, and the Settings page lists it without further work.
+ */
+export interface SourceDef {
+  id: string;
+  name: string;
+  /** What the console uses it for, in one line, as shown in Settings. */
+  use: string;
+  /** Requests are spaced per host, so two sources on one host share its allowance. */
+  host: string;
+  auth: 'none' | 'key';
+  /** The setting that holds the key, when auth is 'key'. */
+  keyEnv?: 'CRUX_API_KEY';
+  /** Shortest time between two requests to the host. */
+  minGapMs: number;
+  /** How long a stored answer is used before asking again. */
+  cacheDays: number;
+  licence: string;
+  /** The credit line to show beside the data. Null where the licence asks for none. */
+  attribution: string | null;
+  /** The official page these facts come from. */
+  docsUrl: string;
+  /** True when its own client keeps the results in the property databases. */
+  ownStore?: boolean;
+  /** A caution the user should know, or null. */
+  note: string | null;
+}
+
+export const SOURCES = [
+  {
+    id: 'wikidata', name: 'Wikidata', use: 'Recognises the people, products and places your pages are about',
+    host: 'www.wikidata.org', auth: 'none', minGapMs: 300, cacheDays: 45,
+    licence: 'CC0 (public domain)', attribution: null,
+    docsUrl: 'https://www.wikidata.org/wiki/Wikidata:Data_access', note: null,
+  },
+  {
+    id: 'google-news', name: 'Google News feed', use: 'Recent articles for a topic you look up',
+    host: 'news.google.com', auth: 'none', minGapMs: 2000, cacheDays: 1 / 24,
+    licence: 'Google terms of service', attribution: 'News results from Google News',
+    docsUrl: 'https://policies.google.com/terms',
+    note: 'Asked only when you search. Google may limit commercial use of this feed.',
+  },
+  {
+    id: 'crux', name: 'Chrome UX Report', use: 'Real-visitor loading speed and stability (Core Web Vitals)',
+    host: 'chromeuxreport.googleapis.com', auth: 'key', keyEnv: 'CRUX_API_KEY', minGapMs: 400, cacheDays: 7,
+    licence: 'Google APIs terms of service', attribution: 'Chrome UX Report',
+    docsUrl: 'https://developer.chrome.com/docs/crux/api', ownStore: true, note: 'The key is free, from Google Cloud.',
+  },
+] as const satisfies readonly SourceDef[];
+
+export type SourceId = typeof SOURCES[number]['id'];
+
+export function sourceDef(id: SourceId): SourceDef {
+  return SOURCES.find(s => s.id === id)!;
+}

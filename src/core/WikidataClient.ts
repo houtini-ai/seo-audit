@@ -3,41 +3,18 @@
  *  SPDX-License-Identifier: LicenseRef-Houtini-SUL-1.0
  */
 
-import Database from 'better-sqlite3';
-import { mkdirSync } from 'node:fs';
-import { dirname } from 'node:path';
-import { parseSqliteUtc } from './sqliteTime.js';
+import type { SourceClient } from './sources/SourceClient.js';
 
 /**
- * Minimal Wikidata client over the PUBLIC API (no auth) — entity search + claims — with a
- * long SQLite cache (entities are stable). Used by the 6d entity layer. Wikidata asks for a
- * descriptive User-Agent.
+ * Minimal Wikidata client over the PUBLIC API (no auth): entity search + claims. Used by the 6d
+ * entity layer. The queue, the long cache and the User-Agent come from SourceClient.
  */
-const UA = 'seo-audit-console/0.1 (https://github.com/houtini-ai/seo-audit-console)';
 const API = 'https://www.wikidata.org/w/api.php';
 
 export class WikidataClient {
-  private readonly cache: Database.Database;
-  private readonly ttlMs: number;
+  constructor(private readonly sources: SourceClient) {}
 
-  constructor(cacheDbPath: string, ttlDays = 45) {
-    this.ttlMs = ttlDays * 86400000;
-    mkdirSync(dirname(cacheDbPath), { recursive: true });
-    this.cache = new Database(cacheDbPath);
-    this.cache.pragma('journal_mode = WAL');
-    this.cache.exec(`CREATE TABLE IF NOT EXISTS wd_cache (url TEXT PRIMARY KEY, body TEXT NOT NULL, fetched_at TEXT NOT NULL)`);
-  }
-
-  private async getJson(url: string): Promise<any> {
-    const row = this.cache.prepare('SELECT body, fetched_at FROM wd_cache WHERE url = ?').get(url) as { body: string; fetched_at: string } | undefined;
-    if (row && Date.now() - parseSqliteUtc(row.fetched_at) < this.ttlMs) return JSON.parse(row.body);
-    const res = await fetch(url, { headers: { 'user-agent': UA, accept: 'application/json' }, signal: AbortSignal.timeout(15000) });
-    if (!res.ok) throw new Error(`Wikidata ${res.status} for ${url}`);
-    const json = await res.json();
-    this.cache.prepare(`INSERT INTO wd_cache (url, body, fetched_at) VALUES (?,?,datetime('now'))
-      ON CONFLICT(url) DO UPDATE SET body=excluded.body, fetched_at=datetime('now')`).run(url, JSON.stringify(json));
-    return json;
-  }
+  private getJson(url: string): Promise<any> { return this.sources.json('wikidata', url); }
 
   /** Best entity match for free text (e.g. an H1). Returns null if nothing matches. */
   async searchEntity(query: string, language = 'en'): Promise<{ id: string; label: string; description?: string } | null> {
@@ -62,6 +39,4 @@ export class WikidataClient {
     }
     return out;
   }
-
-  close(): void { this.cache.close(); }
 }

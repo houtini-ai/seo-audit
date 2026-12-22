@@ -10,6 +10,9 @@ Each release is tagged `vX.Y.Z` on the release commit (tagging lapsed between 0.
 
 ## [Unreleased]
 
+### Added
+- **Settings page.** See which accounts are connected and which free data sources are on, off or need a key, with the licence of each. Switch off any source you would rather not use.
+
 ### Changed
 - **The dashboard opens in light mode**, whatever the computer is set to. The moon button still switches to dark and is remembered.
 - **Larger text.** Text and tables are 14px and nothing is smaller than 13px (most of it was 12px), with taller table rows.
@@ -19,6 +22,7 @@ Each release is tagged `vX.Y.Z` on the release commit (tagging lapsed between 0.
 - **Phones.** The first column of a table stays put while the numbers scroll, a fading edge shows there is more, and chart legends no longer cover the chart.
 
 ### Internal
+- **One way out to free services** (`src/core/sources/`). Each host has one queue, spacing, back-off and cache, shared by every process, under one honest User-Agent. Wikidata and the Google News feed moved onto it; Wikidata answers already stored are kept.
 - **One gate for paid lookups** (`src/core/paidGate.ts`, #122). Four tools each decided for themselves whether to quote, refuse or run; they now share one rule, one wording and one spend record. DataForSEO replies are read through typed helpers (`src/core/dfsTypes.ts`).
 
 ### Fixed
