@@ -50,7 +50,7 @@ const asArray = (v: unknown): any[] => (Array.isArray(v) ? v : v == null ? [] : 
 const typesOf = (n: any): string[] => asArray(n?.['@type']).map(String);
 
 /** Product nodes on a page: top-level / @graph nodes, a WebPage's mainEntity, and a ProductGroup's variants. */
-function productNodes(jsonLd: string | null): any[] {
+export function productNodes(jsonLd: string | null): any[] {
   const out: any[] = [];
   const visit = (n: any): void => {
     if (!n || typeof n !== 'object') return;

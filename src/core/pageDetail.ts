@@ -11,6 +11,7 @@
  */
 import { createHash } from 'node:crypto';
 import type { CheerioAPI } from 'cheerio';
+import { shownAmounts, type Shown } from './amounts.js';
 
 export const MAX_IMAGES_PER_PAGE = 300;
 const MAX_HEADINGS = 80;
@@ -53,6 +54,8 @@ export interface PageDetail {
   iframeCount: number;
   insecureForms: number;
   placeholderText: boolean;
+  /** Numbers the whole page shows, its header and side columns included. Null: too many to keep. */
+  shown: Shown | null;
   images: PageImage[];
 }
 
@@ -182,6 +185,7 @@ export function extractDetail(
     insecureForms,
     // Passages too: with no space between tags, the page's text joins a heading to the next word.
     placeholderText: /\blorem ipsum\b/i.test(o.bodyText) || o.passages.some(t => /\blorem ipsum\b/i.test(t)),
+    shown: shownAmounts(o.bodyText),
     images,
   };
 }

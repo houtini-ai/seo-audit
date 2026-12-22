@@ -202,6 +202,7 @@ export class AuditDatabase {
         iframe_count INTEGER,
         insecure_forms INTEGER,
         placeholder_text INTEGER,
+        shown_amounts TEXT,  -- JSON {numbers, prices} over the whole visible page (amounts.ts); NULL = not measured, or too many
         nosnippet TEXT,                  -- JSON {elements, textShare, wrapsMain, largest, ignoredOn} (#79); NULL = not measured
         body_chunks TEXT,                -- JSON [{heading,level,text}] — content segmented by heading (RAG layer)
         max_passage_score REAL,          -- cross-encoder best-passage relevance vs top GSC query (score_passages)
@@ -531,6 +532,7 @@ export class AuditDatabase {
         entries INTEGER,                 -- <url> entries, or child sitemaps in an index (counted in full)
         bytes INTEGER,                   -- uncompressed size
         invalid_locs INTEGER NOT NULL DEFAULT 0,
+        news TEXT,                       -- JSON (sitemap.ts NewsSitemap); NULL = not a news sitemap, or crawled before 1.4.0
         walk_capped INTEGER NOT NULL DEFAULT 0, -- the crawl's sitemap/URL cap stopped the walk with sitemaps unread
         fetched_at TEXT DEFAULT (datetime('now'))
       );
@@ -778,6 +780,7 @@ export class AuditDatabase {
     ensure('pages', 'iframe_count', 'iframe_count INTEGER');
     ensure('pages', 'insecure_forms', 'insecure_forms INTEGER');
     ensure('pages', 'placeholder_text', 'placeholder_text INTEGER');
+    ensure('pages', 'shown_amounts', 'shown_amounts TEXT');
     ensure('pages', 'conditional_304', 'conditional_304 INTEGER'); // 1 = honoured If-Modified-Since/If-None-Match with a 304; 0 = returned 200 anyway; NULL = not probed
     // Accessibility (static axe subset) — NULL on crawls before this feature, so checks treat NULL as "not measured".
     ensure('pages', 'a11y_links_no_name', 'a11y_links_no_name INTEGER');
@@ -790,6 +793,7 @@ export class AuditDatabase {
     // checks roll shared theme elements up per template. NULL on older crawls: one finding per page.
     ensure('pages', 'a11y_samples', 'a11y_samples TEXT');
     ensure('sitemap_urls', 'lastmod', 'lastmod TEXT');
+    ensure('sitemap_files', 'news', 'news TEXT');
     // #55 group C: the Accept header the image-weight probe sent. NULL = probed without one (crawls before
     // this column), so a CDN that negotiates WebP/AVIF for browsers (Shopify, Cloudflare Polish) was measured
     // at its JPEG/PNG size; the image-weight checks read only rows probed with a browser Accept.
