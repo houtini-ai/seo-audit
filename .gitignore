@@ -113,6 +113,7 @@ scripts/*
 !scripts/probe-startup-hints.mjs
 !scripts/probe-portfolio.mjs
 !scripts/probe-portfolio-tracking.mjs
+!scripts/probe-next.mjs
 !scripts/probe-features.mjs
 !scripts/probe-research.mjs
 !scripts/probe-site-profile.mjs

@@ -6,6 +6,10 @@
 import { randomBytes } from 'node:crypto';
 import type { DataForSeoClient } from '../DataForSeoClient.js';
 import { itemsOf } from '../dfsTypes.js';
+import { geminiReader, type Reader } from '../factCheck.js';
+import { localScorer } from './coverage.js';
+import { fetchPlainPage } from '../reconResearch.js';
+import { optionalSecret } from '../secrets.js';
 import { decidePaid, readBudget, withLedger, type Budget } from '../paidGate.js';
 import { DEFAULT_LOCATION_CODE, LOCATION_LABEL, PortfolioStore } from '../PortfolioStore.js';
 import { targetForProperty } from '../portfolioTarget.js';
@@ -30,7 +34,7 @@ export const SERP_DAYS = 20;
 interface Quote { usd: number; lines: PlanLine[]; note: string; expires: number; work: (ctx: RunCtx) => Promise<{ resultId?: number; listId?: number; note?: string }>; fresh: boolean; after?: (id: number, spent: number) => void }
 interface Run { state: 'running' | 'done' | 'failed'; step: string; startedAt: string; spentUsd: number; resultId?: number; listId?: number; note?: string; error?: string }
 
-export interface ResearchDeps { dataDir: () => string; dfs?: () => DataForSeoClient | null }
+export interface ResearchDeps { dataDir: () => string; dfs?: () => DataForSeoClient | null; /** Stand-ins for tests. */ reader?: () => Reader | null; score?: RunCtx['score']; readPage?: RunCtx['readPage'] }
 
 export function researchHandlers(deps: ResearchDeps): WebCallHandlers {
   const { dataDir } = deps;
@@ -79,8 +83,10 @@ export function researchHandlers(deps: ResearchDeps): WebCallHandlers {
     const run = runs.get(runId)!;
     const dfs = q.usd > 0 ? deps.dfs?.() ?? null : null;
     const go = async (spend: (cost: number, cached: boolean) => void): Promise<void> => {
+      const key = optionalSecret('GEMINI_API_KEY');
       const ctx: RunCtx = {
-        dataDir: dataDir(), store: db(), maxSerpAgeDays: q.fresh ? 0 : SERP_DAYS,
+        dataDir: dataDir(), store: db(), maxSerpAgeDays: q.fresh ? 0 : SERP_DAYS, say: step => { run.step = step; },
+        reader: deps.reader ? deps.reader() : key ? geminiReader(key) : null, readPage: deps.readPage ?? fetchPlainPage, score: deps.score ?? localScorer,
         paid: async (step, call) => {
           // A lookup that wasn't in the quote is a fault in the view, never a silent charge.
           if (!dfs) throw new Error('This needed a paid lookup that was not in the quote, so it was stopped.');
@@ -125,7 +131,7 @@ export function researchHandlers(deps: ResearchDeps): WebCallHandlers {
       const v = VIEWS.find(x => x.id === a.view);
       if (!v) throw new Error('No such view.');
       const ask = readAsk(v, a), title = v.title(ask), key = keyOf(v, ask), saved = db().findResult(v.id, key), fresh = a.fresh === true;
-      if (saved && !fresh) return reply({ saved });
+      if (saved && !fresh && !v.live) return reply({ saved });
       const lines = v.plan(ask, { store: db(), maxSerpAgeDays: fresh ? 0 : SERP_DAYS });
       return offer({
         lines, fresh, note: `${v.label}: ${title}`,

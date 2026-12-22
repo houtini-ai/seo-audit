@@ -182,6 +182,11 @@ In the browser dashboard only, under **Research** in the menu. It works for any 
 | Questions | What do people ask? | Google's "People also ask", and searches worded as questions |
 | Results page | Who ranks and why? | Google's results, who the AI Overview cites, link strength if ticked |
 | Keyword gap | Where do rivals rank and we do not? | You against up to four competitors: missing, untapped, weak, holding your own |
+| What to do next | What should I write, fix or merge next? | One list, best return for your time first, with the evidence for each job. Free |
+| Facts to check | Which facts on my pages may be out of date? | Prices, versions, dates and requirements on your pages. Listing them is free. Checking them needs your own `GEMINI_API_KEY`, compares them with the sources your pages link to, and shows both quotes |
+| AI winners and losers | Which of my pages do Google's AI answers show more, or less? | Times shown and clicks from AI answers, this month against last, with the job waiting for each page. Free |
+| AI follow-up searches | What does ChatGPT look up to answer your customers? | The searches it makes, which of them people make too, and whether your site answers them |
+| Gaps in AI Overviews | Where is Google's AI answer weak? | Skipped questions, figures with no source, old sources and wrong-country prices |
 | Features to win | Which search features could we win? | For the keywords you rank for: which AI Overviews, videos, products, threads and other features show, who has them, and what your page is missing |
 | Domain overview, Competitors, Top pages | How visible is a site, who competes with it, which pages win? | DataForSEO rankings; traffic is an estimate |
 | Topic map | What should this site cover? | Your own Search Console data, free |
