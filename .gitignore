@@ -158,3 +158,4 @@ review-screenshots/
 !scripts/probe-db-management.mjs
 !scripts/probe-audit-engine.mjs
 !scripts/probe-audit-guard.mjs
+!scripts/probe-dfs-client.mjs

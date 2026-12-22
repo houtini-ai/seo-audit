@@ -11,7 +11,7 @@ import type { GscProperty, GscApiRow, FetchOptions } from './types.js';
 const ROW_LIMIT = 25000; // GSC API max per request
 const DEFAULT_DIMENSIONS = ['query', 'page', 'date', 'device', 'country'];
 const MAX_RETRIES = 3;
-const RETRYABLE_STATUS_CODES = [429, 500, 502, 503];
+const RETRYABLE_STATUS_CODES = [429, 500, 502, 503, 504];
 // Node network errors carry a string code, not an HTTP status — a mid-sync connection
 // blip should be retried, not fail the whole multi-page sync job.
 const RETRYABLE_NET_CODES = new Set(['ECONNRESET', 'ETIMEDOUT', 'ECONNREFUSED', 'EAI_AGAIN', 'EPIPE', 'ENOTFOUND', 'UND_ERR_SOCKET']);
