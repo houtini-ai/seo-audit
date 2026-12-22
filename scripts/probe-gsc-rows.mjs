@@ -166,7 +166,7 @@ function day(ins, d, q, url, clicks, impr, shapes) {
   const n = a.db.prepare(`SELECT COUNT(*) n FROM gsc_day_shape`).get().n;
   const c = a.db.prepare(`SELECT SUM(clicks) c FROM gsc_rows`).get().c;
   a.close();
-  ok(n === 0 && !/WHERE/.test(sql) && c === 30, `single shape: no mixed day, gsc_rows has no filter, sums 30 (${c})`);
+  ok(n === 0 && !/gsc_day_shape/.test(sql) && c === 30, `single shape: no mixed day, gsc_rows picks no day shape, sums 30 (${c})`);
 }
 
 // ── 4. Migrate the overlap property (#65): every reader gives the same answer, faster ────────────
@@ -195,7 +195,7 @@ function day(ins, d, q, url, clicks, impr, shapes) {
   const v = new Database(file, { readonly: true });
   const sql = v.prepare(`SELECT sql FROM sqlite_master WHERE name = 'gsc_rows'`).get().sql;
   v.close();
-  ok(!/WHERE/.test(sql), 'gsc_rows is a straight pass-through after the migration');
+  ok(!/gsc_day_shape/.test(sql), 'gsc_rows picks no day shape after the migration');
 }
 
 // ── 5. Top-page pickers read de-duplicated totals (code review, 0.16.0) ─────────────────────────

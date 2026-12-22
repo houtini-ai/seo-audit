@@ -12,6 +12,7 @@
  */
 import Database from 'better-sqlite3';
 import { matchPredicate, ftsIndexFor, ensureFtsSchema, ensureFtsBackfilled, type FtsIndex } from './fts.js';
+import { PAGE_ROWS } from './gscPageTotals.js';
 import { ensureGscRows, hasGscRows, GSC_ROWS, GSC_COUNTRY_ROWS, GSC_DEVICE_ROWS } from './gscRows.js';
 
 export const QUERYABLE_TABLES = [
@@ -288,6 +289,7 @@ ${note}` : markdown,
  * read themselves.
  */
 function gscSource(db: Database.Database, table: QueryTable, input: QueryDataInput): { source: string; note: string | null } {
+  if (table === 'gsc_page_totals') return { source: PAGE_ROWS, note: null };
   if (table !== 'search_analytics') return { source: table, note: null };
   if (!hasGscRows(db)) {
     return { source: table, note: 'Note: read straight from search_analytics (the gsc_rows view is missing on this database): days stored in two row shapes count twice.' };
