@@ -28,12 +28,34 @@ export function finalizeLinkGraph(db: Database.Database, crawlId: string, seedKe
         AND links.source_key != pages.url_key AND links.crawl_id = pages.crawl_id
     ) WHERE crawl_id = ?`,
   ).run(crawlId);
+  // Links that reach a page through a redirect or a canonicalised duplicate count for the page they end at.
+  const alias = linkAliases(db, crawlId);
+  const count = db.prepare('SELECT source_key s FROM links WHERE crawl_id = ? AND target_key = ? AND is_internal = 1');
+  const via = new Map<string, number>();
+  for (const [from, to] of alias) {
+    const n = (count.all(crawlId, from) as { s: string }[]).filter(l => l.s !== to && alias.get(l.s) !== to).length;
+    if (n) via.set(to, (via.get(to) ?? 0) + n);
+  }
+  const add = db.prepare('UPDATE pages SET inlink_count = inlink_count + ? WHERE crawl_id = ? AND url_key = ?');
+  db.transaction(() => { for (const [to, n] of via) add.run(n, crawlId, to); })();
   let seed = seedKey;
   if (!seed) {
     const r = db.prepare(`SELECT url_key FROM pages WHERE crawl_id=? ORDER BY inlink_count DESC LIMIT 1`).get(crawlId) as { url_key: string } | undefined;
     seed = r?.url_key ?? null;
   }
   computeLinkGraph(db, crawlId, seed);
+}
+
+/** Addresses that stand for another crawled page: a redirect's source, and a page canonicalised to another. */
+function linkAliases(db: Database.Database, crawlId: string): Map<string, string> {
+  const canon = new Map((db.prepare('SELECT url_key k, canonical_key c, indexable_reason r FROM pages WHERE crawl_id = ?').all(crawlId) as { k: string; c: string | null; r: string | null }[])
+    .map(p => [p.k, p.r === 'canonicalised' ? p.c : null]));
+  const out = new Map<string, string>();
+  for (const [k, c] of canon) if (c && c !== k && canon.has(c)) out.set(k, c);
+  let redirects: { k: string; f: string | null }[] = [];
+  try { redirects = db.prepare('SELECT url_key k, final_key f FROM redirect_sources').all() as typeof redirects; } catch { /* no redirects recorded */ }
+  for (const { k, f } of redirects) if (f && f !== k && !canon.has(k) && canon.has(f)) out.set(k, out.get(f) ?? f);
+  return out;
 }
 
 export function computeLinkGraph(db: Database.Database, crawlId: string, seedKey: string | null): void {
@@ -46,12 +68,15 @@ export function computeLinkGraph(db: Database.Database, crawlId: string, seedKey
     'SELECT source_key s, target_key t, placement p FROM links WHERE crawl_id=? AND is_internal=1 AND source_key!=target_key',
   ).all(crawlId) as { s: string; t: string; p: string }[];
 
+  const alias = linkAliases(db, crawlId);
+  for (const e of edges) e.t = alias.get(e.t) ?? e.t;
+
   // ── iPR: weighted power iteration ──
   const outW = new Float64Array(N);
   const adj: { t: number; w: number }[][] = Array.from({ length: N }, () => []);
   for (const e of edges) {
     const si = idx.get(e.s), ti = idx.get(e.t);
-    if (si === undefined || ti === undefined) continue; // target not in this crawl
+    if (si === undefined || ti === undefined || si === ti) continue; // target not in this crawl
     const w = e.p === 'body' ? 1 : 0.2;
     adj[si].push({ t: ti, w });
     outW[si] += w;

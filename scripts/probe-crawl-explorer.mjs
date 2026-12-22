@@ -83,6 +83,19 @@ try {
   const ids = o.groups.flatMap(g => g.views.map(v => v.id));
   check('view ids are unique', new Set(ids).size === ids.length, ids);
   check('paging gives the next rows', JSON.stringify(explorerRows(db, 'pages.all', { offset: 2, limit: 3 }).rows) === JSON.stringify(explorerRows(db, 'pages.all', { limit: 10 }).rows.slice(2, 5)), 'offset');
+  // Sorting covers the whole list, not the page of it on screen, and keeps blanks last both ways.
+  const by = (column, desc) => { const r = explorerRows(db, 'pages.all', { limit: 1000, sort: { column, desc } }); const c = r.columns.findIndex(x => x.key === column); return r.rows.map(x => x[c]); };
+  const ordered = (list, cmp) => { const v = list.filter(x => x != null && x !== ''); return list.slice(0, v.length).every(x => x != null && x !== '') && v.every((x, k) => !k || cmp(v[k - 1], x)); };
+  const numKey = explorerRows(db, 'pages.all').columns.find(c => c.kind === 'num' && c.key !== 'clicks').key;
+  check(`a list sorts by a number (${numKey}), both ways`, ordered(by(numKey, true), (a, b) => a >= b) && ordered(by(numKey, false), (a, b) => a <= b), by(numKey, true));
+  check('and by text, blanks last', ordered(by('title', false), (a, b) => a.toLowerCase() <= b.toLowerCase()), by('title', false));
+  check('a sorted page is the same page of the whole sorted list', JSON.stringify(explorerRows(db, 'pages.all', { offset: 2, limit: 2, sort: { column: 'url', desc: true } }).rows) === JSON.stringify(explorerRows(db, 'pages.all', { limit: 1000, sort: { column: 'url', desc: true } }).rows.slice(2, 4)), 'offset');
+  check('a column that does not exist keeps the usual order', JSON.stringify(explorerRows(db, 'pages.all', { sort: { column: '1; DROP TABLE pages', desc: true } }).rows) === JSON.stringify(explorerRows(db, 'pages.all').rows), 'order');
+  let sortable = true;
+  for (const g of EXPLORER_GROUPS) for (const w of g.views) for (const c of explorerRows(db, `${g.id}.${w.id}`, { limit: 1 }).columns) {
+    try { explorerRows(db, `${g.id}.${w.id}`, { limit: 5, sort: { column: c.key, desc: true } }); } catch (e) { sortable = `${g.id}.${w.id} by ${c.key}: ${e.message}`; }
+  }
+  check('every column of every list sorts', sortable === true, sortable);
   check('a view that does not exist is refused', (() => { try { explorerRows(db, 'pages.nope'); return false; } catch { return true; } })(), 'no error');
   check('the dashboard call answers an overview and a page of rows', crawlExplorer(dir, site, {}).groups.length === EXPLORER_GROUPS.length && crawlExplorer(dir, site, { view: 'pages.all', limit: 2 }).rows.length === 2, 'shape');
 

@@ -10,6 +10,7 @@
  */
 import { existsSync } from 'node:fs';
 import path from 'node:path';
+import { priorHeld } from './summaryData.js';
 import { Worker } from 'node:worker_threads';
 import type Database from 'better-sqlite3';
 import { AuditDatabase } from './AuditDatabase.js';
@@ -41,24 +42,32 @@ const rate = (c: string, i: string): string => `ROUND(100.0 * ${c} / NULLIF(${i}
 function gscTables(db: Database.Database, days: number): QueryTable[] {
   const to = gscFreshness(db).effectiveMax;
   if (!to) return [];
-  const day = (back: number): string => new Date(Date.parse(to) - back * 86_400_000).toISOString().slice(0, 10);
-  const from = day(days - 1), pFrom = day(2 * days - 1), pTo = day(days);
+  const back = (end: string, n: number): string => new Date(Date.parse(end) - n * 86_400_000).toISOString().slice(0, 10);
+  const from = back(to, days - 1);
   const first = (t: string): string | null => (db.prepare(`SELECT MIN(date) d FROM ${t}`).get() as { d: string | null }).d;
   const dates = `${from} to ${to}`;
-  const compared = (table: string): { cols: string; from: string; dates: string } => {
+  const daysHeld = (table: string, end: string): number => {
+    const any = db.prepare(`SELECT 1 FROM ${table} WHERE date = ? LIMIT 1`);
+    return Array.from({ length: days }, (_, i) => any.get(back(end, i))).filter(Boolean).length;
+  };
+  const compared = (table: string): { cols: string; lo: string; from: string; to: string; pTo: string; dates: string } => {
     const start = first(table);
+    // Country and device rows have their own sync and can end earlier: both periods end where they do.
+    const last = (db.prepare(`SELECT MAX(date) d FROM ${table}`).get() as { d: string | null }).d;
+    const end = last && last < to ? last : to;
+    const from = back(end, days - 1), pFrom = back(end, 2 * days - 1), pTo = back(end, days), dates = `${from} to ${end}`;
     const cur = 'date >= @from', prev = 'date <= @pTo';
     const now = `SUM(CASE WHEN ${cur} THEN clicks ELSE 0 END) "Clicks|n", SUM(CASE WHEN ${cur} THEN impressions ELSE 0 END) "Impressions|n",
       ${rate(`SUM(CASE WHEN ${cur} THEN clicks END)`, `SUM(CASE WHEN ${cur} THEN impressions END)`)} "CTR %|n",
       ROUND(SUM(CASE WHEN ${cur} THEN position * impressions END) / NULLIF(SUM(CASE WHEN ${cur} THEN impressions END), 0), 1) "Average position|n"`;
     // Without the whole earlier period the comparison would be against part of it: leave it out.
-    if (!start || start > pFrom) return { cols: now, from, dates: `${dates}. No earlier period: the data starts ${start}.` };
+    if (!priorHeld(start, pFrom, daysHeld(table, end), daysHeld(table, pTo))) return { cols: now, lo: from, from, to: end, pTo, dates: `${dates}. No earlier period: ${!start || start > pFrom ? `the data starts ${start}` : 'too many of its days are missing'}.` };
     return { cols: `${now}, SUM(CASE WHEN ${prev} THEN clicks ELSE 0 END) "Clicks, period before|n", SUM(CASE WHEN ${prev} THEN impressions ELSE 0 END) "Impressions, period before|n",
-      ROUND(SUM(CASE WHEN ${prev} THEN position * impressions END) / NULLIF(SUM(CASE WHEN ${prev} THEN impressions END), 0), 1) "Average position, period before|n"`, from: pFrom, dates: `${dates}, against ${pFrom} to ${pTo}` };
+      ROUND(SUM(CASE WHEN ${prev} THEN position * impressions END) / NULLIF(SUM(CASE WHEN ${prev} THEN impressions END), 0), 1) "Average position, period before|n"`, lo: pFrom, from, to: end, pTo, dates: `${dates}, against ${pFrom} to ${pTo}` };
   };
   const by = (name: string, about: string, table: string, key: string, group: string, needs?: string): QueryTable => {
     const c = compared(table);
-    return { name, about, dates: c.dates, needs, args: [{ from, to, pTo, lo: c.from }],
+    return { name, about, dates: c.dates, needs, args: [{ from: c.from, to: c.to, pTo: c.pTo, lo: c.lo }],
       sql: `SELECT ${key}, ${c.cols} FROM ${table} WHERE date BETWEEN @lo AND @to GROUP BY ${group} ORDER BY "Clicks|n" DESC, "Impressions|n" DESC` };
   };
   const pages = pageRowsFor(db, to, days).table;
@@ -70,8 +79,8 @@ function gscTables(db: Database.Database, days: number): QueryTable[] {
     by('Google queries', `What people searched. ${hidden}`, GSC_ROWS, 'query "Query"', 'query'),
     by('Google pages', 'Clicks and impressions per page, hidden searches included.', pages, 'MIN(page) "Page|u"', 'page_key'),
     by('Google queries by page', `Which page showed for which search. ${hidden}`, GSC_ROWS, 'query "Query", MIN(page) "Page|u"', 'query, page_key'),
-    by('Google countries', 'By country (three-letter code).', GSC_COUNTRY_ROWS, 'UPPER(country) "Country"', 'country', GSC_COUNTRY_ROWS),
-    by('Google devices', 'By device.', GSC_DEVICE_ROWS, 'device "Device"', 'device', GSC_DEVICE_ROWS),
+    by('Google countries', `By country (three-letter code). ${hidden}`, GSC_COUNTRY_ROWS, 'UPPER(country) "Country"', 'country', GSC_COUNTRY_ROWS),
+    by('Google devices', `By device. ${hidden}`, GSC_DEVICE_ROWS, 'device "Device"', 'device', GSC_DEVICE_ROWS),
     { name: 'Google AI, Lens, Discover', about: 'Pages shown in Google\'s AI features, Lens and Discover. These are separate from the web figures: do not add them together.', dates, needs: 'gsc_surface_totals', args: [{ from, to }],
       sql: `SELECT CASE surface WHEN 'ai_web' THEN 'AI Overviews and AI Mode' WHEN 'ai_visual' THEN 'AI results in Lens' WHEN 'ai_discover' THEN 'AI results in Discover' WHEN 'visual' THEN 'Lens' WHEN 'discover' THEN 'Discover' ELSE surface END "Where", MIN(page) "Page|u", SUM(clicks) "Clicks|n", SUM(impressions) "Impressions|n" FROM gsc_surface_totals WHERE date BETWEEN @from AND @to GROUP BY surface, page_key ORDER BY surface, 4 DESC` },
   ];
@@ -131,7 +140,7 @@ function crawlTables(db: Database.Database): Table[] {
     table('Crawled pages', 'pages.all', 'Every URL the crawl reached with every field recorded.', ALL_PAGE_COLUMNS),
     table('Images', 'images.all', EXPLORER_GROUPS.find(g => g.id === 'images')!.about),
     table('Redirects', 'redirects.all', 'Every address that redirects, and where it ends.'),
-    table('Internal links', 'links.all', 'Every link between pages of this site.'),
+    table('Internal links', 'links.all', 'Every link from one page of this site to another. A page\'s links to itself are left out.'),
     table('Sitemap URLs', 'sitemaps.all', 'Every address in the XML sitemap.'),
   ].filter((t): t is Table => t != null);
 }

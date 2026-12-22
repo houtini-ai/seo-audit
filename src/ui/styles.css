@@ -348,6 +348,9 @@ body {
 /* click-to-sort headers */
 .sortable-th { cursor: pointer; user-select: none; white-space: nowrap; }
 .sortable-th:hover { color: var(--text-secondary); }
+.sortable-th:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+/* A long list shows its first 25 rows in whatever order it is sorted, until "Show all" is pressed. */
+table.first-25 tbody tr:nth-child(n+26) { display: none; }
 .sortable-th::after { content: '⇅'; opacity: .35; margin-left: 5px; font-size: 10px; }
 .sort-asc::after { content: '▲'; opacity: .85; color: var(--accent); }
 .sort-desc::after { content: '▼'; opacity: .85; color: var(--accent); }

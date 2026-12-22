@@ -80,6 +80,8 @@ The same tab in the dark theme:
 
 ![The Summary tab in the dark theme](../assets/dashboard-summary-dark.png)
 
+**Every table sorts.** Click a column heading, or focus it and press Enter; again to reverse. Where only part of a list is on screen, the whole list is sorted, not the part. The Back button returns to the tab or crawl list you came from.
+
 ## Issues & fixes
 
 ![The Issues & fixes tab - prioritised findings with impact and size, filterable by area](../assets/tab-issues.png)

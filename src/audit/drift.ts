@@ -136,7 +136,7 @@ function stalenessOf(db: Database.Database, newestSnapAt: string | null): DriftR
   if (snapped) return undefined;
   return {
     newestCrawl: r.crawl_id, newestCrawlAt: r.at, snapshotAt: newestSnapAt,
-    note: `Crawl ${r.crawl_id} (${r.at}) has no snapshot, so it is NOT in the diff below — these changes are older than your latest crawl. Run run_audit to snapshot it, then re-run detect_changes.`,
+    note: `Crawl ${r.crawl_id} (${r.at}) has no snapshot, so it is NOT in the diff below - these changes are older than your latest crawl. Run run_audit to snapshot it, then re-run detect_changes.`,
   };
 }
 

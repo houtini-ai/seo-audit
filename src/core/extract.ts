@@ -147,7 +147,7 @@ export interface ExtractedPage {
   detail: PageDetail;
   bodyChunks: { heading: string; level: number; text: string }[]; // content segmented by heading (RAG layer)
   links: ExtractedLink[];
-  imageSrcs: string[];             // distinct absolute <img> src URLs (capped) — image-weight sampling
+  imageSrcs: string[];             // distinct absolute <img> URLs, lazy-loaded ones included: checked after the crawl
   resources: ExtractedResource[];  // subresources the page loads (css/js/fonts/images), capped at 200 (#37)
 }
 
@@ -206,6 +206,26 @@ export interface NosnippetSummary {
 }
 const SIG_MAX = 120;
 
+/** A stored section is cut at this many characters, and a page at this many sections (body_chunks). */
+export const CHUNK_CHARS = 1500;
+export const MAX_CHUNKS = 40;
+
+const BREAKS = new Set(('address article aside blockquote br button caption dd details div dl dt fieldset figcaption figure footer form '
+  + 'h1 h2 h3 h4 h5 h6 header hr li main nav ol option p pre section select summary table tbody td tfoot th thead tr ul').split(' '));
+/** An element's text as a reader sees it: a space where a line or a block ends ("Racing<br>Rigs" is two words). */
+function visibleText(el: any): string {
+  let out = '';
+  const walk = (n: any): void => {
+    if (n.type === 'text') { out += n.data ?? ''; return; }
+    const gap = BREAKS.has(n.name);
+    if (gap) out += ' ';
+    for (const c of n.children ?? []) walk(c);
+    if (gap) out += ' ';
+  };
+  if (el) walk(el);
+  return collapseWs(out);
+}
+
 export function extractPage(
   html: string,
   pageUrl: string,
@@ -232,10 +252,10 @@ export function extractPage(
 
   // Whitespace-normalise short text fields: a multi-line <title>/heading in the source otherwise
   // stores embedded newlines that over-count length and render as stray gaps in reports.
-  const title = collapseWs($('head > title').first().text()) || null;
-  const metaDescription = (() => { const c = $('meta[name="description"]').attr('content'); return c != null ? collapseWs(c) || null : null; })();
+  const title = collapseWs($('title').filter((_, el) => !$(el).closest('svg').length).first().text()) || null; // anywhere: a stray tag in <head> makes the parser move it to <body> (head-tag-in-body reports that)
+  const metaDescription = (() => { const c = $('meta[name="description" i]').attr('content'); return c != null ? collapseWs(c) || null : null; })();
   const h1Els = $('h1');
-  const h1 = collapseWs(h1Els.first().text()) || null;
+  const h1 = visibleText(h1Els[0]) || null;
   const lang = $('html').attr('lang')?.trim() ?? null;
   const charset = $('meta[charset]').attr('charset')?.trim()
     ?? ($('meta[http-equiv="Content-Type"]').attr('content')?.match(/charset=([\w-]+)/i)?.[1] ?? null);
@@ -252,40 +272,45 @@ export function extractPage(
     .filter(el => /^(robots|googlebot)$/i.test(($(el).attr('name') ?? '').trim()))
     .map(el => ($(el).attr('content') ?? '').trim()).filter(Boolean);
   const robots = robotsMetas.length ? robotsMetas.join(', ') : null;
-  const viewport = $('meta[name="viewport"]').attr('content')?.trim() ?? null;
+  const viewport = $('meta[name="viewport" i]').attr('content')?.trim() ?? null;
   // `none` = noindex, nofollow; an X-Robots-Tag scoped to another crawler doesn't count.
   const noindex = metaNoindex(robots) || headerNoindex(xRobotsTag);
 
   // word count excluding script/style/noscript/template (fixes inline-script inflation)
   const $body = cheerio.load(html);
   $body('script, style, noscript, template').remove();
-  const bodyText = collapseWs($body('body').text());
+  const bodyText = visibleText($body('body')[0]);
   const wordCount = bodyText ? bodyText.split(' ').length : 0;
 
   // Body chunks: visible content segmented by heading, boilerplate stripped — the data layer for the
   // content-cluster checks (phrase gaps, RAG alignment, extractability). Depth-first reading-order
   // walk: a heading starts a new chunk; other text accrues to the current one. No DOM mutation.
   const bodyChunks: { heading: string; level: number; text: string }[] = [];
-  const passages: string[] = []; // the same text uncut, for the content fingerprint and readability
+  const passages: string[] = []; // the same text uncut, for readability
+  const mainText: string[] = []; // headings and text uncut, for the content fingerprint
   {
     const $c = cheerio.load(html);
     $c('script, style, noscript, template, nav, footer, aside').remove();
     // Site headers go; an article's own <header> (its H1, standfirst, byline) stays in the content.
     $c('header').filter((_, h) => isSiteHeader($c, h)).remove();
-    const root = ($c('main').first()[0] ?? $c('article').first()[0] ?? $c('body')[0]) as any;
+    // One <article> is the page's content; several are a list of cards, and the first card is not the page.
+    const articles = $c('article').filter((_, a) => !$c(a).parents('article').length);
+    const root = ($c('main').first()[0] ?? (articles.length === 1 ? articles[0] : undefined) ?? $c('body')[0]) as any;
     const ws = collapseWs; // local alias — the whitespace rule lives once, in collapseWs
     let cur: { heading: string; level: number; parts: string[] } = { heading: '', level: 0, parts: [] };
     const flush = (): void => {
       const text = ws(cur.parts.join(' '));
       if (text) passages.push(text);
-      if (cur.heading || text) bodyChunks.push({ heading: cur.heading, level: cur.level, text: text.slice(0, 1500) });
+      if (cur.heading) mainText.push(cur.heading);
+      if (text) mainText.push(text);
+      if (cur.heading || text) bodyChunks.push({ heading: cur.heading, level: cur.level, text: text.slice(0, CHUNK_CHARS) });
     };
     const walk = (node: any): void => {
       for (const child of node.children ?? []) {
         if (child.type === 'tag') {
           if (/^h[1-6]$/.test(child.name)) {
             flush();
-            cur = { heading: ws($c(child).text()), level: Number(child.name[1]), parts: [] };
+            cur = { heading: visibleText(child), level: Number(child.name[1]), parts: [] };
           } else {
             walk(child);
           }
@@ -295,7 +320,7 @@ export function extractPage(
       }
     };
     if (root) { walk(root); flush(); }
-    const kept = bodyChunks.filter(c => c.heading || c.text.length > 20).slice(0, 40);
+    const kept = bodyChunks.filter(c => c.heading || c.text.length > 20).slice(0, MAX_CHUNKS);
     bodyChunks.length = 0;
     bodyChunks.push(...kept);
   }
@@ -536,10 +561,6 @@ export function extractPage(
   let imagesEmptyAlt = 0;
   let imagesEmptyAltContent = 0;
   let imagesMissingDimensions = 0;
-  // Distinct absolute image URLs, capped per page — the crawler samples their content-length
-  // after the crawl for the image-weight report (CDN-hosted images count; SEO cares about
-  // what the page loads, not where it's hosted).
-  const imageSrcSet = new Set<string>();
   imgEls.each((_, el) => {
     const $e = $(el);
     const alt = $e.attr('alt');
@@ -549,13 +570,6 @@ export function extractPage(
       if ($e.closest('main, article, figure').length && !$e.closest('nav, header, footer').length) imagesEmptyAltContent++;
     }
     if ($e.attr('width') === undefined && $e.attr('height') === undefined) imagesMissingDimensions++;
-    const src = ($e.attr('src') ?? '').trim();
-    if (src && !src.startsWith('data:') && imageSrcSet.size < 15) {
-      try {
-        const u = new URL(src, docBase);
-        if (u.protocol === 'http:' || u.protocol === 'https:') imageSrcSet.add(u.toString());
-      } catch { /* skip bad src */ }
-    }
   });
 
   // ── Subresource inventory (#37): what the page loads, from the parse already happening. ──────
@@ -630,7 +644,7 @@ export function extractPage(
     links.push({
       targetUrl: target.toString(),
       targetKey: urlKey(target.toString(), keyOpts),
-      anchor: collapseWs($(el).text()).slice(0, 300),
+      anchor: visibleText(el).slice(0, 300),
       imgAlt: linkLabel($, el),
       placement: placementOf($, el),
       rel: $(el).attr('rel')?.trim() ?? '',
@@ -639,18 +653,22 @@ export function extractPage(
     });
   });
 
+  const detail = extractDetail($, { html, pageUrl, docBase, lang, bodyText, mainText: mainText.join(' '), passages, linkHeader });
+  // A canonical can also be sent as a Link header: it counts when the HTML has none.
+  const canonicalEffective = canonicalUrl ?? (canonicalRaw == null ? detail.canonicalHttp : null);
+
   return {
     title,
     titleLength: title?.length ?? 0,
     metaDescription,
-    metaDescriptionLength: $('meta[name="description"]').length ? (metaDescription?.length ?? 0) : null,
+    metaDescriptionLength: $('meta[name="description" i]').length ? (metaDescription?.length ?? 0) : null,
     h1,
     h1Count: h1Els.length,
     wordCount,
     lang,
     charset,
     canonicalUrl,
-    canonicalKey: canonicalUrl ? urlKey(canonicalUrl, keyOpts) : null,
+    canonicalKey: canonicalEffective ? urlKey(canonicalEffective, keyOpts) : null,
     robots,
     viewport,
     noindex,
@@ -686,10 +704,10 @@ export function extractPage(
     a11ySamples,
     nonCrawlableLinks: nonCrawlableTotal ? { total: nonCrawlableTotal, items: nonCrawlableItems } : null,
     nosnippet,
-    detail: extractDetail($, { html, pageUrl, docBase, lang, bodyText, mainText: passages.join(' '), passages, linkHeader }),
+    detail,
     bodyChunks,
     links,
-    imageSrcs: [...imageSrcSet],
+    imageSrcs: [...new Set(detail.images.filter(i => i.kind === 'img').map(i => i.url))],
     resources,
   };
 }

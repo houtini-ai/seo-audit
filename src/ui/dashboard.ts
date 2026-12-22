@@ -6,7 +6,7 @@
 import { App, applyDocumentTheme, applyHostStyleVariables, type McpUiStyles } from '@modelcontextprotocol/ext-apps';
 import {
   esc, fmtNum, fmtCompact, fmtDate, fmtMonth, fmtWeek, icons, sevBadge, statusBadge, badge, kpiGrid, filterGroup,
-  attachSort, accordionItem, accordionSection, accordionControls,
+  sortableTables, showSort, type SortChange, accordionItem, accordionSection, accordionControls,
   EChartWrapper, chartPalette, axisDefaults, tooltipDefaults, emptyState, countDelta, rankDelta, NO_PRIOR_HTML,
 } from './lib/index.js';
 import { shareText, sharePct, quickWinsEmptyReason, trappedEmptyReason, CATEGORY_LABEL, categoryLabel, breakdownsEmptyReason as emptyBreakdowns } from '../core/displayRules.js';
@@ -16,7 +16,7 @@ import { TITLE_MAX_CHARS, META_DESC_MAX_CHARS } from '../core/onPageLimits.js';
 import { renderSearchTop, renderHealthTop, renderSideFreshness, drawNetwork, isolatedText, pctChg, SEV_ORDER, SEV_LABEL, type OverviewCtx } from './panels.js';
 import { renderSummary, aiSignalsHtml, repaintAges, type SummaryCtx } from './summary.js';
 import { renderFieldCwv } from './cwv.js';
-import { setupCrawl } from './crawl.js';
+import { setupCrawl, openCrawlFromAddress } from './crawl.js';
 import { renderJobs } from './issues.js';
 import { buildDomainPicker, showDomainsView, showWatchedDomain, setupOverviewTabs, setupActions, repaintDomainViews, type WebBoot } from './shell.js';
 import { clickCta, askChip, askText, askButton, askClaudePrompt, promptTarget, actionTo, actionPhrase, setCtaContext, getCtaMode } from './askClaude.js';
@@ -31,7 +31,7 @@ export type DashboardData = import('../core/dashboardData.js').DashboardData;
 const $ = (id: string): HTMLElement => document.getElementById(id)!;
 const fmt = fmtNum;
 const safeJson = (s: string): any => { try { return JSON.parse(s || '{}'); } catch { return {}; } };
-const catClass = (c: string): string => /(top performer|gained|entered)/.test(c) ? 'cat-up' : /(low performer|lost|dropped)/.test(c) ? 'cat-down' : /declining/.test(c) ? 'cat-warn' : /improve/.test(c) ? 'cat-info' : 'cat-neutral';
+const catClass = (c: string): string => /(growing|gained|entered)/.test(c) ? 'cat-up' : /(falling|lost|dropped)/.test(c) ? 'cat-down' : /declining/.test(c) ? 'cat-warn' : /improve/.test(c) ? 'cat-info' : 'cat-neutral';
 const tableHtml = (headers: string[], rows: string[]): string => `<table><thead><tr>${headers.map(h => `<th>${h}</th>`).join('')}</tr></thead><tbody>${rows.join('')}</tbody></table>`;
 // Domain-stripped path, middle-truncated when long so the meaningful slug END survives (an SEO
 // reads the page identifier at the end of the path - never truncate that off). Callers esc() it.
@@ -133,7 +133,7 @@ function applyHostContext(ctx: { theme?: 'light' | 'dark'; styles?: { variables?
 
 app.onhostcontextchanged = (ctx) => {
   applyHostContext(ctx as any);
-  if (currentData) render(currentData); // re-tint charts for the new theme
+  recolour();
   repaintDomainViews();
 };
 
@@ -377,13 +377,13 @@ function findingsTableHtml(list: FindingRow[], maxPrio: number, issue = true): s
     const chev = `<span class="fi-chev" aria-hidden="true">${icons.chevron}</span>`;
     const url = f.url_key ? esc(shortPath(f.url_key)) : '<span class="cell-null">site-wide</span>';
     const lead = issue
-      ? `<td>${sevBadge(f.severity)}</td><td class="fi-issue">${chev}${esc(rec.title || f.check_id)}${query ? ` <span class="fi-q">${query}</span>` : ''}${rec.text ? `<div class="fi-fixline" title="${esc(rec.text)}">${esc(rec.text)}</div>` : ''}</td><td class="url" title="${esc(f.url_key || '')}">${url}</td>`
+      ? `<td data-sort="${SEV_ORDER.length - SEV_ORDER.indexOf(f.severity as typeof SEV_ORDER[number])}">${sevBadge(f.severity)}</td><td class="fi-issue">${chev}${esc(rec.title || f.check_id)}${query ? ` <span class="fi-q">${query}</span>` : ''}${rec.text ? `<div class="fi-fixline" title="${esc(rec.text)}">${esc(rec.text)}</div>` : ''}</td><td class="url" title="${esc(f.url_key || '')}">${url}</td>`
       : `<td class="url" title="${esc(f.url_key || '')}">${chev}${url}</td><td class="cx-t" title="${esc(evidenceSummary(ev))}">${esc(evidenceSummary(ev))}</td>`;
     return `<tr class="fi-row" data-fi="${i}" tabindex="0" role="button" aria-expanded="false">${lead}<td class="num">${fmt(traf.clicks || 0)}</td><td class="num">${fmt(traf.impressions || 0)}</td>` +
-      `<td class="prio"><span class="impact impact-${sz.toLowerCase() || 's'}">${esc(sz || '–')} ${f.impact ?? pct}</span></td></tr>` +
+      `<td class="prio" data-sort="${f.priority}"><span class="impact impact-${sz.toLowerCase() || 's'}">${esc(sz || '–')} ${f.impact ?? pct}</span></td></tr>` +
       `<tr class="fi-detail-row" hidden><td colspan="${issue ? 6 : 5}">${findingDetailHtml(f)}</td></tr>`;
   }).join('');
-  return `<table class="grid-virtual"><thead><tr>${issue ? '<th>Severity</th><th>Issue</th><th>URL</th>' : '<th>URL</th><th>What was found</th>'}<th class="num">Clicks</th><th class="num">Impressions</th><th>Impact</th></tr></thead><tbody>${body}</tbody></table>`;
+  return `<table class="grid-virtual"><thead><tr>${issue ? '<th>Severity</th><th>Issue</th><th>URL</th>' : '<th>URL</th><th data-nosort>What was found</th>'}<th class="num">Clicks</th><th class="num">Impressions</th><th>Impact</th></tr></thead><tbody>${body}</tbody></table>`;
 }
 function wireFindingRows(el: HTMLElement): void {
   wireFindingActions(el);
@@ -401,6 +401,8 @@ function wireFindingRows(el: HTMLElement): void {
   });
 }
 
+/** The findings table's columns, as list_findings names them. */
+const FINDING_SORTS = ['severity', 'issue', 'url', 'clicks', 'impressions', 'impact'];
 const FINDING_CSV_HEAD = ['Issue', 'Severity', 'URL', 'What was found', 'Clicks', 'Impressions', 'Average position', 'Priority', 'Fix'];
 const findingCsvRow = (f: FindingRow): unknown[] => {
   const rec = safeJson(f.recommendation), t = safeJson(f.traffic_at_risk);
@@ -433,6 +435,14 @@ function showIssuesView(view: 'grouped' | 'list'): void {
 
 // Findings: severity count-chips (click to filter) + a prioritised table with a
 // priority mini-bar and single-line fix text. Replaces the old non-actionable treemap.
+/** A theme change redraws the charts only: open jobs, filters and lists stay as the reader left them. */
+let recolouring = false;
+function recolour(): void {
+  if (!currentData) return;
+  recolouring = true;
+  try { render(currentData); } finally { recolouring = false; }
+}
+
 /** Set by renderFindings: scope the Issues list to an area and/or one check (used by the Summary). */
 let issuesFilter: ((f: { area?: string; check?: string }) => void) | null = null;
 function renderFindings(fc: DashboardData['findings'], _col: ReturnType<typeof palette>): void {
@@ -468,6 +478,7 @@ function renderFindings(fc: DashboardData['findings'], _col: ReturnType<typeof p
   let rowsTotal = fc.total;
   let loadingRows = false;
   let token = 0;
+  let sort: { key: string; column: number; dir: SortChange['dir'] } | null = null;
   const filtered = (): boolean => active !== 'all' || area !== 'all' || !!check;
   const fetchRows = async (offset: number): Promise<void> => {
     const my = ++token;
@@ -476,6 +487,7 @@ function renderFindings(fc: DashboardData['findings'], _col: ReturnType<typeof p
       const res = await callServer('list_findings', {
         siteUrl: currentData!.siteUrl, offset, limit: PAGE,
         ...(active !== 'all' ? { severity: active } : {}), ...(area !== 'all' ? { category: area } : {}), ...(check ? { checkId: check } : {}),
+        ...(sort ? { sort: sort.key, desc: sort.dir === 'descending' } : {}),
       });
       if (my !== token) return; // a newer filter won
       const page = (res?.structuredContent ?? res) as { total: number; rows: Row[] };
@@ -492,7 +504,7 @@ function renderFindings(fc: DashboardData['findings'], _col: ReturnType<typeof p
   };
   /** Re-read the list for the current filter: from the payload when unfiltered, else the server. */
   const refilter = (): void => {
-    if (!filtered()) { token++; rows = fc.top; rowsTotal = fc.total; loadingRows = false; drawTable(); return; }
+    if (!filtered() && !(sort && canQuery)) { token++; rows = fc.top; rowsTotal = fc.total; loadingRows = false; drawTable(); return; }
     if (canQuery) { rows = []; void fetchRows(0); return; }
     rows = fc.top.filter(f => (active === 'all' || f.severity === active) && (area === 'all' || f.category === area) && (!check || f.check_id === check));
     rowsTotal = -1; drawTable();
@@ -512,12 +524,22 @@ function renderFindings(fc: DashboardData['findings'], _col: ReturnType<typeof p
     const more = rowsTotal > shown && canQuery && !loadingRows;
     const countLine = loadingRows && !shown ? '<p class="muted">Loading findings...</p>'
       : rowsTotal < 0 ? `<p class="muted fi-count">Showing ${fmt(shown)} from the 50 highest-priority findings. Open the live dashboard for every finding.</p>`
-        : `<p class="muted fi-count">Showing ${fmt(shown)} of ${fmt(rowsTotal)} finding${rowsTotal === 1 ? '' : 's'}${filtered() ? ' matching the filter' : ''}, highest impact first.${more ? ` <button type="button" class="link-btn" data-more>Show ${fmt(Math.min(PAGE, rowsTotal - shown))} more (${fmt(rowsTotal - shown)} remaining)</button>` : ''}${loadingRows && shown ? ' Loading...' : ''}</p>`;
+        : `<p class="muted fi-count">Showing ${fmt(shown)} of ${fmt(rowsTotal)} finding${rowsTotal === 1 ? '' : 's'}${filtered() ? ' matching the filter' : ''}${sort ? '' : ', highest impact first'}.${more ? ` <button type="button" class="link-btn" data-more>Show ${fmt(Math.min(PAGE, rowsTotal - shown))} more (${fmt(rowsTotal - shown)} remaining)</button>` : ''}${loadingRows && shown ? ' Loading...' : ''}</p>`;
     tableEl.innerHTML = shown
       ? healthBar + findingsTableHtml(list, maxPrio) + countLine
       : healthBar + (loadingRows ? countLine : `<p class="muted">No findings match this filter.</p>`);
     tableEl.querySelector<HTMLButtonElement>('[data-more]')?.addEventListener('click', () => { void fetchRows(shown); });
     wireFindingRows(tableEl);
+    const table = tableEl.querySelector('table');
+    if (!table) return;
+    // Until every finding is here, the server sorts the whole list.
+    table.toggleAttribute('data-paged', canQuery && (rowsTotal > shown || loadingRows));
+    if (sort) showSort(table, sort.column, sort.dir);
+    table.addEventListener('sortchange', e => {
+      const { column, dir } = (e as CustomEvent<SortChange>).detail;
+      sort = { key: FINDING_SORTS[column], column, dir };
+      void fetchRows(0);
+    });
   };
   // By-area rail: findings per category (whole run), click to scope the table; click again to clear.
   const areaEl = document.getElementById('byArea');
@@ -663,8 +685,7 @@ function render(data: DashboardData): void {
 
   renderBrandedSplit(data);
   // Audit findings - severity filter chips + prioritised table, then the categorised report
-  renderFindings(data.findings, col);
-  renderIssueJobs(data);
+  if (!recolouring) { renderFindings(data.findings, col); renderIssueJobs(data); }
   renderTopicClusters(data);
   buildExportBar(data);
 
@@ -1326,8 +1347,9 @@ function render(data: DashboardData): void {
 
   // Report tables (agency-style)
   const pp = data.pagePerformance ?? [];
+  const compared = pp.some(p => p.prevClicks != null); // no earlier period stored: no trend to show
   $('pagePerfTable').innerHTML = pp.length
-    ? tableHtml(['Trend', 'Page', 'Clicks', 'Clicks change', 'Impressions', 'Position'], pp.map(p => `<tr><td><span class="cat ${catClass(p.category)}">${p.category}</span></td><td class="url" title="${esc(p.urlKey)}">${esc(shortPath(p.urlKey))}</td><td class="num" data-sort="${p.clicks}">${fmt(p.clicks)}</td><td class="num" data-sort="${p.clicks - p.prevClicks}">${countDelta(p.clicks, p.prevClicks)}</td><td class="num" data-sort="${p.impressions}">${fmt(p.impressions)}</td><td class="num">${Number(p.position).toFixed(1)}</td></tr>`))
+    ? tableHtml([...(compared ? ['Trend'] : []), 'Page', 'Clicks', ...(compared ? ['Clicks change'] : []), 'Impressions', 'Position'], pp.map(p => `<tr>${compared ? `<td><span class="cat ${catClass(p.category)}">${p.category}</span></td>` : ''}<td class="url" title="${esc(p.urlKey)}">${esc(shortPath(p.urlKey))}</td><td class="num" data-sort="${p.clicks}">${fmt(p.clicks)}</td>${compared ? `<td class="num" data-sort="${p.clicks - (p.prevClicks ?? 0)}">${countDelta(p.clicks, p.prevClicks)}</td>` : ''}<td class="num" data-sort="${p.impressions}">${fmt(p.impressions)}</td><td class="num">${Number(p.position).toFixed(1)}</td></tr>`))
     : `<div class="hint">No page appears in Search Console in the last ${winDays} days.</div>`;
   $('pagePerfSummary').textContent = `${pp.length} pages categorised by ${winDays}-day trend.`;
 
@@ -1339,12 +1361,12 @@ function render(data: DashboardData): void {
 
   const dv = data.deviceBreakdown ?? [];
   $('deviceTable').innerHTML = dv.length
-    ? tableHtml(['Device', 'Clicks', 'Prev clicks', 'CTR', 'Position'], dv.map(d => `<tr><td>${esc(d.device.charAt(0) + d.device.slice(1).toLowerCase())}</td><td class="num" data-sort="${d.clicks}">${fmt(d.clicks)}</td><td class="num" data-sort="${d.prevClicks}">${fmt(d.prevClicks)}</td><td class="num">${(d.ctr * 100).toFixed(1)}%</td><td class="num">${Number(d.position).toFixed(1)}</td></tr>`))
+    ? tableHtml(['Device', 'Clicks', 'Prev clicks', 'CTR', 'Position'], dv.map(d => `<tr><td>${esc(d.device.charAt(0) + d.device.slice(1).toLowerCase())}</td><td class="num" data-sort="${d.clicks}">${fmt(d.clicks)}</td><td class="num" data-sort="${d.prevClicks ?? ''}">${d.prevClicks == null ? '-' : fmt(d.prevClicks)}</td><td class="num">${(d.ctr * 100).toFixed(1)}%</td><td class="num">${Number(d.position).toFixed(1)}</td></tr>`))
     : '<div class="hint">-</div>';
 
   const ct = data.countryBreakdown ?? [];
   $('countryTable').innerHTML = ct.length
-    ? tableHtml(['Country', 'Clicks', 'Prev clicks', 'Impressions'], ct.map(c => `<tr><td>${esc(c.country.toUpperCase())}</td><td class="num" data-sort="${c.clicks}">${fmt(c.clicks)}</td><td class="num" data-sort="${c.prevClicks}">${fmt(c.prevClicks)}</td><td class="num" data-sort="${c.impressions}">${fmt(c.impressions)}</td></tr>`))
+    ? tableHtml(['Country', 'Clicks', 'Prev clicks', 'Impressions'], ct.map(c => `<tr><td>${esc(c.country.toUpperCase())}</td><td class="num" data-sort="${c.clicks}">${fmt(c.clicks)}</td><td class="num" data-sort="${c.prevClicks ?? ''}">${c.prevClicks == null ? '-' : fmt(c.prevClicks)}</td><td class="num" data-sort="${c.impressions}">${fmt(c.impressions)}</td></tr>`))
     : '<div class="hint">-</div>';
   // Hide breakdowns that carry only one value (e.g. a single-country property) - a one-row table is
   // noise, not insight. Show a block only with genuine variety (2+ rows); hide the card if neither has.
@@ -1354,11 +1376,11 @@ function render(data: DashboardData): void {
   const setVis = (id: string, on: boolean): void => { const e = document.getElementById(id); if (e) e.style.display = on ? '' : 'none'; };
   const emptyEl = document.getElementById('breakdownsEmpty');
   if (emptyEl) { emptyEl.innerHTML = why ? `${esc(why)} ${askChip(askClaudePrompt.segments(promptTarget(data.siteUrl)))}` : ''; emptyEl.style.display = why ? '' : 'none'; }
+  // These rows come from their own sync and can end before the date in the header.
+  const segLast = data.segmentsLastDate, late = !why && segLast && data.dateRange && segLast < data.dateRange.maxDate;
+  $('breakdownsTo').textContent = late ? `Up to ${fmtDate(segLast)}, the last day synced by country and device. ` : '';
+  $('breakdownsTo').textContent += why ? '' : 'Google hides rare searches here, so these add up to less than the clicks above.';
   setVis('deviceBlock', !why && showDev); setVis('countryBlock', !why && showCty); setVis('breakdownsCard', !!why || showDev || showCty);
-
-  // Make the data tables click-to-sort by any column (the findings list is excluded - its rows come
-  // in expand/detail pairs that re-ordering would break).
-  ['quickWinsTable', 'contentDecayTable', 'pagePerfTable', 'movementTable', 'deviceTable', 'countryTable'].forEach(id => attachSort($(id)));
 
   renderLinks(data);
   renderResearch(data);
@@ -1413,8 +1435,7 @@ function renderCrawlOnly(data: DashboardData): void {
   $('range').textContent = 'no Search Console data';
   const col = palette();
   renderSummary(data, summaryCtx(col));
-  renderFindings(data.findings, col);
-  renderIssueJobs(data);
+  if (!recolouring) { renderFindings(data.findings, col); renderIssueJobs(data); }
   buildExportBar(data);
   // The explorer reads the crawl itself; the static crawl charts need the full payload.
   startCrawlExplorer(data.siteUrl);
@@ -1428,8 +1449,6 @@ function renderCrawlOnly(data: DashboardData): void {
   setupTabs();
   openDeepLinkedTab();
 }
-
-// Table sorting lives in the display library (lib/data-grid.ts: attachSort).
 
 // Tabbed nav: switch panels, and resize the ECharts in the newly-shown panel - charts created in a
 // display:none panel lay out at 0×0, so they must be resized once their container is visible.
@@ -1451,15 +1470,17 @@ function markWindow(): void {
 
 /** Tabs whose data is monthly DataForSEO history, not a Search Console window. */
 const MONTHLY_TABS = new Set(['market']);
+/** Tabs whose click figures are always the 28 days the audit used. */
+const FIXED_TABS = new Set(['summary', 'issues', 'health']);
 
 /** The window control shows on the tabs it drives; on the Summary a fixed label says what it uses;
  * the Market and AI visibility tabs (monthly DataForSEO data) show neither. */
 function syncRangeControl(): void {
   const ctl = document.getElementById('rangeCtl');
   const tab = document.querySelector('.tab-btn.active')?.getAttribute('data-panel') ?? 'summary';
-  const onSummary = tab === 'summary', monthly = MONTHLY_TABS.has(tab);
+  const fixed = FIXED_TABS.has(tab), monthly = MONTHLY_TABS.has(tab);
   const hasGsc = !!currentData?.summary;
-  if (ctl) ctl.hidden = !__sacWeb || !hasGsc || onSummary || monthly;
+  if (ctl) ctl.hidden = !__sacWeb || !hasGsc || fixed || monthly;
   const r = document.getElementById('range');
   const dr = currentData?.dateRange;
   if (!r) return;
@@ -1467,7 +1488,7 @@ function syncRangeControl(): void {
   // its fixed window; the monthly tabs say what their data is instead of a date range.
   r.classList.toggle('range-joined', !!ctl && !ctl.hidden);
   if (monthly) r.textContent = 'Monthly DataForSEO data';
-  else if (dr?.maxDate) r.textContent = onSummary ? `Summary: 28 days to ${fmtDate(dr.maxDate)}` : !__sacWeb ? `last ${winDays} days to ${fmtDate(dr.maxDate)}` : `to ${fmtDate(dr.maxDate)}`;
+  else if (dr?.maxDate) r.textContent = fixed ? `${tab === 'summary' ? 'Summary' : 'Clicks'}: 28 days to ${fmtDate(dr.maxDate)}` : !__sacWeb ? `last ${winDays} days to ${fmtDate(dr.maxDate)}` : `to ${fmtDate(dr.maxDate)}`;
 }
 
 /** Change the window: refetch the payload for it and re-render, keeping the open tab. */
@@ -1531,6 +1552,22 @@ function wireAskClaude(): void {
 
 /** "More" sections stay as the reader left them, and their charts take their size when opened. */
 let moreWired = false;
+let backWired = false;
+/** Back and Forward move between the tabs and crawl lists the reader opened. */
+function wireBack(): void {
+  if (backWired || !__sacWeb) return;
+  backWired = true;
+  window.addEventListener('popstate', () => {
+    const u = new URL(location.href), days = String(winDays);
+    // The period is not a step: keep the one on screen.
+    if ((u.searchParams.get('days') ?? '28') !== days) {
+      if (winDays === 28) u.searchParams.delete('days'); else u.searchParams.set('days', days);
+      history.replaceState(null, '', u);
+    }
+    document.querySelector<HTMLButtonElement>(`.tab-btn[data-panel="${CSS.escape(u.searchParams.get('tab') ?? 'summary')}"]`)?.click();
+    openCrawlFromAddress();
+  });
+}
 function setupMoreSections(resize: () => void): void {
   if (moreWired) return;
   moreWired = true;
@@ -1548,7 +1585,7 @@ function setupMoreSections(resize: () => void): void {
 
 /** The Crawl tab's explorer needs a server to read rows from: the browser dashboard only. */
 function startCrawlExplorer(siteUrl: string): void {
-  if (!__sacWeb) return;
+  if (!__sacWeb || recolouring) return;
   void setupCrawl({ siteUrl, call: callServer, downloadCsv, shortPath, resizeCharts: () => { for (const w of chartsReg.values()) w.resizeIfVisible(); } });
 }
 
@@ -1568,7 +1605,8 @@ function setupTabs(): void {
       if (__sacWeb && panel) {
         const u = new URL(location.href);
         if (panel === 'summary') u.searchParams.delete('tab'); else u.searchParams.set('tab', panel);
-        if (u.href !== location.href) history.replaceState(null, '', u);
+        // A click on the menu is a step the Back button undoes; a restore is not.
+        if (u.href !== location.href) { if (ev.isTrusted) history.pushState(null, '', u); else history.replaceState(null, '', u); }
       }
       // Scroll to the top only for a real click: programmatic .click() (deep-link restore on every
       // re-render, [data-goto] cross-links) must not lose the reader's place.
@@ -1590,6 +1628,7 @@ function setupTabs(): void {
     btn.onclick = (): void => showIssuesView(btn.dataset.view === 'list' ? 'list' : 'grouped');
   });
   setupMoreSections(resizeVisible);
+  wireBack();
 }
 
 function buildExportBar(data: DashboardData): void {
@@ -1702,7 +1741,7 @@ function renderAiSearch(data: DashboardData): void {
       const out = x.webImpressions != null && x.webClicks != null && x.webImpressions > x.aiImpressions ? pc(Math.max(0, x.webClicks - x.aiClicks), x.webImpressions - x.aiImpressions, 1) : '–';
       const ch = x.prevAiImpressions != null && x.prevAiImpressions >= 50 ? `${x.aiImpressions >= x.prevAiImpressions ? '+' : ''}${Math.round((x.aiImpressions - x.prevAiImpressions) / x.prevAiImpressions * 100)}%` : '–';
       let path = x.url; try { path = new URL(x.url).pathname; } catch { /* keep the URL */ }
-      return `<tr><td class="url"><a href="${esc(x.url)}" target="_blank" rel="noopener">${esc(path)}</a></td><td class="num">${fmt(x.aiImpressions)}</td><td class="num">${ch}</td><td class="num">${share}</td><td class="num">${fmt(x.aiClicks)}</td><td class="num">${pc(x.aiClicks, x.aiImpressions, 1)}</td><td class="num">${out}</td><td>${askButton(aiPagePrompt(p, { url: x.url, aiImpressions: x.aiImpressions, aiClicks: x.aiClicks, aiShare: share, ctrOutside: out }), 'Ask Claude')}</td></tr>`;
+      return `<tr><td class="url"><a href="${esc(x.url)}" target="_blank" rel="noopener">${esc(path)}</a></td><td class="num">${fmt(x.aiImpressions)}</td><td class="num">${ch}</td><td class="num">${share}</td><td class="num">${fmt(x.aiClicks)}</td><td class="num">${pc(x.aiClicks, x.aiImpressions, 1)}</td><td class="num">${out}</td><td>${askButton(aiPagePrompt(p, { url: x.url, aiImpressions: x.aiImpressions, aiClicks: x.aiClicks, aiShare: share, ctrOutside: out, days: a.days }), 'Ask Claude')}</td></tr>`;
     }).join('')}</tbody></table></div>` : '<p class="muted">Google showed no pages from this site in its AI features in this window.</p>';
 }
 
@@ -1717,7 +1756,7 @@ function renderBacklinkProfile(data: DashboardData): void {
   const noKey = data.apiKeys && !data.apiKeys.dataforseo;
   if (!bp) {
     const lead = 'Not collected yet. Pull your backlink profile - it stores the summary, the backlinked pages with their live status, the referring domains, the anchor mix and twelve months of new/lost history.';
-    top.innerHTML = `<div class="chart-card"><h3>Backlink profile</h3>${noKey ? '<div class="hint">Not collected — DataForSEO isn’t connected, so your own backlink profile hasn’t been pulled.</div>' : askChip(askClaudePrompt.backlinks(promptTarget(data.siteUrl)), lead)}</div>`;
+    top.innerHTML = `<div class="chart-card"><h3>Backlink profile</h3>${noKey ? '<div class="hint">Not collected - DataForSEO isn’t connected, so your own backlink profile hasn’t been pulled.</div>' : askChip(askClaudePrompt.backlinks(promptTarget(data.siteUrl)), lead)}</div>`;
     trendCard.hidden = true; detail.innerHTML = '';
     return;
   }
@@ -1731,7 +1770,7 @@ function renderBacklinkProfile(data: DashboardData): void {
     { label: 'Broken backlinks', value: fmtNum(s.brokenBacklinks) },
     { label: 'Nofollow-only domains', value: bp.referringDomains ? sharePct(bp.referringDomains.quality.nofollowOnly, bp.referringDomains.live) : '–' },
   ]).replace('<div class="metrics">', '<div class="metrics metrics-5">') : nc('Summary');
-  top.innerHTML = `<div class="chart-card"><h3>Backlink profile — your own links</h3>
+  top.innerHTML = `<div class="chart-card"><h3>Backlink profile - your own links</h3>
     <div class="hint">Your backlink profile${s ? `, summary pulled ${when(s.fetchedAt)}` : ''}: ${fmtNum(bp.pagesTotal)} backlinked pages stored${bp.pagesUnchecked ? `, ${fmtNum(bp.pagesUnchecked)} without a live status check` : ''}. Domain Rank is DataForSEO’s 0–1000 authority score.</div>
     ${kpis}</div>`;
 
@@ -1758,11 +1797,15 @@ function renderBacklinkProfile(data: DashboardData): void {
   }
 
   const tbl = (head: string, body: string): string => `<div class="findings-table"><table><thead>${head}</thead><tbody>${body}</tbody></table></div>`;
+  /** A long list opens at its first 25 rows; sorting covers them all. */
+  const longTbl = (n: number, head: string, body: string): string => (n <= 25 ? tbl(head, body)
+    : tbl(head, body).replace('<table>', '<table class="first-25">') + `<button type="button" class="link-btn" data-show-all>Show all ${fmtNum(n)}</button>`);
+  const upTo = (n: number, all: number): string => (n < all ? `strongest ${fmtNum(n)} of ${fmtNum(all)}` : fmtNum(all));
   const rd = bp.referringDomains;
   type LinkRow = NonNullable<typeof rd>['gained'][number];
   const linkList = (title: string, rows: LinkRow[], dateLabel: string, date: (d: LinkRow) => string | null, none: string): string =>
     `<h4>${esc(title)}</h4>` + (rows.length
-      ? tbl(`<tr><th>Domain</th><th class="num">Rank</th><th class="num">Backlinks</th><th>Link</th><th class="num">Spam</th><th>${esc(dateLabel)}</th></tr>`,
+      ? longTbl(rows.length, `<tr><th>Domain</th><th class="num">Rank</th><th class="num">Backlinks</th><th>Link</th><th class="num">Spam</th><th>${esc(dateLabel)}</th></tr>`,
         rows.map(d => `<tr><td>${esc(d.domain)}</td><td class="num">${d.rank ?? '–'}</td><td class="num">${fmtNum(d.backlinks)}</td><td>${d.follow ? 'follow' : 'nofollow'}</td><td class="num">${d.spamScore ?? '–'}</td><td>${esc(date(d) ?? '–')}</td></tr>`).join(''))
       : `<p class="muted">${esc(none)}</p>`);
   const rdHtml = rd
@@ -1772,12 +1815,12 @@ function renderBacklinkProfile(data: DashboardData): void {
         ['Nofollow only', rd.quality.nofollowOnly, 'Every link from the domain is nofollow'],
         ['High spam score', rd.quality.highSpam, 'DataForSEO spam score 30 or more'],
       ].map(([k, n, why]) => noteTile(String(k), fmtNum(Number(n)), `${sharePct(Number(n), rd.live)} of live domains. ${why}.`)).join('') + `</div>` +
-      linkList(`Gained in the 90 days before the pull (${fmtNum(rd.gainedCount)})`, rd.gained, 'First seen', d => d.firstSeen, 'No new referring domains in that window.') +
-      linkList(`Lost (${fmtNum(rd.lost)})`, rd.lostList, 'Lost', d => d.lostDate, 'No lost referring domains recorded.') +
-      (rd.lostList.length ? `<div class="ask-row">${askButton(lostLinksPrompt(promptTarget(data.siteUrl), rd.lostList), 'Ask Claude to review the lost links')}</div>` : '') +
-      `<h4>Strongest referring domains</h4>` +
-      tbl('<tr><th>Domain</th><th class="num">Rank</th><th class="num">Backlinks</th><th class="num">Pages</th><th>Link</th><th class="num">Spam</th><th>First seen</th></tr>',
-        rd.top.map(d => `<tr><td>${esc(d.domain)}</td><td class="num">${d.rank ?? '–'}</td><td class="num">${fmtNum(d.backlinks)}</td><td class="num">${fmtNum(d.referringPages)}</td><td>${d.referringPages > 0 && d.nofollowPages >= d.referringPages ? 'nofollow' : 'follow'}</td><td class="num">${d.spamScore ?? '–'}</td><td>${d.firstSeen ? esc(d.firstSeen) : '–'}</td></tr>`).join(''))
+      `<h4>Strongest referring domains (${rd.top.length < rd.live ? `top ${fmtNum(rd.top.length)} of ${fmtNum(rd.live)}` : fmtNum(rd.live)})</h4>` +
+      longTbl(rd.top.length, '<tr><th>Domain</th><th class="num">Rank</th><th class="num">Backlinks</th><th class="num">Pages</th><th>Link</th><th class="num">Spam</th><th>First seen</th></tr>',
+        rd.top.map(d => `<tr><td>${esc(d.domain)}</td><td class="num">${d.rank ?? '–'}</td><td class="num">${fmtNum(d.backlinks)}</td><td class="num">${fmtNum(d.referringPages)}</td><td>${d.referringPages > 0 && d.nofollowPages >= d.referringPages ? 'nofollow' : 'follow'}</td><td class="num">${d.spamScore ?? '–'}</td><td>${d.firstSeen ? esc(d.firstSeen) : '–'}</td></tr>`).join('')) +
+      linkList(`Gained in the 90 days before the pull (${upTo(rd.gained.length, rd.gainedCount)})`, rd.gained, 'First seen', d => d.firstSeen, 'No new referring domains in that window.') +
+      linkList(`Lost (${upTo(rd.lostList.length, rd.lost)})`, rd.lostList, 'Lost', d => d.lostDate, 'No lost referring domains recorded.') +
+      (rd.lostList.length ? `<div class="ask-row">${askButton(lostLinksPrompt(promptTarget(data.siteUrl), rd.lostList), 'Ask Claude to review the lost links')}</div>` : '')
     : nc('Referring domains');
   const an = bp.anchors;
   const anTotal = an ? an.mix.reduce((a, m) => a + m.backlinks, 0) : 0;
@@ -1795,7 +1838,7 @@ function renderBacklinkProfile(data: DashboardData): void {
         bp.topPages.map(p => `<tr><td class="url">${esc(p.url)}</td><td class="num">${fmtNum(p.referringDomains)}</td><td class="num">${fmtNum(p.backlinks)}</td><td class="num">${fmtNum(p.dofollow)}</td><td class="num">${p.status == null ? 'unchecked' : statusBadge(p.status)}</td>${bp.topPages.some(q => q.trustFlow != null) ? `<td class="num">${p.trustFlow ?? '–'}</td>` : ''}</tr>`).join(''))
     : nc('Backlinked pages');
   const brokenHtml = bp.brokenPages.length
-    ? `<div class="hint">${bp.brokenPages.length} backlinked page${bp.brokenPages.length === 1 ? '' : 's'} answer${bp.brokenPages.length === 1 ? 's' : ''} 4xx/5xx — equity arriving at a dead end. Ask Claude to map the 301 redirects; the audit flags these as broken backlinks.</div>` +
+    ? `<div class="hint">${bp.brokenPages.length} backlinked page${bp.brokenPages.length === 1 ? '' : 's'} answer${bp.brokenPages.length === 1 ? 's' : ''} 4xx/5xx - equity arriving at a dead end. Ask Claude to map the 301 redirects; the audit flags these as broken backlinks.</div>` +
       tbl('<tr><th>Page</th><th class="num">Status</th><th class="num">Ref. domains</th><th class="num">Backlinks</th></tr>',
         bp.brokenPages.map(p => `<tr><td class="url">${esc(p.url)}</td><td class="num">${statusBadge(p.status)}</td><td class="num">${fmtNum(p.referringDomains)}</td><td class="num">${fmtNum(p.backlinks)}</td></tr>`).join(''))
     : `<div class="hint">${bp.pagesTotal ? `No backlinked page answers 4xx/5xx${bp.pagesUnchecked ? ` (${fmtNum(bp.pagesUnchecked)} unchecked)` : ''}.` : 'Not collected.'}</div>`;
@@ -1804,6 +1847,7 @@ function renderBacklinkProfile(data: DashboardData): void {
     <details class="more-sections" id="moreLinks"><summary>More: anchor text, most-linked pages</summary>
     <div class="chart-card"><h3>Anchor mix</h3>${anHtml}</div>
     <div class="chart-card"><h3>Most-linked pages</h3><div class="hint">Your pages by referring domains, with the live HTTP status the backlink pull resolved.</div>${pagesHtml}</div></details>`;
+  detail.querySelectorAll<HTMLButtonElement>('[data-show-all]').forEach(b => { b.onclick = (): void => { b.previousElementSibling!.querySelector('table')!.classList.remove('first-25'); b.remove(); }; });
 }
 
 // Links tab: render the stored link_prospects, or the DataForSEO upsell / a run-it prompt.
@@ -1813,7 +1857,7 @@ function renderLinks(data: DashboardData): void {
   if (!el) return;
   // Stored prospects show whatever the key state: the key gates new pulls, not data already held.
   if (data.apiKeys && !data.apiKeys.dataforseo && !(data.linkProspects ?? []).length) {
-    el.innerHTML = upsellCard({ title: 'Link intersect — the links your competitors have that you don’t', lead: 'Find the domains linking to your competitors but not to you, ranked by authority — a ready-made outreach list. Needs a DataForSEO account (with the Backlinks subscription). An optional Majestic key re-sorts by Trust Flow.', provider: 'dataforseo', cta: 'Get DataForSEO' });
+    el.innerHTML = upsellCard({ title: 'Link intersect - the links your competitors have that you don’t', lead: 'Find the domains linking to your competitors but not to you, ranked by authority - a ready-made outreach list. Needs a DataForSEO account (with the Backlinks subscription). An optional Majestic key re-sorts by Trust Flow.', provider: 'dataforseo', cta: 'Get DataForSEO' });
     return;
   }
   const rows = data.linkProspects ?? [];
@@ -1825,8 +1869,8 @@ function renderLinks(data: DashboardData): void {
   const trustHead = enriched ? 'Trust Flow' : 'Domain trust';
   const trs = rows.map(r => `<tr><td>${esc(r.domain)}</td><td class="num">${r.intersections}</td><td class="num">${enriched ? (r.trustFlow ?? '–') : (r.domainTrust ?? '–')}</td><td>${r.dofollow ? 'follow' : 'nofollow'}</td><td class="num">${r.spamScore ?? '–'}</td>${enriched ? `<td>${esc(r.topTopic ?? '–')}</td>` : ''}</tr>`).join('');
   const comps = rows[0]?.competitors ?? [];
-  el.innerHTML = `<div class="chart-card"><h3>Link intersect — competitors’ links you don’t have</h3>
-    <div class="hint">Domains linking to ${comps.length ? esc(comps.join(', ')) : 'your competitor set'} but not to you. ${enriched ? 'Sorted by Majestic Trust Flow (kills directory noise).' : 'Sorted by DataForSEO domain trust — set a Majestic key to re-sort by Trust Flow.'} ${rows.length} prospects${rows[0]?.fetchedAt ? `, captured ${esc(fmtDate(String(rows[0].fetchedAt)))}` : ''}.</div>
+  el.innerHTML = `<div class="chart-card"><h3>Link intersect - competitors’ links you don’t have</h3>
+    <div class="hint">Domains linking to ${comps.length ? esc(comps.join(', ')) : 'your competitor set'} but not to you. ${enriched ? 'Sorted by Majestic Trust Flow (kills directory noise).' : 'Sorted by DataForSEO domain trust - set a Majestic key to re-sort by Trust Flow.'} ${rows.length} prospects${rows[0]?.fetchedAt ? `, captured ${esc(fmtDate(String(rows[0].fetchedAt)))}` : ''}.</div>
     <div class="findings-table"><table><thead><tr><th>Prospect domain</th><th class="num">Links to</th><th class="num">${trustHead}</th><th>Link</th><th class="num">Spam</th>${enriched ? '<th>Top topic</th>' : ''}</tr></thead><tbody>${trs}</tbody></table></div></div>`;
 }
 
@@ -1855,7 +1899,7 @@ function renderResearch(data: DashboardData): void {
     <div class="hint">News search is free (Google News). ${paid ? 'Videos and Trend are paid DataForSEO lookups, each a live call cached for 20 days.' : 'Videos and Google Trends need a DataForSEO account.'}</div>
     <div class="research-bar"><input id="researchKw" type="text" placeholder="Enter a topic or keyword…" aria-label="Research keyword" /><button class="btn" data-research="news">News</button>${paid ? '<button class="btn" data-research="youtube">Videos</button><button class="btn" data-research="topic_trend">Trend</button>' : ''}</div>
     <div id="researchOut" class="research-out"></div></div>` +
-    (paid ? '' : upsellCard({ title: 'Content research — Videos & Trends', lead: 'The YouTube videos and Google-Trends interest behind any topic — the freshness and query-fan-out signals that feed AI answers. Needs a DataForSEO account.', provider: 'dataforseo', cta: 'Get DataForSEO' }));
+    (paid ? '' : upsellCard({ title: 'Content research - Videos & Trends', lead: 'The YouTube videos and Google-Trends interest behind any topic - the freshness and query-fan-out signals that feed AI answers. Needs a DataForSEO account.', provider: 'dataforseo', cta: 'Get DataForSEO' }));
   const out = document.getElementById('researchOut') as HTMLElement;
   const kw = document.getElementById('researchKw') as HTMLInputElement;
   el.querySelectorAll<HTMLButtonElement>('[data-research]').forEach(b => { b.onclick = (): void => { void runResearch(b.dataset.research!, kw.value.trim(), out); }; });
@@ -1877,7 +1921,7 @@ async function runResearch(kind: string, keyword: string, out: HTMLElement): Pro
       const w = Math.max(1, Math.floor(vals.length / 4)), avg = (xs: number[]): number => xs.reduce((a, b) => a + b, 0) / xs.length;
       const first = avg(vals.slice(0, w)), last = avg(vals.slice(-w));
       const dir = last > first * 1.1 ? 'rising' : last < first * 0.9 ? 'falling' : 'flat';
-      out.innerHTML = `<div class="metric-card" style="max-width:340px"><div class="label">Google Trends — “${esc(keyword)}”</div><div class="value">${dir}</div><div class="hint">${series.length} points · ${Math.round(first)}→${Math.round(last)}, peak ${Math.max(...vals)}</div></div>`;
+      out.innerHTML = `<div class="metric-card" style="max-width:340px"><div class="label">Google Trends - “${esc(keyword)}”</div><div class="value">${dir}</div><div class="hint">${series.length} points · ${Math.round(first)}→${Math.round(last)}, peak ${Math.max(...vals)}</div></div>`;
     } else {
       // source 'google' = the free Google News feed only. Without it the chat tool also runs the paid
       // DataForSEO news search when a key is set (the browser's handler is free whatever is sent).
@@ -2006,7 +2050,7 @@ function setupThemeToggle(): void {
     applyHostContext({ theme: next });
     try { localStorage.setItem(THEME_KEY, next); } catch { /* private mode */ }
     paintThemeToggle();
-    if (currentData) render(currentData); // re-tint charts for the new theme
+    recolour();
     repaintDomainViews();
   };
 }
@@ -2066,6 +2110,7 @@ setInterval(() => {
 
 // Wire the light/dark toggle in every mode (the button is static in dashboard.html).
 setupThemeToggle();
+sortableTables();
 
 // Redact mode for public screenshots: ?redact=1 (or __DASH_REDACT__) blurs traffic figures and
 // link/page domains so real numbers + inbound links don't leak into repo images.

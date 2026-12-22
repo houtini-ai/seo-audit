@@ -8,6 +8,30 @@ Each release is tagged `vX.Y.Z` on the release commit (tagging lapsed between 0.
 `package.json`, `server.json` (x2) and `mcpb/manifest.json`, retitle `[Unreleased]` here, commit as
 `chore(release): X.Y.Z`, `git tag -a vX.Y.Z -m "X.Y.Z - <headline>"`, push the tag, `npm publish`.
 
+## [Unreleased]
+
+### Added
+- **Sortable tables.** Click a column heading, or focus it and press Enter, to sort; again to reverse. Where only part of a list is on screen (findings, crawl lists), the server sorts the whole list.
+- **Links tab.** The strongest referring domains come first. Gained and lost links hold up to 500 each, and the strongest domains 250, with a button to show them all.
+- **The Back button steps through the tabs and crawl lists you opened.**
+
+### Fixed
+- **Long periods showed a fraction of the clicks.** With less than twice the chosen period stored, the 90-day and longer views fell back to the query rows, which leave out searches Google hides. They now use the complete totals, and leave the comparison out when there is nothing to compare with.
+- **A sync after a long break left a permanent hole.** Syncing 90 days when the last sync was four months ago never fetched the days between. A sync now always resumes where the stored data ends.
+- **Device and country figures compared a part period with a whole one** when their sync ended earlier than the main one. Both periods now end on their last day, and the dashboard and the export say which day that is.
+- **An earlier period that isn't stored is shown as empty,** not as 0 clicks and "top performer". The page labels are now "growing" and "falling", and a page with under 10 clicks in both periods gets neither.
+- **The 28-day view could stay a day or more behind** until the next sync.
+- **Pages were called orphans when their links arrived through a redirect or a duplicate address** (Shopify collection links, or after a migration). Those links now count for the page they end at, in internal authority and click depth too.
+- **No orphan findings from an unfinished crawl.** After a crawl that hit its page limit, was cancelled or failed, those checks say they could not be judged.
+- **"Terms appear nowhere on the page" could be wrong on long pages,** because only the first part of each section is stored. Such pages are no longer judged by it.
+- **"Identical, word for word" could be said of pages that differ:** headings now count, and a page made of several article cards is read whole.
+- **Structured data.** A price range (`AggregateOffer`) or a `priceSpecification` is a valid price. Article and Organization are no longer reported for missing required fields: Google requires none.
+- **Accents and non-Latin letters.** "telefono" matches "Teléfono", and Cyrillic, Greek, Chinese and other words are compared instead of dropped.
+- **Every image is checked for being broken,** lazy-loaded ones included, not only the first 15 on a page. Crawls of image-heavy sites take a little longer.
+- **Smaller crawl faults.** Words either side of a line break are no longer joined; a title after a stray tag in the head, and a description in capitals, are read; a canonical sent only as an HTTP header counts; a canonical that differs only in the case of its percent-encoding points to the page itself; redirects to other sites count once in crawl waste.
+- **Dashboard.** Running an audit no longer freezes it for everyone else. A failed "Show more" keeps the list, and a failed list can be retried. Changing the theme keeps open jobs and filters. The AI visibility prompt states the period on screen. The domain dropdown works with the keyboard. Files from other sites show whose they are. The date buttons are hidden where they change nothing.
+- **Paid lookups check the property name first,** so a typo no longer spends money and saves the answer to a stray database (`search_intent`, `page_lighthouse`, `link_intersect`).
+
 ## [1.2.0] — 2026-12-22
 
 ### Fixed

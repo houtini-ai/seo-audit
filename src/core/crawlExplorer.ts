@@ -15,7 +15,7 @@ import type Database from 'better-sqlite3';
 import { AuditDatabase } from './AuditDatabase.js';
 import { dbPathFor } from './paths.js';
 import { HTML_CT } from './sql.js';
-import { TITLE_MAX_CHARS, TITLE_MIN_CHARS, META_DESC_MAX_CHARS, META_DESC_MIN_CHARS } from './onPageLimits.js';
+import { TITLE_MAX_CHARS, TITLE_MIN_CHARS, META_DESC_MAX_CHARS, META_DESC_MIN_CHARS, HEAVY_IMAGE_BYTES } from './onPageLimits.js';
 import { gscFreshness } from './gscFreshness.js';
 import { pageRowsFor } from './gscPageTotals.js';
 
@@ -216,13 +216,13 @@ export const EXPLORER_GROUPS: GroupDef[] = [
     v('placeholder', 'Placeholder text left in', 'issue', `${HTML200} AND p.placeholder_text = 1`),
     v('low-text', 'Text is under 5% of the HTML', 'info', `${IDX} AND p.text_ratio < 5`),
   ] },
-  { id: 'images', label: 'Images', about: 'Every image on every page, one row per file. File sizes come from a sample: up to 15 images a page, most-used first.', from: 'images',
+  { id: 'images', label: 'Images', about: 'Every image on every page, one row per file. File sizes cover the site\'s own images (up to 5,000) and the 500 most-used from elsewhere.', from: 'images',
     cols: ['image', 'imgPages', 'alt', 'altLen', 'imgKb', 'imgType', 'imgStatus', 'imgDims', 'imgLoading', 'imgPage'], views: [
       v('all', 'All images', 'info', '1 = 1'),
       v('no-alt', 'No alt attribute', 'issue', `i.kind = 'img' AND i.alt IS NULL`),
       v('empty-alt', 'Empty alt on an image in the content', 'warn', `i.kind = 'img' AND i.alt = '' AND i.in_content = 1`),
       v('long-alt', 'Alt text over 100 characters', 'info', 'LENGTH(i.alt) > 100'),
-      v('heavy', 'Over 100 KB', 'warn', 'a.bytes > 102400'),
+      v('heavy', 'Over 100 KB', 'warn', `a.bytes > ${HEAVY_IMAGE_BYTES}`),
       v('no-size', 'No width or height (layout shift)', 'warn', `i.kind = 'img' AND i.width IS NULL AND i.height IS NULL`),
       v('broken', 'Broken', 'issue', 'a.status BETWEEN 400 AND 599'),
       v('old-format', 'JPEG, PNG or GIF', 'info', `LOWER(a.content_type) IN ('image/jpeg', 'image/jpg', 'image/png', 'image/gif')`),
@@ -230,7 +230,7 @@ export const EXPLORER_GROUPS: GroupDef[] = [
     ] },
   { id: 'speed', label: 'Speed', about: 'How fast the server answered the crawl, and how much HTML it sent. Real visitors\' timings are in Core Web Vitals below.', cols: ['url', 'clicks', 'ms', 'kb', 'images', 'inlinks'], views: [
     v('fast', 'Answered in under half a second', 'info', `${HTML200} AND p.response_time_ms < 500`),
-    v('slow', 'Took over 1 second', 'warn', `${HTML200} AND p.response_time_ms BETWEEN 1001 AND 3000`),
+    v('slow', 'Took 1 to 3 seconds', 'warn', `${HTML200} AND p.response_time_ms BETWEEN 1001 AND 3000`),
     v('very-slow', 'Took over 3 seconds', 'issue', `${HTML200} AND p.response_time_ms > 3000`),
     v('heavy-html', 'HTML over 500 KB', 'warn', `${HTML200} AND p.bytes > 512000`),
   ] },
@@ -349,21 +349,25 @@ export function findView(id: string): { group: GroupDef; view: ViewDef } | null 
   return group && view ? { group, view } : null;
 }
 
-function rowsSql(db: Database.Database, group: GroupDef, view: ViewDef, keys: string[] = view.cols ?? group.cols): { sql: string; columns: ExplorerColumn[] } {
+/** A column's key, as in ExplorerRows.columns. An unknown key keeps the usual order. */
+export interface ExplorerSort { column: string; desc: boolean }
+
+function rowsSql(db: Database.Database, group: GroupDef, view: ViewDef, keys: string[] = view.cols ?? group.cols, sort?: ExplorerSort): { sql: string; columns: ExplorerColumn[] } {
   const src = SOURCES[sourceOf(group, view)];
+  const by = sort ? keys.indexOf(sort.column) : -1;
   const columns = keys.map(k => ({ key: k, label: COLS[k].label, kind: COLS[k].kind }));
-  const sql = `WITH ${clicksCte(db).sql} SELECT ${keys.map((k, i) => `${COLS[k].sql} c${i}`).join(', ')} FROM ${src.from} WHERE ${view.where}${src.group ? ` GROUP BY ${src.group}` : ''} ORDER BY ${src.order}`;
+  const sql = `WITH ${clicksCte(db).sql} SELECT ${keys.map((k, i) => `${COLS[k].sql} c${i}`).join(', ')} FROM ${src.from} WHERE ${view.where}${src.group ? ` GROUP BY ${src.group}` : ''} ORDER BY ${by >= 0 ? `(c${by} IS NULL OR c${by} = ''), c${by} COLLATE NOCASE ${sort!.desc ? 'DESC' : 'ASC'}, ` : ''}${src.order}`;
   return { sql, columns };
 }
 
-/** One page of a view's rows, most-clicked first. */
-export function explorerRows(db: Database.Database, id: string, o: { offset?: number; limit?: number } = {}): ExplorerRows {
+/** One page of a view's rows: most-clicked first, or by any of its columns with blanks last. */
+export function explorerRows(db: Database.Database, id: string, o: { offset?: number; limit?: number; sort?: ExplorerSort } = {}): ExplorerRows {
   const found = findView(id);
   if (!found) throw new Error(`unknown crawl view ${id}`);
   const { group, view } = found;
   const offset = Math.max(0, Math.floor(Number(o.offset) || 0));
   const limit = Math.min(1000, Math.max(1, Math.floor(Number(o.limit) || 100)));
-  const { sql, columns } = rowsSql(db, group, view);
+  const { sql, columns } = rowsSql(db, group, view, undefined, o.sort);
   const rows = db.prepare(`${sql} LIMIT ? OFFSET ?`).raw().all(limit, offset) as ExplorerRows['rows'];
   return { view: id, label: view.label, group: group.label, total: countOf(db, group, view), offset, columns, rows };
 }
@@ -381,7 +385,7 @@ export function explorerStream(db: Database.Database, id: string, cols?: string[
 }
 
 /** The dashboard's call: the overview without a view, else a page of that view's rows. */
-export function crawlExplorer(dataDir: string, siteUrl: string, a: { view?: string; offset?: number; limit?: number }): ExplorerOverview | ExplorerRows {
+export function crawlExplorer(dataDir: string, siteUrl: string, a: { view?: string; offset?: number; limit?: number; sort?: ExplorerSort }): ExplorerOverview | ExplorerRows {
   const file = dbPathFor(dataDir, siteUrl);
   if (!existsSync(file)) throw new Error('No data for this property yet.'); // opening it would create it
   const db = new AuditDatabase(file);
