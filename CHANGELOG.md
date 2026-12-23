@@ -11,6 +11,11 @@ Each release is tagged `vX.Y.Z` on the release commit (tagging lapsed between 0.
 ## [Unreleased]
 
 ### Added
+- **Links won and lost.** In Research: which sites started and stopped linking to a domain. The pages that dropped a link are opened to see whether it is really gone, so you know which are worth a message. Shows its price first.
+- **Pages with the most links.** For up to five domains, yours or a competitor's: what earns links, and which linked pages are broken today, with your closest page to offer or redirect to. Shows its price first.
+- **Mentions without a link.** Pages that name you and do not link, checked live, with the ones on your subject first. Shows its price first.
+- **Google's list of links.** Add the links export from Search Console to see which of your linked pages are broken, and which sites are new since the last file. Free. The file is deleted once read.
+- **Four link checks**, 195 in all: pages whose every link says "read more", the same words linking to different pages, affiliate links not marked as paid, and pages linked only from menus.
 - **Merchant Center.** In Research, for shops: what stops products from showing, where your feed and your pages disagree on price or stock, products no page links to, prices against Google's benchmark, and best sellers you do not stock. It finds the first missing setup step and says how to fix it. Reads only; free. Built from Google's published definitions and not yet run on a real account.
 - **Job listings.** In Research: which jobs are open, expired, or closed but still offered to Google; roles with several jobs and no page listing them; and what changed since the last crawl. You can tell Google about new and removed job pages from there: it is off until you tick a box and press Send, reads each page again first, and keeps to Google's 200 a day. Sending has been tested only against a stand-in.
 - **Google traffic by type.** Clicks from Discover, Google News, the News, Images and Videos tabs, Lens and AI answers, by page, and normal search by the hour for the last three days. Free. Search Console syncs now also fetch the News, Images and Videos tabs and Google News.

@@ -17,7 +17,7 @@ import { SOURCE_USER_AGENT } from './sources/SourceClient.js';
  */
 export interface PageRead { url: string; status: number; text: string; type: string }
 export type ReadPublic = (url: string, o?: { maxBytes?: number }) => Promise<PageRead>;
-export class NotRead extends Error { constructor(message: string, readonly reason: 'robots' | 'stopped' | 'http' | 'network') { super(message); this.name = 'NotRead'; } }
+export class NotRead extends Error { constructor(message: string, readonly reason: 'robots' | 'stopped' | 'http' | 'network', readonly status?: number) { super(message); this.name = 'NotRead'; } }
 
 const GAP_MS = 1000, STOP_AFTER = 3, MAX_HOPS = 4, TIMEOUT_MS = 15_000;
 let agent: Agent | null = null;
@@ -66,13 +66,14 @@ export function politeReader(o: { fetchImpl?: typeof ufetch; gapMs?: number; sle
         try {
           const res = await ask(url), to = res.headers.get('location');
           if (res.status >= 300 && res.status < 400 && to) { await res.body?.cancel(); return new URL(to, url).href; }
-          if (!res.ok) { await res.body?.cancel(); throw new NotRead(`${host} answered ${res.status}.`, 'http'); }
+          if (!res.ok) { await res.body?.cancel(); throw new NotRead(`${host} answered ${res.status}.`, 'http', res.status); }
           const { buf } = await readCapped(res as unknown as { body: globalThis.ReadableStream<Uint8Array> | null }, opt.maxBytes ?? MAX_HTML_BYTES);
           failed.delete(host);
           const type = res.headers.get('content-type') ?? '';
           return { url, status: res.status, type, text: decodeHtmlBody(buf, type) };
         } catch (e) {
-          failed.set(host, (failed.get(host) ?? 0) + 1);
+          // "That page is gone" is an answer, not a site in trouble.
+          if (!(e instanceof NotRead && (e.status === 404 || e.status === 410))) failed.set(host, (failed.get(host) ?? 0) + 1);
           throw e instanceof NotRead ? e : new NotRead(`${host} did not answer.`, 'network');
         }
       });
