@@ -53,7 +53,7 @@ export const brandCheck: View = {
     const stored = withSite(ctx.dataDir, a.siteUrl, homeOf);
     if (!stored) throw new Error('Your home page is not in the last crawl. Crawl the site first: it is free.');
     // Profiles and Wikidata are read now, so your markup is too.
-    const now = (await reread(ctx, a.siteUrl!, [stored.u])).get(stored.u)?.page ?? null, home: Home = now ? { u: stored.u, title: now.title, j: now.jsonLd, og: now.ogTags } : stored;
+    const again = await reread(ctx, a.siteUrl!, [stored.u]), now = again.get(stored.u)?.page ?? null, home: Home = now ? { u: stored.u, title: now.title, j: now.jsonLd, og: now.ogTags } : stored;
     const d = withSite(ctx.dataDir, a.siteUrl, adb => {
       const end = hasGscRows(adb.db) ? gscFreshness(adb.db).effectiveMax : null;
       const rank = (q: string): { i: number; p: number | null; c: number } | null => end ? adb.db.prepare(`SELECT COALESCE(SUM(impressions), 0) i, COALESCE(SUM(clicks), 0) c, SUM(position * impressions) * 1.0 / NULLIF(SUM(impressions), 0) p FROM gsc_rows WHERE query = ? AND date > date(?, '-90 days') AND date <= ?`).get(q, end, end) as { i: number; p: number | null; c: number } : null;
@@ -109,7 +109,7 @@ export const brandCheck: View = {
       facts: [{ label: 'Checks passed', value: yes, kind: 'num', note: `of ${known} that could be made` }, { label: 'Profiles linked', value: sameAs.length, kind: 'num' }, { label: 'On Wikidata', value: failed ? null : item ? 'Yes' : 'No', kind: 'text' }],
       charts: [],
       tables: [{ id: 'checks', label: 'Checks', read: true, facet: 'result', columns: [{ key: 'what', label: 'Check', kind: 'text' }, { key: 'result', label: 'Result', kind: 'text' }, { key: 'detail', label: 'What was found', kind: 'text' }, { key: 'todo', label: 'What to do', kind: 'text' }, { key: 'url', label: 'Where', kind: 'url' }], rows: out.map(c => [c.what, c.result, c.detail, c.todo, c.url]) }],
-      notes: notes(now ? 'Your home page and your profiles were read just now, as a polite visitor.' : 'Your home page could not be read just now, so its markup is as it was at the last crawl. Profiles were opened now.', 'Many social networks refuse automated readers, so their profiles often show "Not measured". That is not a fault.', 'These help Google match the facts about you. None of them promises a knowledge panel or a better ranking.', sameAs.length > 15 && `Opened the first 15 of ${sameAs.length} profiles.`),
+      notes: notes(now ? 'Your home page and your profiles were read just now, as a polite visitor.' : `Your home page could not be read just now${again.slowed ? ' because the site asked us to slow down' : ''}, so its markup is as it was at the last crawl. Profiles were opened now.`, 'Many social networks refuse automated readers, so their profiles often show "Not measured". That is not a fault.', 'These help Google match the facts about you. None of them promises a knowledge panel or a better ranking.', sameAs.length > 15 && `Opened the first 15 of ${sameAs.length} profiles.`),
     };
   },
 };

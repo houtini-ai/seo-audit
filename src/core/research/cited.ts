@@ -43,7 +43,7 @@ async function readPublication(ctx: RunCtx, site: string, want: number, topic: s
     // Articles about the topic first, so its writers are found; then the newest.
     const near = (u: string): number => Number(!!topic && (onTopic.has(u) || says(new URL(u).pathname.replace(/[^a-z0-9]+/gi, ' '), topic)));
     for (const u of [...urls].sort((x, y) => near(y) - near(x)).slice(0, want)) {
-      try { const p = await ctx.visit(u), art = readArticle(p.text, p.url); if (art.body) out.articles.push(art); } catch (e) { if (e instanceof NotRead && e.reason === 'stopped') { out.error = e.message; break; } }
+      try { const p = await ctx.visit(u), art = readArticle(p.text, p.url); if (art.body) out.articles.push(art); } catch (e) { if (e instanceof NotRead && (e.reason === 'stopped' || e.reason === 'slow')) { out.error = e.message; break; } }
       tick();
     }
     if (urls.size && !out.articles.length) out.error ??= 'No article text was recognised on the pages read.';
