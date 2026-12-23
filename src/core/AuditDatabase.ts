@@ -751,6 +751,7 @@ export class AuditDatabase {
     ensure('audit_runs', 'health_basis', 'health_basis TEXT');   // audit | snapshot:<crawlId> | none:<reason>
     ensure('audit_runs', 'check_ids', 'check_ids TEXT');         // JSON array of the check ids that ran (sorted); a regrouped check as id@N (its finding grain, history.ts)
     ensure('audit_runs', 'server_version', 'server_version TEXT');
+    ensure('audit_runs', 'capped', 'capped TEXT');               // JSON {check id: pages with the issue} where more were found than are kept
     ensure('agent_readiness', 'bots', 'bots TEXT');           // JSON [{bot,operator,group,verdict,inherits}] (aiBots.ts); NULL before it existed
     ensure('pages', 'images_missing_dimensions', 'images_missing_dimensions INTEGER DEFAULT 0');
     ensure('pages', 'canonical_count', 'canonical_count INTEGER DEFAULT 0');

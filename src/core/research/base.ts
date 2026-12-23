@@ -89,7 +89,19 @@ export const metricsPrice = (keywords: number): number => Math.ceil(keywords / 7
 export const LABS = '/v3/dataforseo_labs/google';
 export const where = (m: Market): Record<string, unknown> => ({ location_code: m.locationCode, language_code: languageFor(m.locationCode) });
 export const HAS_VOLUME = ['keyword_info.search_volume', '>', 0];
-export const QUESTION = '^(who|what|when|where|why|how|which|can|could|is|are|do|does|did|should|will|would) ';
+/** How a question starts, by language. A language not here has no rule, so its questions are not looked up. */
+const ASK: Record<string, string> = {
+  en: 'who|what|when|where|why|how|which|can|could|is|are|do|does|did|should|will|would',
+  de: 'wer|was|wann|wo|warum|wieso|weshalb|wie|welche|welcher|welches|woher|wohin|kann|können|darf|muss|ist|sind|soll|sollte',
+  fr: 'qui|que|quoi|quand|où|pourquoi|comment|quel|quelle|quels|quelles|combien|est ce que|est-ce que|qu est ce|peut on|peut-on|faut il|faut-il',
+  es: 'quién|quien|qué|que|cuándo|cuando|dónde|donde|por qué|por que|cómo|como|cuál|cual|cuáles|cuales|cuánto|cuanto|cuánta|cuanta|cuántos|cuantos|se puede',
+  it: 'chi|cosa|che cosa|quando|dove|perché|perche|come|quale|quali|quanto|quanta|quanti|quante|si può',
+  nl: 'wie|wat|wanneer|waar|waarom|hoe|welke|welk|hoeveel|kan|mag|moet|is|zijn',
+  pt: 'quem|que|o que|quando|onde|por que|porque|como|qual|quais|quanto|quanta|quantos|quantas|pode',
+  sv: 'vem|vad|när|var|varför|hur|vilken|vilket|vilka|kan|får|är', da: 'hvem|hvad|hvornår|hvor|hvorfor|hvordan|hvilken|hvilket|hvilke|kan|må|er', nb: 'hvem|hva|når|hvor|hvorfor|hvordan|hvilken|hvilket|hvilke|kan|må|er',
+  fi: 'kuka|mikä|mitä|milloin|missä|miksi|miten|kuinka|voiko|onko', pl: 'kto|co|kiedy|gdzie|dlaczego|jak|jaki|jaka|jakie|który|która|które|ile|czy',
+};
+export const questionWords = (locationCode: number): string | null => { const w = ASK[languageFor(locationCode)]; return w ? `^(${w}) ` : null; };
 
 export const fetchMetrics = (ctx: RunCtx, m: Market, keywords: string[], step: string): Promise<DfsResponse> =>
   ctx.paid(step, (dfs, o) => dfs.call(`${LABS}/keyword_overview/live`, [{ keywords, ...where(m) }], o));

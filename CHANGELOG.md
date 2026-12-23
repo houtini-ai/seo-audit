@@ -66,6 +66,17 @@ Each release is tagged `vX.Y.Z` on the release commit (tagging lapsed between 0.
 ### Changed
 - The Link prospects tab of a site's workbook no longer has contact email addresses. They are in outreach lists, which have their own download.
 
+### Fixed
+- **Pages with an issue are counted in full.** The audit keeps 500 findings of each kind, and a check that found more read "500 pages". It now gives the real number, or "at least 500" for an audit run before this version.
+- **No change is shown for a window with only part of its days.** New sites looked as if their clicks had jumped, in site sections, traffic by type and authors.
+- **"Fewer clicks than last year"** leaves out pages that are gone or hidden, and news and job adverts from that time.
+- **AI crawler rules** give you the whole corrected robots.txt when a crawler already has rules of its own. Lines added at the end could lose to them.
+- **What crawlers read** no longer calls a request the real Googlebot when Google's address list could not be read.
+- **Links to add** takes seconds on a big site, and no longer holds up the rest of the dashboard.
+- **Several paid lookups at once** can no longer pass your monthly limit together: each counts at its quote until it ends.
+- **A scheduled refresh** cut off while auditing now finishes later, and a busy one is not given up too early.
+- Research says "not measured" in more places where it guessed: whether an AI answer names you, filters nobody looked up, a profile that Wikidata lists by number, and question searches in languages it has no rules for.
+
 ## [1.3.0] — 2026-12-22
 
 ### Added

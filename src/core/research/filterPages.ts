@@ -20,7 +20,7 @@ import type { Cell } from './types.js';
 export const ENOUGH = 3;
 const CHECK = 300, MOST_VALUES = 40;
 export interface Product { page: string; name: string; props: Map<string, Set<string>> }
-export type Ruling = 'Give it a page' | 'Has a page' | 'Too few products' | 'Keep it out of Google';
+export type Ruling = 'Give it a page' | 'Has a page' | 'Too few products' | 'Keep it out of Google' | 'Not measured';
 
 const textOf = (v: unknown): string[] => (Array.isArray(v) ? v.flatMap(textOf) : typeof v === 'string' ? [v] : typeof v === 'number' ? [String(v)] : v && typeof v === 'object' && typeof (v as { name?: unknown }).name === 'string' ? [(v as { name: string }).name] : []);
 const FIELDS: [string, string][] = [['brand', 'Brand'], ['color', 'Colour'], ['material', 'Material'], ['size', 'Size'], ['pattern', 'Pattern']];
@@ -45,8 +45,8 @@ export function isAbout(title: ReadonlySet<string>, phrase: ReadonlySet<string>,
   if (![...phrase].every(x => title.has(x)) || title.size > phrase.size + 2) return false;
   return !others.some(o => [...o].every(x => title.has(x)) && [...o].some(x => !phrase.has(x)));
 }
-export function rule(o: { products: number; demand: boolean; page: string | null }): Ruling {
-  return o.page ? 'Has a page' : !o.demand ? 'Keep it out of Google' : o.products >= ENOUGH ? 'Give it a page' : 'Too few products';
+export function rule(o: { products: number; demand: boolean | null; page: string | null }): Ruling {
+  return o.page ? 'Has a page' : o.demand == null ? 'Not measured' : !o.demand ? 'Keep it out of Google' : o.products >= ENOUGH ? 'Give it a page' : 'Too few products';
 }
 
 interface Shelf { name: string; page: string; of: Set<string> }
@@ -103,13 +103,13 @@ export const filterPages: View = {
     const others = new Map([...values].map(([k, l]) => [k, [...l].map(v => words(v)).filter(w => w.size)]));
     for (const r of list) { const w = [...words(r.phrase)], mine = words(r.value), wider = (others.get(r.prop) ?? []).filter(o => o.size > mine.size && [...mine].every(x => o.has(x))); r.page = d.titles.find(t => isAbout(t.w, new Set(w), wider))?.page ?? null; r.impressions = d.asked ? d.asked.reduce((s, q) => s + (w.every(x => q.w.has(x)) && !wider.some(o => [...o].every(x => q.w.has(x))) ? q.i : 0), 0) : null; }
     if (a.volumes && list.length) { const v = new Map((itemsOf(await fetchMetrics(ctx, a, list.map(r => r.phrase), 'Looking up how often each is searched')) as any[]).map(k => { const x = keywordData(k); return [x.keyword, x.volume] as const; })); for (const r of list) r.volume = v.get(r.phrase) ?? null; }
-    const wanted = (r: Row): boolean => (r.volume ?? 0) >= 10 || (r.impressions ?? 0) >= 10, ruled = list.map(r => ({ r, x: rule({ products: r.n, demand: wanted(r), page: r.page }) }));
-    const turn: Ruling[] = ['Give it a page', 'Too few products', 'Has a page', 'Keep it out of Google'];
+    const wanted = (r: Row): boolean | null => (r.volume == null && r.impressions == null ? null : (r.volume ?? 0) >= 10 || (r.impressions ?? 0) >= 10), ruled = list.map(r => ({ r, x: rule({ products: r.n, demand: wanted(r), page: r.page }) }));
+    const turn: Ruling[] = ['Give it a page', 'Too few products', 'Has a page', 'Not measured', 'Keep it out of Google'];
     ruled.sort((p, q) => turn.indexOf(p.x) - turn.indexOf(q.x) || (q.r.volume ?? 0) - (p.r.volume ?? 0) || (q.r.impressions ?? 0) - (p.r.impressions ?? 0) || q.r.n - p.r.n);
     const of = (x: Ruling): typeof ruled => ruled.filter(r => r.x === x), first = of('Give it a page')[0];
     const cells = ({ r, x }: typeof ruled[number]): Cell[] => [r.phrase, x, r.shelf.name, r.prop, r.value, r.n, r.volume, r.impressions, r.page ?? r.shelf.page];
     return {
-      verdict: first ? `${of('Give it a page').length} filters deserve a page. The first is "${first.r.phrase}", with ${first.r.n} products.` : list.length ? 'No filter has both enough searches and enough products, so keep them all out of Google.' : 'Your product markup names no brand, colour, material or other property that would split a category.',
+      verdict: first ? `${of('Give it a page').length} filters deserve a page. The first is "${first.r.phrase}", with ${first.r.n} products.` : list.length && of('Not measured').length === list.length ? 'How often these filters are searched is not known here. Tick the look-up, or sync Search Console, then run this again.' : list.length ? 'No filter has both enough searches and enough products, so keep them all out of Google.' : 'Your product markup names no brand, colour, material or other property that would split a category.',
       facts: [...turn.map(x => ({ label: x, value: of(x).length, kind: 'num' as const })), { label: 'Products read', value: d.products.size, kind: 'num' }],
       charts: [],
       tables: [{ id: 'filters', label: 'Filters', facet: 'ruling', keywords: true, rows: ruled.map(cells), empty: 'Nothing to judge: see the note above.',

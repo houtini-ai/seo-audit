@@ -49,7 +49,7 @@ export async function setupCrawl(ctx: CrawlCtx): Promise<void> {
   const showStatic = (on: boolean): void => document.querySelectorAll('[data-cx="static"]').forEach(el => el.classList.toggle('cx-off', !on));
   showStatic(false);
   let o: ExplorerOverview, section = rememberedSection(ctx.siteUrl);
-  const counts = async (): Promise<ExplorerOverview> => (await ctx.call('crawl_explorer', { siteUrl: ctx.siteUrl, ...(section ? { section } : {}) })).structuredContent as ExplorerOverview;
+  const counts = async (of = section): Promise<ExplorerOverview> => (await ctx.call('crawl_explorer', { siteUrl: ctx.siteUrl, ...(of ? { section: of } : {}) })).structuredContent as ExplorerOverview;
   try { try { o = await counts(); } catch (e) { if (!section) throw e; section = ''; o = await counts(); } } catch { showStatic(true); ctx.resizeCharts(); return; } // no counts: the static cards instead
   if (my !== token) return;
   if (!o.pages && section) { section = ''; o = await counts(); }
@@ -79,9 +79,9 @@ export async function setupCrawl(ctx: CrawlCtx): Promise<void> {
     }).join('');
     const pick = rail.querySelector('select');
     if (pick) pick.onchange = async (): Promise<void> => {
-      const was = section, mine = ++token; section = pick.value; pick.disabled = true;
-      try { const next = await counts(); if (mine !== token) return; o = next; rememberSection(ctx.siteUrl, section); fromAddress?.(); rail.querySelector('select')?.focus(); }
-      catch (e) { section = was; pick.value = was; pick.disabled = false; toast(`Couldn't narrow the crawl: ${e instanceof Error ? e.message : String(e)}`, 'warn'); }
+      const to = pick.value, mine = ++token; pick.disabled = true;
+      try { const next = await counts(to); if (mine !== token) return; section = to; o = next; rememberSection(ctx.siteUrl, section); fromAddress?.(); rail.querySelector('select')?.focus(); }
+      catch (e) { if (mine !== token) return; pick.value = section; pick.disabled = false; toast(`Couldn't narrow the crawl: ${e instanceof Error ? e.message : String(e)}`, 'warn'); }
     };
     rail.querySelectorAll<HTMLButtonElement>('[data-group]').forEach(b => { b.onclick = (): void => { step = true; open(b.dataset.group!); rail.querySelector<HTMLElement>(`[data-group="${b.dataset.group!}"]`)?.focus(); }; });
   };

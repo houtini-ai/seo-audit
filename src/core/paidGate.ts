@@ -17,7 +17,7 @@ import { readSchedule } from './portfolioData.js';
  * the ledger (portfolio_run), which records what each run really cost.
  */
 
-export interface Budget { cap: number | null; spent: number }
+export interface Budget { cap: number | null; spent: number; /** Agreed for runs still going, beyond what they have spent so far. */ promised?: number }
 export interface GateInput { quoteUsd: number; confirm?: boolean; overBudget?: boolean; budget: Budget }
 export type GateDecision =
   | { action: 'ask' }
@@ -29,7 +29,7 @@ export function decidePaid(q: GateInput): GateDecision {
   // A price that can't be read must never pass as free.
   if (!Number.isFinite(q.quoteUsd) || q.quoteUsd < 0) throw new Error('No price could be worked out for this, so it was not run.');
   if (q.confirm !== true) return { action: 'ask' };
-  const { cap, spent } = q.budget;
+  const { cap } = q.budget, spent = q.budget.spent + (q.budget.promised ?? 0);
   if (cap != null && !q.overBudget && spent + q.quoteUsd > cap + 1e-9) return { action: 'over-budget', cap, spent };
   return { action: 'run', budgetUsd: q.overBudget ? null : cap };
 }
@@ -37,11 +37,13 @@ export function decidePaid(q: GateInput): GateDecision {
 export const usd = (v: number | null | undefined): string => (v == null ? '-' : `$${v < 0.1 ? v.toFixed(4) : v.toFixed(2)}`);
 export const budgetLine = (b: Budget): string => (b.cap != null ? `Budget: $${b.cap}/month, ${usd(b.spent)} spent so far this month.` : '');
 
+/** A run counts at its quote until it ends, or several started together would each see the same money. A row two hours old belongs to a program that was closed. */
+const promised = (db: Database.Database): number => (db.prepare("SELECT COALESCE(SUM(MAX(COALESCE(quoted_usd, 0) - COALESCE(spent_usd, 0), 0)), 0) FROM portfolio_run WHERE status = 'running' AND started_at >= ?").pluck().get(new Date(Date.now() - 2 * 3600000).toISOString()) as number);
 /** The monthly cap (null = no schedule, or it is off) and this month's recorded spend. */
 export function readBudget(dataDir: string): Budget {
   const st = PortfolioStore.openReadonly(dataDir);
   if (!st) return { cap: null, spent: 0 };
-  try { const s = readSchedule(st.db); return { cap: s?.enabled ? s.budgetUsd : null, spent: st.spentThisMonth() }; } finally { st.close(); }
+  try { const s = readSchedule(st.db); return { cap: s?.enabled ? s.budgetUsd : null, spent: st.spentThisMonth(), promised: promised(st.db) }; } finally { st.close(); }
 }
 
 type ToolReply = { content: { type: 'text'; text: string }[]; structuredContent: Record<string, unknown> };
