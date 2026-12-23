@@ -15,7 +15,7 @@ import { SOURCE_USER_AGENT } from './sources/SourceClient.js';
  * robots.txt allows it, one request a second to a site, and no more after three failures there.
  * Public addresses only, at every redirect.
  */
-export interface PageRead { url: string; status: number; text: string; type: string }
+export interface PageRead { url: string; status: number; text: string; type: string; /** The X-Robots-Tag header. */ robotsTag?: string | null }
 export type ReadPublic = (url: string, o?: { maxBytes?: number }) => Promise<PageRead>;
 export class NotRead extends Error { constructor(message: string, readonly reason: 'robots' | 'stopped' | 'http' | 'network', readonly status?: number) { super(message); this.name = 'NotRead'; } }
 
@@ -70,7 +70,7 @@ export function politeReader(o: { fetchImpl?: typeof ufetch; gapMs?: number; sle
           const { buf } = await readCapped(res as unknown as { body: globalThis.ReadableStream<Uint8Array> | null }, opt.maxBytes ?? MAX_HTML_BYTES);
           failed.delete(host);
           const type = res.headers.get('content-type') ?? '';
-          return { url, status: res.status, type, text: decodeHtmlBody(buf, type) };
+          return { url, status: res.status, type, text: decodeHtmlBody(buf, type), robotsTag: res.headers.get('x-robots-tag') };
         } catch (e) {
           // "That page is gone" is an answer, not a site in trouble.
           if (!(e instanceof NotRead && (e.status === 404 || e.status === 410))) failed.set(host, (failed.get(host) ?? 0) + 1);

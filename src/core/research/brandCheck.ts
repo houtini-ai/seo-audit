@@ -4,12 +4,14 @@
  */
 
 import { scanTypedNodes, typesOf, ORGANIZATION_TYPES } from '../../audit/schemaTypes.js';
+import type { AuditDatabase } from '../AuditDatabase.js';
 import { gscFreshness } from '../gscFreshness.js';
 import { hasGscRows } from '../gscRows.js';
 import { each, NotRead } from '../politeReader.js';
 import { normaliseDomain } from '../portfolioTarget.js';
 import { notes, round, short, type RunCtx, type View } from './base.js';
 import { cleanKeyword, withSite, words } from './lists.js';
+import { reread } from './reread.js';
 
 /** Whether machines can tell who is behind the site: its own markup, the profiles that name it, and Wikidata. */
 export type Verdict = 'Yes' | 'No' | 'Partly' | 'Not measured';
@@ -40,22 +42,27 @@ export async function findItem(ctx: Pick<RunCtx, 'sources'>, name: string | null
   return (Object.values(r.entities ?? {}) as any[]).map(e => itemOf(e, 'en')).find(i => (i.claims.P856 ?? []).some(u => hostOf(u) === domain)) ?? null;
 }
 
+interface Home { u: string; title: string | null; j: string | null; og: string | null }
 export const brandCheck: View = {
   id: 'brand-check', group: 'Site plan', label: 'Brand check', question: 'Can search engines tell who we are?', free: true, needsSite: true, fields: [],
   title: a => String(a.siteUrl).replace(/^sc-domain:|^https?:\/\/|\/$/g, ''),
   plan: () => [], seconds: () => 30,
   run: async (a, ctx) => {
     const domain = normaliseDomain(a.siteUrl!.replace(/^sc-domain:/, '')).replace(/^www\./, '');
+    const homeOf = (adb: AuditDatabase): Home | null => (adb.db.prepare(`SELECT url_key u, title, json_ld j, og_tags og FROM pages WHERE status_code = 200 AND is_internal IS NOT 0`).all() as Home[]).find(p => { try { return new URL(p.u).pathname === '/' && !new URL(p.u).search; } catch { return false; } }) ?? null;
+    const stored = withSite(ctx.dataDir, a.siteUrl, homeOf);
+    if (!stored) throw new Error('Your home page is not in the last crawl. Crawl the site first: it is free.');
+    // Profiles and Wikidata are read now, so your markup is too.
+    const now = (await reread(ctx, a.siteUrl!, [stored.u])).get(stored.u)?.page ?? null, home: Home = now ? { u: stored.u, title: now.title, j: now.jsonLd, og: now.ogTags } : stored;
     const d = withSite(ctx.dataDir, a.siteUrl, adb => {
-      const home = (adb.db.prepare(`SELECT url_key u, title, json_ld j, og_tags og FROM pages WHERE status_code = 200 AND is_internal IS NOT 0`).all() as { u: string; title: string | null; j: string | null; og: string | null }[]).find(p => { try { return new URL(p.u).pathname === '/' && !new URL(p.u).search; } catch { return false; } }) ?? null;
       const end = hasGscRows(adb.db) ? gscFreshness(adb.db).effectiveMax : null;
       const rank = (q: string): { i: number; p: number | null; c: number } | null => end ? adb.db.prepare(`SELECT COALESCE(SUM(impressions), 0) i, COALESCE(SUM(clicks), 0) c, SUM(position * impressions) * 1.0 / NULLIF(SUM(impressions), 0) p FROM gsc_rows WHERE query = ? AND date > date(?, '-90 days') AND date <= ?`).get(q, end, end) as { i: number; p: number | null; c: number } : null;
-      const scan = home ? scanTypedNodes(home.j) : { nodes: [], truncated: false }, org = scan.nodes.filter(n => typesOf(n).some(t => ORGANIZATION_TYPES.has(t))).sort((x, y) => Number(!!y.sameAs) - Number(!!x.sameAs))[0] ?? null;
+      const scan = scanTypedNodes(home.j), org = scan.nodes.filter(n => typesOf(n).some(t => ORGANIZATION_TYPES.has(t))).sort((x, y) => Number(!!y.sameAs) - Number(!!x.sameAs))[0] ?? null;
       const name = typeof org?.name === 'string' ? org.name as string : null; let siteName: string | null = null;
-      try { const og = JSON.parse(home?.og ?? '{}'); siteName = og['og:site_name'] ?? og.site_name ?? null; } catch { /* none */ }
+      try { const og = JSON.parse(home.og ?? '{}'); siteName = og['og:site_name'] ?? og.site_name ?? null; } catch { /* none */ }
       return { home, org, cut: scan.truncated, name, siteName, rank: rank(cleanKeyword(name ?? siteName ?? domain.split('.')[0])) };
     });
-    if (!d?.home) throw new Error('Your home page is not in the last crawl. Crawl the site first: it is free.');
+    if (!d) throw new Error('This site has no data here yet. Crawl it first: it is free.');
     const name = d.name ?? d.siteName, sameAs = [...new Set([d.org?.sameAs ?? []].flat().filter((u: unknown): u is string => typeof u === 'string' && /^https?:\/\//.test(u)))], out: Check[] = [];
     const add = (what: string, result: Verdict, detail: string, todo: string | null = null, url: string | null = null): void => { out.push({ what, result, detail, todo, url }); };
     add('The home page names the organisation in its markup', d.org ? 'Yes' : d.cut ? 'Not measured' : 'No', d.org ? `As "${d.name ?? 'no name given'}"` : d.cut ? 'There was too much markup to read it all' : 'No Organization markup was found', d.org ? (d.name ? null : 'Add its name.') : d.cut ? null : 'Add Organization markup with your name, logo, address and profile links.', d.home.u);
@@ -102,7 +109,7 @@ export const brandCheck: View = {
       facts: [{ label: 'Checks passed', value: yes, kind: 'num', note: `of ${known} that could be made` }, { label: 'Profiles linked', value: sameAs.length, kind: 'num' }, { label: 'On Wikidata', value: failed ? null : item ? 'Yes' : 'No', kind: 'text' }],
       charts: [],
       tables: [{ id: 'checks', label: 'Checks', read: true, facet: 'result', columns: [{ key: 'what', label: 'Check', kind: 'text' }, { key: 'result', label: 'Result', kind: 'text' }, { key: 'detail', label: 'What was found', kind: 'text' }, { key: 'todo', label: 'What to do', kind: 'text' }, { key: 'url', label: 'Where', kind: 'url' }], rows: out.map(c => [c.what, c.result, c.detail, c.todo, c.url]) }],
-      notes: notes('Your markup is as it was at the last crawl. Profiles are opened now, as a polite visitor.', 'Many social networks refuse automated readers, so their profiles often show "Not measured". That is not a fault.', 'These help Google match the facts about you. None of them promises a knowledge panel or a better ranking.', sameAs.length > 15 && `Opened the first 15 of ${sameAs.length} profiles.`),
+      notes: notes(now ? 'Your home page and your profiles were read just now, as a polite visitor.' : 'Your home page could not be read just now, so its markup is as it was at the last crawl. Profiles were opened now.', 'Many social networks refuse automated readers, so their profiles often show "Not measured". That is not a fault.', 'These help Google match the facts about you. None of them promises a knowledge panel or a better ranking.', sameAs.length > 15 && `Opened the first 15 of ${sameAs.length} profiles.`),
     };
   },
 };

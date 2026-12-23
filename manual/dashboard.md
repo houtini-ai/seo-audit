@@ -250,7 +250,7 @@ Each page is read again just before it is sent, and skipped if it has changed. G
 3. Back in the page, type the address of an Admin of that Merchant Center and press "Send it to Google". Google requires this contact once per project.
 4. In Merchant Center, lower the service account to read only, plus Performance and insights.
 
-Only the third step writes anything, and only when you press the button. Prices and stock are compared with the markup on your pages from the last crawl, so crawl again before acting on a small difference. Google offers benchmarks, best sellers and competitor figures only to some accounts; where it refuses, the page says so.
+Only the third step writes anything, and only when you press the button. Prices and stock are compared with the markup on your pages. Your last crawl finds the pages to look at, and each one that looks wrong is read again before we say it is, up to 200 a run. A page that could not be read again is marked "not confirmed" and left out of the headline. Best sellers are limited to the categories you already sell in. Google offers benchmarks, best sellers and competitor figures only to some accounts. Each table says whether Google refused it or we did not ask for it, and why.
 
 **Search Console.** Four free pages built from the figures already synced.
 

@@ -6,6 +6,7 @@ import path from 'node:path';
 import { Readable } from 'node:stream';
 import { snapshotCrawl } from '../dist/audit/drift.js';
 import { AuditDatabase } from '../dist/core/AuditDatabase.js';
+import { NotRead } from '../dist/core/politeReader.js';
 import { GoogleError } from '../dist/core/googleApi.js';
 import { dbPathFor } from '../dist/core/paths.js';
 import { postIndexNow, readBingFile, readSpeed, speedTest } from '../dist/core/research/connections.js';
@@ -24,9 +25,9 @@ crawl('one', '2026-12-10 10:00:00', base);
 { const g = db.prepare('INSERT INTO gsc_page_totals (date, page, page_key, clicks, impressions, ctr, position) VALUES (?, ?, ?, ?, ?, 0, 5)'), q = db.prepare('INSERT INTO search_analytics (date, query, page, page_key, clicks, impressions, ctr, position) VALUES (?, ?, ?, ?, 1, 10, 0.1, 5)');
   db.transaction(() => { for (let d = 0; d < 100; d++) { for (const [u, c] of [['/', 2], ['/buy', 5], ['/read', 9], ['/untagged', 1]]) g.run(day(d), B + u, B + u, c, c * 10); q.run(day(d), 'known search', `${B}/`, `${B}/`); } })(); }
 
-const calls = []; let ga = null, speed = null, live = new Map(), keyFile = null, posts = [], answer = 200;
+const shown = new Map(), calls = []; let ga = null, speed = null, live = new Map(), keyFile = null, posts = [], answer = 200;
 const google = { email: 'robot@project.test', call: async (url, o) => { calls.push({ url, ...o }); return ga(o.body); } };
-const h = researchHandlers({ dataDir: () => dir, google: () => google, speed: (u, phone) => speed(u, phone), keyFile: async u => { calls.push({ keyFile: u }); return keyFile; }, indexNow: async b => { posts.push(b); return answer; }, probe: async l => l.map(({ url }) => ({ url, status: live.has(url) ? live.get(url) : 200 })) });
+const h = researchHandlers({ dataDir: () => dir, google: () => google, speed: (u, phone) => speed(u, phone), visit: async u => { if (shown.has(u)) return { url: u, status: 200, type: 'text/html', text: shown.get(u) }; throw new NotRead('no', 'http', 404); }, keyFile: async u => { calls.push({ keyFile: u }); return keyFile; }, indexNow: async b => { posts.push(b); return answer; }, probe: async l => l.map(({ url }) => ({ url, status: live.has(url) ? live.get(url) : 200 })) });
 const run = async (view, input = {}) => { const q = await h.research_quote({ view, input: { siteUrl: site, ...input }, fresh: true }), { runId } = await h.research_run({ quoteId: q.quoteId }); let r; do { await new Promise(r => setTimeout(r, 10)); r = await h.research_progress({ runId }); } while (r.state === 'running'); const p = r.resultId ? (await h.research_result({ id: r.resultId })).payload : null; return { ...r, q, p, rows: id => p?.tables.find(t => t.id === id)?.rows ?? [], cols: id => p?.tables.find(t => t.id === id)?.columns.map(c => c.label) ?? [] }; };
 const fits = r => r.p.tables.every(t => t.rows.every(x => x.length === t.columns.length)), fact = (r, l) => r.p.facts.find(f => f.label === l)?.value;
 
@@ -67,7 +68,8 @@ const lh = (score, lcp, audits = {}) => ({ lighthouseResult: { lighthouseVersion
   ok('each export is known by its columns', [[['Page', 'Citations']], [['Grounding query', 'Citations']], [['Keyword', 'Impressions', 'Clicks', 'CTR', 'Avg. Position']], [['URL', 'Clicks', 'Impressions']]].map(t => readBingFile([...t, ['https://a.test/', '5', '4', '1%', '2']]).kind).join() === 'ai-pages,ai-queries,queries,pages');
   ok('some other file is refused', /does not look like/.test(await throws(() => readBingFile([['Name', 'Price'], ['a', '1']]))) && /does not look like/.test(await throws(() => readBingFile([['Page', 'Citations'], ['hello there', '1']]))));
   db.prepare("UPDATE pages SET status_code = 404, indexable = 0 WHERE url_key = ?").run(`${B}/gone`);
-  const r = await run('bing', { file: (await file(`Page,Citations\n${B}/read,"1,200"\n${B}/gone,30\n${B}/never,5\n`)) }); ok('cited pages beside Google, with the broken one first in words', r.state === 'done' && fits(r) && /^1 cited page was broken/.test(r.p.verdict) && JSON.stringify(r.rows('all')[0]) === JSON.stringify([`${B}/read`, 1200, 810, 8100, 'Works']) && r.rows('only').length === 2 && r.rows('all')[2][4] === 'Not in your last crawl', r.error ?? r.p);
+  const r = await run('bing', { file: (await file(`Page,Citations\n${B}/read,"1,200"\n${B}/gone,30\n${B}/never,5\n`)) }); ok('cited pages beside Google, with the broken one first in words', r.state === 'done' && fits(r) && /^1 cited page is broken/.test(r.p.verdict) && JSON.stringify(r.rows('all')[0]) === JSON.stringify([`${B}/read`, 1200, 810, 8100, 'Works']) && r.rows('only').length === 2 && r.rows('all')[2][4] === 'Not in your last crawl', r.error ?? r.p);
+  shown.set(`${B}/gone`, '<html><body>Back again</body></html>'); const back = await run('bing', { file: (await file(`Page,Citations\n${B}/gone,30\n`)) }); ok('a page mended since the crawl is not called broken', back.rows('all')[0]?.[4] === 'Works now' && !/broken/.test(back.p.verdict), back.error ?? back.p);
   const q = await run('bing', { file: (await file('Grounding query,Citations\nknown search,4\nnew thing,2\n')) }); ok('phrases, with what Google shows for the same words', q.rows('all')[0][3] === 900 && q.rows('all')[1][3] === 0 && /1 of the 2 phrases Copilot looked up was not shown/.test(q.p.verdict) && q.p.notes.some(n => /not what people typed/.test(n)), q.error ?? q.p);
   ok('another site\'s pages are refused', /another site/.test((await run('bing', { file: (await file('Page,Citations\nhttps://else.test/,3\n')) })).error ?? ''));
 }
