@@ -90,8 +90,8 @@ async function run(a: Ask, ctx: RunCtx): Promise<Payload> {
   if (!accounts.length) return setupPayload('person', g.email, null, 'No Merchant Center account has this address on it.');
   const fit = accounts.filter(x => x.site && (shopHost(x.site) === host || shopHost(x.site).endsWith(`.${host}`)));
   if (!fit.length) throw new Error(`None of the ${accounts.length} Merchant Center ${accounts.length === 1 ? 'accounts' : 'accounts'} you can see belongs to ${host}. ${accounts.length > 1 ? 'They are' : 'It is'} for ${accounts.slice(0, 5).map(x => (x.site ? shopHost(x.site) : x.name)).join(', ')}.`);
-  account = fit[0].id;
-  let got; try { got = await m.products(account, n => ctx.say(`Reading your products: ${n.toLocaleString('en-GB')}`)); } catch (e) { return setup(e); }
+  const mine = fit[0].id; account = mine;
+  let got; try { got = await m.products(mine, n => ctx.say(`Reading your products: ${n.toLocaleString('en-GB')}`)); } catch (e) { return setup(e); }
   const { products, more } = got; if (!products.length) throw new Error('This Merchant Center account holds no products.');
   const end = new Date(Date.now() - 86400000), from = new Date(end.getTime() - (DAYS - 1) * 86400000), iso = (d: Date): string => d.toISOString().slice(0, 10), refused: string[] = [];
   const report = async (label: string, view: string, q: string): Promise<any[] | null> => { ctx.say(`Reading ${label}`); try { return await m.report(account!, view, q); } catch (e) { const s = stepFor(e); refused.push(`${label.charAt(0).toUpperCase()}${label.slice(1)}: not available for this account${s === 'person' || s === 'reports' ? '. Add "Performance and insights" to its access in Merchant Center, if Google offers this report to you' : e instanceof Error ? ` (${e.message})` : ''}.`); return null; } };

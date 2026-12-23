@@ -11,6 +11,7 @@ import {
 } from './lib/index.js';
 import { shareText, sharePct, quickWinsEmptyReason, trappedEmptyReason, CATEGORY_LABEL, categoryLabel, breakdownsEmptyReason as emptyBreakdowns } from '../core/displayRules.js';
 import { toCsv } from '../core/csv.js';
+import { saveReply } from './lib/excel.js';
 import { toast, copyText, browserDownload, hostDownload, openExternal, routeLinksThroughHost } from './lib/host-io.js';
 import { TITLE_MAX_CHARS, META_DESC_MAX_CHARS } from '../core/onPageLimits.js';
 import { renderSearchTop, renderHealthTop, renderSideFreshness, drawNetwork, pctChg, SEV_ORDER, SEV_LABEL, type OverviewCtx } from './panels.js';
@@ -405,10 +406,10 @@ function wireFindingRows(el: HTMLElement): void {
 
 /** The findings table's columns, as list_findings names them. */
 const FINDING_SORTS = ['severity', 'issue', 'url', 'clicks', 'impressions', 'impact'];
-const FINDING_CSV_HEAD = ['Issue', 'Severity', 'URL', 'What was found', 'Clicks', 'Impressions', 'Average position', 'Priority', 'Fix'];
+const FINDING_CSV_HEAD = ([['Issue', 'text'], ['Severity', 'text'], ['URL', 'url'], ['What was found', 'text'], ['Clicks', 'num'], ['Impressions', 'num'], ['Average position', 'position'], ['Priority', 'num'], ['Fix', 'text']] as const).map(([label, kind]) => ({ label, kind }));
 const findingCsvRow = (f: FindingRow): unknown[] => {
   const rec = safeJson(f.recommendation), t = safeJson(f.traffic_at_risk);
-  return [rec.title ?? f.check_id, SEV_LABEL[f.severity] ?? f.severity, f.url_key ?? '', evidenceSummary(safeJson(f.evidence) as Record<string, unknown>), t.clicks ?? 0, t.impressions ?? 0, t.position ? t.position.toFixed(1) : '', f.priority.toFixed(3), rec.text ?? ''];
+  return [rec.title ?? f.check_id, SEV_LABEL[f.severity] ?? f.severity, f.url_key ?? '', evidenceSummary(safeJson(f.evidence) as Record<string, unknown>), t.clicks ?? null, t.impressions ?? null, t.position ? Number(t.position.toFixed(1)) : null, Number(f.priority.toFixed(3)), rec.text ?? ''];
 };
 
 /** Opens one check in the jobs view (the Summary's "Do this first"). */
@@ -1689,7 +1690,7 @@ function buildExportBar(data: DashboardData): void {
     // The payload holds the highest-priority findings only: the label says how many rows that is.
     const nTop = data.findings.top.length, nAll = data.findings.total;
     mk(nAll > nTop ? `Findings CSV (top ${fmt(nTop)} of ${fmt(nAll)})` : 'Findings CSV', () => downloadCsv('seo-findings.csv', [
-      FINDING_CSV_HEAD, ...data.findings!.top.map(findingCsvRow),
+      FINDING_CSV_HEAD.map(c => c.label), ...data.findings!.top.map(findingCsvRow),
     ]));
   }
   if (data.topKeywords?.length) {
@@ -2072,13 +2073,7 @@ function setupDownloads(): void {
       menu.open = false; menu.classList.add('busy'); label.textContent = 'Preparing...';
       try {
         const r = await fetch(kind === 'pdf' ? `/report?siteUrl=${site}` : `/export?siteUrl=${site}&format=${kind}&days=${winDays}`);
-        if (!r.ok) throw new Error(((await r.json().catch(() => null)) as { error?: string } | null)?.error ?? `HTTP ${r.status}`);
-        const name = /filename="([^"]+)"/.exec(r.headers.get('content-disposition') ?? '')?.[1] ?? `seo-data.${kind}`;
-        const a = document.createElement('a');
-        a.href = URL.createObjectURL(await r.blob()); a.download = name;
-        document.body.appendChild(a); a.click(); a.remove();
-        setTimeout(() => URL.revokeObjectURL(a.href), 60_000);
-        toast(`Downloaded ${name}`, 'ok');
+        toast(`Downloaded ${await saveReply(r, `seo-data.${kind}`)}`, 'ok');
       } catch (e) { toast(`Nothing downloaded: ${e instanceof Error ? e.message : String(e)}`, 'warn'); }
       finally { menu.classList.remove('busy'); label.textContent = 'Download'; }
     };

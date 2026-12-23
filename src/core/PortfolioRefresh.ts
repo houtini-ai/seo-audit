@@ -13,7 +13,7 @@ import {
   mapBulkItems, mapHistoricalRankOverview, mapBacklinksHistory, mapLlmHistorical, mapLlmTopDomains,
   mapLlmTopPages, mapCountries, mapSerpMix, mapDomainPages, mapRelevantPages,
 } from './portfolioIngest.js';
-import { listLocalProperties } from './webServer.js';
+import { listLocalProperties } from './properties.js';
 
 /**
  * The `portfolio` job: run one plan (portfolioPlan.ts) family by
