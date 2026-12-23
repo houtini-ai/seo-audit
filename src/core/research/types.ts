@@ -30,10 +30,12 @@ export interface AudienceSource { kind: 'Site' | 'Podcast' | 'Channel' | 'Commun
 export interface Fact { label: string; value: Cell; kind: ColumnKind; note?: string }
 /** A site drawn as groups of pages, each with what to do with it. */
 export interface Outline { label: string; nodes: { label: string; count: number; children: { label: string; url: string | null; mark: string | null }[] }[] }
+/** `mark`: something happened then. `lo` and `hi`: a forecast, and the range around it. */
+export interface ChartPoint { x: string; y: number | null; mark?: string; lo?: number; hi?: number }
 export interface Payload {
   verdict?: string | null;
   facts: Fact[];
-  charts: { label: string; /** One point a day; otherwise a week or a month. */ daily?: true; /** y null: that week or month has no figure. It keeps its place on the axis. */ points: { x: string; y: number | null }[] }[];
+  charts: { label: string; /** One point a day; otherwise a week or a month. */ daily?: true; /** y null: that week or month has no figure. It keeps its place on the axis. */ points: ChartPoint[] }[];
   tables: ResultTable[];
   /** "People also ask", each question under the one that opened it. */
   tree?: { question: string; after: string | null }[];
@@ -44,6 +46,8 @@ export interface Payload {
   register?: { account: string };
   /** Job pages Google can be told about: the page offers to send them, some at a time. */
   notify?: { waiting: number; left: number; press: number };
+  /** The user's own notes, which the page can add to and remove. */
+  chartNotes?: { id: number; date: string; text: string }[];
   /** Text to paste somewhere, whole and in order. */
   copy?: { label: string; about: string; text: string };
   notes: string[];

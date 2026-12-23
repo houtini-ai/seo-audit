@@ -237,6 +237,13 @@ Each page is read again just before it is sent, and skipped if it has changed. G
 
 Only the third step writes anything, and only when you press the button. Prices and stock are compared with the markup on your pages from the last crawl, so crawl again before acting on a small difference. Google offers benchmarks, best sellers and competitor figures only to some accounts; where it refuses, the page says so.
 
+**Search Console.** Four free pages built from the figures already synced.
+
+- *Did a change work?* compares the pages you changed with the ones you did not, in the eight weeks before and up to twelve after. It also takes 400 groups of untouched pages of a similar size and counts how often they moved as much. Fewer than 5 in 100, and it calls the change real. It needs two full weeks after the change and 30 clicks before it.
+- *What happened when* marks Google's announced updates and your own notes on your clicks. Updates are judged from the day they finish.
+- *Dropped by Google* lists pages that vanished from the results. Run Inspect now and then: each run is compared with the one before.
+- *Where clicks are heading* tries three simple guesses on your own past, uses the one that missed by least, and draws the range from how far it missed.
+
 **Links.** Four pages about links from other sites.
 
 - *Links won and lost* asks DataForSEO which sites started and stopped linking, then opens the pages that dropped a link. Some are still there, some pages are gone, and some took the link off: only the last kind is worth a message.

@@ -22,6 +22,7 @@ import { addContacts, deleteOutreach, editOutreach, outreachList, outreachLists,
 import { optionalSecret } from '../secrets.js';
 import { decidePaid, readBudget, withLedger, type Budget } from '../paidGate.js';
 import { DEFAULT_LOCATION_CODE, LOCATION_LABEL, PortfolioStore } from '../PortfolioStore.js';
+import { addNote, deleteNote } from './history.js';
 import { dropUpload, uploadPath } from '../uploads.js';
 import { targetForProperty } from '../portfolioTarget.js';
 import { getSiteProfile } from '../siteProfile.js';
@@ -77,7 +78,7 @@ export function researchHandlers(deps: ResearchDeps): WebCallHandlers {
       else if (f.kind === 'tick') ask[f.id] = x === undefined ? f.on : x === true;
       else if (f.kind === 'choice' && f.saved) { const r = Number(x) > 0 ? db().result(Number(x)) : null, ok = r?.view === f.saved; ask[f.id] = ok ? String(x) : ''; if (ok) ask[`${f.id}Label`] = r.title; }
       else if (f.kind === 'choice') ask[f.id] = f.options.find(o => o.value === String(x))?.value ?? f.options[0].value;
-      else if (f.kind === 'lines') ask[f.id] = (Array.isArray(x) ? x : String(x ?? '').split(/[\n,]/)).map(s => String(s).trim()).filter(Boolean).slice(0, 50);
+      else if (f.kind === 'lines') ask[f.id] = (Array.isArray(x) ? x : String(x ?? '').split(/[\n,]/)).map(s => String(s).trim()).filter(Boolean).slice(0, Math.max(50, f.max ?? 0)); // a view with a smaller limit says so itself
       else ask[f.id] = String(x ?? '').trim().slice(0, 200);
     }
     return ask;
@@ -170,6 +171,10 @@ export function researchHandlers(deps: ResearchDeps): WebCallHandlers {
     outreach_add: async (a) => reply(addContacts(db(), { ...(a.listId ? { listId: id(a.listId) } : { name: String(a.name ?? '') }), resultId: id(a.resultId), table: String(a.table ?? ''), names: (Array.isArray(a.names) ? a.names : []).map(String) })),
     outreach_edit: async (a) => { editOutreach(db(), id(a.id), (a.edit ?? {}) as ContactEdit); return reply(outreachList(db(), id(a.id))); },
     outreach_delete: async (a) => reply({ deleted: deleteOutreach(db(), id(a.id)) }),
+
+    // ── Notes on the timeline ──
+    note_add: async (a) => { const s = site(a.siteUrl); if (!s) throw new Error('Choose one of your sites first.'); addNote(db(), s, a.date, a.text); return reply({ added: true }); },
+    note_delete: async (a) => reply({ deleted: deleteNote(db(), site(a.siteUrl) ?? '', id(a.id)) }),
 
     // ── Story alerts: off until the user makes one, to an address the user gives ──
     alert_save: async (a) => { saveAlert(db(), { resultId: id(a.resultId), every: String(a.every ?? ''), webhook: a.webhook }); return reply({ alerts: alerts(db()) }); },

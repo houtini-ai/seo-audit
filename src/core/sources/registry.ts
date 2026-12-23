@@ -103,6 +103,12 @@ export const SOURCES = [
     licence: 'Internet Archive terms of use', attribution: 'Old addresses from the Internet Archive',
     docsUrl: 'https://archive.org/developers/wayback-cdx-server.html', note: 'Addresses and dates only, for your own sites. It can be slow.',
   },
+  {
+    id: 'google-status', name: 'Google Search Status Dashboard', use: 'Dates of announced Google updates, to set beside your clicks',
+    host: 'status.search.google.com', auth: 'none', minGapMs: 5000, cacheDays: 0.5, // no published limit, so slow on purpose
+    licence: 'Google terms of service', attribution: 'Google Search Status Dashboard',
+    docsUrl: 'https://status.search.google.com/summary', note: null,
+  },
 ] as const satisfies readonly SourceDef[];
 
 export type SourceId = typeof SOURCES[number]['id'];
