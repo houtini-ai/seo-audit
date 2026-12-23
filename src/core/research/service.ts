@@ -4,9 +4,10 @@
  */
 
 import { googleFromEnv, type Google } from '../googleApi.js';
+import { merchantGoogle } from '../keys.js';
 import { probeUrls } from '../probeUrls.js';
 import { notifyGoogle } from './jobs.js';
-import { Merchant, stepFor } from '../MerchantClient.js';
+import { registerProject, stepFor } from '../MerchantClient.js';
 import { randomBytes } from 'node:crypto';
 import type { DataForSeoClient } from '../DataForSeoClient.js';
 import { itemsOf } from '../dfsTypes.js';
@@ -105,7 +106,7 @@ export function researchHandlers(deps: ResearchDeps): WebCallHandlers {
       const ctx: RunCtx = {
         dataDir: dataDir(), store: db(), maxSerpAgeDays: q.fresh ? 0 : SERP_DAYS, say: step => { run.step = step; },
         reader: deps.reader ? deps.reader() : key ? geminiReader(key) : null, readPage: deps.readPage ?? fetchPlainPage, score: deps.score ?? localScorer, embed: deps.embed ?? embed,
-        visit: deps.visit ?? politeReader(), visitOwn: deps.visit ?? politeReader({ gapMs: 300 }), speed: deps.speed ?? speedTest(speedKey()), fetchOwn: deps.fetchOwn ?? fetchOwn, botList: deps.botList ?? botList, sources: deps.sources?.() ?? sourcesFor(dataDir()), google: deps.google ? deps.google() : googleFromEnv(),
+        visit: deps.visit ?? politeReader(), visitOwn: deps.visit ?? politeReader({ gapMs: 300 }), speed: deps.speed ?? speedTest(speedKey()), fetchOwn: deps.fetchOwn ?? fetchOwn, botList: deps.botList ?? botList, sources: deps.sources?.() ?? sourcesFor(dataDir()), google: deps.google ? deps.google() : googleFromEnv(), merchant: deps.google ? deps.google() : merchantGoogle(),
         paid: async (step, call) => {
           // A lookup that wasn't in the quote is a fault in the view, never a silent charge.
           if (!dfs) throw new Error('This needed a paid lookup that was not in the quote, so it was stopped.');
@@ -189,11 +190,11 @@ export function researchHandlers(deps: ResearchDeps): WebCallHandlers {
 
     /** Google asks for a person to contact before Merchant Center answers. The user types the address and presses the button. */
     merchant_register: async (a) => {
-      const g = deps.google ? deps.google() : googleFromEnv(), email = String(a.email ?? '').trim(), account = String(a.account ?? '');
+      const g = deps.google ? deps.google() : merchantGoogle(), email = String(a.email ?? '').trim(), account = String(a.account ?? '');
       if (!g) throw new Error('No Google service account is connected.');
       if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.toLowerCase() === g.email.toLowerCase()) throw new Error("Type a person's address: Google does not accept the service account's own.");
       if (!/^\d+$/.test(account)) throw new Error('Nothing chosen.');
-      try { await new Merchant(g).register(account, email); } catch (e) { throw new Error(stepFor(e) === 'person' ? 'Google refused: the service account needs the Admin role in this Merchant Center for this one step.' : `Google refused: ${e instanceof Error ? e.message : String(e)}`); }
+      try { await registerProject(g, account, email); } catch (e) { throw new Error(stepFor(e) === 'person' ? 'Google refused: the service account needs the Admin role in this Merchant Center for this one step.' : `Google refused: ${e instanceof Error ? e.message : String(e)}`); }
       return reply({ registered: true });
     },
 

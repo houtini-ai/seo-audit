@@ -204,6 +204,7 @@ Don't commit real credential paths to a shared repo unless the team shares the s
 | `MAJESTIC_CACHE_DAYS` | optional | Majestic response cache TTL (default 30 days). Cache hits cost no Majestic units, so leave this generous. |
 | `CRUX_API_KEY` | optional | Switches on `sync_crux` and the CrUX step of `refresh_property`: real-user Core Web Vitals from the Chrome UX Report, and the `crux-field-*` / `crux-regression` checks. Free; see [CrUX key (optional)](#crux-key-optional). |
 | `GEMINI_API_KEY` | optional | Switches on checking in Research, **Facts to check**: compares prices, versions, dates and requirements on your pages with the sources they link to. It is your own key and Google bills it. On the free tier Google may use what is sent to improve its products; only text from public pages is sent, never Search Console data. |
+| `MERCHANT_CREDENTIALS_FILE` | optional | Path to a different service-account key file for Google Merchant Center. Leave it out and the Search Console key file is used. Merchant Center is only ever read. |
 
 A few more exist for people who need them, and you almost certainly don't:
 
@@ -220,6 +221,31 @@ A few more exist for people who need them, and you almost certainly don't:
 | `SAC_RUNNER_POLL_MS`, `SAC_RUNNER_CANCEL_POLL_MS`, `SAC_RUNNER_HEARTBEAT_MS`, `SAC_RUNNER_JOB_HEARTBEAT_MS`, `SAC_RUNNER_SHUTDOWN_MS` | optional | On `seo-audit-runner`, timing knobs you shouldn't need: how often it looks for queued jobs (default 1000 ms) and for cancels (2000 ms), its heartbeat (10000 ms) and each job's (20000 ms), and how long it waits for running jobs on shutdown (8000 ms). |
 
 Each optional key only affects its own tier, and none of those services is called until you ask a question that needs it. **Leave a key blank to disable its tier.** A value that's still a placeholder - `your-majestic-api-key`, `<your key>`, `changeme`, `xxx`, anything containing `example`, or an unsubstituted `${...}` from your MCP host - counts as blank too: the tier stays off and the server writes one line to its log, e.g. `MAJESTIC_API_KEY looks like a placeholder; Majestic tier disabled.` So if a tier you expected is off, check the log for that line.
+
+### Where to add a key
+
+You can add a key at any time. The dashboard's **Settings** page has a table of every key: which are set, which are working, and a link to get each one that is missing. Under it, **Where to add a key** shows the settings files on your own computer and the exact line to paste. The console never changes those files, and the page never receives a key.
+
+1. **Open the settings file.** It depends on how you run the console:
+   - **Claude Code:** `.claude.json` in your home folder (`C:\Users\you\.claude.json` on Windows, `~/.claude.json` on a Mac). If a project has its own `.mcp.json` with the entry in it, change that file.
+   - **Claude Desktop:** open **Settings → Developer → Edit Config**. That always opens the right file. It is usually `%APPDATA%\Claude\claude_desktop_config.json` on Windows and `~/Library/Application Support/Claude/claude_desktop_config.json` on a Mac.
+   - **The `.mcpb` extension:** no file to change. Open **Settings → Extensions** (under **Desktop app** in newer versions), choose SEO Audit Console and fill in its form.
+   - **The Claude Code plugin:** it asks for its keys when you turn it on.
+   - **Docker, or the dashboard on its own:** environment variables, such as `-e MAJESTIC_API_KEY=...`.
+2. **Find the `seo-audit-console` entry** under `mcpServers`, then `env` inside it. Add the setting there, with a comma between it and the line before:
+
+   ```json
+   "env": {
+     "GOOGLE_APPLICATION_CREDENTIALS": "C:\\path\\to\\your-key-file.json",
+     "GEMINI_API_KEY": "your-gemini-api-key"
+   }
+   ```
+
+   For Search Console the value is the path to the key file, not what is inside it. On Windows, write each `\` twice. Leave the rest of the file as it is.
+3. **Save, then restart Claude** or start a new session. If you run the dashboard on its own, restart that too.
+4. **Open Settings in the dashboard and press Check.** Each check is one free call to that service. If the service can't be reached it says "Couldn't check", which is not the same as a key that doesn't work.
+
+Don't paste a key into a chat with Claude.
 
 ### CrUX key (optional)
 

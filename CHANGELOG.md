@@ -10,7 +10,13 @@ Each release is tagged `vX.Y.Z` on the release commit (tagging lapsed between 0.
 
 ## [Unreleased]
 
+### Security
+- A Majestic error no longer repeats your key. Majestic writes the key into its own error text, and it was passed on.
+- Merchant Center is now read only in the code itself: anything but a read or a report search is refused before it is sent. Registering your project, which Google requires once, is a separate button.
+
 ### Added
+- **Your keys, and whether they work.** Settings lists every key, with a free check for each, the credit or units left where the service says, and a link to get the ones you don't have. It also shows where a key goes on your computer and the line to paste. No key is ever shown or sent to the page.
+- **A key file of its own for Merchant Center**, if you want one (`MERCHANT_CREDENTIALS_FILE`). Without it, the Search Console one is used as before.
 - **After the click.** In Research: what visitors from Google and AI assistants do on your site, page by page beside your Search Console clicks, from your own Google Analytics. Free, and it only reads.
 - **Speed test.** Google's PageSpeed Insights on your busiest pages, with the fix that would help most. Free with your own Google key.
 - **Bing and Copilot.** Add an export from Bing Webmaster Tools to see which pages Copilot cites that Google does not show, and which cited pages are broken. Free.

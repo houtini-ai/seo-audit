@@ -275,6 +275,8 @@ Only the third step writes anything, and only when you press the button. Prices 
 
 ## Refresh a site by itself
 
+**Keys.** Settings lists every service the console can use, whether its key is set, and whether it works. Press **Check** beside one, or **Check all**: each is one free call, and nothing is checked until you press. DataForSEO shows the credit you have left, and Search Console shows how many properties the key can read. A key is never shown. To add one, see **Where to add a key** on the same page, or [Getting started](getting-started.md#where-to-add-a-key).
+
 In Settings, under **Refresh by itself**, choose a site, a day, and every week or every month. On that day it syncs Search Console, crawls the site, checks indexing and runs the audit. It is off until you turn it on, and it never makes a paid lookup.
 
 It runs only while the dashboard or Claude is open. If the computer was off on the day, it catches up once. If a refresh is cut off, it tries once more an hour later.

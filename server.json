@@ -79,6 +79,13 @@
           "isRequired": false,
           "format": "string",
           "isSecret": true
+        },
+        {
+          "name": "MERCHANT_CREDENTIALS_FILE",
+          "description": "Path to a different service-account JSON key file for Google Merchant Center (optional). Left out, the Search Console key file is used. Read only.",
+          "isRequired": false,
+          "format": "string",
+          "isSecret": false
         }
       ]
     }
