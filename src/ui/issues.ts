@@ -6,6 +6,7 @@
 // Issues & fixes, grouped: jobs (Fix broken pages, Win more clicks...) holding issues, each opening to its
 // fix and its pages. An audit of thousands of findings reads as about ten decisions; the flat list of
 // every finding is one click away.
+import { pagesText } from '../core/issueText.js';
 import { showSort, type SortChange, type SortDir } from './lib/data-grid.js';
 import type { DashboardData } from '../core/dashboardData.js';
 import { WORKSTREAMS, workstreamOf } from '../audit/workstreams.js';
@@ -47,7 +48,7 @@ export function renderJobs(el: HTMLElement, fc: Findings, ctx: IssuesCtx): (chec
     return { ...w, checks, value: checks.reduce((s, c) => s + worth(c), 0), findings: checks.reduce((s, c) => s + c.count, 0) };
   }).filter(j => j.checks.length).sort((a, b) => b.value - a.value);
   const max = Math.max(...jobs.map(j => j.value), 0.0001);
-  const pages = (c: Findings['byCheck'][number]): string => (c.urls ? `${fmtNum(c.urls)} page${c.urls === 1 ? '' : 's'}` : 'site-wide');
+  const pages = (c: Findings['byCheck'][number]): string => (c.urls ? pagesText(c, fmtNum) : 'site-wide');
 
   el.innerHTML = jobs.map((j, i) => {
     const worst = j.checks.reduce((s, c) => (rank(c.severity) < rank(s) ? c.severity : s), 'info');
@@ -64,7 +65,7 @@ export function renderJobs(el: HTMLElement, fc: Findings, ctx: IssuesCtx): (chec
     if (body.dataset.filled) return;
     body.dataset.filled = '1';
     const id = d.dataset.check!, rec = text.get(id), site = promptTarget(ctx.siteUrl);
-    const count = fc.byCheck.find(c => c.check_id === id)!.count;
+    const { count, capped: cap } = fc.byCheck.find(c => c.check_id === id)!;
     const examples = (rec?.examples ?? []).map(e => e.urlKey).filter((u): u is string => !!u);
     body.innerHTML = `<p class="rec-fix">${esc(rec?.fix || 'No fix text for this check.')}</p><div class="fi-actions">` +
       askButton(issuePrompt(site, rec?.title ?? id, count, rec?.fix ?? '', examples), 'Ask Claude to fix these') +
@@ -120,7 +121,7 @@ export function renderJobs(el: HTMLElement, fc: Findings, ctx: IssuesCtx): (chec
     const gh = body.querySelector<HTMLButtonElement>('[data-gh]');
     if (gh) gh.onclick = (): void => {
       const box = body.querySelector<HTMLElement>('[data-ghbox]')!; box.hidden = !box.hidden; if (box.hidden) return;
-      void githubForm(box, { siteUrl: ctx.siteUrl, title: rec?.title ?? id, fix: rec?.fix ?? '', severity: fc.byCheck.find(c => c.check_id === id)!.severity, section: ctx.section, pages: async () => { const p = await read(0, 50); return { total: p.total, urls: p.rows.map(r => r.url_key) }; } });
+      void githubForm(box, { siteUrl: ctx.siteUrl, title: rec?.title ?? id, fix: rec?.fix ?? '', severity: fc.byCheck.find(c => c.check_id === id)!.severity, section: ctx.section, pages: async () => { const p = await read(0, 50); return { total: Math.max(p.total, ctx.section ? 0 : cap?.found ?? 0), urls: p.rows.map(r => r.url_key) }; } });
     };
     const csv = body.querySelector<HTMLButtonElement>('[data-csv]');
     const readAll = async (): Promise<FindingRow[]> => {
@@ -130,7 +131,7 @@ export function renderJobs(el: HTMLElement, fc: Findings, ctx: IssuesCtx): (chec
     };
     body.querySelector<HTMLButtonElement>('[data-xl]')?.addEventListener('click', e => void excelTable(e.currentTarget as HTMLButtonElement, async () => {
       const all = await readAll();
-      return { title: `${site}: ${rec?.title ?? id}`, source: 'Your crawl, checked by the audit', basis: 'Measured', notes: rec?.fix ? [`How to fix it: ${rec.fix}`] : [], tables: [{ name: rec?.title ?? id, about: `Every page with this issue.${ctx.section ? ` Only the "${ctx.section}" section.` : ''}`, columns: ctx.csvHead, rows: all.map(ctx.csvRow) }] };
+      return { title: `${site}: ${rec?.title ?? id}`, source: 'Your crawl, checked by the audit', basis: 'Measured', notes: rec?.fix ? [`How to fix it: ${rec.fix}`] : [], tables: [{ name: rec?.title ?? id, about: `${cap ? `The ${fmtNum(all.length)} findings kept, from the pages with the most clicks. The issue is on ${cap.found == null ? 'more pages than these' : `${fmtNum(cap.found)} pages in all`}.` : 'Every page with this issue.'}${ctx.section ? ` Only the "${ctx.section}" section.` : ''}`, columns: ctx.csvHead, rows: all.map(ctx.csvRow) }] };
     }));
     if (csv) csv.onclick = async (): Promise<void> => {
       csv.disabled = true;

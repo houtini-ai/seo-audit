@@ -74,14 +74,23 @@ function gtinInvalid(c: CheckContext): RawFinding[] {
     return bad.length ? [{ urlKey: r.k, evidence: { gtins: bad.slice(0, SAMPLE), found: bad.length } }] : [];
   });
 }
+/** The language of a page, from its own tag or its hreflang, as two letters. */
+function languages(c: CheckContext): (k: string) => string {
+  const m = new Map<string, string>(rows(c, `SELECT url_key k, LOWER(COALESCE(lang, '')) l, url u, hreflang h FROM pages WHERE json_ld LIKE '%Product%'`).map(r => {
+    let own = ''; try { const l = JSON.parse(r.h ?? '[]') as { lang?: string; href?: string }[]; own = l.find(x => x.href === r.u && x.lang !== 'x-default')?.lang?.toLowerCase() ?? ''; } catch { /* none */ }
+    return [r.k, (own || r.l).slice(0, 2)] as [string, string];
+  }));
+  return k => m.get(k) ?? '';
+}
 function gtinDuplicate(c: CheckContext): RawFinding[] {
   const by = new Map<string, Map<string, { name: string; url: string; k: string }>>();
   for (const r of rows(c, PRODUCTS)) for (const p of productNodes(r.j)) for (const g of gtinsOf(p)) {
     const name = text(p.name); if (gtinFault(g) || !name) continue;
     const key = g.padStart(14, '0'), id = words(name).sort().join(' '), l = by.get(key) ?? new Map(); if (!l.has(id)) l.set(id, { name, url: r.url, k: r.k }); by.set(key, l);
   }
-  // One product on two pages has one name. Two names on two pages is a copied code.
-  return [...by].filter(([, l]) => new Set([...l.values()].map(x => x.k)).size > 1).map(([g, l]) => ({ urlKey: [...l.values()][0].k, evidence: { gtin: g.replace(/^0+/, ''), products: [...l.values()].slice(0, SAMPLE).map(({ name, url }) => ({ name, url })), found: l.size } }));
+  // One product on two pages has one name. Two names on two pages is a copied code, unless one is the other in translation.
+  const lang = languages(c);
+  return [...by].filter(([, l]) => { const v = [...l.values()]; return v.some((x, i) => v.slice(i + 1).some(y => x.k !== y.k && lang(x.k) === lang(y.k))); }).map(([g, l]) => ({ urlKey: [...l.values()][0].k, evidence: { gtin: g.replace(/^0+/, ''), products: [...l.values()].slice(0, SAMPLE).map(({ name, url }) => ({ name, url })), found: l.size } }));
 }
 function variantMarkup(c: CheckContext): RawFinding[] {
   const out: RawFinding[] = [], ids = new Map<string, { name: string; k: string; url: string }[]>();
@@ -92,7 +101,8 @@ function variantMarkup(c: CheckContext): RawFinding[] {
     if (id && text(g.name)) { const l = ids.get(id) ?? []; if (!l.some(x => x.name === text(g.name))) l.push({ name: text(g.name), k: r.k, url: r.url }); ids.set(id, l); }
   }
   // Variants on their own pages can carry the variant in the group's name, so only names that share little are two groups.
-  for (const [id, l] of ids) { const a = new Set(words(l[0].name)), other = l.find(x => { const b = words(x.name); return b.filter(w => a.has(w)).length < Math.min(a.size, b.length) / 2; }); if (other) out.push({ urlKey: l[0].k, evidence: { sharedGroupId: id, products: [l[0], other].map(({ name, url }) => ({ name, url })) } }); }
+  const lang = languages(c);
+  for (const [id, l] of ids) { const a = new Set(words(l[0].name)), other = l.find(x => { if (lang(x.k) !== lang(l[0].k)) return false; const b = words(x.name); return b.filter(w => a.has(w)).length < Math.min(a.size, b.length) / 2; }); if (other) out.push({ urlKey: l[0].k, evidence: { sharedGroupId: id, products: [l[0], other].map(({ name, url }) => ({ name, url })) } }); }
   return out;
 }
 function deliveryAndReturns(c: CheckContext): RawFinding[] {
@@ -164,7 +174,7 @@ function jobRemote(c: CheckContext): RawFinding[] {
   return jobs(c).flatMap(j => {
     const remote = /telecommute/i.test(text(j.node.jobLocationType)), where = list(j.node.applicantLocationRequirements).length > 0 || list(j.node.jobLocation).some(l => text(l?.address?.addressCountry)), says = `${text(j.node.title)} ${j.h1 ?? ''}`, out: string[] = [];
     if (remote && !where) out.push('marked as remote, with no country people can work from');
-    if (remote && /\bhybrid\b/i.test(says)) out.push('marked as fully remote, but the title says hybrid');
+    if (remote && /[([]\s*hybrid\b|[-–|,:]\s*hybrid\s*(?:$|[-–|,)])|\bhybrid[\s-]+(?:work(?:ing)?|role|remote|position|job)\b/i.test(says)) out.push('marked as fully remote, but the title says hybrid');
     if (!remote && /\b(?:fully|100%) remote\b/i.test(says)) out.push('the title says fully remote, but the markup does not');
     return out.length ? [{ urlKey: j.k, evidence: { job: text(j.node.title), problem: out.join('; ') } }] : [];
   });
@@ -185,10 +195,12 @@ function emptyListing(c: CheckContext): RawFinding[] {
 }
 
 // ── Events, places and trips ─────────────────────────────────────────────────────────────────
+/** Over the day they start. Any other event without an end date, such as an exhibition or a class, may still be on. */
+const ONE_OFF = new Set(['musicevent', 'sportsevent', 'theaterevent', 'comedyevent', 'danceevent', 'screeningevent', 'literaryevent', 'childrensevent', 'socialevent', 'publicationevent']);
 function eventsPast(c: CheckContext): RawFinding[] {
   const now = crawledAt(c), old: { event: string; url: string; ended: string }[] = [];
   for (const r of rows(c, `SELECT url, json_ld j FROM pages WHERE ${IDX} AND json_ld LIKE '%startDate%'`)) {
-    const l = parseJsonLdNodes(r.j).filter(n => typesOf(n).some(t => t === 'event' || /(?:event|festival)$/.test(t))), ends = l.map(e => endOf(e.endDate) ?? endOf(e.startDate));
+    const l = parseJsonLdNodes(r.j).filter(n => typesOf(n).some(t => t === 'event' || /(?:event|festival)$/.test(t))), ends = l.map(e => (e.endDate != null && e.endDate !== '' ? endOf(e.endDate) : typesOf(e).some(t => ONE_OFF.has(t)) ? endOf(e.startDate) : null));
     // One unknown date is enough to say nothing about the page.
     if (l.length && ends.every(e => e != null && e < now - 7 * DAY)) old.push({ event: text(l[0].name), url: r.url, ended: new Date(Math.max(...(ends as number[]))).toISOString().slice(0, 10) });
   }
@@ -238,7 +250,9 @@ function downOnLastYear(c: CheckContext): RawFinding[] {
   const sum = (from: number, until: number): Map<string, { c: number; p: number }> => new Map(rows(c, `SELECT page_key k, SUM(clicks) c, SUM(position * impressions) / NULLIF(SUM(impressions), 0) p FROM ${table} WHERE page_key IS NOT NULL AND date > date(?, ?) AND date <= date(?, ?) GROUP BY page_key`, to, `-${from} days`, to, `-${until} days`).map(r => [r.k, r]));
   // 364 days back lands on the same weekdays.
   const now = sum(28, 0), then = sum(392, 364);
-  return [...then].filter(([, t]) => t.c >= 50).map(([k, t]) => ({ k, t, n: now.get(k) ?? { c: 0, p: null as unknown as number } })).filter(x => x.n.c <= x.t.c * 0.7 && (x.n.p == null || x.n.p >= x.t.p + 1))
+  // Not a fall in ranking: a page that is gone or hidden has its own issue, and news and job adverts fade by nature.
+  const newer = new Date(Date.parse(to) - 460 * DAY).toISOString().slice(0, 10), lasts = new Set(rows(c, `SELECT url_key k, CASE WHEN json_ld LIKE '%Article%' OR json_ld LIKE '%BlogPosting%' OR json_ld LIKE '%JobPosting%' THEN json_ld END j FROM pages WHERE ${IDX}`).filter(r => !r.j || !(parseJsonLdNodes(r.j).some(n => typesOf(n).includes('jobposting')) || articles(r.j).some(a => text(a.datePublished).slice(0, 10) > newer))).map(r => r.k));
+  return [...then].filter(([k, t]) => t.c >= 50 && lasts.has(k)).map(([k, t]) => ({ k, t, n: now.get(k) ?? { c: 0, p: null as unknown as number } })).filter(x => x.n.c <= x.t.c * 0.7 && x.n.p != null && x.n.p >= x.t.p + 1)
     .sort((a, b) => (b.t.c - b.n.c) - (a.t.c - a.n.c)).map(({ k, t, n }) => ({ urlKey: k, evidence: { url: k, clicksLastYear: t.c, clicksNow: n.c, clicks: t.c - n.c, positionLastYear: Math.round(t.p * 10) / 10, position: n.p == null ? null : Math.round(n.p * 10) / 10, window: `28 days to ${to}, against the same 28 days a year before` } }));
 }
 

@@ -87,7 +87,10 @@ export const brandCheck: View = {
       if (declared !== item.id) add('Your markup points at that item', 'No', 'It is not among your profile links', `Add ${wd} to sameAs.`, wd);
       for (const [re, prop, label] of PROFILES) {
         const here = sameAs.filter(u => re.test(hostOf(u))).map(lastPart), there = (item.claims[prop] ?? []).map(x => x.toLowerCase().replace(/^@/, ''));
-        if (there.length) add(`Your ${label} profile agrees with Wikidata`, !here.length ? 'Partly' : here.some(h => there.includes(h)) ? 'Yes' : 'No', !here.length ? `Wikidata has "${there[0]}", your markup has none` : `"${here[0]}" here, "${there[0]}" there`, !here.length ? 'If it is yours, add it to your markup.' : here.some(h => there.includes(h)) ? null : 'Find out which is right.', wd);
+        // Wikidata may hold the number of a channel or company where your link holds its name. That is no disagreement.
+        const id = (x: string): boolean => (label === 'YouTube' ? /^uc[\w-]{22}$/.test(x) : /^\d+$/.test(x)), alike = here.filter(h => there.some(t => id(t) === id(h)));
+        if (there.length && here.length && !alike.length) add(`Your ${label} profile agrees with Wikidata`, 'Not measured', `Wikidata has the ${id(there[0]) ? 'number' : 'name'} "${there[0]}", your link has "${here[0]}". Open both to compare them`, null, wd);
+        else if (there.length) add(`Your ${label} profile agrees with Wikidata`, !here.length ? 'Partly' : here.some(h => there.includes(h)) ? 'Yes' : 'No', !here.length ? `Wikidata has "${there[0]}", your markup has none` : `"${here[0]}" here, "${there[0]}" there`, !here.length ? 'If it is yours, add it to your markup.' : here.some(h => there.includes(h)) ? null : 'Find out which is right.', wd);
       }
       add('Wikipedia has an article about you', item.wikipedia ? 'Yes' : 'No', item.wikipedia ?? 'None in English', null, item.wikipedia ? `https://en.wikipedia.org/wiki/${encodeURIComponent(item.wikipedia.replace(/ /g, '_'))}` : null);
     }

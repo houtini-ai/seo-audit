@@ -111,6 +111,8 @@ export function researchHandlers(deps: ResearchDeps): WebCallHandlers {
         paid: async (step, call) => {
           // A lookup that wasn't in the quote is a fault in the view, never a silent charge.
           if (!dfs) throw new Error('This needed a paid lookup that was not in the quote, so it was stopped.');
+          // A quote is the most a run should cost. A little over is rounding; more means the prices have changed.
+          if (run.spentUsd > q.usd * 1.1 + 0.01) throw new Error('This cost more than its quote, so it was stopped. What was read is kept and is not paid for again.');
           run.step = step;
           const r = await call(dfs, { timeoutMs: 120000, ...(q.fresh ? { maxAgeDays: 0 } : {}) });
           spend(r.cost, r.cached); if (!r.cached) run.spentUsd += r.cost || 0;

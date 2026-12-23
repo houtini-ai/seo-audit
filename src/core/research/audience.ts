@@ -137,16 +137,18 @@ export const audience: View = {
     }
 
     // ── Who links to the competitors ──
-    const linkers = new Map<string, number>();
+    const linkers = new Map<string, number>(); let linkTotal: number | null = null, linkRows = 0;
     if (rivals.length) try {
       const r = await ctx.paid('Finding who links to the competitors', (dfs, o) => dfs.call('/v3/backlinks/domain_intersection/live', [{ targets: Object.fromEntries(rivals.map((d, i) => [String(i + 1), d])), order_by: ['intersections_count,desc'], limit: LINK_ROWS, backlinks_status_type: 'live' }], o));
+      linkTotal = Number((r as any).tasks?.[0]?.result?.[0]?.total_count) || null; linkRows = itemsOf(r).length;
       for (const it of itemsOf(r) as any[]) { const e = Object.values(it?.domain_intersection ?? {}).filter(Boolean) as any[], h = e[0]?.target; if (h) linkers.set(clean(String(h)), e.length); }
     } catch (e) { problems.push(`The links to competitors could not be read (${e instanceof Error ? e.message : String(e)}).`); }
 
     // ── Sites ──
     const bySite = new Map<string, Sighting[]>();
     for (const s of see) { const l = bySite.get(s.site); if (l) l.push(s); else bySite.set(s.site, [s]); }
-    const read = pages.length, mine = (h: string): boolean => ownHost(a, h), rival = (h: string): boolean => [...rivals, ...(rivalTopic ? [rivalTopic] : [])].some(d => hostMatchesDomain(h, d));
+    // Some of these searches may have been read only in the news or on YouTube: a share is out of all that were read anywhere.
+    const read = pages.length, anywhere = new Set([...pages.map(p => p.k), ...videos.map(v => v.search), ...stories.map(s => s.search)]).size, mine = (h: string): boolean => ownHost(a, h), rival = (h: string): boolean => [...rivals, ...(rivalTopic ? [rivalTopic] : [])].some(d => hostMatchesDomain(h, d));
     const list = [...bySite].filter(([h]) => !PLATFORM.test(h) && !COMMUNITY.test(h) && !mine(h)).map(([site, l]) => ({ site, l, n: distinct(l, s => s.search), times: usual ? timesUsual(onGoogle(l), read, usual.sites[site] ?? 0, usual.searches) : null }));
     const strong = list.filter(x => x.n >= SUPPORT).sort((x, y) => y.n - x.n || (y.times ?? 0) - (x.times ?? 0)), homes = strong.slice(0, HOMES);
     let done = 0;
@@ -190,9 +192,11 @@ export const audience: View = {
       ...(withSite(ctx.dataDir, a.siteUrl, adb => suggestFree(adb, a.siteUrl!, topic, core, 200)) ?? []).map(t => ({ t, from: 'Your Search Console' })),
     ];
     const said = phrasesIn(texts), site = a.siteUrl ? withSite(ctx.dataDir, a.siteUrl, adb => {
-      const q = adb.db.prepare(`SELECT COUNT(*) n FROM pages WHERE status_code = 200 AND LOWER(COALESCE(title,'') || ' ' || COALESCE(h1,'') || ' ' || COALESCE(body_chunks,'')) LIKE ? ESCAPE '\\'`);
       if (!(adb.db.prepare('SELECT COUNT(*) n FROM pages WHERE body_chunks IS NOT NULL').get() as { n: number }).n) return null;
-      return new Map(said.map(p => [p.phrase, (q.get(`%${p.phrase.replace(/[\\%_]/g, '\\$&')}%`) as { n: number }).n]));
+      // Compared here, not in SQLite, whose LOWER leaves every letter outside English as it is.
+      const n = new Map(said.map(p => [p.phrase, 0]));
+      for (const t of adb.db.prepare("SELECT COALESCE(title,'') || ' ' || COALESCE(h1,'') || ' ' || COALESCE(body_chunks,'') FROM pages WHERE status_code = 200").pluck().iterate() as Iterable<string>) { const low = t.toLowerCase(); for (const p of said) if (low.includes(p.phrase)) n.set(p.phrase, n.get(p.phrase)! + 1); }
+      return n;
     }) : null;
     const asked = new Map<string, { q: string; searches: Set<string>; from: string }>();
     for (const { k, p } of pages) for (const q of p.questions) { const key = q.question.toLowerCase(), x = asked.get(key); if (x) x.searches.add(k); else asked.set(key, { q: q.question, searches: new Set([k]), from: 'Questions on Google' }); }
@@ -215,8 +219,8 @@ export const audience: View = {
     }
 
     const sources: AudienceSource[] = [
-      ...strong.map(x => ({ kind: 'Site' as const, name: x.site, searches: x.n, of: read })), ...active.map(s => ({ kind: 'Podcast' as const, name: s.name, searches: s.onTopic ?? 0, of: s.read ?? 0 })),
-      ...tubes.map(c => ({ kind: 'Channel' as const, name: c.name, searches: c.n, of: read })), ...communities.filter(c => c.n >= 2 && !/not named/.test(c.name)).map(c => ({ kind: 'Community' as const, name: c.name, searches: c.n, of: read })),
+      ...strong.map(x => ({ kind: 'Site' as const, name: x.site, searches: x.n, of: anywhere })), ...active.map(s => ({ kind: 'Podcast' as const, name: s.name, searches: s.onTopic ?? 0, of: s.read ?? 0 })),
+      ...tubes.map(c => ({ kind: 'Channel' as const, name: c.name, searches: c.n, of: anywhere })), ...communities.filter(c => c.n >= 2 && !/not named/.test(c.name)).map(c => ({ kind: 'Community' as const, name: c.name, searches: c.n, of: anywhere })),
     ];
     const lead = [...strong].filter(x => !rival(x.site) && !['Shop', 'Reference'].includes(kindOf(x.site))).sort((x, y) => (usual ? (y.times ?? 0) - (x.times ?? 0) : 0) || y.n - x.n).slice(0, 3).map(x => x.site);
     const table = (t: ResultTable): ResultTable => t;
@@ -231,10 +235,10 @@ export const audience: View = {
       tables: [
         table({ id: 'sites', label: 'Sites', facet: 'kind', opens: { table: 'evidence', column: 'site' }, contacts: 'site',
           about: usual ? `"Times more than usual" compares these searches with ${usual.searches} ordinary ones read on ${usual.at.slice(0, 10)}. 1 means no more than anywhere else.` : 'Counts only: there is nothing to compare with, so a site that ranks for everything looks prominent here too.',
-          columns: [{ key: 'site', label: 'Site', kind: 'text' }, { key: 'kind', label: 'Kind', kind: 'text' }, { key: 'searches', label: `Searches it is in (of ${read})`, kind: 'num' }, ...(usual ? [{ key: 'times', label: 'Times more than usual', kind: 'num' as const }] : []),
+          columns: [{ key: 'site', label: 'Site', kind: 'text' }, { key: 'kind', label: 'Kind', kind: 'text' }, { key: 'searches', label: `Searches it is in (of ${anywhere})`, kind: 'num' }, ...(usual ? [{ key: 'times', label: 'Times more than usual', kind: 'num' as const }] : []),
             { key: 'google', label: 'In Google results', kind: 'num' }, { key: 'ai', label: 'Cited by AI Overviews', kind: 'num' }, { key: 'news', label: 'In news', kind: 'num' }, ...(rivals.length ? [{ key: 'links', label: 'Competitors it links to', kind: 'num' as const }] : []),
             { key: 'contact', label: 'Contact page', kind: 'url' }, { key: 'pitch', label: 'Page for contributors or adverts', kind: 'url' }],
-          rows: strong.map(x => [x.site, kindOf(x.site), x.n, ...(usual ? [x.times] : []), count(x.l, ['Google results', 'Google features']), count(x.l, ['AI Overview']), count(x.l, ['News']), ...(rivals.length ? [linkers.size ? linkers.get(x.site) ?? 0 : null] : []), facts.get(x.site)?.contact ?? null, facts.get(x.site)?.pitch ?? null]),
+          rows: strong.map(x => [x.site, kindOf(x.site), x.n, ...(usual ? [x.times] : []), count(x.l, ['Google results', 'Google features']), count(x.l, ['AI Overview']), count(x.l, ['News']), ...(rivals.length ? [linkers.size ? linkers.get(x.site) ?? (linkTotal != null && linkTotal > linkRows ? null : 0) : null] : []), facts.get(x.site)?.contact ?? null, facts.get(x.site)?.pitch ?? null]),
           empty: `No site came up in ${SUPPORT} or more of these searches.` }),
         ...(rivals.length ? [table({ id: 'links', label: 'Link to competitors', contacts: 'site', about: 'Sites that link to two or more of the competitors, or to the only one, whether or not Google showed them.', columns: [{ key: 'site', label: 'Site', kind: 'text' }, { key: 'links', label: 'Competitors it links to', kind: 'num' }, { key: 'searches', label: 'Searches it is in', kind: 'num' }],
           rows: [...linkers].filter(([h, n]) => (rivals.length === 1 || n > 1) && !mine(h) && !rival(h) && !PLATFORM.test(h)).sort((x, y) => y[1] - x[1]).map(([h, n]) => [h, n, distinct(bySite.get(h) ?? [], s => s.search)]), empty: 'No site links to two or more of them.' })] : []),
@@ -251,7 +255,7 @@ export const audience: View = {
         table({ id: 'evidence', label: 'Where each was seen', facet: 'site', about: 'Every sighting behind the tables above. Google hides the address of many results, so a dash there means the page is known only by its title.', columns: [{ key: 'site', label: 'Site', kind: 'text' }, { key: 'source', label: 'Seen in', kind: 'text' }, { key: 'search', label: 'Search', kind: 'keyword' }, { key: 'position', label: 'Position', kind: 'position' }, { key: 'title', label: 'Title', kind: 'text' }, { key: 'by', label: 'By', kind: 'text' }, { key: 'url', label: 'Address', kind: 'url' }],
           rows: see.filter(s => (bySite.get(s.site)?.length ?? 0) > 1).sort((x, y) => (bySite.get(y.site)!.length - bySite.get(x.site)!.length) || x.site.localeCompare(y.site)).slice(0, 3000).map(s => [s.site, s.source, s.search, s.position, s.title, s.by, s.url]) }),
       ],
-      notes: notes(...problems,
+      notes: notes(...problems, linkTotal != null && linkTotal > linkRows && `${short(linkTotal)} sites link to the competitors. The ${short(linkRows)} that link to the most of them were read, so a dash there means not known.`, anywhere > read && `Google could be read for ${read} of the ${anywhere} searches. The others were read in the news or on YouTube only.`,
         'This shows what is prominent for the topic. It does not say who the audience is, how many there are, or that they read these sites.',
         list.length > strong.length && `${short(list.length - strong.length)} more sites came up in only one or two searches. "Where each was seen" has those seen more than once.`,
         strong.length > HOMES && `Only the first ${HOMES} home pages were read, so the kind and contact page of the rest are unknown.`,

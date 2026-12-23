@@ -63,7 +63,8 @@ export const trafficTypes: View = {
       const each = adb.db.prepare(`SELECT surface s, page_key k, MIN(page) url, SUM(clicks) c, SUM(impressions) i FROM ${SURFACE_TABLE} WHERE date BETWEEN ? AND ? GROUP BY surface, page_key`).all(s.from, s.to) as { s: SurfaceId; k: string; url: string; c: number; i: number }[];
       const had = new Map((adb.db.prepare(`SELECT surface s, SUM(clicks) c FROM ${SURFACE_TABLE} WHERE date BETWEEN ? AND ? GROUP BY surface`).all(was, back(s.from, 1)) as { s: SurfaceId; c: number }[]).map(r => [r.s, r.c]));
       const urls = new Map((adb.db.prepare(`SELECT url_key k, url FROM pages`).all() as { k: string; url: string }[]).map(r => [r.k, r.url]));
-      return { s, web: new Map(web.map(r => [r.k, r.c])), webNow: total(s.from, s.to), webWas: total(was, back(s.from, 1)), each, had, urls, got };
+      const first = adb.db.prepare(`SELECT MIN(date) FROM ${T}`).pluck().get() as string | null, full = !!first && first <= back(was, -3);
+      return { full, s, web: new Map(web.map(r => [r.k, r.c])), webNow: total(s.from, s.to), webWas: total(was, back(s.from, 1)), each, had, urls, got };
     });
     if (!held) throw new Error(NO_GSC);
     const { s, got } = held; let live: Awaited<ReturnType<typeof byTheHour>> = null, failed: string | null = null;
@@ -71,7 +72,7 @@ export const trafficTypes: View = {
     try { live = await byTheHour(ctx, a.siteUrl!); } catch (e) { failed = e instanceof Error ? e.message : String(e); }
     // A type that was synced and has no rows had no visitors. One never synced is not known.
     const now = (id: SurfaceId): number | null => (got.has(id) ? s.surfaces[id].clicks : null), rows = TYPES.map(t => ({ ...t, clicks: now(t.id), // Lens figures start at a date Google does not give, so nothing before the first one is known. The others go back 16 months.
-      was: t.id === 'visual' ? s.surfaces.visual.prevClicks : got.has(t.id) ? held.had.get(t.id) ?? 0 : null, shown: got.has(t.id) ? s.surfaces[t.id].impressions : null }));
+      was: t.id === 'visual' ? s.surfaces.visual.prevClicks : got.has(t.id) && held.full ? held.had.get(t.id) ?? 0 : null, shown: got.has(t.id) ? s.surfaces[t.id].impressions : null }));
     const change = (n: number | null, was: number | null): number | null => (n == null || !was ? null : share(n - was, was)), sum = rows.reduce((n, r) => n + (r.clicks ?? 0), 0), all = held.webNow + sum, ai = now('ai_web');
     const top = [...rows].sort((x, y) => (y.clicks ?? 0) - (x.clicks ?? 0))[0], missing = rows.filter(r => r.clicks == null);
     const pages = new Map<string, Map<SurfaceId, number>>(), names = new Map(held.urls);
@@ -81,7 +82,7 @@ export const trafficTypes: View = {
     return {
       verdict: top.clicks ? `${top.label} is your biggest source from Google outside normal search: ${short(top.clicks)} clicks in ${DAYS} days, ${share(top.clicks, all)}% of the total.` : missing.length ? 'Some types are not measured yet. Sync Search Console to get them.' : 'All your clicks from Google came from normal search results.',
       facts: [
-        { label: 'Clicks from normal search', value: held.webNow, kind: 'num', note: held.webWas ? `${short(held.webWas)} in the ${DAYS} days before` : undefined },
+        { label: 'Clicks from normal search', value: held.webNow, kind: 'num', note: held.full && held.webWas ? `${short(held.webWas)} in the ${DAYS} days before` : undefined },
         { label: 'Of those, from AI answers', value: ai, kind: 'num', note: ai == null ? 'Not measured yet' : `${share(ai, held.webNow) ?? 0}% of them` },
         { label: 'Clicks from everything else', value: missing.length === rows.length ? null : sum, kind: 'num', note: `${DAYS} days to ${s.to}` },
         { label: 'Clicks in the last 24 hours', value: live ? live.hours.slice(-24).reduce((n, h) => n + h.y, 0) : null, kind: 'num', note: live ? `Normal search, ${short(live.hours.slice(-48, -24).reduce((n, h) => n + h.y, 0))} in the 24 before` : 'Not available' },
@@ -89,13 +90,13 @@ export const trafficTypes: View = {
       charts: live ? [{ label: 'Clicks from normal search, by the hour', points: live.hours }] : [],
       tables: [
         { id: 'types', label: 'By type', about: `${DAYS} days to ${s.to}, against the ${DAYS} before.`, columns: [{ key: 'type', label: 'Where', kind: 'text' }, { key: 'clicks', label: 'Clicks', kind: 'num' }, { key: 'before', label: 'Clicks before', kind: 'num' }, { key: 'change', label: 'Change', kind: 'change' }, { key: 'shown', label: 'Times shown', kind: 'num' }, { key: 'what', label: 'What it is', kind: 'text' }],
-          rows: ([['Normal search', held.webNow, held.webWas || null, change(held.webNow, held.webWas), s.web?.impressions ?? null, 'The main results page, AI answers included']] as Cell[][]).concat(rows.map((r): Cell[] => [r.label, r.clicks, r.was, change(r.clicks, r.was), r.shown, r.what])) },
+          rows: ([['Normal search', held.webNow, held.full ? held.webWas : null, change(held.webNow, held.full ? held.webWas : null), s.web?.impressions ?? null, 'The main results page, AI answers included']] as Cell[][]).concat(rows.map((r): Cell[] => [r.label, r.clicks, r.was, change(r.clicks, r.was), r.shown, r.what])) },
         { id: 'pages', label: 'Pages', about: 'Pages with at least one click from outside normal search, or from an AI answer. AI clicks are already inside normal search.', columns: [{ key: 'page', label: 'Page', kind: 'url' }, { key: 'web', label: 'Normal search', kind: 'num' }, { key: 'ai', label: 'Of those, AI answers', kind: 'num' }, ...TYPES.map(t => ({ key: t.id, label: t.label, kind: 'num' as const }))],
           rows: list.slice(0, MOST).map((p): Cell[] => [p.url, p.web, cell(p.m, 'ai_web'), ...TYPES.map(t => cell(p.m, t.id))]), empty: 'No page had a click from any of these.' },
         ...(live ? [{ id: 'hours', label: 'Last 24 hours', about: 'Normal search only. The newest hours are still being counted.', columns: [{ key: 'page', label: 'Page', kind: 'url' as const }, { key: 'clicks', label: 'Clicks in the last 24 hours', kind: 'num' as const }, { key: 'before', label: 'Clicks in the 24 before', kind: 'num' as const }, { key: 'shown', label: 'Times shown in the last 24 hours', kind: 'num' as const }],
           rows: live.pages.slice(0, MOST).map((p): Cell[] => [p.url, p.clicks, p.before, p.shown]), empty: 'No clicks in the last two days.' }] : []),
       ],
-      notes: notes(missing.length > 0 && `Not measured yet: ${missing.map(r => r.label).join(', ')}. The next Search Console sync fetches ${missing.length === 1 ? 'it' : 'them'}.`, failed ? `The figures by the hour are missing. Google said: ${failed}` : !live && 'There are no figures by the hour: Search Console did not send any.',
+      notes: notes(!held.full && `There are under ${DAYS * 2} days of figures here, so there is nothing to compare with.`, missing.length > 0 && `Not measured yet: ${missing.map(r => r.label).join(', ')}. The next Search Console sync fetches ${missing.length === 1 ? 'it' : 'them'}.`, failed ? `The figures by the hour are missing. Google said: ${failed}` : !live && 'There are no figures by the hour: Search Console did not send any.',
         live && `Hours are in California time, as Search Console counts them. The newest is ${live.to.replace('T', ', ')}:00.`, `Google's AI figures start on ${AI_DATA_START}. Search Console gives no searches for Discover or Google News.`, list.length > MOST && `Showing ${MOST} of ${short(list.length)} pages.`, DASH_NOTE),
     };
   },
@@ -112,17 +113,17 @@ export function oldAdvice(p: { clicks: number; lastYear: number | null; shown: n
   return { what: 'Leave for now', why: p.shownYear == null ? 'Few clicks, and less than a year of figures to judge it by' : 'Few clicks, but Google still shows it' };
 }
 const CLOSE = 0.55, LEAD: OldAdvice[] = ['Update', 'Merge or retire', 'Keep', 'Leave for now'];
-interface Article { k: string; url: string; title: string; authors: string[]; published: string | null; changed: string | null; links: number; clicks: number; before: number; lastYear: number | null; shown: number; shownYear: number | null; position: number | null; feeds: number | null }
+interface Article { k: string; url: string; title: string; authors: string[]; published: string | null; changed: string | null; links: number; clicks: number; before: number | null; lastYear: number | null; shown: number; shownYear: number | null; position: number | null; feeds: number | null }
 function readArticles(adb: AuditDatabase, end: string): { list: Article[]; year: boolean; feeds: boolean } {
   const range = pageTotalsRange(adb.db), year = !!range.min && range.min <= back(end, 392 - 3), { table } = pageRowsFor(adb.db, end, year ? 392 : DAYS * 2, range);
   const sum = (from: number, to: number): Map<string, { c: number; i: number; p: number | null }> => new Map((adb.db.prepare(`SELECT page_key k, SUM(clicks) c, SUM(impressions) i, SUM(position * impressions) / NULLIF(SUM(impressions), 0) p FROM ${table} WHERE date > ? AND date <= ? GROUP BY page_key`).all(back(end, from), back(end, to)) as { k: string; c: number; i: number; p: number | null }[]).map(r => [r.k, r]));
-  const now = sum(DAYS, 0), was = sum(DAYS * 2, DAYS), ly = year ? sum(364 + DAYS, 364) : null, whole = year ? sum(364, 0) : null, got = surfacesSynced(adb.db), feeds = got.has('discover') && got.has('google_news');
+  const first = adb.db.prepare(`SELECT MIN(date) FROM ${table}`).pluck().get() as string | null, now = sum(DAYS, 0), was = first && first <= back(end, DAYS * 2 - 4) ? sum(DAYS * 2, DAYS) : null, ly = year ? sum(364 + DAYS, 364) : null, whole = year ? sum(364, 0) : null, got = surfacesSynced(adb.db), feeds = got.has('discover') && got.has('google_news');
   const fed = feeds ? new Map((adb.db.prepare(`SELECT page_key k, SUM(clicks) c FROM ${SURFACE_TABLE} WHERE surface IN ('discover', 'google_news') AND date > ? AND date <= ? GROUP BY page_key`).all(back(end, DAYS), end) as { k: string; c: number }[]).map(r => [r.k, r.c])) : null;
   const list: Article[] = [];
   for (const r of adb.db.prepare(`SELECT url_key k, url, COALESCE(title, h1, url) t, inlink_count n, json_ld j FROM pages WHERE status_code = 200 AND indexable = 1 AND is_internal IS NOT 0 AND (json_ld LIKE '%Article%' OR json_ld LIKE '%BlogPosting%')`).iterate() as Iterable<{ k: string; url: string; t: string; n: number | null; j: string | null }>) {
     const a = articles(r.j)[0]; if (!a) continue;
     const date = (v: unknown): string | null => (endOf(v) == null ? null : String(v).slice(0, 10)), n = now.get(r.k), names = authorsOf(r.j, a).map(x => x.name).filter(Boolean);
-    list.push({ k: r.k, url: r.url, title: shortTitle(r.t), authors: [...new Set(names)], published: date(a.datePublished), changed: date(a.dateModified), links: r.n ?? 0, clicks: n?.c ?? 0, before: was.get(r.k)?.c ?? 0, lastYear: ly ? ly.get(r.k)?.c ?? 0 : null, shown: n?.i ?? 0, shownYear: whole ? whole.get(r.k)?.i ?? 0 : null, position: n?.p ?? null, feeds: fed ? fed.get(r.k) ?? 0 : null });
+    list.push({ k: r.k, url: r.url, title: shortTitle(r.t), authors: [...new Set(names)], published: date(a.datePublished), changed: date(a.dateModified), links: r.n ?? 0, clicks: n?.c ?? 0, before: was ? was.get(r.k)?.c ?? 0 : null, lastYear: ly ? ly.get(r.k)?.c ?? 0 : null, shown: n?.i ?? 0, shownYear: whole ? whole.get(r.k)?.i ?? 0 : null, position: n?.p ?? null, feeds: fed ? fed.get(r.k) ?? 0 : null });
   }
   return { list, year, feeds };
 }
@@ -176,13 +177,31 @@ export function contentSignals(txt: string): Partial<Record<keyof typeof SIGNALS
   return out;
 }
 /** Lines to add so each crawler does what is wanted. A crawler named on its own ignores the rules for everyone, so those are repeated for any it lets in. */
-export function robotsLines(txt: string, wish: Wish): { block: string[]; allow: string[]; lines: string[] } {
+export function robotsLines(txt: string, wish: Wish): { block: string[]; allow: string[]; named: string[]; lines: string[] } {
   const want = (g: 'search' | 'training'): boolean => wish === 'all' || (wish === 'answers' && g === 'search'), block: string[] = [], allow: string[] = [];
   for (const b of AI_BOTS) { const v = robotsVerdict(txt, b.token); if (v.allowed !== want(b.group)) (v.allowed ? block : allow).push(b.token); }
   const common: string[] = []; let agents: string[] = [], inRules = false;
   for (const raw of txt.split(/\r?\n/)) { const m = /^\s*(user-agent|allow|disallow)\s*:\s*([^#]*)/i.exec(raw); if (!m) continue; const v = m[2].trim(); if (/^user/i.test(m[1])) { if (inRules) { agents = []; inRules = false; } agents.push(v); } else { inRules = true; if (agents.includes('*') && v && v !== '/') common.push(`${m[1][0].toUpperCase()}${m[1].slice(1).toLowerCase()}: ${v}`); } }
   const group = (l: string[], rules: string[]): string[] => (l.length ? [...l.map(t => `User-agent: ${t}`), ...rules, ''] : []);
-  return { block, allow, lines: [...group(block, ['Disallow: /']), ...group(allow, common.length ? common : ['Disallow:'])].slice(0, -1) };
+  const named = [...block, ...allow].filter(t => ownGroup(txt, t));
+  return { block, allow, named, lines: [...group(block, ['Disallow: /']), ...group(allow, common.length ? common : ['Disallow:'])].slice(0, -1) };
+}
+const agentOf = (raw: string): string | null => /^\s*user-agent\s*:\s*([^#\s]*)/i.exec(raw)?.[1].toLowerCase().split('/')[0] ?? null;
+const ownGroup = (txt: string, bot: string): boolean => txt.split(/\r?\n/).some(l => agentOf(l) === bot.toLowerCase());
+/** The whole file, with the crawlers to change taken out of the groups that name them and the new lines at the end. Two groups for one crawler are read as one, so lines added alone could lose to the old ones. */
+export function robotsFile(txt: string, r: { named: string[]; lines: string[] }): string {
+  const out: string[] = [], gone = new Set(r.named.map(x => x.toLowerCase())); let agents: string[] = [], left = 0, open = false, drop = false;
+  const flush = (): void => { if (agents.length) { drop = left === 0; if (!drop) out.push(...agents); agents = []; left = 0; } };
+  for (const raw of txt.split(/\r?\n/)) {
+    const a = agentOf(raw);
+    if (a != null) { if (!open) { agents = []; left = 0; open = true; } if (!gone.has(a)) { agents.push(raw); left++; } else if (!agents.length) agents.push(''); continue; }
+    if (open && !raw.trim()) continue; // a blank line does not end a run of names
+    if (open) { flush(); open = false; }
+    if (drop && /^\s*(?:allow|disallow|crawl-delay|content-signal|content-usage)\s*:/i.test(raw)) continue;
+    out.push(raw);
+  }
+  if (open) flush();
+  return `${out.join('\n').replace(/\n{3,}/g, '\n\n').trim()}\n\n${r.lines.join('\n')}\n`;
 }
 export const airules: View = {
   id: 'airules', group: 'By industry', label: 'AI crawler rules', question: 'What may AI companies take from my site, and is that what I want?', free: true, needsSite: true, live: true,
@@ -198,7 +217,7 @@ export const airules: View = {
     const body = txt ?? '', tdm = await get('/.well-known/tdmrep.json'), home = await get('/') ?? '', paths = held.urls.map(u => { const x = new URL(u); return x.pathname + x.search; });
     const bots = AI_BOTS.map(b => { const v = robotsVerdict(body, b.token), rules = rulesFromText(body, b.token), open = paths.filter(p => rules.isAllowed(p)).length; return { ...b, named: v.named, home: v.allowed, open: paths.length ? share(open, paths.length)! : null }; });
     const state = (b: (typeof bots)[number]): string => (b.home ? (b.open != null && b.open < 50 ? 'Partly' : 'Allowed') : b.open != null && b.open > 0 ? 'Partly' : 'Blocked');
-    const { block, allow, lines } = robotsLines(body, wish), wants = (g: string): boolean => wish === 'all' || (wish === 'answers' && g === 'search'), groupOpen = (g: string): number => bots.filter(b => b.group === g && b.home).length, of = (g: string): number => bots.filter(b => b.group === g).length;
+    const { block, allow, named, lines } = robotsLines(body, wish), wants = (g: string): boolean => wish === 'all' || (wish === 'answers' && g === 'search'), groupOpen = (g: string): number => bots.filter(b => b.group === g && b.home).length, of = (g: string): number => bots.filter(b => b.group === g).length;
     const sig = contentSignals(body), licence = [...body.matchAll(/^[ \t]*license[ \t]*:[ \t]*(\S+)/gim)].map(m => m[1]), linkTag = /<link\b[^>]*rel=["']?license["']?[^>]*>/i.exec(home)?.[0] ?? null, meta = /<meta\b[^>]*name=["']?tdm-reservation["']?[^>]*>/i.exec(home)?.[0] ?? null;
     let reserved: boolean | null = null; try { const j = tdm ? JSON.parse(tdm) : null; if (Array.isArray(j)) reserved = j.some(x => Number(x?.['tdm-reservation']) === 1); } catch { /* a page, not the file */ }
     if (reserved == null && meta) reserved = /content=["']?1/i.test(meta);
@@ -217,7 +236,7 @@ verdict: change ? `Your robots.txt ${[block.length && `lets in ${block.length} A
             ['TDM Reservation Protocol', reserved == null ? 'Not found' : reserved ? 'Rights reserved' : 'Not reserved', 'A file or tag that reserves your rights over text and data mining under EU law.'],
           ] as Cell[][] },
       ],
-      ...(lines.length ? { copy: { label: 'Lines for your robots.txt', about: `Add these at the end of ${origin}/robots.txt.${allow.length ? ' First remove any group that already names the crawlers you are letting in.' : ''}`, text: lines.join('\n') } } : {}),
+      ...(!lines.length ? {} : named.length ? { copy: { label: 'Your corrected robots.txt', about: `${named.join(', ')} already ${named.length === 1 ? 'has' : 'have'} rules of ${named.length === 1 ? 'its' : 'their'} own, and lines added at the end could lose to those. So this is the whole file for ${origin}/robots.txt, with the old rules taken out. Read it through, then replace yours.`, text: robotsFile(body, { named, lines }) } } : { copy: { label: 'Lines for your robots.txt', about: `Add these at the end of ${origin}/robots.txt.`, text: lines.join('\n') } }),
       notes: notes(clash, 'robots.txt is a request. The large companies here say they follow it, but nothing forces a crawler to. Those that fetch a page because a person asked for it, such as ChatGPT-User and Perplexity-User, may not follow it at all. To stop one for certain, block it at your server or CDN.', 'Blocking these does not take you out of Google\'s AI Overviews or AI Mode: those use Googlebot, and Search Console has its own setting for them. Blocking Google-Extended does not affect your place in Google Search.',
         fresh == null && `This used the robots.txt stored on ${held.stored?.fetchedAt.slice(0, 10)}: the live file could not be read just now.`, 'Licence signals sent only as HTTP headers are not read here.', DASH_NOTE),
     };

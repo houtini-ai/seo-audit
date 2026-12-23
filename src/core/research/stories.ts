@@ -53,6 +53,7 @@ export function oneEach(items: NewsItem[], topics: string[] = []): (NewsItem & {
 export function risingSearches(adb: AuditDatabase): { query: string; growth: number; shown: number }[] {
   const end = gscFreshness(adb.db).effectiveMax; if (!end) return [];
   const src = gscTotalsSource(adb.db) === GSC_ROWS ? GSC_ROWS : 'search_analytics';
+  if (!adb.db.prepare(`SELECT 1 FROM ${src} WHERE date <= date(?, '-55 days') LIMIT 1`).get(end)) return []; // two full spells, or no comparison
   return (adb.db.prepare(`SELECT query q, SUM(CASE WHEN date > date(@e, '-28 days') THEN impressions ELSE 0 END) now, SUM(CASE WHEN date <= date(@e, '-28 days') THEN impressions ELSE 0 END) was FROM ${src} WHERE query IS NOT NULL AND date > date(@e, '-56 days') AND date <= @e GROUP BY query HAVING now >= 50 AND was >= 20 AND now >= was * 1.5 ORDER BY now - was DESC LIMIT 200`).all({ e: end }) as { q: string; now: number; was: number }[]).map(r => ({ query: r.q, growth: Math.round((r.now / r.was - 1) * 100), shown: r.now }));
 }
 

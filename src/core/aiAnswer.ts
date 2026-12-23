@@ -66,7 +66,7 @@ export function readAnswer(markdown: string, references: any[]): AiAnswer {
  * prices, codes and versions held most of the real mistakes.
  */
 const FACT: [string, RegExp][] = [
-  ['price', /(?:[$£€]|\b(?:USD|GBP|EUR)\s?)\d[\d,.]*/],
+  ['price', /(?:[$£€]\s?|\b(?:USD|GBP|EUR)\s?)\d[\d,.]*|\d\s?(?:[£€]|(?:USD|GBP|EUR)\b)/],
   ['version', /\b(?:[vV]|[vV]ersion )\d+(?:\.\d+)*\b|\b[A-Z][\w-]* \d+\.\d+(?:\.\d+)*\b(?!\s?(?:GB|TB|MB|GHz|MHz|W|kW|Nm|mm|cm|kg|tok|%))|\b\d+\.\d+\.\d+\b/],
   ['share', /\d(?:[\d,.]*)\s?(?:%|per ?cent\b)/],
   ['date', /\b(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\.? (?:\d{1,2},? )?20\d\d\b|\b(?:in|since|from|until|by|as of) 20\d\d\b/i],
@@ -82,7 +82,7 @@ export const isForum = (host: string | null): boolean => !!host && (hostIsOneOf(
 const MONEY: Record<number, { sign: RegExp; label: string }> = { 2826: { sign: /£|\bGBP\b/, label: 'pounds' }, 2840: { sign: /\$|\bUSD\b/, label: 'dollars' }, ...Object.fromEntries([2276, 2250, 2724, 2380, 2528, 2040, 2372, 2056, 2620, 2246].map(c => [c, { sign: /€|\bEUR\b/, label: 'euros' }])) };
 /** Prices, and none in the searcher's own money. Null = no prices, or a country whose sign is shared. */
 export function wrongMoney(a: AiAnswer, locationCode: number): { want: string; example: string } | null {
-  const own = MONEY[locationCode], priced = a.statements.filter(s => /[$£€]\s?\d/.test(s.text));
+  const own = MONEY[locationCode], priced = a.statements.filter(s => /[$£€]\s?\d|\d\s?[$£€]/.test(s.text));
   if (!own || !priced.length || priced.some(s => own.sign.test(s.text))) return null;
   return { want: own.label, example: priced[0].text };
 }

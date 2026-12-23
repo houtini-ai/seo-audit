@@ -3,6 +3,7 @@
  *  SPDX-License-Identifier: LicenseRef-Houtini-SUL-1.0
  */
 
+import { lastOnes, passOver } from './jobs.js';
 import { randomBytes } from 'node:crypto';
 import { fetch as ufetch } from 'undici';
 import { diffLatest } from '../../audit/drift.js';
@@ -246,11 +247,12 @@ export interface NoticeResult { sent: number; waiting: number; skipped: { url: s
 /** Sends a saved result's pages, never addresses the browser names, and only once the key file is really there. */
 export async function sendIndexNow(o: { store: ResearchStore; siteUrl: string; payload: Payload; read: (url: string) => Promise<{ status: number; text: string }>; probe: (urls: string[]) => Promise<ProbeResult[]>; post: (body: unknown) => Promise<number>; now?: Date }): Promise<NoticeResult> {
   const now = (o.now ?? new Date()).toISOString(), key = indexNowKey(o.store, o.siteUrl), done = o.store.db.prepare('SELECT 1 FROM indexnow_sent WHERE url = ? AND sent_at > ?'), day = new Date(Date.parse(now) - 86400000).toISOString();
-  const all = (o.payload.tables.find(t => t.id === 'tell')?.rows ?? []).map(r => ({ url: String(r[0]), gone: r[1] === 'Gone' })).filter(r => !done.get(r.url, day)), host = all[0] && new URL(all[0].url).host, batch = all.filter(r => new URL(r.url).host === host).slice(0, MOST_NOTICES), out: NoticeResult = { sent: 0, waiting: all.length, skipped: [] };
+  const all = (o.payload.tables.find(t => t.id === 'tell')?.rows ?? []).map(r => ({ url: String(r[0]), gone: r[1] === 'Gone' })).filter(r => !done.get(r.url, day)), host = all[0] && new URL(all[0].url).host, batch = lastOnes(o.store, all.filter(r => new URL(r.url).host === host)).slice(0, MOST_NOTICES), out: NoticeResult = { sent: 0, waiting: all.length, skipped: [] };
   if (!batch.length) return out;
   const file = `https://${host}/${key}.txt`; let f: { status: number; text: string } | null = null; try { f = await o.read(file); } catch { /* said below */ }
   if (f?.status !== 200 || f.text.trim() !== key) throw new Error(`The key file is not there yet. ${file} should answer with the key and nothing else${f ? `; it answered ${f.status}` : ''}.`);
   const live = new Map((await o.probe(batch.map(b => b.url))).map(r => [r.url, r])), good = batch.filter(b => { const p = live.get(b.url), why = p?.status == null ? 'It did not answer just now' : b.gone ? ([404, 410].includes(p.status) ? null : `It answers ${p.status}, so it is not gone`) : p.status === 200 ? null : `It answers ${p.status}`; if (why) out.skipped.push({ url: b.url, why }); return !why; });
+  passOver(o.store, out.skipped.map(x => x.url));
   if (!good.length) return out;
   const status = await o.post({ host, key, keyLocation: file, urlList: good.map(b => b.url) });
   if (status !== 200 && status !== 202) throw new Error(status === 429 ? 'They say that is too many for now. Try again tomorrow.' : status === 403 ? `They could not read the key file at ${file}.` : `They did not take it: the answer was ${status}.`);

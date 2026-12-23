@@ -14,7 +14,7 @@ import { ownPages, words } from './lists.js';
  * It judges the subject, not whether the answer is right.
  */
 export type Answered = 'yes' | 'partly' | 'no';
-export interface Coverage { state: Answered; score: number; page: string; title: string | null; heading: string | null; text: string }
+export interface Coverage { state: Answered; score: number | null; page: string | null; title: string | null; heading: string | null; text: string }
 export const ANSWERED: Record<Answered, string> = { yes: 'Answered', partly: 'Partly answered', no: 'Not answered' };
 export const bandOf = (score: number): Answered => (score >= 3 ? 'yes' : score >= 0 ? 'partly' : 'no');
 const PAGES_TRIED = 8;
@@ -53,14 +53,15 @@ export class OwnPassages {
   has(page: string): boolean { return this.pages.has(page); }
   /**
    * The best passage for a question among: the pages given, those Google shows for it, and those that
-   * use most of its words. Null = the site has no page to test.
+   * use most of its words. No page comes near it: "no", with no page. Null = it can't be told: nothing was
+   * read here, or Google shows a page whose words we don't have.
    */
   async best(query: string, first: string[] = []): Promise<Coverage | null> {
     const w = words(query), shown = ownPages(this.adb, [query.toLowerCase()])?.get(query.toLowerCase()) ?? [];
     const near = [...this.pages.values()].map(p => ({ p, n: [...w].filter(x => p.said.has(x)).length / Math.max(1, w.size) })).filter(x => x.n >= 0.5).sort((a, b) => b.n - a.n || a.p.passages.length - b.p.passages.length);
     const tried = [...new Set([...first, ...shown.map(s => s.page), ...near.map(x => x.p.page)])].map(k => this.pages.get(k)).filter((p): p is Page => !!p).slice(0, PAGES_TRIED);
     const all = tried.flatMap(p => p.passages.map(x => ({ p, x })));
-    if (!all.length) return null;
+    if (!all.length) return !this.pages.size || [...first, ...shown.map(s => s.page)].some(k => !this.pages.has(k)) ? null : { state: 'no', score: null, page: null, title: null, heading: null, text: '' };
     const s = await this.score(query, all.map(({ x }) => `${x.heading ? `${x.heading}. ` : ''}${x.text}`));
     let i = 0; s.forEach((v, n) => { if (v > s[i]) i = n; });
     return { state: bandOf(s[i]), score: Math.round(s[i] * 100) / 100, page: all[i].p.page, title: all[i].p.title, heading: all[i].x.heading, text: all[i].x.text };
