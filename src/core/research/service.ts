@@ -22,6 +22,7 @@ import { addContacts, deleteOutreach, editOutreach, outreachList, outreachLists,
 import { optionalSecret } from '../secrets.js';
 import { decidePaid, readBudget, withLedger, type Budget } from '../paidGate.js';
 import { DEFAULT_LOCATION_CODE, LOCATION_LABEL, PortfolioStore } from '../PortfolioStore.js';
+import { dropUpload, uploadPath } from '../uploads.js';
 import { targetForProperty } from '../portfolioTarget.js';
 import { getSiteProfile } from '../siteProfile.js';
 import { listLocalProperties, type WebCallHandlers } from '../webServer.js';
@@ -42,7 +43,7 @@ const QUOTE_MINUTES = 15;
 const KEEP_RUNS = 50;
 export const SERP_DAYS = 20;
 
-interface Quote { usd: number; lines: PlanLine[]; note: string; expires: number; work: (ctx: RunCtx) => Promise<{ resultId?: number; listId?: number; lines?: string[]; note?: string }>; fresh: boolean; after?: (id: number, spent: number) => void }
+interface Quote { usd: number; lines: PlanLine[]; note: string; expires: number; work: (ctx: RunCtx) => Promise<{ resultId?: number; listId?: number; lines?: string[]; note?: string }>; fresh: boolean; files?: string[]; after?: (id: number, spent: number) => void }
 interface Run { state: 'running' | 'done' | 'failed'; step: string; startedAt: string; spentUsd: number; resultId?: number; listId?: number; lines?: string[]; note?: string; error?: string }
 
 export interface ResearchDeps { dataDir: () => string; dfs?: () => DataForSeoClient | null; /** Stand-ins for tests. */ google?: () => Google | null; reader?: () => Reader | null; score?: RunCtx['score']; embed?: RunCtx['embed']; readPage?: RunCtx['readPage']; visit?: RunCtx['visit']; sources?: () => RunCtx['sources']; post?: typeof send; probe?: typeof probeUrls }
@@ -72,7 +73,8 @@ export function researchHandlers(deps: ResearchDeps): WebCallHandlers {
     if (v.needsSite && !ask.siteUrl) throw new Error('Choose one of your sites first.');
     for (const f of v.fields) {
       const x = input[f.id];
-      if (f.kind === 'tick') ask[f.id] = x === undefined ? f.on : x === true;
+      if (f.kind === 'file') { ask[f.id] = String(x ?? ''); uploadPath(dataDir(), x); }
+      else if (f.kind === 'tick') ask[f.id] = x === undefined ? f.on : x === true;
       else if (f.kind === 'choice' && f.saved) { const r = Number(x) > 0 ? db().result(Number(x)) : null, ok = r?.view === f.saved; ask[f.id] = ok ? String(x) : ''; if (ok) ask[`${f.id}Label`] = r.title; }
       else if (f.kind === 'choice') ask[f.id] = f.options.find(o => o.value === String(x))?.value ?? f.options[0].value;
       else if (f.kind === 'lines') ask[f.id] = (Array.isArray(x) ? x : String(x ?? '').split(/[\n,]/)).map(s => String(s).trim()).filter(Boolean).slice(0, 50);
@@ -110,6 +112,7 @@ export function researchHandlers(deps: ResearchDeps): WebCallHandlers {
         },
       };
       Object.assign(run, await q.work(ctx));
+      q.files?.forEach(f => dropUpload(dataDir(), f)); // read once, and gone; kept only when the reading failed
     };
     void (async () => {
       try {
@@ -144,10 +147,10 @@ export function researchHandlers(deps: ResearchDeps): WebCallHandlers {
       const v = VIEWS.find(x => x.id === a.view);
       if (!v) throw new Error('No such view.');
       const ask = readAsk(v, a), title = v.title(ask), key = keyOf(v, ask), saved = db().findResult(v.id, key), fresh = a.fresh === true;
-      if (saved && !fresh && !v.live) return reply({ saved });
+      if (saved && !fresh && !v.live && !v.fields.some(f => f.kind === 'file')) return reply({ saved });
       const lines = v.plan(ask, { store: db(), maxSerpAgeDays: fresh ? 0 : SERP_DAYS });
       const quoted = offer({
-        lines, fresh, note: `${v.label}: ${title}`,
+        lines, fresh, note: `${v.label}: ${title}`, files: v.fields.filter(f => f.kind === 'file').map(f => String(ask[f.id])),
         work: async ctx => ({ resultId: db().saveResult(v.id, key, title, ask, await v.run(ask, ctx), 0) }),
         after: (rid, spent) => { db().db.prepare('UPDATE research_result SET cost_usd = ? WHERE id = ?').run(spent, rid); },
       });

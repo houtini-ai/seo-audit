@@ -46,11 +46,12 @@ export interface RunCtx {
 export type Field =
   | { id: string; kind: 'text' | 'lines'; label: string; example: string; what: 'keyword' | 'domain' | 'topic' | 'address'; max?: number; help?: string; /** Offers searches for the topic typed above it. */ suggest?: true }
   | { id: string; kind: 'choice'; label: string; options: { value: string; label: string }[]; help?: string; /** Also offers the saved results of this view. */ saved?: string }
+  | { id: string; kind: 'file'; label: string; accept: string; help?: string }
   | { id: string; kind: 'tick'; label: string; on: boolean; help?: string };
 /** A page's title without the site's name after it, and never cut inside a bracket. */
 export const shortTitle = (t: string): string => { const s = t.split(/\s[|·–-]\s/)[0]; return s.split('(').length > s.split(')').length ? t : s; };
 export interface View {
-  id: string; label: string; question: string; group: 'Keywords' | 'Sites' | 'AI answers' | 'Audience' | 'Stories and PR' | 'Site plan' | 'By industry' | 'Your plan';
+  id: string; label: string; question: string; group: 'Keywords' | 'Sites' | 'AI answers' | 'Audience' | 'Stories and PR' | 'Links' | 'Site plan' | 'By industry' | 'Your plan';
   fields: Field[];
   /** Free views read what the console already holds. */
   free?: true;

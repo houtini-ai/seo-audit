@@ -1,6 +1,6 @@
 # The check registry
 
-All 191 checks `run_audit` evaluates, grouped by category. This list is generated from the registry in `src/audit/checks.ts` - if the code and this page ever disagree, the code wins, and `list_checks` always returns the live list.
+All 195 checks `run_audit` evaluates, grouped by category. This list is generated from the registry in `src/audit/checks.ts` - if the code and this page ever disagree, the code wins, and `list_checks` always returns the live list.
 
 ## Reading the labels
 
@@ -25,7 +25,7 @@ Most thresholds here are Google's (Core Web Vitals bands, snippet rules, redirec
 | `render-blocking-head-resources` | 3 or more render-blocking stylesheets in `<head>` (any parser-blocking script fires on its own) | A styled page needs its own stylesheet, and a font or plugin sheet beside it is the usual floor, so 1-2 aren't reported. |
 | `hydration-content-loss` | The rendered main content keeps 50% or less of the raw main content's words, where the raw had at least 200 | Below 200 words the ratio is noise (a short page swings on one block); losing more than half is past any template difference. |
 
-## Crawlability (26)
+## Crawlability (27)
 
 | Check | Labels | What it catches | The fix, in one line |
 |---|---|---|---|
@@ -52,6 +52,7 @@ Most thresholds here are Google's (Core Web Vitals bands, snippet rules, redirec
 | `discover-crawl-waste` | D | Too much of the crawl going to redirects and non-indexable URLs (site-level - Discover leans on fast discovery) | Aim for almost everything Google crawls to be an indexable 200 - repoint links off redirects/404s and prune faceted/parameter URLs. |
 | `entity-internal-link-gap` | N (0.5) | Topically related pages (per Wikidata) with no link between them | Link the broader page to the more specific one - after verifying the entity match. Needs `resolve_entities`. |
 | `internal-nofollow` | D | Internal links carrying `rel=nofollow` (alone or with `sponsored`/`ugc`) into a live, indexable page, one finding per target page with the linking pages and how many internal links to it are still followed. Self-anchors (`#`) and links to cart, login and account pages are not reported | Remove nofollow from links between your own pages - usually an affiliate-link plugin or template default. |
+| `menu-only-pages` | D | An indexable page linked from menus or the footer but never from the text of any page. Contact, legal, account, tag and category pages are left out | Link to it from the text of a page or two on the same subject. |
 | `robots-txt-unreachable` | D (0.8) | robots.txt answered 5xx, 429 or nothing when the crawl fetched it. Google then pauses crawling for 12 hours and keeps retrying. Fetched with the crawler's user agent, so a firewall challenge Googlebot would pass can cause it | Make robots.txt answer 200 (or 404 with no rules); confirm in Search Console's robots.txt report. |
 | `non-crawlable-links` | D | Navigation Google can't follow: an internal target reached only through `onclick`, a `javascript:` href, a `#` href plus script, `routerLink` on an `<a>` without href, or `data-href` on a `<div>`/`<span>`/`<button>`. One finding per template element with the pages it's on; targets with no ordinary link anywhere on the site are named. Only counted when a target is evident and on your site (a `#` button that opens a modal, a share widget pointing at the page itself, or a wrapper around a real link isn't). Recorded by crawls from 1.0.2 on | Render a real `<a href="/path">`; the framework can still intercept the click. |
 | `robots-txt-health` | D | One site-level finding listing robots.txt problems with line numbers: at or over Google's 500 KiB limit, lines that aren't `field: value`, unknown or misspelt directives (`Content-Signal` is known), `noindex` (unsupported since 2019), rules before any User-agent, an empty User-agent, a user-agent split across groups, a path both allowed and disallowed, a relative or missing `Sitemap:` line | Fix the listed lines and declare the sitemap with its full URL. |
@@ -103,10 +104,13 @@ Most thresholds here are Google's (Core Web Vitals bands, snippet rules, redirec
 | `currency-pages-indexable` | D | **One site-level finding.** Copies of pages with `?currency=USD` and similar that Google can index | Point the canonical at the plain page. |
 | `news-sitemap-rules` | D | News sitemaps with articles over two days old, over 1,000 articles, or lacking a required tag. Needs a crawl with 1.4.0 or later | List only the last two days of articles, with every required tag. |
 
-## On-page (28)
+## On-page (31)
 
 | Check | Labels | What it catches | The fix, in one line |
 |---|---|---|---|
+| `generic-internal-anchors` | D | Every in-content link to a page, from two pages or more, says only "read more", "here" or the like. One descriptive link, or a described image, clears it | Change at least one link so its words say what the page is about. |
+| `one-anchor-several-pages` | D+N | The same descriptive words link to two or more pages, at least twice each and from different pages. Lists of cards, tag and category links, and template buttons are left out | Point the links at one page, or make each link name its own page. |
+| `unmarked-paid-links` | D | Links with an affiliate network's address or tracking tag and neither `rel="sponsored"` nor `nofollow` | Add `rel="sponsored"`. |
 | `missing-title` | D | No title tag | Add a unique, descriptive title (~50-60 chars). |
 | `duplicate-title` | D | The same title on multiple indexable pages | Make each one unique. |
 | `title-changed-by-js` | D | The `<title>` after JS differs from a non-empty raw title, or JS empties it (a title only present after JS is `content-only-in-rendered-dom`). Needs `render_pages` | Render the final title on the server; if the client sets it, make it the same text. |

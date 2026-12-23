@@ -171,6 +171,7 @@ export async function showResearch(ctx: ResearchCtx): Promise<void> {
     const field = (f: Field): string => {
       const id = `rf-${f.id}`, val = start[f.id], help = f.kind !== 'text' && f.kind !== 'lines' && f.help ? `<span class="sp-help">${esc(f.help)}</span>` : '';
       if (f.kind === 'tick') return `<div class="sp-field r-tick"><label><input type="checkbox" id="${id}"${(val ?? f.on) ? ' checked' : ''}> ${esc(f.label)}</label>${help}</div>`;
+      if (f.kind === 'file') return `<div class="sp-field r-file"><label for="${id}">${esc(f.label)}</label><input class="field-in" id="${id}" type="file" accept="${esc(f.accept)}" required>${help}</div>`;
       if (f.kind === 'choice') return `<div class="sp-field"><label for="${id}">${esc(f.label)}</label><select class="field-in" id="${id}">${f.options.map(o => `<option value="${o.value}"${String(val) === o.value ? ' selected' : ''}>${esc(o.label)}</option>`).join('')}</select>${help}</div>`;
       if (f.kind === 'lines') return `<div class="sp-field"><label for="${id}">${esc(f.label)}</label><textarea class="field-in" id="${id}" rows="4" placeholder="${esc(f.example)}">${esc((val ?? []).join('\n'))}</textarea>${f.suggest ? '<div class="r-suggest"><button type="button" class="btn" data-suggest>Suggest searches</button><div class="r-sq" aria-live="polite"></div></div>' : ''}</div>`;
       return `<div class="sp-field"><label for="${id}">${esc(f.label)}</label><input class="field-in" id="${id}" value="${esc(String(val ?? ''))}" placeholder="${esc(f.example)}" autocomplete="off"${f.what === 'domain' ? ' list="rDomains"' : ''}></div>`;
@@ -179,10 +180,21 @@ export async function showResearch(ctx: ResearchCtx): Promise<void> {
       <datalist id="rDomains">${[...new Set([...home.sites.flatMap(x => [x.domain, ...x.competitors]), ...home.watched])].map(d => `<option value="${esc(d)}">`).join('')}</datalist>
       <div class="sp-foot"><button class="btn-primary">${v.free ? 'Build it' : 'Check the price'}</button><span class="muted">${v.free ? 'Free.' : 'Nothing is spent until you agree to the price.'}</span></div></form><div class="r-quote" aria-live="polite"></div>`;
     const quoteEl = form.querySelector<HTMLElement>('.r-quote')!;
+    /** Files go up first, by themselves: the form then carries only the name each was given. */
+    const upload = async (i: Input): Promise<Input> => {
+      for (const f of v.fields) if (f.kind === 'file') {
+        const file = form.querySelector<HTMLInputElement>(`#rf-${f.id}`)!.files?.[0]; if (!file) throw new Error('Choose the file first.');
+        quoteEl.innerHTML = '<p class="r-run"><span class="r-spin" aria-hidden="true"></span>Reading the file...</p>';
+        const r = await fetch('/api/upload', { method: 'POST', headers: { 'content-type': 'application/octet-stream' }, body: file }), d = await r.json().catch(() => ({})) as { id?: string; error?: string };
+        if (!r.ok || !d.id) throw new Error(d.error ?? 'The file could not be read.');
+        i[f.id] = d.id;
+      }
+      return i;
+    };
     const read = (): Input => {
       const el = (id: string): HTMLInputElement => form.querySelector<HTMLInputElement>(`#${id}`)!;
       const i: Input = { siteUrl: el('rSite').value || null, ...(v.free && !v.country ? {} : { locationCode: Number(el('rCountry').value) }) };
-      for (const f of v.fields) { const x = el(`rf-${f.id}`); i[f.id] = f.kind === 'tick' ? x.checked : f.kind === 'lines' ? x.value.split(/[\n,]/) : x.value; }
+      for (const f of v.fields) { const x = el(`rf-${f.id}`); i[f.id] = f.kind === 'tick' ? x.checked : f.kind === 'lines' ? x.value.split(/[\n,]/) : f.kind === 'file' ? '' : x.value; }
       return i;
     };
     form.querySelector<HTMLSelectElement>('select#rSite')?.addEventListener('change', e => {
@@ -216,7 +228,7 @@ export async function showResearch(ctx: ResearchCtx): Promise<void> {
     const ask = async (fresh: boolean): Promise<void> => {
       quoteEl.innerHTML = '<p class="muted">Working out the price...</p>';
       try {
-        const r = await call('research_quote', { view: v.id, input: read(), fresh });
+        const r = await call('research_quote', { view: v.id, input: await upload(read()), fresh });
         if (my !== turn) return;
         if (r.saved) { quoteEl.innerHTML = ''; go(href({ view: v.id, id: r.saved.id })); return; }
         const done = async (run: { resultId?: number }): Promise<void> => { await refreshHome(); if (my === turn && run.resultId) { history.replaceState(null, '', href({ view: v.id, id: run.resultId })); route(); } };
@@ -226,7 +238,7 @@ export async function showResearch(ctx: ResearchCtx): Promise<void> {
     form.querySelector('form')!.onsubmit = e => { e.preventDefault(); void ask(false); };
     if (saved) drawResult(out, v, saved, () => { window.scrollTo({ top: 0, behavior: 'smooth' }); void ask(true); });
     else if (!q.get('id')) form.querySelector<HTMLInputElement>('.r-form input')?.focus();
-    if (q.get('from') === 'map' || (v.free && stored && !saved && !q.get('id') && v.id !== 'stories' && v.id !== 'merchant' && !v.fields.some(f => f.kind === 'choice' && f.saved))) void ask(false);
+    if (q.get('from') === 'map' || (v.free && stored && !saved && !q.get('id') && v.id !== 'stories' && v.id !== 'merchant' && !v.fields.some(f => f.kind === 'file' || (f.kind === 'choice' && f.saved)))) void ask(false);
   }
 
   /** The price, what it is for, and the one button that spends it. */
@@ -282,7 +294,7 @@ export async function showResearch(ctx: ResearchCtx): Promise<void> {
 
   function drawResult(out: HTMLElement, v: ViewInfo, r: SavedResult & { input: Input; payload: Payload }, again: () => void): void {
     const p = r.payload;
-    out.innerHTML = `<div class="r-head"><div><h2>${esc(r.title)}</h2><span class="muted">${v.free && !v.country ? '' : `${esc(home.countries.find(c => c.code === r.input.locationCode)?.label ?? '')}, `}${fmtDate(r.createdAt)}${v.free || !r.costUsd ? '' : `, cost $${r.costUsd.toFixed(3)}`}</span></div><div class="r-go">${v.id === 'domain' ? '<button type="button" class="btn" data-watch>Watch this site</button>' : ''}<button type="button" class="btn" data-again>${v.free ? 'Build it again' : 'Get new figures'}</button><button type="button" class="link-btn" data-del>Delete</button></div></div>
+    out.innerHTML = `<div class="r-head"><div><h2>${esc(r.title)}</h2><span class="muted">${v.free && !v.country ? '' : `${esc(home.countries.find(c => c.code === r.input.locationCode)?.label ?? '')}, `}${fmtDate(r.createdAt)}${v.free || !r.costUsd ? '' : `, cost $${r.costUsd.toFixed(3)}`}</span></div><div class="r-go">${v.id === 'domain' ? '<button type="button" class="btn" data-watch>Watch this site</button>' : ''}<button type="button" class="btn" data-again${v.fields.some(f => f.kind === 'file') ? ' hidden' : ''}>${v.free ? 'Build it again' : 'Get new figures'}</button><button type="button" class="link-btn" data-del>Delete</button></div></div>
       ${p.verdict ? `<p class="r-verdict">${esc(p.verdict)}</p>` : ''}
       <div class="kpis r-facts">${p.facts.map(fact).join('')}</div>${p.charts.map(chart).join('')}
       ${p.outline?.length ? `<div class="chart-card"><h2>Your site now, and as proposed</h2><div class="hint">Open a group to see its pages. Each has the mark that says what to do with it.</div><div class="r-outline">${p.outline.map(outline).join('')}</div></div>` : ''}
