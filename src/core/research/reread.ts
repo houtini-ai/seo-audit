@@ -13,7 +13,7 @@ import { short, type RunCtx } from './base.js';
  * A page of the user's own site as it is now. The crawl may be weeks old, so a fault it shows is only claimed
  * against live data (a feed, a source, a file from Google) once the page has been read again.
  */
-export interface LivePage { status: number; url: string; /** Why Google can't use it; null = it can. */ why: string | null; page: ExtractedPage | null }
+export interface LivePage { status: number; url: string; /** Why Google may not use it; null = no reason found. */ why: string | null; page: ExtractedPage | null }
 export const MOST_REREAD = 200;
 /** One run's time for reading pages again. A shop that keeps asking us to slow down uses all of it. */
 export const REREAD_MS = 300_000;
@@ -21,7 +21,7 @@ export const REREAD_MS = 300_000;
 export class Reread extends Map<string, LivePage> { slowed = false; }
 const hex = (k: string): string => k.replace(/%[0-9a-f]{2}/gi, x => x.toUpperCase());
 
-/** Reads each page once, a few a second. A page that refused, failed or was past the limit is missing from the answer: not known, never fine. */
+/** Reads each page once, one a second: shops limit faster readers, and waiting that out takes longer. A page that refused, failed or was past the limit is missing from the answer: not known, never fine. */
 export async function reread(ctx: Pick<RunCtx, 'visitOwn' | 'say'>, siteUrl: string, urls: string[], until = Date.now() + REREAD_MS, now: () => number = Date.now): Promise<Reread> {
   const out = new Reread(), list = [...new Set(urls)].slice(0, MOST_REREAD), hostForm = hostFormForProperty(siteUrl) ?? 'asis', rules = new Map<string, RobotsRules | null>();
   let asked = false; const how = { until, onSlow: () => { asked = true; ctx.say('Your site asked us to slow down, so we are waiting'); } };
