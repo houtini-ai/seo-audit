@@ -51,12 +51,13 @@ function rowsOf(p: Payload): Line[] {
 export function digest(title: string, p: Payload, seen: ReadonlySet<string>): { text: string | null; urls: string[] } {
   const fresh = rowsOf(p).filter(x => !seen.has(x.url));
   if (!fresh.length) return { text: null, urls: [] };
-  return { urls: fresh.map(x => x.url), text: [`${fresh.length} new ${fresh.length === 1 ? 'story' : 'stories'} close to "${title}":`, ...fresh.slice(0, IN_DIGEST).map(x => `- ${x.title} (${x.from})${x.up ? `, matches your rising search ${x.up}` : ''}\n  ${x.url}`), ...(fresh.length > IN_DIGEST ? [`and ${fresh.length - IN_DIGEST} more in Research.`] : [])].join('\n') };
+  return { urls: fresh.slice(0, IN_DIGEST).map(x => x.url), text: [`${fresh.length} new ${fresh.length === 1 ? 'story' : 'stories'} close to "${title}":`, ...fresh.slice(0, IN_DIGEST).map(x => `- ${x.title} (${x.from})${x.up ? `, matches your rising search ${x.up}` : ''}\n  ${x.url}`), ...(fresh.length > IN_DIGEST ? [`and ${fresh.length - IN_DIGEST} more. They come next time, if they are still in the news.`] : [])].join('\n') };
 }
 /** Discord reads "content", the others "text". Public addresses only, and never through a redirect. */
 export async function send(webhook: string, text: string, fetchImpl: typeof ufetch = ufetch): Promise<void> {
-  const discord = /(^|\.)discord(app)?\.com$/.test(new URL(webhook).hostname);
-  const r = await fetchImpl(webhook, { method: 'POST', redirect: 'manual', headers: { 'content-type': 'application/json', 'user-agent': SOURCE_USER_AGENT }, body: JSON.stringify(discord ? { content: text.slice(0, 1900) } : { text }), dispatcher: publicOnlyAgent({ connections: 1 }), signal: AbortSignal.timeout(15000) });
+  // Headlines are other people's words: neither app may read one as a call to everybody.
+  const host = new URL(webhook).hostname, discord = /(^|\.)discord(app)?\.com$/.test(host), slack = /(^|\.)slack\.com$/.test(host);
+  const r = await fetchImpl(webhook, { method: 'POST', redirect: 'manual', headers: { 'content-type': 'application/json', 'user-agent': SOURCE_USER_AGENT }, body: JSON.stringify(discord ? { content: text.slice(0, 1900), allowed_mentions: { parse: [] } } : { text: slack ? text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;') : text }), dispatcher: publicOnlyAgent({ connections: 1 }), signal: AbortSignal.timeout(15000) });
   await r.body?.cancel();
   if (r.status >= 300) throw new Error(`It answered ${r.status}.`);
 }

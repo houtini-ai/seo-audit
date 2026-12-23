@@ -102,22 +102,22 @@ export const followups: View = {
     const found = recurring(asked), d = targetForProperty(a.siteUrl!);
     return siteWork(ctx, a, async (own, first, adb) => {
       const mine = ownSearches(adb), near = found.map(f => nearestSearch(f.core, mine));
-      const ask = [...new Set(found.flatMap((f, i) => [near[i] ?? [...f.core].join(' ')]))].map(cleanKeyword).filter(q => q.split(' ').length <= 10).slice(0, 100);
+      const ask = [...new Set(found.flatMap((f, i) => [near[i] ?? f.query]))].map(cleanKeyword).filter(q => q.split(' ').length <= 10).slice(0, 100);
       const vol = new Map(ask.length ? itemsOf(await fetchMetrics(ctx, a, ask, 'Checking how often people search for them')).map((i: any) => { const k = keywordData(i); return [k.keyword, k.volume] as const; }) : []);
       const rowsOf: { f: Followup; near: string | null; v: number | null; c: Coverage | null }[] = [];
       for (const [i, f] of found.entries()) {
-        const q = near[i] ?? cleanKeyword([...f.core].join(' ')), v = vol.get(q) ?? null;
+        const q = near[i] ?? cleanKeyword(f.query), v = vol.get(q) ?? null;
         rowsOf.push({ f, near: near[i] ?? (v ? q : null), v, c: own.size ? await own.best(f.query, [...first(q), ...f.prompts.flatMap(first)]) : null });
       }
       const real = rowsOf.filter(r => r.f.steady && !r.f.same && r.near), rest = rowsOf.filter(r => !real.includes(r));
-      const gaps: Gap[] = real.filter(r => r.c && r.c.state !== 'yes').map(r => ({ kind: 'followup', query: r.near!, what: `Add a section that answers "${r.near}"`, why: `ChatGPT looks this up when asked "${r.f.prompts[0]}"${r.f.prompts.length > 1 ? ` and ${r.f.prompts.length - 1} more` : ''}, and ${r.c!.state === 'no' ? 'no passage of yours answers it' : 'your nearest passage only touches on it'}.`, page: r.c!.page, volume: r.v, seen: r.f.runs, of: r.f.of, state: r.c!.state, needs: null }));
+      const gaps: Gap[] = real.filter(r => r.c && r.c.state !== 'yes').map(r => ({ kind: 'followup', query: r.near!, what: r.c!.page ? `Add a section that answers "${r.near}"` : `Answer "${r.near}" on your site`, why: `ChatGPT looks this up when asked "${r.f.prompts[0]}"${r.f.prompts.length > 1 ? ` and ${r.f.prompts.length - 1} more` : ''}, and ${r.c!.state === 'no' ? 'no passage of yours answers it' : 'your nearest passage only touches on it'}.`, page: r.c!.page, volume: r.v, seen: r.f.runs, of: r.f.of, state: r.c!.state, needs: null }));
       ctx.store.saveGaps(a.siteUrl!, 'followups', list.join('|'), gaps);
       const cells = (r: (typeof rowsOf)[number]): Cell[] => [r.f.query, r.near, r.v, `${r.f.runs} of ${r.f.of}`, r.f.prompts.join(', '), r.c ? ANSWERED[r.c.state] : null, r.c?.page ?? null, r.c?.heading ?? null];
       const columns = [{ key: 'search', label: 'What ChatGPT searched for', kind: 'text' as const }, { key: 'keyword', label: 'Nearest search people make', kind: 'keyword' as const }, { key: 'volume', label: 'Its searches a month', kind: 'num' as const }, { key: 'seen', label: 'Seen in answers', kind: 'text' as const }, { key: 'prompt', label: 'When asked', kind: 'text' as const }, { key: 'state', label: 'Does your site answer it?', kind: 'text' as const }, { key: 'page', label: 'Your nearest page', kind: 'url' as const }, { key: 'heading', label: 'Nearest passage is under', kind: 'text' as const }];
       const cited = asked.filter(x => x.hosts.some(h => hostMatchesDomain(h, d))).length, hosts = new Map<string, number>();
       for (const x of asked) for (const h of x.hosts) hosts.set(h, (hosts.get(h) ?? 0) + 1);
       return {
-        verdict: !asked.length ? null : !found.length ? 'ChatGPT answered without any follow-up searches it told us about.' : gaps.length ? `${short(gaps.length)} ${gaps.length === 1 ? 'follow-up search is' : 'follow-up searches are'} worth a section on a page you already have.` : real.length ? `Your site already answers ${real.length === 1 ? 'the one follow-up search' : `all ${real.length} follow-up searches`} that came back and that people make too.` : 'No follow-up search came back that people also make. Ask about more subjects to learn more.',
+        verdict: !asked.length ? null : !found.length ? 'ChatGPT answered without any follow-up searches it told us about.' : gaps.length ? `${short(gaps.length)} ${gaps.length === 1 ? 'follow-up search is' : 'follow-up searches are'} worth answering on your site.` : real.some(r => !r.c) ? 'Follow-up searches came back that people make too, but what your site says about them is not known yet.' : real.length ? `Your site already answers ${real.length === 1 ? 'the one follow-up search' : `all ${real.length} follow-up searches`} that came back and that people make too.` : 'No follow-up search came back that people also make. Ask about more subjects to learn more.',
         facts: [{ label: 'Answers read', value: asked.length, kind: 'num' }, { label: 'Different follow-up searches', value: found.length, kind: 'num' }, { label: 'Worth acting on', value: own.size ? gaps.length : null, kind: 'num' }, { label: 'Answers that used your site', value: asked.length ? `${cited} of ${asked.length}` : null, kind: 'text' }],
         charts: [],
         tables: [
@@ -157,7 +157,8 @@ export async function openIn(page: SerpPage, answer: AiAnswer, o: { locationCode
   if (m) out.push({ type: 'market', key: 'money', text: m.example, detail: `It gives prices, and none in ${m.want}.` });
   const mine = page.organic.find(r => r.position <= 10 && hostMatchesDomain(r.host, o.domain));
   // A source without a name could be ours, so it settles nothing.
-  if (mine && answer.sources.length && anyOurs(answer.sources.map(s => isOurSource(s, o.domain, o.brands))) === false) out.push({ type: 'missing', key: 'missing', text: o.keyword, detail: `You rank ${mine.position} and are not among the ${answer.sources.length} sources it gave.` });
+  // On a page Google altered for a machine, being absent proves nothing.
+  if (mine && !page.ai.repaired && answer.sources.length && anyOurs(answer.sources.map(s => isOurSource(s, o.domain, o.brands))) === false) out.push({ type: 'missing', key: 'missing', text: o.keyword, detail: `You rank ${mine.position} and are not among the ${answer.sources.length} sources it gave.` });
   return out;
 }
 /** The same gap in several readings. Google rewords its answer each time, so statements match on their words. */
@@ -186,10 +187,10 @@ export const aigaps: View = {
     const vol = new Map(itemsOf(await fetchMetrics(ctx, a, list, 'Checking how often people search for them')).map((i: any) => { const k = keywordData(i); return [k.keyword, k.volume] as const; }));
     return siteWork(ctx, a, async (own, first, adb) => {
       const brands = getSiteProfile(adb, a.siteUrl!).brandNames ?? [];
-      const main: Cell[][] = [], sources: Cell[][] = [], keep: Gap[] = [], unread: string[] = [], none: string[] = [];
+      const main: Cell[][] = [], sources: Cell[][] = [], keep: Gap[] = [], unread: string[] = [], none: string[] = [], failed: string[] = [];
       for (const { k, read } of pages) {
         const had = read.filter(p => p.ai.answer?.statements.length);
-        if (!had.length) { (!read.length || read.some(p => p.ai.present) ? unread : none).push(k); continue; }
+        if (!had.length) { (!read.length ? failed : read.some(p => p.ai.present) ? unread : none).push(k); continue; }
         const found = steadyGaps(await Promise.all(had.map(p => openIn(p, p.ai.answer!, { locationCode: a.locationCode, domain: d, brands, keyword: k, answers: ctx.score }))));
         for (const g of found) {
           const c = !own.size || g.type === 'market' ? null : await own.best(g.type === 'old' ? k : g.text, first(k)), can = c?.state === 'yes', steady = g.seen > 1;
@@ -197,21 +198,23 @@ export const aigaps: View = {
           main.push([k, TYPE[g.type], g.text, g.detail, `${g.seen} of ${had.length}`, steady ? 'Yes' : reads > 1 ? 'No' : null, page, can ? 'Your page already covers it' : NEEDS[g.type]]);
           if (steady) keep.push({ kind: 'ai', query: k, what: can && g.type !== 'missing' ? `Make your answer on "${g.type === 'question' ? g.text : k}" easy to quote` : g.type === 'question' ? `Answer "${g.text}" on your page` : g.type === 'missing' ? `Make the answer to "${k}" clearer on your page` : `Give a better-sourced answer on "${k}"`, why: `${g.detail} ${g.type === 'source' || g.type === 'market' ? `"${g.text.slice(0, 160)}"` : g.type === 'old' ? `(${g.text})` : ''}`.trim() + `${can ? ` You already cover it${c?.heading ? ` under "${c.heading}"` : ''}: say it plainly in the first sentence, with your source.` : ''}`, page, volume: vol.get(k) ?? null, seen: g.seen, of: had.length, state: c?.state ?? null, needs: can ? null : NEEDS[g.type] });
         }
+        const ownOf = (s: AiAnswer['sources'][number]): boolean | null => { const y = isOurSource(s, d, brands); return y === false && had.some(p => p.ai.repaired) ? null : y; };
         const seen = new Map<string, { n: number; s: AiAnswer['sources'][number] }>();
         for (const p of had) for (const s of new Map(p.ai.answer!.sources.map(x => [`${x.host}|${x.title}`, x])).values()) { const key = `${s.host}|${s.title}`, e = seen.get(key); if (e) e.n++; else seen.set(key, { n: 1, s }); }
-        for (const { n, s } of [...seen.values()].sort((x, y) => y.n - x.n)) sources.push([k, s.name ?? s.host, s.host, s.title, s.url, s.year, `${n} of ${had.length}`, { true: 'Yes', false: 'No', null: null }[String(isOurSource(s, d, brands)) as 'true' | 'false' | 'null']]);
-        ctx.store.saveGaps(a.siteUrl!, 'aigaps', k, keep.filter(x => x.query === k));
+        for (const { n, s } of [...seen.values()].sort((x, y) => y.n - x.n)) sources.push([k, s.name ?? s.host, s.host, s.title, s.url, s.year, `${n} of ${had.length}`, { true: 'Yes', false: 'No', null: null }[String(ownOf(s)) as 'true' | 'false' | 'null']]);
+        // One reading can't show a gap to be steady, so it must not wipe those that three readings found.
+        if (had.length > 1) ctx.store.saveGaps(a.siteUrl!, 'aigaps', k, keep.filter(x => x.query === k));
       }
       const steady = main.filter(r => r[5] === 'Yes').length, same = reads > 1 && pages.every(p => new Set(p.read.map(x => JSON.stringify(x.ai.answer?.statements))).size < 2), altered = pages.some(p => p.read.some(x => x.ai.repaired));
       return {
-        verdict: !main.length ? (none.length === list.length ? 'Google shows no AI Overview for these searches.' : null) : steady ? `${short(steady)} ${steady === 1 ? 'gap was' : 'gaps were'} there more than once. Start with those your page already covers.` : 'Nothing came back twice, so treat these as leads, not facts.',
-        facts: [{ label: 'Searches with an AI Overview', value: `${list.length - none.length} of ${list.length}`, kind: 'text' }, { label: 'Gaps found', value: main.length, kind: 'num' }, { label: 'Seen more than once', value: reads > 1 ? steady : null, kind: 'num' }, { label: 'Already covered by you', value: own.size ? main.filter(r => r[7] === 'Your page already covers it').length : null, kind: 'num' }],
+        verdict: !main.length ? (none.length === list.length ? 'Google shows no AI Overview for these searches.' : failed.length === list.length ? 'None of the searches could be read. Try again later.' : null) : steady ? `${short(steady)} ${steady === 1 ? 'gap was' : 'gaps were'} there more than once. Start with those your page already covers.` : 'Nothing came back twice, so treat these as leads, not facts.',
+        facts: [{ label: 'Searches with an AI Overview', value: list.length === failed.length ? null : `${list.length - none.length - failed.length} of ${list.length - failed.length}`, kind: 'text' }, { label: 'Gaps found', value: main.length, kind: 'num' }, { label: 'Seen more than once', value: reads > 1 ? steady : null, kind: 'num' }, { label: 'Already covered by you', value: own.size ? main.filter(r => r[7] === 'Your page already covers it').length : null, kind: 'num' }],
         charts: [],
         tables: [
-          { id: 'gaps', label: 'What it leaves open', read: true, facet: 'type', columns: [{ key: 'keyword', label: 'Search', kind: 'keyword' }, { key: 'type', label: 'Gap', kind: 'text' }, { key: 'text', label: 'What Google says, or misses', kind: 'text' }, { key: 'detail', label: 'Why it is weak', kind: 'text' }, { key: 'seen', label: 'Seen in answers', kind: 'text' }, { key: 'steady', label: 'More than once', kind: 'text' }, { key: 'page', label: 'Your nearest page', kind: 'url' }, { key: 'needs', label: 'What it takes to fill it', kind: 'text' }], rows: main, empty: unread.length ? 'Google showed an AI Overview but did not return its text, so its gaps are unknown.' : 'Nothing found that these checks look for.' },
+          { id: 'gaps', label: 'What it leaves open', read: true, facet: 'type', columns: [{ key: 'keyword', label: 'Search', kind: 'keyword' }, { key: 'type', label: 'Gap', kind: 'text' }, { key: 'text', label: 'What Google says, or misses', kind: 'text' }, { key: 'detail', label: 'Why it is weak', kind: 'text' }, { key: 'seen', label: 'Seen in answers', kind: 'text' }, { key: 'steady', label: 'More than once', kind: 'text' }, { key: 'page', label: 'Your nearest page', kind: 'url' }, { key: 'needs', label: 'What it takes to fill it', kind: 'text' }], rows: main, empty: unread.length ? 'Google showed an AI Overview but did not return its text, so its gaps are unknown.' : failed.length ? 'Some searches could not be read, so their gaps are unknown.' : 'Nothing found that these checks look for.' },
           { id: 'sources', label: 'Its sources', facet: 'keyword', columns: [{ key: 'keyword', label: 'Search', kind: 'text' }, { key: 'name', label: 'Source', kind: 'text' }, { key: 'site', label: 'Site', kind: 'domain' }, { key: 'title', label: 'Title', kind: 'text' }, { key: 'page', label: 'Page', kind: 'url' }, { key: 'year', label: 'Latest year it shows', kind: 'text' }, { key: 'seen', label: 'Seen in answers', kind: 'text' }, { key: 'yours', label: 'Yours', kind: 'text' }], rows: sources },
         ],
-        notes: notes(!own.size && NO_CRAWL, same && 'Google gave the same answer word for word each time, minutes apart, so this counts as one reading. Run it again another day before calling a gap steady.', none.length > 0 && none.length < list.length && `No AI Overview for: ${none.join(', ')}.`, unread.length > 0 && `Google did not return the answer's text for: ${unread.join(', ')}. That is unknown, not empty.`, lost > 0 && `${lost} of the readings failed, so some counts are out of fewer than ${reads}.`, altered && 'Google altered at least one of these pages because a machine read it. People may see other sources, so not being among them is a lead, not proof.', 'This finds weak support, not mistakes: a figure with no source can still be right. Check it before you write.', 'Whether something is answered is judged by a small model on this computer.', DASH_NOTE),
+        notes: notes(!own.size && NO_CRAWL, same && 'Google gave the same answer word for word each time, minutes apart, so this counts as one reading. Run it again another day before calling a gap steady.', none.length > 0 && none.length < list.length && `No AI Overview for: ${none.join(', ')}.`, unread.length > 0 && `Google did not return the answer's text for: ${unread.join(', ')}. That is unknown, not empty.`, failed.length > 0 && `Could not be read, and not counted: ${failed.join(', ')}.`, lost > 0 && `${lost} of the readings failed, so some counts are out of fewer than ${reads}.`, altered && 'Google altered at least one of these pages because a machine read it. People may see other sources, so not being among them is a lead, not proof.', 'This finds weak support, not mistakes: a figure with no source can still be right. Check it before you write.', 'Whether something is answered is judged by a small model on this computer.', DASH_NOTE),
       };
     });
   },

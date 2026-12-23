@@ -41,9 +41,9 @@ export const rivalCoverage: View = {
       catch (e) { problems.push(e instanceof Error ? e.message : String(e)); }
     }
     const once = new Set<string>(); news = news.filter(r => !once.has(`${r[0]}|${r[1]}`) && !!once.add(`${r[0]}|${r[1]}`));
-    const good = [...by].filter(([, x]) => (x.spam ?? 0) < SPAM).sort((x, y) => (y[1].rank ?? 0) - (x[1].rank ?? 0) || y[1].to.size - x[1].to.size), spam = by.size - good.length, both = good.filter(([, x]) => x.to.size > 1), sum = [...totals.values()].reduce((s, n) => s + n, 0);
+    const good = [...by].filter(([, x]) => (x.spam ?? 0) < SPAM).sort((x, y) => (y[1].rank ?? 0) - (x[1].rank ?? 0) || y[1].to.size - x[1].to.size), spam = by.size - good.length, both = good.filter(([, x]) => x.to.size > 1), cut = [...totals.values()].some(n => n > ROWS), sum = l.length === 1 ? totals.get(l[0]) ?? by.size : by.size;
     return {
-      verdict: good.length ? `${short(sum)} sites started linking to ${l.length === 1 ? l[0] : 'these competitors'} in the last ${days} days. The strongest site is ${good[0][0]}.${both.length ? ` ${short(both.length)} linked to more than one of them.` : ''}` : `No site worth listing started linking to ${l.length === 1 ? l[0] : 'them'} in the last ${days} days.`,
+      verdict: good.length ? `${cut && l.length > 1 ? 'At least ' : ''}${short(sum)} sites started linking to ${l.length === 1 ? l[0] : 'these competitors'} in the last ${days} days. The strongest site is ${good[0][0]}.${both.length ? ` ${short(both.length)} linked to more than one of them.` : ''}` : `No site worth listing started linking to ${l.length === 1 ? l[0] : 'them'} in the last ${days} days.`,
       facts: [...l.map(d => ({ label: `New for ${d}`, value: totals.get(d) ?? null, kind: 'num' as const })), { label: 'Linked to more than one', value: both.length, kind: 'num' as const }, { label: 'News stories', value: names.length ? news.length : null, kind: 'num' as const }], charts: [],
       tables: [
         { id: 'links', label: 'New links', contacts: 'site', columns: [{ key: 'site', label: 'Site', kind: 'text' }, { key: 'to', label: 'Links to', kind: 'text' }, { key: 'n', label: 'Competitors', kind: 'num' }, { key: 'seen', label: 'First seen', kind: 'text' }, { key: 'links', label: 'Links', kind: 'num' }, { key: 'rank', label: 'Site rank', kind: 'num' }, { key: 'spam', label: 'Spam score', kind: 'num' }],

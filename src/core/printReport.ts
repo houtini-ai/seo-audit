@@ -49,12 +49,12 @@ const checkTitle = (id: string): string => CHECKS.find(c => c.id === id)?.title 
 const TOP_JOBS = 5, TOP_ISSUES = 4;
 /** The first sentence or two of a fix: the whole text is in the dashboard. */
 const brief = (t: string): string => { const out: string[] = []; for (const p of t.split(/(?<=[.!?])\s+(?=[A-Z])/)) { if (out.length && out.join(' ').length + p.length > 190) break; out.push(p); if (out.length === 2) break; } return out.join(' '); };
-interface Job { label: string; why: string; value: number; checks: { title: string; fix: string; severity: string; urls: number; worth: number; pages: string[] }[] }
+interface Job { label: string; why: string; value: number; checks: { title: string; fix: string; severity: string; urls: number; least: boolean; worth: number; pages: string[] }[] }
 /** The audit as jobs, ordered as the Issues page orders them. */
 function jobsOf(f: NonNullable<DashboardData['findings']>): Job[] {
   const text = new Map((f.recommendations ?? []).flatMap(c => c.checks.map(x => [x.checkId, x] as const)));
   return WORKSTREAMS.map(w => {
-    const checks = f.byCheck.filter(c => workstreamOf(c.check_id, c.category) === w.id).map(c => { const t = text.get(c.check_id); return { title: t?.title ?? checkTitle(c.check_id), fix: t?.fix ?? '', severity: c.severity, urls: c.urls ?? 0, worth: c.best ?? c.priority, pages: [...new Set((t?.examples ?? []).flatMap(e => (e.urlKey ? [e.urlKey] : [])))].slice(0, 3) }; }).sort((a, b) => b.worth - a.worth);
+    const checks = f.byCheck.filter(c => workstreamOf(c.check_id, c.category) === w.id).map(c => { const t = text.get(c.check_id); return { title: t?.title ?? checkTitle(c.check_id), fix: t?.fix ?? '', severity: c.severity, urls: c.capped?.found ?? c.urls ?? 0, least: !!c.capped && c.capped.found == null, worth: c.best ?? c.priority, pages: [...new Set((t?.examples ?? []).flatMap(e => (e.urlKey ? [e.urlKey] : [])))].slice(0, 3) }; }).sort((a, b) => b.worth - a.worth);
     return { label: w.label, why: w.why, value: checks.reduce((s, c) => s + c.worth, 0), checks };
   }).filter(j => j.checks.length).sort((a, b) => b.value - a.value);
 }
@@ -208,7 +208,7 @@ function fixes(d: DashboardData): string {
   const jobs = jobsOf(f);
   if (jobs.length) {
     parts.push(jobs.slice(0, TOP_JOBS).map((j, i) => `<div class="job"><h3><span class="mono">${i + 1}</span> ${clean(j.label)}</h3><p class="why">${clean(j.why)}</p><table><thead><tr><th style="width:44%">Issue and what to do</th><th>Pages it matters most on</th><th style="width:13%">Severity</th><th class="n" style="width:9%">Pages</th></tr></thead><tbody>${
-      j.checks.slice(0, TOP_ISSUES).map(c => `<tr><td><b>${clean(c.title)}</b>${c.fix ? `<br><span class="fix">${clean(brief(c.fix))}</span>` : ''}</td><td class="path">${c.pages.length ? c.pages.map(p => clean(pathOf(p))).join('<br>') : c.urls ? '-' : 'Not tied to one page'}</td><td><span class="sev ${esc(c.severity)}">${esc(SEV[c.severity] ?? c.severity)}</span></td><td class="n">${c.urls ? num(c.urls) : '-'}</td></tr>`).join('')
+      j.checks.slice(0, TOP_ISSUES).map(c => `<tr><td><b>${clean(c.title)}</b>${c.fix ? `<br><span class="fix">${clean(brief(c.fix))}</span>` : ''}</td><td class="path">${c.pages.length ? c.pages.map(p => clean(pathOf(p))).join('<br>') : c.urls ? '-' : 'Not tied to one page'}</td><td><span class="sev ${esc(c.severity)}">${esc(SEV[c.severity] ?? c.severity)}</span></td><td class="n">${c.urls ? `${num(c.urls)}${c.least ? '+' : ''}` : '-'}</td></tr>`).join('')
     }</tbody></table>${j.checks.length > TOP_ISSUES ? `<div class="src">and ${num(j.checks.length - TOP_ISSUES)} smaller ${j.checks.length - TOP_ISSUES === 1 ? 'issue' : 'issues'} in this job.</div>` : ''}</div>`).join(''));
     parts.push(`<div class="src">Jobs in the order of clicks they could win back for the hours they take. ${jobs.length > TOP_JOBS ? `Left out: ${clean(jobs.slice(TOP_JOBS).map(j => j.label.toLowerCase()).join('; '))}. ` : ''}${num(f.total)} findings in total, audit of ${dateLabel(f.finishedAt)}.</div>`);
   }

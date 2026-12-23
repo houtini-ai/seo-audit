@@ -3,6 +3,7 @@
  *  SPDX-License-Identifier: LicenseRef-Houtini-SUL-1.0
  */
 
+import { pagesText } from './issueText.js';
 import { runAuditAsync } from '../audit/runAuditAsync.js';
 import { CHECKS } from '../audit/checks.js';
 import { getDashboardDataAsync } from './dashboardAsync.js';
@@ -56,7 +57,7 @@ export function siteSummary(domain: string, d: DashboardData, note: string | nul
   const c = d.drift?.counts;
   if (c && !d.drift?.staleness && (c.nowErroring || c.noindexAdded)) out.push(`- Since the last crawl: ${[c.nowErroring && `${n(c.nowErroring)} ${c.nowErroring === 1 ? 'page' : 'pages'} stopped working`, c.noindexAdded && `${n(c.noindexAdded)} ${c.noindexAdded === 1 ? 'page was' : 'pages were'} hidden from Google`].filter(Boolean).join(', ')}`, ...d.drift!.top.filter(t => t.severity === 'crit').slice(0, 5).map(t => `  ${t.urlKey}`));
   const top = (f?.byCheck ?? []).filter(c => c.severity === 'crit' || c.severity === 'high').sort((a, b) => (b.best ?? b.priority) - (a.best ?? a.priority)).slice(0, 3);
-  if (top.length) out.push('- Worth fixing first:', ...top.map(c => `  ${words(c.check_id)}${c.urls ? ` (${n(c.urls)} ${c.urls === 1 ? 'page' : 'pages'})` : ''}`));
+  if (top.length) out.push('- Worth fixing first:', ...top.map(c => `  ${words(c.check_id)}${c.urls ? ` (${pagesText(c, n)})` : ''}`));
   return out.join('\n');
 }
 
@@ -86,27 +87,38 @@ export function startDue(s: ResearchStore, o: ScheduleDeps, now = new Date()): s
   }
   return started;
 }
+/** Marks a site whose audit has begun, and how long one may take before it is begun again. */
+const AUDITING = 'auditing:', AUDIT_MS = 3600000;
 /** Audits and reports each site whose refresh has ended. */
 export async function finishDone(s: ResearchStore, o: ScheduleDeps, now = new Date()): Promise<void> {
   for (const r of s.db.prepare('SELECT * FROM site_schedule WHERE job_id IS NOT NULL').all() as Row[]) {
-    const job = r.job_id === 'starting' ? undefined : o.pick().get(r.job_id!), old = !r.last_at || now.getTime() - Date.parse(r.last_at) > STUCK_MS;
-    if (!old && (!job || job.state === 'running' || job.state === 'queued')) continue; // a refresh that takes over a day has died without a word
-    if (s.db.prepare('UPDATE site_schedule SET job_id = NULL WHERE site_url = ? AND job_id = ?').run(r.site_url, r.job_id).changes !== 1) continue;
+    // The refresh was done and its audit was not: the program was closed in between. Its audit is still owed.
+    const owed = r.job_id!.startsWith(AUDITING), jid = owed ? r.job_id!.slice(AUDITING.length) : r.job_id!;
+    if (owed && now.getTime() - Date.parse(r.last_at ?? '') < AUDIT_MS) continue;
+    const queue = r.job_id === 'starting' ? null : o.pick(), job = queue?.get(jid), old = !r.last_at || now.getTime() - Date.parse(r.last_at) > STUCK_MS;
+    // A busy job can miss its sign of life for a while. Only a long silence means it has died.
+    if (!owed && job?.state === 'interrupted' && queue?.possiblyRunning?.().some(j => j.id === jid)) continue;
+    if (!owed && !old && (!job || job.state === 'running' || job.state === 'queued')) continue; // a refresh that takes over a day has died without a word
+    const go = owed ? r.tries < TRIES : job?.state === 'completed', mark = go ? AUDITING + jid : null;
+    if (s.db.prepare('UPDATE site_schedule SET job_id = ?, last_at = ?, tries = ? WHERE site_url = ? AND job_id = ? AND last_at IS ?').run(mark, now.toISOString(), owed ? r.tries + 1 : r.tries, r.site_url, r.job_id, r.last_at).changes !== 1) continue;
+    if (owed && !go) { s.db.prepare('UPDATE site_schedule SET tries = 0 WHERE site_url = ?').run(r.site_url); set(s, r.site_url, 'Refreshed, but the audit did not finish.', now); continue; }
     const domain = r.site_url.replace(/^sc-domain:/, '').replace(/^https?:\/\//, '').replace(/\/$/, '');
-    if (job?.state !== 'completed') {
+    if (!go) {
       // A closed laptop, most often: one more try an hour later.
       if (job?.state !== 'cancelled' && r.tries + 1 < TRIES) { s.db.prepare('UPDATE site_schedule SET tries = tries + 1, next_at = ? WHERE site_url = ?').run(new Date(now.getTime() + AGAIN_MS).toISOString(), r.site_url); set(s, r.site_url, 'It stopped before the end. It will try again in an hour.', now); continue; }
       const why = job?.state === 'cancelled' ? 'You stopped it.' : `It did not finish${job?.error ? `: ${job.error}` : '.'}`; s.db.prepare('UPDATE site_schedule SET tries = 0 WHERE site_url = ?').run(r.site_url); set(s, r.site_url, why, now);
       if (r.webhook && job?.state !== 'cancelled') try { await (o.post ?? send)(r.webhook, `${domain}: the scheduled refresh did not finish. ${why}`); } catch { /* the result on the Settings page says what happened */ }
       continue;
     }
-    s.db.prepare('UPDATE site_schedule SET tries = 0 WHERE site_url = ?').run(r.site_url);
+    if (!owed) s.db.prepare('UPDATE site_schedule SET tries = 0 WHERE site_url = ?').run(r.site_url);
     let result: string;
     try {
-      const j = (job.result ?? {}) as Record<string, unknown>, note = [j.gscSkipped && 'Search Console is not connected, so its figures are not new.', j.inspectError && `Google's view of your pages could not be read: ${String(j.inspectError)}`].filter(Boolean).join(' ') || null;
+      const j = (job?.result ?? {}) as Record<string, unknown>, note = [j.gscSkipped && 'Search Console is not connected, so its figures are not new.', j.inspectError && `Google's view of your pages could not be read: ${String(j.inspectError)}`].filter(Boolean).join(' ') || null;
       await (o.audit ?? (site => runAuditAsync(o.dataDir(), site, { topLimit: 1 })))(r.site_url); result = 'Refreshed and audited.';
-      if (r.webhook) { await (o.post ?? send)(r.webhook, siteSummary(domain, await (o.data ?? (site => getDashboardDataAsync(o.dataDir(), site)))(r.site_url), note)); result = 'Refreshed, audited and summary sent.'; }
+      const hook = (): string | null => (s.db.prepare('SELECT webhook FROM site_schedule WHERE site_url = ?').pluck().get(r.site_url) as string | null | undefined) ?? null;
+      if (hook()) { const text = siteSummary(domain, await (o.data ?? (site => getDashboardDataAsync(o.dataDir(), site)))(r.site_url), note), to = hook(); if (to) { await (o.post ?? send)(to, text); result = 'Refreshed, audited and summary sent.'; } } // read again: it may have been removed meanwhile
     } catch (e) { result = `Refreshed, then a problem: ${e instanceof Error ? e.message : String(e)}`; }
+    s.db.prepare('UPDATE site_schedule SET job_id = NULL, tries = 0 WHERE site_url = ? AND job_id = ?').run(r.site_url, mark);
     set(s, r.site_url, result, new Date()); o.log?.(`${domain}: ${result}`);
   }
 }

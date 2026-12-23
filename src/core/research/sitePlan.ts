@@ -57,12 +57,18 @@ export function markOf(p: SitePage, jobs: QueueRow[], split: ReturnType<typeof t
   return { mark: 'Keep', why: p.impressions == null ? 'No Search Console data here to judge it by.' : 'Nothing found to change.', evidence: p.impressions == null ? '' : `Shown ${short(p.impressions)} times, ${short(p.clicks)} ${p.clicks === 1 ? 'click' : 'clicks'}` };
 }
 
+/** Links in the text between the pages a plan is made of. The rest of a big site's links would not fit in memory. */
+function bodyLinks(adb: AuditDatabase, pages: ReadonlySet<string>): Map<string, Set<string>> {
+  const m = new Map<string, Set<string>>();
+  for (const l of adb.db.prepare(`SELECT source_key s, target_key t FROM links WHERE is_internal = 1 AND placement = 'body'`).iterate() as Iterable<{ s: string; t: string }>) if (pages.has(l.s) && pages.has(l.t)) (m.get(l.s) ?? m.set(l.s, new Set()).get(l.s)!).add(l.t);
+  return m;
+}
 export const sitePlan: View = {
   id: 'site-plan', group: 'Site plan', label: 'Site plan', question: 'How should my pages be organised, and which should stay?', free: true, needsSite: true, fields: [],
   title: a => String(a.siteUrl).replace(/^sc-domain:|^https?:\/\/|\/$/g, ''),
   plan: () => [], seconds: () => 45,
   run: async (a, ctx) => {
-    const read = withSite(ctx.dataDir, a.siteUrl, adb => { const s = sitePages(adb); return { ...s, asked: s.end ? searches(adb, s.end) : new Map<string, Asked[]>(), linked: new Set((adb.db.prepare(`SELECT DISTINCT source_key || ' ' || target_key k FROM links WHERE is_internal = 1 AND placement = 'body'`).all() as { k: string }[]).map(r => r.k)) }; });
+    const read = withSite(ctx.dataDir, a.siteUrl, adb => { const s = sitePages(adb); return { ...s, asked: s.end ? searches(adb, s.end) : new Map<string, Asked[]>(), linked: bodyLinks(adb, new Set(s.pages.filter(p => p.kind !== 'support').map(p => p.page))) }; });
     const content = read?.pages.filter(p => p.kind === 'content') ?? [];
     if (!read || content.length < 5) throw new Error('This site has too few crawled pages to plan from. Crawl it first: it is free.');
     ctx.say(`Grouping ${short(content.length)} pages by what they say`);
@@ -86,7 +92,7 @@ export const sitePlan: View = {
       const inIt = new Set(g); let name = nameOf(g.map(i => titles[i]), titles.filter((_, i) => !inIt.has(i)), content[g[0]].title);
       if (used.has(cleanKeyword(name))) name = content[g[0]].title; used.add(cleanKeyword(name));
       // The page that already links to most of the others is the one to build on.
-      const lists = read.pages.filter(p => p.kind === 'list' && content.filter(c => read.linked.has(`${p.page} ${c.page}`)).length <= content.length / 3), out = (from: string): number => g.filter(i => content[i].page !== from && read.linked.has(`${from} ${content[i].page}`)).length;
+      const lists = read.pages.filter(p => p.kind === 'list' && content.filter(c => read.linked.get(p.page)?.has(c.page)).length <= content.length / 3), out = (from: string): number => g.filter(i => content[i].page !== from && read.linked.get(from)?.has(content[i].page)).length;
       const own = g.map(i => ({ p: content[i], n: out(content[i].page) })), tag = lists.filter(p => wordOverlap(words(p.title), words(name)) >= 0.5).map(p => ({ p, n: out(p.page) }));
       const hub = [...own, ...tag].sort((x, y) => y.n - x.n || y.p.strength - x.p.strength)[0];
       return { name, g, hub: hub.n ? hub : null };

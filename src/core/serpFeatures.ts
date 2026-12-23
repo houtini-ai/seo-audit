@@ -3,7 +3,7 @@
  *  SPDX-License-Identifier: LicenseRef-Houtini-SUL-1.0
  */
 
-import { hostMatchesDomain, organicHost } from './serpHost.js';
+import { hostMatchesDomain, organicHost, referenceHost } from './serpHost.js';
 import { LOCAL_BUSINESS_TYPES, collectTypedNodes, typesOf } from '../audit/schemaTypes.js';
 import type { SiteType } from './siteProfileStore.js';
 
@@ -91,7 +91,7 @@ export function featureEntries(items: any[]): FeatureEntry[] {
     const h = organicHost(x), source = typeof x?.source === 'string' ? x.source.trim() : '';
     const [place, by] = source.split(' · ').map((s: string) => s.trim());
     const google = !!h.host && /(^|\.)google\.[a-z.]+$/.test(h.host);
-    const host = google ? null : h.host ?? (/^r\/\w+$/.test(place) ? 'reddit.com' : null) ?? organicHost({ website_name: place }).host;
+    const host = google ? null : h.host ?? (/^r\/\w+$/.test(place) ? 'reddit.com' : null) ?? referenceHost({ source: place }).host;
     out.push({ type, title: clip(String(title ?? x?.title ?? x?.alt ?? '')), host, by: (x?.seller ?? by ?? (/^r\//.test(place) || !host ? place : null)) || null, url: google ? null : h.url });
   };
   for (const it of items) {
@@ -113,14 +113,18 @@ const plain = (s: string): string => s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu,
 /** Sites that carry other people's work: the site alone doesn't say whose it is. */
 const PLATFORM = /(^|\.)(youtube|tiktok|instagram|facebook|reddit|x|twitter|linkedin|quora|pinterest)\.com$/;
 /** Yours, someone else's, or null when it can't be told. Brands are the names your channels and shop go by. */
-export function isOurs(e: Pick<FeatureEntry, 'host' | 'by'>, domain: string, brands: string[]): boolean | null {
+export function isOurs(e: Pick<FeatureEntry, 'host' | 'by'>, domain: string, brands: string[], also: string[] = []): boolean | null {
   if (e.host && hostMatchesDomain(e.host, domain)) return true;
-  if (e.by && brands.some(b => plain(b) && plain(b) === plain(e.by!))) return true;
+  // A site of its own that isn't yours is somebody else's, whatever its name: delta.com is not delta.co.uk.
   if (e.host && !PLATFORM.test(e.host)) return false;
-  return e.by && brands.length ? false : null;
+  const by = plain(e.by ?? ''), names = [...brands, ...also].map(plain).filter(Boolean);
+  if (by && names.includes(by)) return true;
+  // "Acme Tools Ltd" may be Acme Tools. Without your own names to compare with, another name settles nothing.
+  if (!by || !brands.length || names.some(n => n.length > 3 && (by.includes(n) || n.includes(by)))) return null;
+  return false;
 }
 /** An AI answer's source: Google often gives only its name ("Houtini"), which a site's own domain name also matches. */
-export const isOurSource = (s: { host: string | null; name?: string | null }, domain: string, brands: string[] = []): boolean | null => isOurs({ host: s.host, by: s.name ?? null }, domain, [...brands, domain.split('.')[0]]);
+export const isOurSource = (s: { host: string | null; name?: string | null }, domain: string, brands: string[] = []): boolean | null => isOurs({ host: s.host, by: s.name ?? null }, domain, brands, [domain.split('.')[0]]);
 export const anyOurs = (l: (boolean | null)[]): boolean | null => (l.includes(true) ? true : !l.length || l.includes(null) ? null : false);
 
 // ── What a page has ──
