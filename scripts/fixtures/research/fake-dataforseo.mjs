@@ -19,6 +19,9 @@ const FIELDS = {
   '/v3/keywords_data/google_trends/explore/live': ['keywords', ...PLACE, 'type', 'time_range', 'item_types'],
   '/v3/ai_optimization/chat_gpt/llm_scraper/live/advanced': ['keyword', ...PLACE, 'force_web_search'],
   '/v3/backlinks/referring_domains/live': ['target', 'limit', 'order_by', 'filters', 'backlinks_status_type', 'exclude_internal_backlinks'],
+  '/v3/backlinks/backlinks/live': ['target', 'mode', 'limit', 'backlinks_status_type', 'rank_scale', 'filters', 'order_by'],
+  '/v3/backlinks/domain_pages/live': ['target', 'limit', 'rank_scale', 'order_by', 'filters'],
+  '/v3/content_analysis/search/live': ['keyword', 'search_mode', 'limit', 'rank_scale', 'filters', 'order_by'],
   '/v3/backlinks/bulk_ranks/live': ['targets', 'rank_scale'],
   '/v3/backlinks/bulk_referring_domains/live': ['targets'],
   '/v3/backlinks/summary/live': ['target', 'internal_list_limit', 'backlinks_status_type'],
@@ -80,6 +83,18 @@ export function fakeDataForSeo(o = {}) {
       return [list(all.slice(0, b.limit).map(k => kd(k)), { total_count: q ? all.length : 4210 })];
     }
     if (path.endsWith('keyword_ideas/live')) return [list([...phrases(b.keywords[0]).slice(0, 5), ...['trainers', 'marathon training plan', 'gait analysis', 'running socks', 'sports insoles']].map(k => kd(k)), { total_count: 10 })];
+    if (path === '/v3/backlinks/backlinks/live') {
+      const l = (site, page, o = {}) => ({ type: 'backlink', domain_from: site, url_from: `https://${site}/${page}`, url_to: 'https://site.test/guide', anchor: 'the guide', dofollow: true, domain_from_rank: 40, backlink_spam_score: 3, page_from_status_code: 200, url_to_status_code: 200, first_seen: '2026-12-01 08:00:00 +00:00', last_seen: '2026-12-10 08:00:00 +00:00', ...o });
+      if (b.target.startsWith('http')) return [list([l('fan.test', 'list'), l('spam.test', 'x', { backlink_spam_score: 90 }), l('dead.test', 'x', { page_from_status_code: 404 })])];
+      return [b.backlinks_status_type === 'lost'
+        ? list([l('took-off.test', 'a'), l('kept.test', 'a'), l('gone.test', 'a'), l('shut.test', 'a'), l('sold.test', 'a'), l('spam.test', 'a', { backlink_spam_score: 90 }), l('fixme.test', 'a', { url_to: 'https://site.test/old', url_to_status_code: 404 })], { total_count: 7 })
+        : list([l('new.test', 'a'), l('new-nofollow.test', 'a', { dofollow: false }), l('spam2.test', 'a', { backlink_spam_score: 70 })], { total_count: 950 })];
+    }
+    if (path === '/v3/backlinks/domain_pages/live') {
+      const p = (page, status, n, o = {}) => ({ type: 'backlinks_domain_page', page: `https://${b.target}${page}`, status_code: status, meta: status === 200 ? { title: `Page ${page}` } : null, page_summary: { referring_main_domains: n, referring_main_domains_nofollow: 1, backlinks_spam_score: 5, rank: 20, ...o } });
+      return [list(b.filters ? [p('/boiler-care-guide', 404, 30), p('/tap-repair', 404, 12), p('/back-again', 404, 9), p('/sent-home', 404, 8), p('/zebra-facts', 410, 5)] : [p('/', 200, 200), p('/study', 200, 40), p('/boiler-care-guide', 404, 30), p('/none', 200, 0)])];
+    }
+    if (path === '/v3/content_analysis/search/live') return [list(['says', 'links', 'silent', 'other', 'shut'].map((n, i) => ({ type: 'content_analysis_search', url: `https://${n}.test/p`, main_domain: `${n}.test`, domain_rank: 50 - i, content_info: { main_title: `About ${n}`, date_published: '2026-11-02 00:00:00 +00:00' } })), { total_count: 640 })];
     if (path === '/v3/backlinks/referring_domains/live') return [list([['both.test', 600, 3], [`only-${b.target}`, 300, 0], ['spam.test', 900, 80]].map(([domain, rank, spam]) => ({ type: 'backlinks_referring_domain', domain, rank, backlinks: 2, backlinks_spam_score: spam, first_seen: '2026-12-01 10:00:00 +00:00' })), { total_count: 40 })];
     if (path === '/v3/backlinks/domain_intersection/live') return [list([['magazine.test', 2], ['only-one.test', 1], ['links-only.test', 2]].map(([target, n]) => ({ domain_intersection: Object.fromEntries(Object.keys(b.targets).slice(0, n).map(k => [k, { type: 'backlinks_domain_intersection', target, backlinks: 3 }])), summary: { intersections_count: n } })))];
     if (path.includes('youtube')) return [list(['Shoe Lab', 'Shoe Lab', `Once ${hash(b.keyword)}`].map((c, i) => ({ type: 'youtube_video', title: `${b.keyword} tested ${i}`, video_id: `v${hash(b.keyword + i)}`, channel_name: c, channel_url: `https://www.youtube.com/@${c.replace(/ /g, '')}`, views_count: 1000 * (i + 1), timestamp: '2026-12-01 10:00:00 +00:00' })))];

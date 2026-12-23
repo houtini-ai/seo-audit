@@ -57,6 +57,8 @@ const SCHEMA = `
   );
   CREATE TABLE IF NOT EXISTS outreach_never (key TEXT PRIMARY KEY, name TEXT NOT NULL, added_at TEXT NOT NULL);  -- people who must not be contacted, whatever list they turn up in
   CREATE TABLE IF NOT EXISTS indexing_sent (url TEXT NOT NULL, type TEXT NOT NULL, sent_at TEXT NOT NULL, day TEXT NOT NULL);  -- job pages Google was told about; day is California's, which is how Google counts
+  CREATE TABLE IF NOT EXISTS google_links (id INTEGER PRIMARY KEY, site_url TEXT NOT NULL, kind TEXT NOT NULL, taken_at TEXT NOT NULL);  -- links exports the user added from Search Console
+  CREATE TABLE IF NOT EXISTS google_link (import_id INTEGER NOT NULL REFERENCES google_links(id) ON DELETE CASCADE, at TEXT NOT NULL, date TEXT, a INTEGER, b INTEGER, PRIMARY KEY (import_id, at)) WITHOUT ROWID;
   CREATE TABLE IF NOT EXISTS story_alert (
     id INTEGER PRIMARY KEY, title TEXT NOT NULL, ask TEXT NOT NULL, every TEXT NOT NULL, webhook TEXT NOT NULL,
     next_at TEXT NOT NULL, last_at TEXT, last_result TEXT, seen TEXT NOT NULL DEFAULT '[]'

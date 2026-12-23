@@ -4,6 +4,7 @@
  */
 
 import type { A4Report } from './reportA4.js';
+import { saveUpload } from './uploads.js';
 import { writeDataExportAsync } from './dataExport.js';
 import { WINDOW_DAYS } from './dashboardData.js';
 import http from 'node:http';
@@ -288,6 +289,13 @@ export async function startDashboardServer(opts: WebServerOptions): Promise<{ ur
 
       if (req.method === 'GET' && route === '/api/properties') {
         return json(res, 200, { properties: listLocalProperties(opts.dataDir()) });
+      }
+
+      // A file for a Research page. Only from this dashboard's own page: the type forces a cross-origin check first.
+      if (req.method === 'POST' && route === '/api/upload') {
+        if (!req.headers.origin || !isLocalOrigin(req.headers.origin)) return json(res, 403, { error: 'forbidden origin' });
+        if (req.headers['content-type'] !== 'application/octet-stream') return json(res, 415, { error: 'content-type must be application/octet-stream' });
+        try { return json(res, 200, { id: await saveUpload(opts.dataDir(), req) }); } catch (e) { return json(res, 400, { error: e instanceof Error ? e.message : String(e) }); }
       }
 
       if (req.method === 'POST' && route === '/api/call') {

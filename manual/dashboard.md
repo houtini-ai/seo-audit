@@ -237,6 +237,13 @@ Each page is read again just before it is sent, and skipped if it has changed. G
 
 Only the third step writes anything, and only when you press the button. Prices and stock are compared with the markup on your pages from the last crawl, so crawl again before acting on a small difference. Google offers benchmarks, best sellers and competitor figures only to some accounts; where it refuses, the page says so.
 
+**Links.** Four pages about links from other sites.
+
+- *Links won and lost* asks DataForSEO which sites started and stopped linking, then opens the pages that dropped a link. Some are still there, some pages are gone, and some took the link off: only the last kind is worth a message.
+- *Pages with the most links* shows what earns links for up to five domains, and which of those pages are broken when we look. Tick the box to list who links to the strongest five.
+- *Mentions without a link* finds pages that use your name and opens each one. If the name also means something else, the pages on your subject come first, and you can add a word the page must also say.
+- *Google's list of links* reads the export from the Links report in Search Console. Add "Latest links" for the linking pages and "Top linked pages" for your own. Google gives a sample, so a site missing from a newer file is never called lost.
+
 **Groups.** Two searches go together when at least 3 (or 4) of Google's first 10 results are the same page, and every pair in a group must pass. Pages that rank for more than 40% of a list are left out of that count, unless two searches share half their results. Google hides most result addresses, so pages are matched by address where it is known and by site and title where it is not. A group's page is the one Google already shows for its searches, else one whose title or heading matches, else a new page. A page you choose yourself is kept when you group again.
 
 ## Exporting: `export_report`
