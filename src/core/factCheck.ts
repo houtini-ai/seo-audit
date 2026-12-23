@@ -144,11 +144,11 @@ export async function checkClaims(read: Reader, page: { title: string; domain: s
 }
 
 /** Google's newest Flash model, by the alias Google keeps pointing at it. */
-const MODEL = 'gemini-flash-latest';
+export const GEMINI_MODEL = 'gemini-flash-latest';
 /** Gemini with the user's own key. No search tool is ever offered to it: its terms forbid analysing those results. */
 export function geminiReader(key: string, fetcher: typeof fetch = fetch): Reader {
   return async (prompt, schema) => {
-    const r = await fetcher(`https://generativelanguage.googleapis.com/v1beta/models/${MODEL}:generateContent`, {
+    const r = await fetcher(`https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent`, {
       method: 'POST', headers: { 'content-type': 'application/json', 'x-goog-api-key': key }, signal: AbortSignal.timeout(120000),
       body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }], generationConfig: { responseFormat: { text: { mimeType: 'APPLICATION_JSON', schema } } } }),
     });
