@@ -16,6 +16,7 @@ import { readSerp, type SerpPage } from './serp.js';
 import type { ResearchStore } from './store.js';
 import type { ReadPublic } from '../politeReader.js';
 import type { OwnFetch } from './crawlViews.js';
+import type { SpeedTest } from './connections.js';
 import type { SourceClient } from '../sources/SourceClient.js';
 
 /** What every Research view is built from: its shape, prices, paid calls and the readers of their replies. */
@@ -45,6 +46,8 @@ export interface RunCtx {
   botList: (url: string) => Promise<unknown>;
   /** Google services beyond Search Console, with the user's own service account; null = no key. */
   google: Google | null;
+  /** One free speed test on Google's computers. */
+  speed: SpeedTest;
   /** The free data services. */
   sources: SourceClient;
   /** How old a stored results page may be. 0 = the user asked for new data. */
@@ -58,7 +61,7 @@ export type Field =
 /** A page's title without the site's name after it, and never cut inside a bracket. */
 export const shortTitle = (t: string): string => { const s = t.split(/\s[|·–-]\s/)[0]; return s.split('(').length > s.split(')').length ? t : s; };
 export interface View {
-  id: string; label: string; question: string; group: 'Keywords' | 'Sites' | 'AI answers' | 'Audience' | 'Stories and PR' | 'Links' | 'Crawl' | 'Search Console' | 'Site plan' | 'By industry' | 'Your plan';
+  id: string; label: string; question: string; group: 'Keywords' | 'Sites' | 'AI answers' | 'Audience' | 'Stories and PR' | 'Links' | 'Crawl' | 'Search Console' | 'Connections' | 'Site plan' | 'By industry' | 'Your plan';
   fields: Field[];
   /** Free views read what the console already holds. */
   free?: true;

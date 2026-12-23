@@ -242,7 +242,9 @@ The Chrome UX Report is Google's own record of how real Chrome users experience 
 
    ![The API restrictions list filtered to Chrome UX Report API](../images/crux-4-restrict-key.png)
 
-6. Copy the key and add it to your config's `env` block as `CRUX_API_KEY` and fully restart the client.
+6. Optional: to use the free Speed test in Research, turn on **PageSpeed Insights API** in the same project and add it to the key's allowed APIs.
+
+7. Copy the key and add it to your config's `env` block as `CRUX_API_KEY` and fully restart the client.
 
 Then ask *"pull CrUX data for yoursite.com"* (or just refresh the property - it runs on its own once the key is set). The API allows 150 calls a minute and the tool stays under that; the first pull for a site is about 200 calls (history, then the latest window, for the origin and 50 pages on phone and desktop), so it takes a minute or two. Pages without enough Chrome traffic simply have no CrUX data - they're recorded as *insufficient data*, never as a zero.
 

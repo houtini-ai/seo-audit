@@ -11,6 +11,10 @@ Each release is tagged `vX.Y.Z` on the release commit (tagging lapsed between 0.
 ## [Unreleased]
 
 ### Added
+- **After the click.** In Research: what visitors from Google and AI assistants do on your site, page by page beside your Search Console clicks, from your own Google Analytics. Free, and it only reads.
+- **Speed test.** Google's PageSpeed Insights on your busiest pages, with the fix that would help most. Free with your own Google key.
+- **Bing and Copilot.** Add an export from Bing Webmaster Tools to see which pages Copilot cites that Google does not show, and which cited pages are broken. Free.
+- **Tell Bing what changed.** Lists new, changed and removed pages, and can send them to Bing and others through IndexNow. Nothing is sent until you tick a box and press the button. Free.
 - **Refresh by itself.** In Settings: pick a day and a site is synced, crawled, checked and audited every week or month, with an optional summary to your own Slack, Discord, Teams or other webhook. Off until you turn it on. Free: it never makes a paid lookup.
 - **Make a GitHub issue.** Every issue in the audit can open GitHub's own new-issue page with the fix and the pages filled in, or be copied for another tracker. You submit it yourself, and no GitHub access is needed.
 - **A better PDF report.** What to fix is now grouped into jobs, with the fix and the pages beside each issue, plus a chart of clicks by month, your site by section, and searches just off the first page.
