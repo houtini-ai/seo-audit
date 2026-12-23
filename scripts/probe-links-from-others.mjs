@@ -11,6 +11,7 @@ import { WORKSTREAMS, workstreamOf } from '../dist/audit/workstreams.js';
 import { AuditDatabase } from '../dist/core/AuditDatabase.js';
 import { DataForSeoClient } from '../dist/core/DataForSeoClient.js';
 import { dbPathFor } from '../dist/core/paths.js';
+import { reread } from '../dist/core/research/reread.js';
 import { NotRead, politeReader } from '../dist/core/politeReader.js';
 import { readLinkFile, readMention, slugWords, wordAt } from '../dist/core/research/links.js';
 import { researchHandlers } from '../dist/core/research/service.js';
@@ -61,6 +62,21 @@ const throws = async f => { try { await f(); return ''; } catch (e) { return e.m
   const codes = []; for (const p of ['/gone1', '/gone2', '/gone3', '/gone4', '/fine']) { try { codes.push((await read(at(p))).status); } catch (e) { codes.push(e instanceof NotRead ? e.status ?? e.reason : e.message); } }
   ok('four gone pages do not stop a site', codes.join() === '404,404,404,404,200', codes);
   const bad = []; for (const p of ['/bad1', '/bad2', '/bad3', '/bad4']) { try { await read(at(p)); } catch (e) { bad.push(e.reason); } } ok('three real failures do', bad.at(-1) === 'stopped', bad);
+}
+// 4b. "Slow down" is a request: wait, ask less often, and never press someone else's site.
+{
+  const make = (answer, o = {}) => { let t = 0; const log = [], naps = []; const read = politeReader({ gapMs: 300, now: () => t, sleep: async ms => { naps.push(ms); t += ms; }, fetchImpl: async u => { const p = new URL(u).pathname; if (p === '/robots.txt' && !o.robots) return new Response('', { status: 404 }); log.push([p, t]); const [status, after] = answer(p, log.length); return new Response('ok', { status, headers: { 'content-type': 'text/html', ...(after != null ? { 'retry-after': String(after) } : {}) } }); }, ...o }); return { read, log, naps, at: () => t }; };
+  const tryAll = async (m, n, opt) => { const out = []; for (let i = 0; i < n; i++) { try { out.push((await m.read(`https://slow.test/${i}`, opt)).status); } catch (e) { out.push(e.reason); } } return out; };
+  let m = make((_p, n) => (n === 1 ? [429, 7] : [200]), { own: true }); let r = await tryAll(m, 3);
+  ok('429 with Retry-After: waits that long, reads the page, and asks less often from then on', r.join() === '200,200,200' && m.log[1][1] - m.log[0][1] === 7000 && m.log[3][1] - m.log[2][1] === 1000, m.log);
+  m = make((_p, n) => (n < 3 ? [429] : [200]), { own: true }); r = await tryAll(m, 1); ok('429 without one: waits longer each time', r[0] === 200 && m.log[1][1] - m.log[0][1] === 5000 && m.log[2][1] - m.log[1][1] === 10000, m.log);
+  m = make(() => [429, 20], { own: true }); r = await tryAll(m, 50, { until: 90_000 }); ok('endless 429 stops inside the time limit, and says why', m.log.at(-1)[1] <= 90_000 && r.every(x => x === 'slow') && m.log.length <= 9 && /asked us to slow down/.test(await m.read('https://slow.test/x').catch(e => e.message)), [m.at(), m.log]);
+  m = make(() => [429, 3600], { own: true }); await tryAll(m, 5, { until: 300_000 }); ok('a wait longer than we have is not cut short: nothing more is asked', m.log.length === 1 && m.at() < 5000, m.log);
+  m = make(() => [429]); r = await tryAll(m, 5); ok("someone else's site is asked once more after a wait, then left alone: two requests, not three", m.log.length === 2 && m.log[1][1] - m.log[0][1] >= 5000 && r.every(x => x === 'slow'), m.log);
+  m = make(() => [429]); await Promise.all([1, 2, 3, 4].map(i => m.read(`https://slow.test/${i}`).catch(() => 0))); ok('pages already waiting their turn there are dropped too', m.log.length === 2, m.log);
+  m = make(() => [500]); r = await tryAll(m, 5); ok('three real failures still stop, with no waiting and their own reason', r.join() === 'http,http,http,stopped,stopped' && m.log.length === 3 && m.naps.every(x => x === 300), [r, m.naps]);
+  m = make((p, n) => (n === 1 ? [429, 6] : p === '/robots.txt' ? [404] : [200]), { own: true, robots: true }); ok('a robots.txt that says slow down is waited for as well', (await tryAll(m, 1))[0] === 200, m.log);
+  m = make((_p, n) => (n % 4 === 1 ? [429] : [200]), { own: true }); const live = await reread({ visitOwn: m.read, say() {} }, 'sc-domain:slow.test', Array.from({ length: 30 }, (_, i) => `https://slow.test/${i}`), 60_000, m.at); ok('reading pages again ends on time, with the slow site named as the reason', live.size > 0 && live.size < 30 && live.slowed && m.at() <= 75_000, [live.size, live.slowed, m.at()]);
 }
 // 5. The views.
 const adb = new AuditDatabase(dbPathFor(dir, site)), db = adb.db; adb.upsertProperty(site, 'apex');
