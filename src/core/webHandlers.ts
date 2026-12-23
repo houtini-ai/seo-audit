@@ -6,7 +6,7 @@
 import type { WebCallHandlers } from './webServer.js';
 import { listLocalProperties } from './webServer.js';
 import { getDashboardDataAsync } from './dashboardAsync.js';
-import { listFindings } from './findingsQuery.js';
+import { listFindings, sectionIssues } from './findingsQuery.js';
 import { crawlExplorer } from './crawlExplorer.js';
 import { getPortfolioData, getDomainOverview } from './portfolioData.js';
 import { PortfolioStore, resolveLocation, LOCATION_LABEL, LOCATION_ISO } from './PortfolioStore.js';
@@ -144,13 +144,17 @@ export function buildWebCallHandlers(deps: WebHandlerDeps): WebCallHandlers {
     list_findings: async (a) => {
       const want = requireProperty(a);
       const str = (v: unknown): string | undefined => (typeof v === 'string' && v ? v : undefined);
-      return listFindings(dataDir(), want, { severity: str(a.severity), category: str(a.category), checkId: str(a.checkId), offset: Number(a.offset) || 0, limit: Number(a.limit) || 100, sort: str(a.sort), desc: a.desc === true }) as unknown as Record<string, unknown>;
+      return listFindings(dataDir(), want, { severity: str(a.severity), category: str(a.category), checkId: str(a.checkId), section: str(a.section), offset: Number(a.offset) || 0, limit: Number(a.limit) || 100, sort: str(a.sort), desc: a.desc === true }) as unknown as Record<string, unknown>;
     },
+
+    // The same issues, counted inside one section of the site.
+    section_issues: async (a) => sectionIssues(dataDir(), requireProperty(a), typeof a.section === 'string' ? a.section : null) as unknown as Record<string, unknown>,
 
     // The Crawl tab: every group's counts, or a page of one count's rows.
     crawl_explorer: async (a) => crawlExplorer(dataDir(), requireProperty(a), {
       view: typeof a.view === 'string' && a.view ? a.view : undefined, offset: Number(a.offset) || 0, limit: Number(a.limit) || 100,
       ...(typeof a.sort === 'string' && a.sort ? { sort: { column: a.sort, desc: a.desc === true } } : {}),
+      section: typeof a.section === 'string' ? a.section : null,
     }) as unknown as Record<string, unknown>,
 
     // Hide or unhide a property: out of the dropdown and the portfolio; the database is untouched.

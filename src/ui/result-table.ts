@@ -7,6 +7,7 @@
 // time, ticked rows and a CSV of what the filters leave. Research tables and keyword lists use it.
 import { showSort, type SortChange, type SortDir } from './lib/data-grid.js';
 import { esc, fmtNum } from './lib/index.js';
+import { sectionMatcher, type Section } from '../core/segments.js';
 import type { Cell, Column, ResultTable } from '../core/research/types.js';
 
 const PAGE = 100;
@@ -42,6 +43,8 @@ export interface TableOpts {
   bar?: { html: string; wire: (bar: HTMLElement, ticked: () => Cell[][]) => void };
   onOpen?: (value: string) => void;
   facetValue?: string;
+  /** Parts of the user's site: a table of its pages can be narrowed to one. */
+  sections?: Section[];
 }
 
 let uid = 0;
@@ -53,11 +56,16 @@ export function drawTable(root: HTMLElement, t: ResultTable, o: TableOpts): void
   const counts = new Map<string, number>();
   if (facet >= 0) for (const r of t.rows) if (r[facet] != null) counts.set(String(r[facet]), (counts.get(String(r[facet])) ?? 0) + 1);
   const small = t.rows.length <= 12;
+  // Offered where the first address in a row is in one of the sections, and not all in the same one.
+  const pageAt = t.columns.findIndex(c => c.kind === 'url'), partOf = o.sections?.length && pageAt >= 0 ? sectionMatcher(o.sections) : null, parts = new Map<string, number>();
+  if (partOf && !small) for (const r of t.rows) { const s = partOf(String(r[pageAt] ?? '')); if (s) parts.set(s, (parts.get(s) ?? 0) + 1); }
+  const split = parts.size > 1 || (parts.size === 1 && [...parts.values()][0] < t.rows.length);
   // Where the site is shown for none of these, two columns of dashes say nothing: the note under the table does. The CSV keeps them.
   const drawn = t.columns.map((_, i) => i).filter(i => !/^own/.test(t.columns[i].key) || t.rows.some(r => r[i] != null));
   root.innerHTML = `${t.about ? `<p class="hint">${esc(t.about)}</p>` : ''}
     <div class="rt-tools">${small ? '' : `<input class="field-in rt-find" type="search" placeholder="Contains" aria-label="Contains">
       ${counts.size > 1 ? `<select class="field-in" data-f="facet" aria-label="${esc(t.columns[facet].label)}"><option value="">${esc(t.columns[facet].label)}: all</option>${[...counts].sort((a, b) => b[1] - a[1]).map(([v, n]) => `<option value="${esc(v)}"${v === o.facetValue ? ' selected' : ''}>${esc(v)} (${n})</option>`).join('')}</select>` : ''}
+      ${split ? `<select class="field-in" data-f="part" aria-label="Section"><option value="">Section: all</option>${[...parts].sort((a, b) => b[1] - a[1]).map(([v, n]) => `<option value="${esc(v)}">${esc(v)} (${n})</option>`).join('')}</select>` : ''}
       ${vol >= 0 ? `<label class="rt-num">Searches from <input class="field-in" type="number" min="0" data-f="vol"></label>` : ''}
       ${dif >= 0 ? `<label class="rt-num">Difficulty to <input class="field-in" type="number" min="0" max="100" data-f="dif"></label>` : ''}
       ${t.keywords && t.id !== 'asked' && t.id !== 'searches' ? `<label class="rt-tick"><input type="checkbox" data-f="q"> Questions only</label>` : ''}`}
@@ -95,9 +103,9 @@ export function drawTable(root: HTMLElement, t: ResultTable, o: TableOpts): void
   };
   const draw = (): void => {
     const f = (k: string): HTMLInputElement | null => root.querySelector(`[data-f="${k}"]`);
-    const text = (root.querySelector<HTMLInputElement>('.rt-find')?.value ?? '').trim().toLowerCase(), fv = f('facet')?.value, v = f('vol')?.value, d = f('dif')?.value, q = f('q')?.checked;
+    const text = (root.querySelector<HTMLInputElement>('.rt-find')?.value ?? '').trim().toLowerCase(), fv = f('facet')?.value, part = f('part')?.value, v = f('vol')?.value, d = f('dif')?.value, q = f('q')?.checked;
     view = t.rows.filter(r => (!text || r.some((x, i) => typeof x === 'string' && ['keyword', 'text', 'url', 'domain'].includes(t.columns[i].kind) && x.toLowerCase().includes(text))) &&
-      (!fv || String(r[facet]) === fv) && (!v || (r[vol] != null && Number(r[vol]) >= Number(v))) && (!d || (r[dif] != null && Number(r[dif]) <= Number(d))) && (!q || QUESTION.test(String(r[first] ?? ''))));
+      (!fv || String(r[facet]) === fv) && (!part || partOf!(String(r[pageAt] ?? '')) === part) && (!v || (r[vol] != null && Number(r[vol]) >= Number(v))) && (!d || (r[dif] != null && Number(r[dif]) <= Number(d))) && (!q || QUESTION.test(String(r[first] ?? ''))));
     // A row the filters hide is no longer chosen: an action must never touch what can't be seen.
     const seen = new Set(view); for (const r of ticked) if (!seen.has(r)) ticked.delete(r);
     if (sort) { const { c, dir } = sort; view = [...view].sort((x, y) => compare(x[c], y[c], dir)); }
