@@ -51,7 +51,7 @@ export type Field =
 /** A page's title without the site's name after it, and never cut inside a bracket. */
 export const shortTitle = (t: string): string => { const s = t.split(/\s[|·–-]\s/)[0]; return s.split('(').length > s.split(')').length ? t : s; };
 export interface View {
-  id: string; label: string; question: string; group: 'Keywords' | 'Sites' | 'AI answers' | 'Audience' | 'Stories and PR' | 'Links' | 'Site plan' | 'By industry' | 'Your plan';
+  id: string; label: string; question: string; group: 'Keywords' | 'Sites' | 'AI answers' | 'Audience' | 'Stories and PR' | 'Links' | 'Search Console' | 'Site plan' | 'By industry' | 'Your plan';
   fields: Field[];
   /** Free views read what the console already holds. */
   free?: true;

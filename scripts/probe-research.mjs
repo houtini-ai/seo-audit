@@ -63,7 +63,7 @@ const col = (t, k) => t.columns.findIndex(c => c.key === k);
 const kw = { keyword: 'Running  Shoes' }, dom = { domain: 'https://www.Example.com/shop' };
 const INPUTS = { keyword: { ...kw, siteUrl: site, trends: true }, ideas: { ...kw, siteUrl: site }, questions: kw, serp: { ...kw, links: true, siteUrl: site, depth: '20' }, gap: { domain: 'myshoes.test', rivals: ['rival-a.test', 'www.rival-b.test'], limit: '100' }, domain: { ...dom, links: true }, competitors: dom, pages: dom, topics: { siteUrl: site }, features: { siteUrl: site, limit: '100', read: '10' }, next: { siteUrl: site }, facts: { siteUrl: site, pages: '3' }, aipages: { siteUrl: site }, followups: { siteUrl: site, keywords: ['running shoes'], runs: '3' }, aigaps: { siteUrl: site, keywords: ['running shoes'], reads: '3' } };
 const got = {};
-for (const v of VIEWS.filter(v => !['Audience', 'Stories and PR', 'Links', 'Site plan', 'By industry'].includes(v.group))) { // those have their own probe
+for (const v of VIEWS.filter(v => !['Audience', 'Stories and PR', 'Links', 'Search Console', 'Site plan', 'By industry'].includes(v.group))) { // those have their own probe
   const x = got[v.id] = await run(v.id, INPUTS[v.id]);
   ok(`${v.id}: runs, costs no more than quoted, and makes the calls it listed`, x.p?.state === 'done' && x.p.spentUsd <= x.q.usd + 1e-9 && (v.free || x.q.usd === 0 ? x.calls === 0 : x.calls > 0), { usd: x.q?.usd, p: x.p });
   ok(`${v.id}: every row fits its columns`, x.r?.payload.tables.every(t => t.rows.every(r => r.length === t.columns.length)) && x.r.payload.facts.length > 0, x.r?.payload.tables.map(t => [t.id, t.columns.length, t.rows[0]?.length]));

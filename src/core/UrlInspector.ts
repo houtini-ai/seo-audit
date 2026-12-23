@@ -3,6 +3,7 @@
  *  SPDX-License-Identifier: LicenseRef-Houtini-SUL-1.0
  */
 
+import type Database from 'better-sqlite3';
 import { PAGE_ROWS, pageTotalsRange } from './gscPageTotals.js';
 import { AuditDatabase } from './AuditDatabase.js';
 import { GscClient } from './GscClient.js';
@@ -38,6 +39,21 @@ function isAuthError(err: unknown): boolean {
 /** Permission errors only stop the run when nothing has been inspected and this many URLs in a row
  *  were refused: a few URLs outside the property must not end a run that would otherwise work. */
 const INSPECT_MAX_LEADING_AUTH_ERRORS = 10;
+
+export interface Look { verdict: string | null; state: string | null; canonical: string | null }
+/** What to remember between two looks at a page. A first look, or an answer Google left empty, changes nothing. */
+export function changesBetween(was: Look | null, now: Look, key: (u: string) => string): { kind: 'Dropped' | 'Indexed' | 'Now redirects' | 'Address replaced'; was: string | null; now: string | null }[] {
+  if (!was?.verdict || !now.verdict) return [];
+  const out: ReturnType<typeof changesBetween> = [], a = was.verdict === 'PASS', b = now.verdict === 'PASS';
+  if (a !== b) out.push({ kind: b ? 'Indexed' : /redirect/i.test(now.state ?? '') ? 'Now redirects' : 'Dropped', was: was.state, now: now.state });
+  if (was.canonical && now.canonical && key(was.canonical) !== key(now.canonical)) out.push({ kind: 'Address replaced', was: was.canonical, now: now.canonical });
+  return out;
+}
+function logChange(db: Database.Database, key: string, url: string, now: Look, keyOf: (u: string) => string): void {
+  const was = db.prepare('SELECT verdict, coverage_state state, google_canonical canonical FROM url_inspection WHERE url_key = ?').get(key) as Look | undefined;
+  const put = db.prepare('INSERT INTO inspection_change (url_key, url, kind, was, now) VALUES (?,?,?,?,?)');
+  for (const c of changesBetween(was ?? null, now, keyOf)) put.run(key, url, c.kind, c.was, c.now);
+}
 
 const sleep = (ms: number): Promise<void> => new Promise(r => setTimeout(r, ms));
 
@@ -101,8 +117,10 @@ export class UrlInspector {
         try {
           const r = await this.gsc.inspectUrl(siteUrl, url);
           const idx = r.indexStatusResult ?? {};
+          const key = urlKey(url, { hostForm });
+          logChange(db.db, key, url, { verdict: idx.verdict ?? null, state: idx.coverageState ?? null, canonical: idx.googleCanonical ?? null }, u => urlKey(u, { hostForm }));
           upsert.run({
-            url_key: urlKey(url, { hostForm }),
+            url_key: key,
             url,
             verdict: idx.verdict ?? null,
             coverage_state: idx.coverageState ?? null,
