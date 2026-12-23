@@ -1291,3 +1291,15 @@ textarea.field-in { resize: vertical; line-height: 1.5; }
 .r-mark { display: inline-block; min-width: 62px; padding: 1px 6px; border: 1px solid var(--border-standard); border-radius: var(--radius-sm); font-size: 13px; text-align: center; color: var(--text-muted); }
 .r-m-high, .r-m-med, .r-m-info { color: var(--text-primary); font-weight: 600; }
 .r-m-info { border-color: var(--accent); color: var(--accent); }
+/* The keys table, and where to add a key. */
+.set-state.bad { background: var(--intent-danger-bg); color: var(--intent-danger); }
+#setKeys td { vertical-align: top; } #setKeys td .muted { margin-top: 4px; } #setKeys td:nth-child(2), #setKeys td:nth-child(3) { min-width: 220px; } #setKeys td:nth-child(5) { white-space: nowrap; }
+.key-do { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; white-space: nowrap; }
+#setWhere h3 { font-size: 15px; margin: 20px 0 8px; } #setWhere p { max-width: 75ch; margin: 8px 0; }
+.key-pick { display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.key-code, .key-path { display: flex; align-items: flex-start; gap: 10px; flex-wrap: wrap; margin: 10px 0 6px; }
+.key-code pre { margin: 0; padding: 10px 12px; border: 1px solid var(--border-standard); border-radius: var(--radius-sm); background: var(--bg-surface-hover); font: 14px/1.5 var(--font-mono); white-space: pre-wrap; overflow-wrap: anywhere; min-width: 0; }
+#setWhere code { font: 14px var(--font-mono); overflow-wrap: anywhere; }
+.key-way { border-top: 1px solid var(--border-standard); } .key-way summary { padding: 10px 0; font-weight: 600; cursor: pointer; } .key-way > div { padding-bottom: 12px; }
+.key-file + .key-file { margin-top: 14px; }
+#setWhere { scroll-margin-top: 80px; } #setWhere a { color: var(--text-primary); text-decoration-color: var(--text-faint); text-underline-offset: 3px; }

@@ -86,7 +86,7 @@ export function startAlerts(dataDir: () => string): () => void {
     try {
       const store = s = new ResearchStore(dataDir());
       for (let r = claimAlert(store); r; r = claimAlert(store)) await runAlert(store, r, {
-        dataDir: dataDir(), store, maxSerpAgeDays: 0, say: () => {}, score: localScorer, embed, reader: null, google: null, speed: () => Promise.reject(new Error('not used')), visit: politeReader(), visitOwn: politeReader(), fetchOwn: () => Promise.reject(new Error('not used')), botList: () => Promise.reject(new Error('not used')), sources: sourcesFor(dataDir()),
+        dataDir: dataDir(), store, maxSerpAgeDays: 0, say: () => {}, score: localScorer, embed, reader: null, google: null, merchant: null, speed: () => Promise.reject(new Error('not used')), visit: politeReader(), visitOwn: politeReader(), fetchOwn: () => Promise.reject(new Error('not used')), botList: () => Promise.reject(new Error('not used')), sources: sourcesFor(dataDir()),
         readPage: () => Promise.reject(new Error('not used')), paid: () => Promise.reject(new Error('Alerts never make paid lookups.')),
       });
     } catch (e) { console.error(`[alerts] ${e instanceof Error ? e.message : String(e)}`); } finally { s?.close(); busy = false; }
