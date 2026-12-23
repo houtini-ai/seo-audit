@@ -19,7 +19,7 @@ import { politeReader } from '../politeReader.js';
 import { sourcesFor } from '../sources/SourceClient.js';
 import { suggestPaid, suggestPrice } from './audience.js';
 import { corePhrases, suggestFree, varied } from './audienceTerms.js';
-import { addContacts, deleteOutreach, editOutreach, outreachList, outreachLists, type ContactEdit } from './outreach.js';
+import { addContacts, deleteOutreach, editOutreach, outreachList, outreachLists, type ContactEdit, withoutNever } from './outreach.js';
 import { optionalSecret } from '../secrets.js';
 import { decidePaid, readBudget, withLedger, type Budget } from '../paidGate.js';
 import { DEFAULT_LOCATION_CODE, LOCATION_LABEL, PortfolioStore } from '../PortfolioStore.js';
@@ -30,7 +30,8 @@ import { postIndexNow, readKeyFile, sendIndexNow, speedKey, speedTest } from './
 import { dropUpload, uploadPath } from '../uploads.js';
 import { targetForProperty } from '../portfolioTarget.js';
 import { getSiteProfile } from '../siteProfile.js';
-import { listLocalProperties, type WebCallHandlers } from '../webServer.js';
+import { listLocalProperties } from '../properties.js';
+import type { WebCallHandlers } from '../webServer.js';
 import { addKeywords, editList, groupBy, groupByWords, listKeywords, listView, saveGroups, withSite, type ListEdit } from './lists.js';
 import { everywhere, likeness, topIds, type SerpPage } from './serp.js';
 import { ResearchStore, type KeywordMetrics } from './store.js';
@@ -233,7 +234,7 @@ export function researchHandlers(deps: ResearchDeps): WebCallHandlers {
       return reply({ runId });
     },
     research_progress: async (a) => { const r = runs.get(String(a.runId ?? '')); if (!r) throw new Error('That run is no longer known. If it finished, it is under Recent research.'); return reply({ ...r }); },
-    research_result: async (a) => { const r = db().result(id(a.id)); if (!r) throw new Error('That result no longer exists.'); const s = site((r.input as Ask).siteUrl); return reply({ ...r, siteSections: (s && withSite(dataDir(), s, adb => siteSections(adb.db).sections)) || [] }); },
+    research_result: async (a) => { const r = db().result(id(a.id)); if (!r) throw new Error('That result no longer exists.'); const s = site((r.input as Ask).siteUrl); return reply({ ...r, payload: withoutNever(db(), r.payload), siteSections: (s && withSite(dataDir(), s, adb => siteSections(adb.db).sections)) || [] }); },
     research_delete: async (a) => reply({ deleted: db().deleteResult(id(a.id)) }),
 
     // ── Lists ──

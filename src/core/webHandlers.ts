@@ -4,7 +4,7 @@
  */
 
 import type { WebCallHandlers } from './webServer.js';
-import { listLocalProperties } from './webServer.js';
+import { listLocalProperties } from './properties.js';
 import { getDashboardDataAsync } from './dashboardAsync.js';
 import { listFindings, sectionIssues } from './findingsQuery.js';
 import { crawlExplorer } from './crawlExplorer.js';

@@ -15,6 +15,7 @@ Each release is tagged `vX.Y.Z` on the release commit (tagging lapsed between 0.
 - Merchant Center is now read only in the code itself: anything but a read or a report search is refused before it is sent. Registering your project, which Google requires once, is a separate button.
 
 ### Added
+- **Excel for everything.** Every table has an Excel download beside its CSV: the rows you filtered, or all of them. Research results, keyword lists, outreach lists and All domains each download whole, a tab for each table. A site's own workbook now holds everything stored for it, from content to-dos and AI answer gaps to crawl history. The first tab says where each one came from, and whether it was measured, estimated or sampled. Free.
 - **Your keys, and whether they work.** Settings lists every key, with a free check for each, the credit or units left where the service says, and a link to get the ones you don't have. It also shows where a key goes on your computer and the line to paste. No key is ever shown or sent to the page.
 - **A key file of its own for Merchant Center**, if you want one (`MERCHANT_CREDENTIALS_FILE`). Without it, the Search Console one is used as before.
 - **After the click.** In Research: what visitors from Google and AI assistants do on your site, page by page beside your Search Console clicks, from your own Google Analytics. Free, and it only reads.
@@ -61,6 +62,9 @@ Each release is tagged `vX.Y.Z` on the release commit (tagging lapsed between 0.
 - **Compare audiences.** Two saved topics side by side: what they share, and what only one has. Free.
 - **Suggested searches.** The Audience form can fill itself from your own Search Console, then from paid keyword data if you want more.
 - **Outreach lists.** Save sites, podcasts, channels and communities with the reason, their contact page, a status and your note. Nothing is ever sent.
+
+### Changed
+- The Link prospects tab of a site's workbook no longer has contact email addresses. They are in outreach lists, which have their own download.
 
 ## [1.3.0] — 2026-12-22
 

@@ -11,7 +11,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { isSet, keyDef, type KeyId } from './keys.js';
 import { placeholderReason } from './secrets.js';
-import { listLocalProperties } from './webServer.js';
+import { listLocalProperties } from './properties.js';
 import { jobRunnerModeFromEnv } from './JobManager.js';
 
 export interface SourceStatus { ok: boolean; detail: string; fix?: string }
