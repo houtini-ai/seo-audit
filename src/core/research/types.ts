@@ -48,6 +48,8 @@ export interface Payload {
   notify?: { waiting: number; left: number; press: number };
   /** The user's own notes, which the page can add to and remove. */
   chartNotes?: { id: number; date: string; text: string }[];
+  /** The site's sections: `text` is the user's own, `from` what is used now. The page can change them. */
+  sections?: { text: string; from: string };
   /** Text to paste somewhere, whole and in order. */
   copy?: { label: string; about: string; text: string };
   notes: string[];

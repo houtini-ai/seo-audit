@@ -13,6 +13,7 @@ import { crawlViewPrompt } from '../core/prompts.js';
 import { esc, fmtNum } from './lib/index.js';
 import { toast } from './lib/host-io.js';
 import { askButton, promptTarget } from './askClaude.js';
+import { rememberedSection, rememberSection, sectionPicker } from './sectionPicker.js';
 
 export interface CrawlCtx {
   siteUrl: string;
@@ -46,9 +47,11 @@ export async function setupCrawl(ctx: CrawlCtx): Promise<void> {
   // Hidden while the counts load, so the page doesn't swap its cards under the reader.
   const showStatic = (on: boolean): void => document.querySelectorAll('[data-cx="static"]').forEach(el => el.classList.toggle('cx-off', !on));
   showStatic(false);
-  let o: ExplorerOverview;
-  try { o = (await ctx.call('crawl_explorer', { siteUrl: ctx.siteUrl })).structuredContent as ExplorerOverview; } catch { showStatic(true); ctx.resizeCharts(); return; } // no counts: the static cards instead
+  let o: ExplorerOverview, section = rememberedSection(ctx.siteUrl);
+  const counts = async (): Promise<ExplorerOverview> => (await ctx.call('crawl_explorer', { siteUrl: ctx.siteUrl, ...(section ? { section } : {}) })).structuredContent as ExplorerOverview;
+  try { try { o = await counts(); } catch (e) { if (!section) throw e; section = ''; o = await counts(); } } catch { showStatic(true); ctx.resizeCharts(); return; } // no counts: the static cards instead
   if (my !== token) return;
+  if (!o.pages && section) { section = ''; o = await counts(); }
   if (!o.pages) { showStatic(true); return; }
   root.hidden = false;
 
@@ -68,11 +71,17 @@ export async function setupCrawl(ctx: CrawlCtx): Promise<void> {
   let step = false; // the next address change comes from a click: the Back button undoes it
 
   const drawRail = (active: string): void => {
-    rail.innerHTML = `<button type="button" class="cx-item${active === OVERVIEW ? ' active' : ''}" data-group="${OVERVIEW}"${active === OVERVIEW ? ' aria-current="true"' : ''}>Overview</button>` + o.groups.map(g => {
+    rail.innerHTML = `${sectionPicker(o.sections, ctx.siteUrl, section)}<button type="button" class="cx-item${active === OVERVIEW ? ' active' : ''}" data-group="${OVERVIEW}"${active === OVERVIEW ? ' aria-current="true"' : ''}>Overview</button>` + o.groups.map(g => {
       const n = problems(g);
       return `<button type="button" class="cx-item${active === g.id ? ' active' : ''}" data-group="${g.id}"${active === g.id ? ' aria-current="true"' : ''}>${esc(g.label)}` +
         (n ? `<span class="cx-n" title="${n} ${n === 1 ? 'thing' : 'things'} to fix">${n}</span>` : '') + `</button>`;
     }).join('');
+    const pick = rail.querySelector('select');
+    if (pick) pick.onchange = async (): Promise<void> => {
+      const was = section, mine = ++token; section = pick.value; pick.disabled = true;
+      try { const next = await counts(); if (mine !== token) return; o = next; rememberSection(ctx.siteUrl, section); fromAddress?.(); rail.querySelector('select')?.focus(); }
+      catch (e) { section = was; pick.value = was; pick.disabled = false; toast(`Couldn't narrow the crawl: ${e instanceof Error ? e.message : String(e)}`, 'warn'); }
+    };
     rail.querySelectorAll<HTMLButtonElement>('[data-group]').forEach(b => { b.onclick = (): void => { step = true; open(b.dataset.group!); rail.querySelector<HTMLElement>(`[data-group="${b.dataset.group!}"]`)?.focus(); }; });
   };
 
@@ -94,7 +103,7 @@ export async function setupCrawl(ctx: CrawlCtx): Promise<void> {
       const fix = o.groups.flatMap(x => x.views.filter(v => v.tone === 'issue' && v.count).map(v => ({ g: x, v }))).sort((a, b) => b.v.count! - a.v.count!);
       const check = o.groups.flatMap(x => x.views.filter(v => v.tone === 'warn' && v.count).map(v => ({ g: x, v }))).sort((a, b) => b.v.count! - a.v.count!);
       const list = (l: typeof fix): string => `<div class="cx-bars">${l.map(({ g: x, v }) => barRow(v, l[0].v.count!, `${x.label}: ${v.label}`)).join('')}</div>`;
-      main.innerHTML = `<h2>What the crawl says to fix</h2><div class="hint">Counted on ${fmtNum(o.pages)} URLs crawled ${esc((o.crawledAt ?? '').slice(0, 10))}. Click one for the list. Issues &amp; fixes ranks these by the traffic at stake.</div>` +
+      main.innerHTML = `<h2>What the crawl says to fix</h2><div class="hint">Counted on ${fmtNum(o.pages)} URLs${section ? ` in ${esc(section)},` : ''} crawled ${esc((o.crawledAt ?? '').slice(0, 10))}. Click one for the list. Issues &amp; fixes ranks these by the traffic at stake.</div>` +
         (fix.length ? list(fix) : '<p class="muted">Nothing on the must-fix list.</p>') +
         (check.length ? `<h3>Worth a look${check.length > 8 ? ` <span class="muted">- the 8 largest of ${check.length}</span>` : ''}</h3>${list(check.slice(0, 8))}` : '');
       wireBars();
@@ -117,7 +126,7 @@ export async function setupCrawl(ctx: CrawlCtx): Promise<void> {
     const el = document.getElementById('cxRows')!;
     const mine = ++token;
     let sort: { column: number; dir: SortDir; key: string } | null = null;
-    const read = async (offset: number, limit: number): Promise<ExplorerRows> => (await ctx.call('crawl_explorer', { siteUrl: ctx.siteUrl, view: v.id, offset, limit, ...(sort ? { sort: sort.key, desc: sort.dir === 'descending' } : {}) })).structuredContent as ExplorerRows;
+    const read = async (offset: number, limit: number): Promise<ExplorerRows> => (await ctx.call('crawl_explorer', { siteUrl: ctx.siteUrl, view: v.id, offset, limit, ...(section ? { section } : {}), ...(sort ? { sort: sort.key, desc: sort.dir === 'descending' } : {}) })).structuredContent as ExplorerRows;
     el.innerHTML = '<p class="muted">Loading...</p>';
     let r: ExplorerRows;
     try { r = await read(0, PAGE); } catch (e) { if (mine === token) el.innerHTML = `<p class="muted">Couldn't load the list: ${esc(e instanceof Error ? e.message : String(e))}</p>`; return; }
@@ -173,7 +182,7 @@ export async function setupCrawl(ctx: CrawlCtx): Promise<void> {
       try {
         const all: ExplorerRows['rows'] = [];
         while (all.length < r.total) { const p = await read(all.length, CSV_PAGE); if (!p.rows.length) break; all.push(...p.rows); }
-        await ctx.downloadCsv(`${site}-${v.id.replace('.', '-')}.csv`, [r.columns.map(c => c.label), ...all]);
+        await ctx.downloadCsv(`${site}-${section ? `${section.toLowerCase().replace(/[^a-z0-9]+/g, '-')}-` : ''}${v.id.replace('.', '-')}.csv`, [r.columns.map(c => c.label), ...all]);
       } catch (e) { toast(`No CSV: ${e instanceof Error ? e.message : String(e)}`, 'warn'); }
       finally { csv.disabled = false; csv.textContent = 'Download CSV'; }
     };

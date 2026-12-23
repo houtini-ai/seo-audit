@@ -21,6 +21,8 @@ export interface IssuesCtx {
   siteUrl: string;
   /** False with no server to ask (an exported report): the payload's examples are shown instead. */
   live: boolean;
+  /** Only findings in this section of the site. */
+  section?: string;
   call: (name: string, args: Record<string, unknown>) => Promise<any>;
   downloadCsv: (filename: string, rows: unknown[][]) => Promise<void>;
   /** The findings table, with rows that open to the evidence and fix. */
@@ -86,7 +88,7 @@ export function renderJobs(el: HTMLElement, fc: Findings, ctx: IssuesCtx): (chec
       const b = foot.querySelector('button'); if (b) b.onclick = (): void => { b.disabled = true; void load(); };
     };
     const read = async (offset: number, limit: number): Promise<{ total: number; rows: FindingRow[] }> => {
-      const res = await ctx.call('list_findings', { siteUrl: ctx.siteUrl, checkId: id, offset, limit, ...(sort ? { sort: sort.key, desc: sort.dir === 'descending' } : {}) });
+      const res = await ctx.call('list_findings', { siteUrl: ctx.siteUrl, checkId: id, ...(ctx.section ? { section: ctx.section } : {}), offset, limit, ...(sort ? { sort: sort.key, desc: sort.dir === 'descending' } : {}) });
       return res?.structuredContent ?? res;
     };
     const load = async (again = false): Promise<void> => {
