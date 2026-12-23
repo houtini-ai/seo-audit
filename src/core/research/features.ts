@@ -144,6 +144,7 @@ export const features: View = {
         'Your page is the one Google showed most for the keyword in Search Console over 90 days, or else the one DataForSEO saw ranking.'.replace('90', String(OWN_DAYS)),
         toRead.length > 0 && 'Google alters the AI Overview when a machine reads it. Seeing you there proves you are in it, and not seeing you proves nothing.',
         'What a page is missing is a check of its code and words. It says nothing about how good the answer is.',
+        home?.crawled && 'Your pages are as they were at the last crawl. Something you have added since will still show as missing.',
         !home?.crawled && 'The site has not been crawled, so what your pages are missing is unknown.',
         !brands.length && 'Add your brand names in the site profile, so your own videos and shop listings can be recognised.',
         !type && 'Choose the kind of site in the site profile, so features that only suit other kinds are marked.',

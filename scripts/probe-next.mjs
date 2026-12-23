@@ -209,12 +209,15 @@ const store = new ResearchStore(dir), gap = o => ({ kind: 'ai', query: 'trail ru
   ok('Gemini: a used-up limit, a refused key and a cut-off answer are said plainly', /limit/.test(await err(geminiReader('K', reply(429, {}))('p', {}))) && /GEMINI_API_KEY/.test(await err(geminiReader('K', reply(403, {}))('p', {}))) && /could not be read/.test(await err(geminiReader('K', reply(200, { candidates: [{ content: { parts: [{ text: '{"a":' }] } }] }))('p', {}))));
 
   // The screen.
-  const ctx = { dataDir: dir, store, score, say() {}, reader: read([f()]), readPage: async u => { if (!/acme/.test(u)) throw new Error('404'); return { title: 'Acme Trail 3', content: maker.text }; } }, ask = pages => ({ siteUrl: site, locationCode: 2840, country: 'US', pages });
+  let today = 'The Acme Trail 3 costs $149 from the maker. I wore mine for 300 miles.';
+  const ctx = { dataDir: dir, store, score, say() {}, visitOwn: async u => ({ url: u, status: 200, type: 'text/html', text: `<html><body><main><h2>Cost</h2><p>${today}</p></main></body></html>` }), reader: read([f()]), readPage: async u => { if (!/acme/.test(u)) throw new Error('404'); return { title: 'Acme Trail 3', content: maker.text }; } }, ask = pages => ({ siteUrl: site, locationCode: 2840, country: 'US', pages });
   const list = await facts.run(ask('0'), { ...ctx, reader: null, readPage: () => { throw new Error('no fetch'); } });
   ok('listing needs no key and fetches nothing', list.facts[1].value === 1 && list.tables[0].id === 'pages');
   ok('checking without a key says what to do', /GEMINI_API_KEY/.test(await err(facts.run(ask('3'), { ...ctx, reader: null }))));
   const done = await facts.run(ask('3'), ctx);
   ok('checking shows both quotes and the source, and the correction joins the queue', done.tables[0].rows[0][0] === 'Out of date' && done.tables[0].rows[0][4] === 'https://acme.test/trail-3' && done.tables.every(t => t.rows.every(r => r.length === t.columns.length)) && (await buildQueue(dir, site, store, { score })).rows.some(r => /Correct a fact on "Acme|Correct a fact on "Trail/.test(r.what)), done.tables[0].rows);
+  const shut = await facts.run(ask('3'), { ...ctx, reader: read([f()]), visitOwn: () => Promise.reject(new Error('no')) }); ok('a page that cannot be read again is never called wrong on old words', shut.tables[0].rows[0][0] === 'May be wrong' && shut.facts[3].value === 0 && /could not be read again/.test(shut.tables[0].rows[0][6]) && (await buildQueue(dir, site, store, { score })).rows.some(r => /Correct a fact/.test(r.what)), shut.tables[0].rows);
+  today = 'The Acme Trail 3 costs $169 from the maker.'; const put = await facts.run(ask('3'), { ...ctx, reader: read([f()]) }); ok('a sentence already corrected since the crawl is left out, and said', put.tables[0].rows.length === 0 && put.notes.some(n => /^1 fact was left out: your page has changed/.test(n)), [put.tables[0].rows, put.notes]);
 }
 store.close();
 console.log(`\n${pass} passed, ${fail} failed`);

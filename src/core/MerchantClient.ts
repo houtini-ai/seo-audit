@@ -19,6 +19,7 @@ export interface MerchantAccount { id: string; name: string; site: string | null
 export interface FeedIssue { code: string; what: string; detail: string | null; help: string | null; attribute: string | null; severity: 'DISAPPROVED' | 'DEMOTED' | 'NOT_IMPACTED'; where: string; mine: boolean }
 export interface FeedProduct {
   offerId: string; title: string; link: string | null; canonical: string | null; label: string;
+  /** Where Google says it can show, or would. */ countries: string[];
   price: number | null; sale: number | null; currency: string | null; stock: string | null;
   gtins: string[]; group: string | null; approved: boolean; issues: FeedIssue[];
 }
@@ -26,12 +27,12 @@ const money = (p: any): number | null => (p?.amountMicros != null && Number.isFi
 export const day = (d: any): string | null => (d?.year ? `${d.year}-${String(d.month ?? 1).padStart(2, '0')}-${String(d.day ?? 1).padStart(2, '0')}` : null);
 
 export function feedProduct(p: any): FeedProduct {
-  const a = p?.productAttributes ?? {}, s = p?.productStatus ?? {};
+  const a = p?.productAttributes ?? {}, s = p?.productStatus ?? {}, where = (k: string): string[] => [...new Set((s.destinationStatuses ?? []).flatMap((d: any) => d[k] ?? []) as string[])], shown = where('approvedCountries');
   return {
-    offerId: String(p?.offerId ?? ''), title: a.title ?? '', link: a.link ?? null, canonical: a.canonicalLink ?? null, label: p?.feedLabel ?? '',
+    offerId: String(p?.offerId ?? ''), title: a.title ?? '', link: a.link ?? null, canonical: a.canonicalLink ?? null, label: p?.feedLabel ?? '', countries: shown.length ? shown : [...new Set([...where('pendingCountries'), ...where('disapprovedCountries')])],
     price: money(a.price), sale: money(a.salePrice), currency: a.price?.currencyCode ?? null, stock: a.availability && a.availability !== 'AVAILABILITY_UNSPECIFIED' ? a.availability : null,
     gtins: (a.gtins ?? []).map(String), group: a.itemGroupId ?? null,
-    approved: (s.destinationStatuses ?? []).some((d: any) => (d.approvedCountries ?? []).length > 0),
+    approved: shown.length > 0,
     issues: (s.itemLevelIssues ?? []).map((i: any): FeedIssue => ({ code: i.code ?? '', what: i.description ?? i.code ?? '', detail: i.detail ?? null, help: i.documentation ?? null, attribute: i.attribute ?? null, severity: i.severity === 'DISAPPROVED' || i.severity === 'DEMOTED' ? i.severity : 'NOT_IMPACTED', where: i.reportingContext ?? '', mine: !/pending/i.test(i.resolution ?? '') })),
   };
 }
@@ -85,6 +86,9 @@ export async function registerProject(google: Google, account: string, email: st
   if (!/^\d+$/.test(account)) throw new Error('Nothing chosen.');
   await google.call(`${BASE}/accounts/v1/accounts/${account}/developerRegistration:registerGcp`, { scope: SCOPE, method: 'POST', body: { developerEmail: email } });
 }
+
+/** Google answered no, rather than failing to answer. */
+export const refusedBy = (e: unknown): boolean => e instanceof GoogleError && e.status != null && e.status >= 400 && e.status < 500 && e.status !== 429;
 
 export type Step = 'key' | 'api' | 'person' | 'register' | 'reports';
 /** Which step of the setup a refusal means. Null: something else went wrong. */
