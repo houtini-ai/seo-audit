@@ -42,10 +42,14 @@ export interface Payload {
   sources?: AudienceSource[];
   /** Google needs this project registered before it answers: the page asks for the contact address. */
   register?: { account: string };
+  /** Job pages Google can be told about: the page offers to send them, some at a time. */
+  notify?: { waiting: number; left: number; press: number };
+  /** Text to paste somewhere, whole and in order. */
+  copy?: { label: string; about: string; text: string };
   notes: string[];
 }
 /** Calls that can spend money, or tell someone outside something: refused unless the browser proves the request came from this dashboard's own page. */
-export const PAID_CALLS: ReadonlySet<string> = new Set(['research_run', 'alert_save', 'alert_test', 'merchant_register']);
+export const PAID_CALLS: ReadonlySet<string> = new Set(['research_run', 'alert_save', 'alert_test', 'merchant_register', 'jobs_notify']);
 export const DASH_NOTE = 'A dash means not measured, never zero.';
 export const AUTHORITY_NOTE = "Site rank is DataForSEO's 0-100 measure of a site's backlinks. It is not a Google score.";
 

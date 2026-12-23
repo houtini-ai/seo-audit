@@ -4,6 +4,8 @@
  */
 
 import { googleFromEnv, type Google } from '../googleApi.js';
+import { probeUrls } from '../probeUrls.js';
+import { notifyGoogle } from './jobs.js';
 import { Merchant, stepFor } from '../MerchantClient.js';
 import { randomBytes } from 'node:crypto';
 import type { DataForSeoClient } from '../DataForSeoClient.js';
@@ -43,7 +45,7 @@ export const SERP_DAYS = 20;
 interface Quote { usd: number; lines: PlanLine[]; note: string; expires: number; work: (ctx: RunCtx) => Promise<{ resultId?: number; listId?: number; lines?: string[]; note?: string }>; fresh: boolean; after?: (id: number, spent: number) => void }
 interface Run { state: 'running' | 'done' | 'failed'; step: string; startedAt: string; spentUsd: number; resultId?: number; listId?: number; lines?: string[]; note?: string; error?: string }
 
-export interface ResearchDeps { dataDir: () => string; dfs?: () => DataForSeoClient | null; /** Stand-ins for tests. */ google?: () => Google | null; reader?: () => Reader | null; score?: RunCtx['score']; embed?: RunCtx['embed']; readPage?: RunCtx['readPage']; visit?: RunCtx['visit']; sources?: () => RunCtx['sources']; post?: typeof send }
+export interface ResearchDeps { dataDir: () => string; dfs?: () => DataForSeoClient | null; /** Stand-ins for tests. */ google?: () => Google | null; reader?: () => Reader | null; score?: RunCtx['score']; embed?: RunCtx['embed']; readPage?: RunCtx['readPage']; visit?: RunCtx['visit']; sources?: () => RunCtx['sources']; post?: typeof send; probe?: typeof probeUrls }
 
 export function researchHandlers(deps: ResearchDeps): WebCallHandlers {
   const { dataDir } = deps;
@@ -179,6 +181,16 @@ export function researchHandlers(deps: ResearchDeps): WebCallHandlers {
       if (!/^\d+$/.test(account)) throw new Error('Nothing chosen.');
       try { await new Merchant(g).register(account, email); } catch (e) { throw new Error(stepFor(e) === 'person' ? 'Google refused: the service account needs the Admin role in this Merchant Center for this one step.' : `Google refused: ${e instanceof Error ? e.message : String(e)}`); }
       return reply({ registered: true });
+    },
+
+    /** Tells Google about new and removed job pages: only from a saved result, only when the user has ticked and pressed. */
+    jobs_notify: async (a) => {
+      if (a.confirm !== true) throw new Error('Tick the box to say these are your job pages.');
+      const g = deps.google ? deps.google() : googleFromEnv(), r = db().result(id(a.resultId));
+      if (!g) throw new Error('No Google service account is connected.');
+      if (!r || r.view !== 'jobs') throw new Error('That result is gone. Build it again.');
+      const s = site(r.input.siteUrl)!, host = new URL(s.replace(/^sc-domain:/, 'https://')).hostname;
+      return reply(await notifyGoogle({ store: db(), payload: r.payload, google: g, probe: urls => (deps.probe ?? probeUrls)(urls.map(url => ({ url })), host, { followRedirects: false, budgetMs: 90000, concurrency: 2 }) }));
     },
 
     /** Runs a quote once. The page's own press of the button is the yes. */
