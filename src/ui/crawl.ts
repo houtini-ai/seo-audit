@@ -12,6 +12,7 @@ import type { ExplorerOverview, ExplorerRows } from '../core/crawlExplorer.js';
 import { crawlViewPrompt } from '../core/prompts.js';
 import { esc, fmtNum } from './lib/index.js';
 import { toast } from './lib/host-io.js';
+import { canExcel, excelTable } from './lib/excel.js';
 import { askButton, promptTarget } from './askClaude.js';
 import { rememberedSection, rememberSection, sectionPicker } from './sectionPicker.js';
 
@@ -142,7 +143,7 @@ export async function setupCrawl(ctx: CrawlCtx): Promise<void> {
     const site = promptTarget(ctx.siteUrl);
     // The first column of a page table is its URL; examples in the prompt come from the top of the list.
     const examples = r.rows.slice(0, 5).map(x => String(x[0]));
-    el.innerHTML = `<div class="cx-head"><h3 role="status">${esc(v.label)} <span class="muted">${fmtNum(r.total)}</span></h3><span class="cx-tools"><button type="button" class="link-btn" data-csv>Download CSV</button>` +
+    el.innerHTML = `<div class="cx-head"><h3 role="status">${esc(v.label)} <span class="muted">${fmtNum(r.total)}</span></h3><span class="cx-tools">${canExcel() ? '<button type="button" class="link-btn" data-xl>Download Excel</button>' : ''}<button type="button" class="link-btn" data-csv>Download CSV</button>` +
       (v.tone === 'info' ? '' : askButton(crawlViewPrompt(site, g.label, v.label, r.total, examples), 'Ask Claude to fix these')) + `</span></div>` +
       `<div class="findings-table cx-table"><table class="grid-virtual"><thead><tr>${r.columns.map(c => `<th${c.kind === 'num' ? ' class="num"' : ''}>${esc(c.label)}</th>`).join('')}</tr></thead><tbody>${body(r.rows)}</tbody></table></div><p class="muted fi-count"></p>`;
     let shown = r.rows.length;
@@ -177,11 +178,16 @@ export async function setupCrawl(ctx: CrawlCtx): Promise<void> {
     };
     more();
     const csv = el.querySelector<HTMLButtonElement>('[data-csv]')!;
+    const readAll = async (): Promise<ExplorerRows['rows']> => {
+      const all: ExplorerRows['rows'] = [];
+      while (all.length < r.total) { const p = await read(all.length, CSV_PAGE); if (!p.rows.length) break; all.push(...p.rows); }
+      return all;
+    };
+    el.querySelector<HTMLButtonElement>('[data-xl]')?.addEventListener('click', e => void excelTable(e.currentTarget as HTMLButtonElement, async () => ({ title: `${site}: ${v.label}`, source: 'Your crawl', basis: 'Measured', tables: [{ name: v.label, about: `${g.label}: ${v.label}.${section ? ` Only the "${section}" section.` : ''}`, columns: r.columns, rows: await readAll() }] })));
     csv.onclick = async (): Promise<void> => {
       csv.disabled = true; csv.textContent = 'Preparing...';
       try {
-        const all: ExplorerRows['rows'] = [];
-        while (all.length < r.total) { const p = await read(all.length, CSV_PAGE); if (!p.rows.length) break; all.push(...p.rows); }
+        const all = await readAll();
         await ctx.downloadCsv(`${site}-${section ? `${section.toLowerCase().replace(/[^a-z0-9]+/g, '-')}-` : ''}${v.id.replace('.', '-')}.csv`, [r.columns.map(c => c.label), ...all]);
       } catch (e) { toast(`No CSV: ${e instanceof Error ? e.message : String(e)}`, 'warn'); }
       finally { csv.disabled = false; csv.textContent = 'Download CSV'; }

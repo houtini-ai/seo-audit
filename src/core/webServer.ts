@@ -5,19 +5,18 @@
 
 import type { A4Report } from './reportA4.js';
 import { saveUpload } from './uploads.js';
+import { postedWorkbook, storedWorkbook, writeResearchWorkbook } from './research/workbooks.js';
 import { writeDataExportAsync } from './dataExport.js';
 import { WINDOW_DAYS } from './dashboardData.js';
 import http from 'node:http';
 import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
-import { createReadStream, readdirSync, existsSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { createReadStream, existsSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { pipeline } from 'node:stream/promises';
 import path from 'node:path';
-import Database from 'better-sqlite3';
+import { listLocalProperties } from './properties.js';
 import { PACKAGE_VERSION, pinnedPackage } from './version.js';
-import { hiddenProperties } from './hiddenProperties.js';
-import { RESEARCH_DB } from './research/store.js';
 import { PAID_CALLS } from './research/types.js';
 
 /**
@@ -58,6 +57,18 @@ const downloadHeaders = (type: string, bytes: number, domain: string, what: stri
   'content-type': type, 'content-length': bytes, 'cache-control': 'no-store',
   'content-disposition': `attachment; filename="${domain.replace(/[^a-z0-9.-]/gi, '-')}-${what}-${new Date().toISOString().slice(0, 10)}${ext}"`,
 });
+const XLSX = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+/** Writes a file into its own folder, gone once sent: a second download can't touch this one, and no copy of the data stays behind. */
+async function sendFile(res: http.ServerResponse, make: (dir: string) => Promise<{ file: string; name: string; what: string } | null>, none: object): Promise<void> {
+  const dir = await mkdtemp(path.join(tmpdir(), 'seo-audit-export-'));
+  try {
+    const x = await make(dir);
+    if (!x) return json(res, 409, none);
+    const ext = path.extname(x.file);
+    res.writeHead(200, downloadHeaders(ext === '.xlsx' ? XLSX : 'application/zip', statSync(x.file).size, x.name, x.what, ext));
+    await pipeline(createReadStream(x.file), res);
+  } finally { await rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }).catch(() => undefined); }
+}
 let starting: Promise<{ url: string; port: number }> | null = null;
 
 /** DNS-rebinding / CSRF guard: only ever answer requests addressed to localhost itself.
@@ -119,48 +130,7 @@ export function containerDashboardNote(siteUrl?: string, containerUrl?: string |
   return `Running in a container: this link only works inside it${inner}. Run the dashboard sidecar on the same data volume, then open ${open}. Replace ${VOLUME_PLACEHOLDER} with the volume this MCP server mounts at /data (a process inside the container can't see its name):\n${dashboardSidecarCmd()}\nOr run get_dashboard${target} to see the dashboard in chat.`;
 }
 
-const CACHE_DBS = new Set(['dataforseo-cache.db', '_portfolio.db', '_jobs.db', '_sources.db', RESEARCH_DB]);
-
-/**
- * Is this a Search Console property name? GSC names a property `sc-domain:x.com` or a URL prefix
- * (`https://x.com/`). A bare domain (`autosimsport.net`) is a database that a DataForSEO call
- * (pull_backlinks, link_intersect, track_ranks) created for a site we don't own: it has data, but
- * it is not one of the user's properties.
- */
-export const isGscProperty = (siteUrl: string): boolean => /^(sc-domain:|https?:\/\/)/i.test(siteUrl.trim());
-/**
- * A property that is really in the user's Search Console: a GSC-form name that a Search Console
- * sync has written to (last_synced_at). The name alone proves nothing. A URL-prefix name is what
- * start_crawl creates for any site (a crawled competitor such as a job board was listed as owned),
- * and an sc-domain: name is what pull_backlinks / link_intersect create when asked about a domain
- * by that form: two backlink lookups on sites not in the account were listed as owned properties,
- * in the dropdown and the portfolio, next to the real ones.
- */
-export const isOwnedGscProperty = (siteUrl: string, lastSyncedAt: string | null): boolean =>
-  isGscProperty(siteUrl) && !!lastSyncedAt;
-
-/** Enumerate properties that have a local DB (property_meta.site_url is the source of truth).
- * `gsc` is false for a database named by a bare domain (see isGscProperty); `hidden` is the user's
- * hide flag (hiddenProperties.ts): left out of the dropdown and the portfolio, still served by URL. */
-export function listLocalProperties(dataDir: string): { siteUrl: string; file: string; gsc: boolean; hidden: boolean }[] {
-  let files: string[] = [];
-  try { files = readdirSync(dataDir).filter(f => f.endsWith('.db') && !CACHE_DBS.has(f)); } catch { return []; }
-  const out: { siteUrl: string; file: string; gsc: boolean; hidden: boolean }[] = [];
-  const hidden = hiddenProperties(dataDir);
-  for (const file of files.sort()) {
-    let db: Database.Database | null = null;
-    try {
-      db = new Database(path.join(dataDir, file), { readonly: true, fileMustExist: true });
-      // Legacy collided databases hold a row per property; the ACTIVE one (most recently synced)
-      // owns the data, so ordering by id would name the wrong property in the switcher.
-      const meta = db.prepare(
-        `SELECT site_url, last_synced_at FROM property_meta ORDER BY COALESCE(last_synced_at,'') DESC, id ASC LIMIT 1`,
-      ).get() as { site_url: string; last_synced_at: string | null } | undefined;
-      if (meta?.site_url) out.push({ siteUrl: meta.site_url, file, gsc: isOwnedGscProperty(meta.site_url, meta.last_synced_at), hidden: hidden.has(meta.site_url) });
-    } catch { /* not a property DB */ } finally { db?.close(); }
-  }
-  return out;
-}
+export { isGscProperty, isOwnedGscProperty, listLocalProperties } from './properties.js';
 
 /** Is an Origin header (sent by a browser on every POST) one of this server's own localhost origins? */
 function isLocalOrigin(origin: string): boolean {
@@ -266,15 +236,7 @@ export async function startDashboardServer(opts: WebServerOptions): Promise<{ ur
         if (route === '/export') {
           const format = u.searchParams.get('format') === 'csv' ? 'csv' : 'xlsx';
           const days = WINDOW_DAYS.find(d => d === Number(u.searchParams.get('days'))) ?? 28;
-          // Its own folder, gone once sent: a second export can't touch this one, and no copy of the data stays behind.
-          const dir = await mkdtemp(path.join(tmpdir(), 'seo-audit-export-'));
-          try {
-            const x = await writeDataExportAsync(opts.dataDir(), siteUrl, format, days, dir);
-            if (!x) return json(res, 409, nothing);
-            const type = format === 'xlsx' ? 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' : 'application/zip';
-            res.writeHead(200, downloadHeaders(type, statSync(x.file).size, x.domain, 'data', path.extname(x.file)));
-            return await pipeline(createReadStream(x.file), res);
-          } finally { await rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }).catch(() => undefined); }
+          return await sendFile(res, async dir => { const x = await writeDataExportAsync(opts.dataDir(), siteUrl, format, days, dir); return x && { file: x.file, name: x.domain, what: 'data' }; }, nothing);
         }
         let job = reports.get(siteUrl); // two clicks share one report
         if (!job) { job = report(siteUrl).finally(() => reports.delete(siteUrl)); reports.set(siteUrl, job); }
@@ -285,6 +247,31 @@ export async function startDashboardServer(opts: WebServerOptions): Promise<{ ur
         res.writeHead(200, downloadHeaders('application/pdf', pdf.length, r.domain, 'seo-report', '.pdf'));
         res.end(pdf);
         return;
+      }
+
+      // One saved result, keyword list or outreach list, or every domain watched, as a workbook. Stored data only.
+      if (req.method === 'GET' && route === '/export/research') {
+        const from = req.headers['sec-fetch-site'];
+        if (from && from !== 'same-origin' && from !== 'none') return json(res, 403, { error: 'forbidden' });
+        const what = (['result', 'list', 'outreach', 'domains'] as const).find(k => u.searchParams.has(k)), id = Number(u.searchParams.get(what ?? ''));
+        if (!what || (what !== 'domains' && !(Number.isInteger(id) && id > 0))) return json(res, 400, { error: 'Nothing to download.' });
+        const gone = { error: 'That no longer exists.' };
+        try {
+          return await sendFile(res, async dir => {
+            const w = storedWorkbook(opts.dataDir(), what, id);
+            return w && { file: writeResearchWorkbook(w, dir).file, name: w.name.slice(0, 80), what };
+          }, gone);
+        } catch (e) { if (res.headersSent) throw e; return json(res, 404, { error: e instanceof Error ? e.message : gone.error }); }
+      }
+
+      // A table as it stands on the page, sent back as a workbook. Only from this dashboard's own page, like an upload.
+      if (req.method === 'POST' && route === '/api/workbook') {
+        if (!req.headers.origin || !isLocalOrigin(req.headers.origin)) return json(res, 403, { error: 'forbidden origin' });
+        if (req.headers['content-type'] !== 'application/json') return json(res, 415, { error: 'content-type must be application/json' });
+        try {
+          const w = postedWorkbook(JSON.parse(await readBody(req, 100 * 1024 * 1024)));
+          return await sendFile(res, async dir => ({ file: writeResearchWorkbook(w, dir).file, name: w.name.slice(0, 80), what: 'table' }), {});
+        } catch (e) { if (res.headersSent) throw e; return json(res, 400, { error: e instanceof Error ? e.message : String(e) }); }
       }
 
       if (req.method === 'GET' && route === '/api/properties') {

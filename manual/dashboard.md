@@ -19,6 +19,15 @@ One dashboard covers every domain. The **domain dropdown** at the top of the sid
 **Download** (top bar, browser only, free) takes away what's held for the domain on screen, and only that one:
 - **Excel workbook** - a tab for each table: issues, every finding, Google queries, pages, queries by page, dates, countries and devices, AI, Lens and Discover, every crawled page with every field, images, redirects, internal links, sitemap addresses, index status, backlinks and more. The first tab says what each one is, its dates and its row count. A table with nothing in it is left out.
 - **CSV files** - the same tables in one zip. Use this when a table passes Excel's 1,048,576 rows.
+
+Excel is offered in the browser dashboard, beside every table that has a CSV button. Under a filter you get two choices: the rows you filtered, or all of them. In Research and on All domains, **Download everything** (or **Excel: everything**) gives one workbook with a tab for each table, including what the page keeps folded away: the results Google showed, the words of its AI Overview and the sources it named.
+
+- The first tab, **Read me**, lists the others: where each came from, whether it was measured, estimated or sampled, the dates it covers and its number of rows.
+- An empty cell means not known or not measured. It never means zero.
+- Downloads are free. They read what is stored and look nothing up.
+- One site's workbook holds that site only. Keyword lists that belong to no site, and AI prompts that cover several, are left out and named on the first tab.
+- Contact details are only ever in an outreach list's own download, and never for someone on your "never contact" list. Keys and webhook addresses are in no file.
+- Trust Flow comes from Majestic. Its terms allow it for work on your own or your clients' sites, not for resale.
 - **PDF report** - the A4 report.
 
 The Google tables cover the period chosen in the top bar beside the same number of days before it. On a large property an export can take a minute or two.
@@ -100,7 +109,7 @@ Each finding shows an **impact score (0-100, normalised to the run's biggest fin
 
 If you grew up on desktop crawlers, this tab is home. In the browser it has a list of areas down the side: response codes, redirects, indexing directives, page titles, meta descriptions, headings, content, images, speed, canonicals, internal links, structured data, social sharing, languages, pagination, sitemaps, security, URL format, and scripts, styles and fonts. A number beside an area counts the things to fix in it.
 
-Pick an area and its counts appear as bars: red to fix, amber to check, grey for information. Click a bar for the pages behind it, most-clicked first, with **Download CSV** and a prompt for Claude. The address follows what you click, so a list can be bookmarked or shared. The overview shows everything on the fix list, the largest things to check, and the classic diagnostics.
+Pick an area and its counts appear as bars: red to fix, amber to check, grey for information. Click a bar for the pages behind it, most-clicked first, with **Download Excel**, **Download CSV** and a prompt for Claude. The address follows what you click, so a list can be bookmarked or shared. The overview shows everything on the fix list, the largest things to check, and the classic diagnostics.
 
 **Images** lists every image on every page (up to 300 a page), one row per file: how many pages use it, its alt text, stated size and loading. File sizes come from response headers for a sample, so the image bytes are never downloaded.
 
@@ -143,7 +152,7 @@ The Search Console view you wish Google shipped - and because the history lives 
 - **Breakdowns by device and country** - these appear when you've synced with `segments:true` ([tools.md](tools.md#sync_gsc)).
 - **GSC index coverage** - Google's own per-URL index status from URL Inspection (run `inspect_urls`): the coverage-state distribution and any Google-vs-declared canonical conflicts.
 
-Tables export to CSV where you'd want them to.
+Every table exports to CSV, and to Excel in the browser dashboard.
 
 ## Site structure
 

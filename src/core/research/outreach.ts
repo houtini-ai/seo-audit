@@ -49,6 +49,18 @@ export function addContacts(s: ResearchStore, o: { listId?: number; name?: strin
   return { listId: id, name: outreachList(s, id).list.name, added, already: rows.length - added - never, never };
 }
 
+/** A result without anyone who must not be contacted: on the page, and in every file made from it. */
+export function withoutNever(s: ResearchStore, p: Payload): Payload {
+  if (!p.tables?.some(t => t.contacts)) return p;
+  const never = new Set(s.db.prepare('SELECT key FROM outreach_never').pluck().all() as string[]);
+  if (!never.size) return p;
+  return { ...p, tables: p.tables.map(t => {
+    if (!t.contacts) return t;
+    const rows = t.rows.filter(r => !never.has(`${t.contacts}:${String(r[0] ?? '').toLowerCase()}`)), off = t.rows.length - rows.length;
+    return off ? { ...t, rows, about: `${t.about ? `${t.about} ` : ''}${off} left out: on your "never contact" list.` } : t;
+  }) };
+}
+
 export interface ContactEdit { rename?: string; status?: { id: number; to: string }; note?: { id: number; to: string }; remove?: number[]; /** Take off every list, and keep off them. */ never?: number; /** Undo that. */ allow?: string }
 export function editOutreach(s: ResearchStore, id: number, e: ContactEdit): void {
   outreachList(s, id);

@@ -6,7 +6,7 @@
 import Database from 'better-sqlite3';
 import path from 'node:path';
 import { AuditDatabase } from './AuditDatabase.js';
-import { listLocalProperties } from './webServer.js';
+import { listLocalProperties } from './properties.js';
 import { isValidDomain, normaliseDomain, targetForProperty } from './portfolioTarget.js';
 
 /**

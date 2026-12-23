@@ -12,7 +12,7 @@ import { countChange } from './displayRules.js';
 import { readTrackedPositions, type PositionStatus } from './keywordTracking.js';
 import { readPanel, summarizePanel, engineStatus, cellState, AI_ENGINE_IDS, type AiEngine, type CellState, type EngineSummary } from './aiPromptPanel.js';
 import { clickWindows, monthlyClicks } from './summaryData.js';
-import { listLocalProperties } from './webServer.js';
+import { listLocalProperties } from './properties.js';
 import { urlKey, hostFormForProperty } from './url-key.js';
 import { LATEST_COMPLETED_RUN_WHERE, baseCheckIds } from '../audit/history.js';
 import { CHECKS } from '../audit/checks.js';
