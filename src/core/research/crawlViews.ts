@@ -115,7 +115,7 @@ export const pullData: View = {
     { id: 'most', kind: 'choice', label: 'Read up to', options: rows(50, 200, 1000, 3000).map(o => ({ ...o, label: `${o.label} pages` })) },
   ],
   title: a => `${readPulls(a.pulls as string[] ?? []).map(p => p.name).join(', ')} on ${siteTitle(a.siteUrl)}`,
-  seconds: a => Math.round(Number(a.most) * 0.6),
+  seconds: a => Math.round(Number(a.most) * 1.3),
   plan: a => { readPulls(a.pulls as string[] ?? []); return []; },
   run: async (a, ctx) => {
     const pulls = readPulls(a.pulls as string[] ?? []), only = (a.pages as string[] | null)?.filter(p => p.trim()) ?? [], most = Number(a.most) || 50;
