@@ -45,7 +45,7 @@ const E = featureEntries([
 ]);
 ok('entries name the site and who posted it, and never Google itself', JSON.stringify(E.map(e => [e.host, e.by])) === '[["youtube.com","Fanatec"],["sparcousa.com",null],[null,"Big Shop"],["reddit.com","r/Accounting"],[null,null]]', E);
 ok('a long post is cut short, and says so', E[3].title.length === 120 && E[3].title.endsWith('...'));
-ok('yours by address, by channel name, and never by part of a name', isOurs({ host: 'shop.sparcousa.com', by: null }, 'sparcousa.com', []) === true && isOurs(E[0], 'x.test', ['fanatec']) === true && isOurs({ host: 'youtube.com', by: 'Fanatec Fans' }, 'x.test', ['Fanatec']) === false && isOurs({ host: 'notsparcousa.com', by: null }, 'sparcousa.com', []) === false);
+ok('yours by address, by channel name, and never by part of a name', isOurs({ host: 'shop.sparcousa.com', by: null }, 'sparcousa.com', []) === true && isOurs(E[0], 'x.test', ['fanatec']) === true && isOurs({ host: 'youtube.com', by: 'Fanatec Fans' }, 'x.test', ['Fanatec']) === null && isOurs({ host: 'youtube.com', by: 'Moza' }, 'x.test', ['Fanatec']) === false && isOurs({ host: 'youtube.com', by: 'Moza' }, 'x.test', []) === null && isOurs({ host: 'notsparcousa.com', by: null }, 'sparcousa.com', []) === false);
 ok("a channel can't be told apart until the brand names are known", isOurs(E[0], 'x.test', []) === null && isOurs(E[4], 'x.test', ['A']) === null);
 ok('one of yours is yes, one unknown is unknown, all others is no', anyOurs([false, null, true]) === true && anyOurs([false, null]) === null && anyOurs([false, false]) === false && anyOurs([]) === null);
 const live = JSON.parse(readFileSync(new URL('./fixtures/research/live-2026-12-22.json', import.meta.url), 'utf8'));

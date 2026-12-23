@@ -22,7 +22,7 @@ export interface SitePage {
 }
 export const pathOf = (u: string): string => { try { return decodeURI(new URL(u).pathname) || '/'; } catch { return u; } };
 /** Pages every site has, which are about the business and not a topic. */
-const SUPPORT = /^\/(?:[a-z]{2}(?:-[a-z]{2})?\/)?(?:pages\/|policies\/)?(?:contact|about|privacy|terms|cookies?|legal|imprint|impressum|login|log-in|register|account|cart|basket|checkout|search|thank|newsletter|sitemap|accessibility|returns?|refunds?|shipping|delivery|warranty|careers|jobs|press|faqs?|disclaimer|gdpr|unsubscribe)(?:[-_/.]|$)/i;
+const SUPPORT = /^\/(?:[a-z]{2}(?:-[a-z]{2})?\/)?(?:pages\/|policies\/)?(?:contact|about|privacy|terms|cookies?|legal|imprint|impressum|login|log-in|register|account|cart|basket|checkout|search|thank|newsletter|sitemap|accessibility|returns?|refunds?|shipping|delivery|warranty|careers|jobs|press|faqs?|disclaimer|gdpr|unsubscribe)(?:[-_](?:us|me|you|the|our|and|of|on|for|policy|policies|conditions|service|use|sale|notice|statement|info|information|page|team|story|form|details|results?|returns?|refunds?|delivery|shipping|exchanges|privacy|cookies?|preferences|settings|signup|sign-up|confirm(?:ed|ation)?|centre|center|kit))*(?:[/.]|$)/i;
 const LISTS = /\/(?:tags?|categor(?:y|ies)|authors?|archives?|topics?|page)\/|\/(?:tags?|authors?|archives?)$/i;
 const COPIES = /[?&](?:page|p|sort|sort_by|order|filter|view|dir|limit|variant)[=.[]|\/page\/\d+/i;
 

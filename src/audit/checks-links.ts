@@ -68,7 +68,7 @@ function unmarkedPaidLinks(c: CheckContext): RawFinding[] {
 /** In the menu or footer, and never mentioned in the text of any page. */
 function menuOnly(c: CheckContext): RawFinding[] {
   return rows(c, `SELECT p.url_key k, p.url u, SUM(l.placement = 'body') b, COUNT(DISTINCT l.source_key) n FROM pages p JOIN links l ON l.target_key = p.url_key AND l.is_internal = 1 AND l.source_key <> p.url_key WHERE p.${IDX} GROUP BY p.url_key HAVING b = 0 ORDER BY n DESC`)
-    .filter(r => pathOf(r.u) !== '/' && !SUPPORT.test(pathOf(r.u))).map(r => ({ urlKey: r.k, evidence: { pagesLinkingFromMenus: r.n, inContentLinks: 0 } }));
+    .filter(r => !/^\/(?:[a-z]{2}(?:-[a-z]{2})?\/?)?$/i.test(pathOf(r.u)) && !SUPPORT.test(pathOf(r.u))).map(r => ({ urlKey: r.k, evidence: { pagesLinkingFromMenus: r.n, inContentLinks: 0 } }));
 }
 
 export const LINK_CHECKS: CheckDef[] = [

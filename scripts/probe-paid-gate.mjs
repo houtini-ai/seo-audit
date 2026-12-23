@@ -31,6 +31,7 @@ ok('no yes and over budget: still ask, so the price is shown', decidePaid({ quot
 ok('overBudget alone is not a yes', decidePaid({ quoteUsd: 5, overBudget: true, budget: tight }).action === 'ask');
 ok('a yes with no cap runs', decidePaid({ quoteUsd: 5, confirm: true, budget: free }).action === 'run');
 ok('a yes over the cap is refused', decidePaid({ quoteUsd: 0.06, confirm: true, budget: tight }).action === 'over-budget');
+ok('money promised to a run still going counts', decidePaid({ quoteUsd: 0.06, confirm: true, budget: { cap: 1, spent: 0.5, promised: 0.45 } }).action === 'over-budget' && decidePaid({ quoteUsd: 0.05, confirm: true, budget: { cap: 1, spent: 0.5, promised: 0.45 } }).action === 'run');
 ok('exactly at the cap runs, and keeps the cap for the run', (d => d.action === 'run' && d.budgetUsd === 1)(decidePaid({ quoteUsd: 0.05, confirm: true, budget: tight })));
 ok('a yes to going over runs with no cap', (d => d.action === 'run' && d.budgetUsd === null)(decidePaid({ quoteUsd: 5, confirm: true, overBudget: true, budget: tight })));
 ok('a cap of 0 refuses everything paid', decidePaid({ quoteUsd: 0.01, confirm: true, budget: { cap: 0, spent: 0 } }).action === 'over-budget');

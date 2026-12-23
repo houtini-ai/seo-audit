@@ -20,7 +20,10 @@ import { DASH_NOTE, type Cell } from './types.js';
 interface Chunk { heading?: string; text?: string }
 export interface Story { page: string; title: string; signals: { what: string; quote: string }[]; missing: string[]; verdict: 'Ready' | 'Nearly' | 'Not a story' }
 
-const NUMBER = String.raw`(?:\d[\d,.]*\s?(?:%|per cent|percent|x\b|times\b)|[$£€]\s?\d[\d,.]*|\d[\d,]*(?:\.\d+)?)`;
+// A count, a share, a price or a measure. Not a year, and not part of a name (G29).
+const NUMBER = String.raw`(?:(?<![A-Za-z\d])\d[\d,.]*\s?(?:%|per cent\b|percent\b|x\b|times\b|ms\b|fps\b|hz\b|k?w\b|nm\b|[gmt]b\b|[mck]m\b|kg\b)|[$£€]\s?\d[\d,.]*|(?<![A-Za-z\d.,-])(?!(?:19|20)\d\d(?![\d,]))\d[\d,]*(?:\.\d+)?(?![A-Za-z\d]))`;
+/** "the Logitech 920" and "March 14" are names and dates, not findings. */
+const unnamed = (s: string): string => s.replace(/\b(?!(?:We|I|Our)\b)[A-Z][\w-]*\s\d[\d.]*(?!\s?%|[\d.])/g, ' ');
 /** "We tested 40 ...", "our data shows 31% ...": a figure the site found itself. */
 const FIRST_PARTY = new RegExp(String.raw`\b(?:we|i)(?:'ve| have)?\s+(?:\w+ly\s+)?(?:surveyed|analy[sz]ed|tested|measured|benchmarked|timed|tracked|counted|collected|studied|polled|logged|recorded|compared|ran|scraped|crawled|sampled)\b[^.!?]{0,160}${NUMBER}|\bour (?:own )?(?:data|survey|tests?|testing|analysis|benchmarks?|measurements?|research|study|figures|results|customers|records)\b[^.!?]{0,160}${NUMBER}`, 'i');
 const FINDING = /\b\d+(?:\.\d+)?\s?(?:x|times) (?:faster|slower|higher|lower|more|less|cheaper|bigger|better)\b|\b(?:rose|fell|grew|dropped|increased|decreased|jumped|up|down) (?:by )?\d+(?:\.\d+)?\s?(?:%|per cent|percent)/i;
@@ -28,12 +31,12 @@ const SAMPLE = /\b(?:n\s?=\s?\d+|sample (?:of|size)|respondents|participants|(?:
 const METHOD = /\b(?:methodology|how we (?:tested|measured|did|chose|got|collected)|our method|test (?:setup|rig|bench|method)|testing method|we (?:tested|measured|surveyed|analy[sz]ed|collected|sampled) (?:\w+\s){0,6}(?:using|with|on|by|from|over|between))\b/i;
 const RANKING = /^\s*(?:the )?(?:top|best|most|worst|fastest|cheapest)\s+\d+\b|\b(?:ranked|ranking|league table|index)\b/i;
 const PERIOD = /\b(?:20[12]\d|january|february|march|april|may \d|june|july|august|september|october|november|december)\b/i;
-const sentence = (text: string, re: RegExp): string | null => text.split(/(?<=[.!?])\s+/).find(s => re.test(s))?.trim().slice(0, 260) ?? null;
+const sentence = (text: string, re: RegExp, clean = (s: string): string => s): string | null => text.split(/(?<=[.!?])\s+/).find(s => re.test(clean(s)))?.trim().slice(0, 260) ?? null;
 
 export function judge(p: { page: string; title: string; h1: string | null; chunks: Chunk[]; dated: string | null; author: boolean; noindex: boolean; rising: string | null }): Story {
   const say = p.chunks.map(c => ({ h: c.heading ?? '', t: (c.text ?? '').replace(/\s+/g, ' ').trim() })), body = say.map(c => `${c.h ? `${c.h}. ` : ''}${c.t}`).join(' ');
   const signals: Story['signals'] = [], add = (what: string, quote: string | null): void => { if (quote) signals.push({ what, quote }); };
-  const own = sentence(body, FIRST_PARTY), find = sentence(body, FINDING);
+  const own = sentence(body, FIRST_PARTY, unnamed), find = sentence(body, FINDING);
   add('Your own figures', own);
   if (own) add('A clear finding', find);
   const dense = say.map(c => ({ c, n: (c.t.match(new RegExp(NUMBER, 'g')) ?? []).length, w: c.t.split(' ').length })).filter(x => x.n >= 15 && x.n / x.w > 0.08).sort((a, b) => b.n - a.n)[0];
@@ -55,7 +58,9 @@ export function judge(p: { page: string; title: string; h1: string | null; chunk
 /** Pages whose searches grew by half or more, 28 days against the 28 before. */
 export function risingPages(adb: AuditDatabase): Map<string, string> {
   const end = gscFreshness(adb.db).effectiveMax, out = new Map<string, string>(); if (!end) return out;
-  for (const r of adb.db.prepare(`SELECT page_key p, SUM(CASE WHEN date > date(@e, '-28 days') THEN impressions ELSE 0 END) now, SUM(CASE WHEN date <= date(@e, '-28 days') THEN impressions ELSE 0 END) was FROM ${pageRowsFor(adb.db, end, 56).table} WHERE page_key IS NOT NULL AND date > date(@e, '-56 days') AND date <= @e GROUP BY page_key`).all({ e: end }) as { p: string; now: number; was: number }[])
+  const T = pageRowsFor(adb.db, end, 56).table;
+  if (!adb.db.prepare(`SELECT 1 FROM ${T} WHERE date <= date(?, '-55 days') LIMIT 1`).get(end)) return out; // two full spells, or no comparison
+  for (const r of adb.db.prepare(`SELECT page_key p, SUM(CASE WHEN date > date(@e, '-28 days') THEN impressions ELSE 0 END) now, SUM(CASE WHEN date <= date(@e, '-28 days') THEN impressions ELSE 0 END) was FROM ${T} WHERE page_key IS NOT NULL AND date > date(@e, '-56 days') AND date <= @e GROUP BY page_key`).all({ e: end }) as { p: string; now: number; was: number }[])
     if (r.was >= 100 && r.now >= r.was * 1.5) out.set(r.p, `Shown ${Math.round((r.now / r.was - 1) * 100)}% more in Google than in the 28 days before`);
   return out;
 }

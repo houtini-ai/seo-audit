@@ -129,7 +129,7 @@ export async function showResearch(ctx: ResearchCtx): Promise<void> {
     const my = ++turn;
     setTitle('Outreach list'); drawNav('outreach');
     root.innerHTML = '<div class="state">Loading...</div>';
-    try { const d = await call('outreach_list', { id }); if (my === turn) drawOutreach(d); } catch (e) { root.innerHTML = `<div class="state error-state">${esc(errText(e))}</div>`; }
+    try { const d = await call('outreach_list', { id }); if (my === turn) drawOutreach(d); } catch (e) { if (my === turn) root.innerHTML = `<div class="state error-state">${esc(errText(e))}</div>`; }
   }
   function drawOutreach(d: { list: OutreachList; contacts: Contact[]; statuses: string[]; never: { key: string; name: string }[]; keepDays: number }): void {
     const my = turn, l = d.list, c = d.contacts;
@@ -236,7 +236,7 @@ export async function showResearch(ctx: ResearchCtx): Promise<void> {
       try {
         const r = await call('research_quote', { view: v.id, input: await upload(read()), fresh });
         if (my !== turn) return;
-        if (r.saved) { quoteEl.innerHTML = ''; go(href({ view: v.id, id: r.saved.id })); return; }
+        if (r.saved) { quoteEl.innerHTML = ''; history.replaceState(null, '', href({ view: v.id, id: r.saved.id })); route(); return; } // replaced, or Back would land here and be sent forward again
         const done = async (run: { resultId?: number }): Promise<void> => { await refreshHome(); if (my === turn && run.resultId) { history.replaceState(null, '', href({ view: v.id, id: run.resultId })); route(); } };
         if (r.usd === 0 && !(v.free && (r.seconds ?? 0) > 60)) await runQuote(quoteEl, r, done, () => my === turn); else showQuote(quoteEl, r, done, () => my === turn);
       } catch (e) { if (my === turn) quoteEl.innerHTML = `<p class="set-error" role="alert">${esc(errText(e))}</p>`; }
@@ -456,7 +456,7 @@ export async function showResearch(ctx: ResearchCtx): Promise<void> {
     setTitle('Saved list'); drawNav('lists');
     if (!root.querySelector(`[data-list="${id}"]`)) root.innerHTML = '<div class="state">Loading...</div>';
     let d: ListView;
-    try { d = await call('research_list', { id }); } catch (e) { root.innerHTML = `<div class="state error-state">${esc(errText(e))}</div>`; return; }
+    try { d = await call('research_list', { id }); } catch (e) { if (my === turn) root.innerHTML = `<div class="state error-state">${esc(errText(e))}</div>`; return; }
     if (my === turn) drawList(d, d.clusters.length ? tab : 'keywords');
   }
   function drawList(d: ListView, tab: string): void {

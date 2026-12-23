@@ -75,7 +75,9 @@ export const jobsView: View = {
     const r = withSite(ctx.dataDir, a.siteUrl, readJobs); if (!r) throw new Error('Crawl this site first. It is free.');
     if (!r.jobs.length && !r.notices.length) throw new Error('No page of this site is marked up as a single job, so there is nothing to follow. Add JobPosting markup to each job page, then crawl again.');
     const n = (w: JobPage['now']): number => r.jobs.filter(j => j.now === w).length, open = r.jobs.filter(j => j.now.startsWith('Open')), wrong = n('Closed, but marked up as open'), tidy = r.jobs.filter(j => j.now === 'Expired' && j.todo !== 'Nothing').length;
-    const sent = new Map((ctx.store.db.prepare(`SELECT url, type, MAX(sent_at) at FROM indexing_sent GROUP BY url, type`).all() as { url: string; type: string; at: string }[]).map(x => [`${x.type} ${x.url}`, x.at.slice(0, 10)]));
+    // Told since the last crawl, or this week. What was told before that may have changed again since.
+    const weekAgo = new Date(Date.now() - 7 * 86400000).toISOString(), crawledAt = withSite(ctx.dataDir, a.siteUrl, adb => adb.db.prepare("SELECT MAX(REPLACE(SUBSTR(started_at, 1, 19), 'T', ' ')) FROM crawl_metadata WHERE status = 'completed'").pluck().get() as string | null) ?? '';
+    const sent = new Map((ctx.store.db.prepare(`SELECT url, type, MAX(sent_at) at FROM indexing_sent GROUP BY url, type`).all() as { url: string; type: string; at: string }[]).filter(x => x.at >= weekAgo || x.at.replace('T', ' ').slice(0, 19) >= crawledAt).map(x => [`${x.type} ${x.url}`, x.at.slice(0, 10)]));
     const by = new Map<string, JobPage[]>(); for (const j of open) { const k = roleOf(j.title); if (k) (by.get(k) ?? by.set(k, []).get(k)!).push(j); }
     const roles = [...by].map(([role, l]) => { const w = words(role), page = [...r.lists].filter(p => w.size && [...w].every(x => p.words.has(x)) && l.filter(j => p.to.has(j.k)).length >= Math.min(2, l.length)).sort((x, y) => x.words.size - y.words.size)[0]; return { role: role[0].toUpperCase() + role.slice(1), l, clicks: r.end ? l.reduce((s, j) => s + (j.clicks ?? 0), 0) : null, page: page?.url ?? null }; }).sort((x, y) => y.l.length - x.l.length || (y.clicks ?? 0) - (x.clicks ?? 0));
     const none = roles.filter(x => x.l.length >= 3 && !x.page).length, order = ['Closed, but marked up as open', 'Expired', 'Open, with no end date', 'Hidden from Google', 'Open'], todo = r.notices.filter(x => !sent.has(`${x.type} ${x.url}`));
@@ -97,6 +99,10 @@ export const jobsView: View = {
   },
 };
 
+/** Pages passed over in this session go to the back, so that they never keep the ones behind them waiting. */
+const passedOver = new WeakMap<ResearchStore, Set<string>>();
+export const lastOnes = <T extends { url: string }>(s: ResearchStore, l: T[]): T[] => { const p = passedOver.get(s); return p ? [...l.filter(x => !p.has(x.url)), ...l.filter(x => p.has(x.url))] : l; };
+export const passOver = (s: ResearchStore, urls: string[]): void => { const p = passedOver.get(s) ?? new Set<string>(); passedOver.set(s, p); urls.forEach(u => p.add(u)); };
 const API = 'https://indexing.googleapis.com/v3/urlNotifications:publish', SCOPE = 'https://www.googleapis.com/auth/indexing';
 export interface NotifyResult { sent: number; left: number; waiting: number; skipped: { url: string; why: string }[]; stopped: string | null }
 /**
@@ -106,9 +112,9 @@ export interface NotifyResult { sent: number; left: number; waiting: number; ski
 export async function notifyGoogle(o: { store: ResearchStore; payload: Payload; google: Google; probe: (urls: string[]) => Promise<ProbeResult[]>; now?: Date }): Promise<NotifyResult> {
   const now = o.now ?? new Date(), day = pacificDay(now), t = o.payload.tables.find(x => x.id === 'tell'), done = o.store.db.prepare('SELECT 1 FROM indexing_sent WHERE url = ? AND type = ? AND sent_at >= ?');
   // The same address can be sent again another week, when it has changed again.
-  const recent = new Date(now.getTime() - 7 * 86400000).toISOString(), all = (t?.rows ?? []).map(r => ({ url: String(r[0]), type: (r[1] === 'Removed' ? 'URL_DELETED' : 'URL_UPDATED') as NoticeType })).filter(n => !done.get(n.url, n.type, recent));
+  const recent = new Date(now.getTime() - 7 * 86400000).toISOString(), all = (t?.rows ?? []).filter(r => r[3] == null).map(r => ({ url: String(r[0]), type: (r[1] === 'Removed' ? 'URL_DELETED' : 'URL_UPDATED') as NoticeType })).filter(n => !done.get(n.url, n.type, recent));
   const left = Math.max(0, PER_DAY - sentToday(o.store, now)); if (!left) throw new Error(`Google takes ${PER_DAY} of these a day, and you have sent that many. Try again tomorrow.`);
-  const batch = all.slice(0, Math.min(PER_PRESS, left)), out: NotifyResult = { sent: 0, left, waiting: all.length, skipped: [], stopped: null }; if (!batch.length) return out;
+  const batch = lastOnes(o.store, all).slice(0, Math.min(PER_PRESS, left)), out: NotifyResult = { sent: 0, left, waiting: all.length, skipped: [], stopped: null }; if (!batch.length) return out;
   const live = new Map((await o.probe(batch.map(b => b.url))).map(r => [r.url, r])), keep = o.store.db.prepare('INSERT INTO indexing_sent (url, type, sent_at, day) VALUES (?, ?, ?, ?)');
   for (const b of batch) {
     const p = live.get(b.url), hidden = /noindex|(?:^|[\s,:])none(?:$|[\s,])/i.test([p?.metaRobots, p?.xRobotsTag].map(x => (x ?? "").replace(/max-image-preview\s*:\s*\w+/gi, "")).join(" ")), gone = p?.status === 404 || p?.status === 410 || (p?.status === 200 && hidden);
@@ -117,6 +123,7 @@ export async function notifyGoogle(o: { store: ResearchStore; payload: Payload; 
     try { await o.google.call(API, { scope: SCOPE, method: 'POST', body: { url: b.url, type: b.type } }); } catch (e) { out.stopped = refusal(e, o.google.email); break; }
     keep.run(b.url, b.type, now.toISOString(), day); out.sent++; out.left--; out.waiting--;
   }
+  passOver(o.store, out.skipped.map(x => x.url));
   return out;
 }
 function refusal(e: unknown, email: string): string {

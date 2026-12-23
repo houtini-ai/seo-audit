@@ -9,7 +9,7 @@ import { ensureSurfaceSchema, surfacesSynced, SURFACES, syncSurfaces } from '../
 import { dbPathFor } from '../dist/core/paths.js';
 import { storeRobotsTxt } from '../dist/core/robotsStore.js';
 import { pacificDay, PER_DAY, PER_PRESS, roleOf } from '../dist/core/research/jobs.js';
-import { contentSignals, oldAdvice, robotsLines } from '../dist/core/research/publisher.js';
+import { contentSignals, oldAdvice, robotsFile, robotsLines } from '../dist/core/research/publisher.js';
 import { researchHandlers } from '../dist/core/research/service.js';
 import { PAID_CALLS } from '../dist/core/research/types.js';
 
@@ -31,6 +31,9 @@ ok("Google's day ends at midnight in California", pacificDay(new Date('2026-12-2
   const open = robotsLines('User-agent: *\nDisallow: /cart\n', 'answers'), shut = robotsLines('User-agent: *\nDisallow: /cart\nDisallow: /\n', 'answers');
   ok('training is blocked and answers left alone when all are open', open.block.includes('GPTBot') && open.allow.length === 0 && open.lines.at(-1) === 'Disallow: /' && !open.lines.includes('User-agent: OAI-SearchBot'), open);
   ok('letting one in keeps your other rules for it', shut.block.length === 0 && shut.allow.includes('OAI-SearchBot') && shut.lines.includes('Disallow: /cart') && !shut.lines.includes('Disallow: /'), shut);
+  const own = ['User-agent: GPTBot', 'Allow: /', '', 'User-agent: CCBot', 'User-agent: Bingbot', 'Disallow: /private', '', 'User-agent: *', 'Disallow: /cart', '', 'Sitemap: https://a.test/s.xml'].join('\n'), r = robotsLines(own, 'answers'), file = robotsFile(own, r), again = robotsLines(file, 'answers');
+  ok('a crawler with rules of its own is taken out of them first', r.named.includes('GPTBot') && r.named.includes('CCBot') && again.block.length + again.allow.length === 0, [r.named, file]);
+  ok('and everything else in the file stays as it was', /User-agent: Bingbot\nDisallow: \/private/.test(file) && /User-agent: \*\nDisallow: \/cart/.test(file) && file.includes('Sitemap: https://a.test/s.xml') && (file.match(/GPTBot/g) ?? []).length === 1 && !/^Allow: \/$/m.test(file), file);
   ok('nothing to do gives no lines', robotsLines('', 'all').lines.length === 0);
   const after = robotsLines(`User-agent: *\nDisallow: /cart\n\n${open.lines.join('\n')}`, 'answers'); ok('adding the lines does what was asked', after.block.length + after.allow.length === 0, after);
 }

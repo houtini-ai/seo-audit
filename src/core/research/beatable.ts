@@ -64,6 +64,8 @@ export function citedPages(p: Payload): CitedPage[] {
   return [...m.values()].sort((a, b) => b.pubs - a.pubs || Number(DATA.has(b.kind)) - Number(DATA.has(a.kind)) || b.articles.length - a.articles.length).map(({ sites: _, ...x }) => x);
 }
 
+/** Pages compared with the site's own, the most worth beating first. */
+const COMPARED = 40;
 export const beatable: View = {
   id: 'beatable', group: 'Stories and PR', label: 'Cited pages to beat', question: 'Which pages that others cite are dead, old or weak?', free: true, country: true,
   fields: [
@@ -89,13 +91,13 @@ export const beatable: View = {
       } finally { ctx.say(`Checking cited pages: ${++done} of ${list.length}`); }
     });
     const rows = got.filter((g): g is { c: CitedPage; x: Reading } => !!g), bad = rows.filter(g => g.x.reasons.length), unknown = rows.filter(g => g.x.state === 'unknown'), sure = (g: { x: Reading }): number => (g.x.state === 'gone' ? 2 : g.x.state === 'moved' ? 1 : 0);
+    bad.sort((x, y) => sure(y) - sure(x) || y.c.pubs - x.c.pubs || y.x.reasons.length - x.x.reasons.length || y.c.articles.length - x.c.articles.length);
     // Something of ours to offer instead, or nothing: the site's own passages answer the citing sentence, or they don't.
     const own = new Map<string, string>(), held = !!a.siteUrl && !!await withSiteAsync(ctx.dataDir, a.siteUrl, async adb => {
       const o = new OwnPassages(adb, ctx.score);
-      for (const [i, g] of bad.slice(0, 40).entries()) { ctx.say(`Comparing with your pages: ${i + 1} of ${Math.min(40, bad.length)}`); const b = await o.best(g.x.title || g.c.sentence); if (b?.state === 'yes') own.set(g.c.url, b.page); }
+      for (const [i, g] of bad.slice(0, COMPARED).entries()) { ctx.say(`Comparing with your pages: ${i + 1} of ${Math.min(COMPARED, bad.length)}`); const b = await o.best(g.x.title || g.c.sentence); if (b?.state === 'yes') own.set(g.c.url, b.page!); }
       return true;
     });
-    bad.sort((x, y) => sure(y) - sure(x) || y.c.pubs - x.c.pubs || y.x.reasons.length - x.x.reasons.length || y.c.articles.length - x.c.articles.length);
     const dead = bad.filter(g => g.x.state !== 'read').length;
     return {
       verdict: bad.length ? `${short(bad.length)} of ${short(rows.length - unknown.length)} cited pages read could be beaten${dead ? `, and ${dead} ${dead === 1 ? 'is' : 'are'} gone` : ''}. "Who cites them" is your first list to write to.` : 'None of the cited pages that could be read is dead, old or without a method.',
@@ -111,7 +113,7 @@ export const beatable: View = {
       ],
       notes: notes(
         all.length > list.length && `Checked the ${short(list.length)} most cited of ${short(all.length)}.`, 'News reports are left out: a news story is meant to be of its day.',
-        'A page can be old and still right. Open it before you say so to anyone.', held ? '"Your page on this" is a page whose own words answer it. A dash means none was found, so there may be nothing to offer yet.' : 'Choose your site to see which of your pages could be offered instead.',
+        'A page can be old and still right. Open it before you say so to anyone.', held ? `"Your page on this" is a page whose own words answer it. A dash means none was found${bad.length > COMPARED ? `, except below the first ${COMPARED} rows, which were not compared` : ', so there may be nothing to offer yet'}.` : 'Choose your site to see which of your pages could be offered instead.',
         'Paying for links, or swapping goods for them, breaks Google\'s spam rules.', DASH_NOTE),
     };
   },

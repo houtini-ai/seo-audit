@@ -12,10 +12,12 @@ export interface Article { url: string; title: string; date: string | null; auth
 export type CitedKind = 'Official data' | 'Study' | 'Survey' | 'Statistics page' | 'Tool' | 'News report' | 'Expert or person' | 'Reference' | 'Forum or discussion' | 'Software or instructions' | 'Company or other site';
 
 const SECOND = /^(co|com|org|net|ac|gov|edu|gob|gouv|govt|nhs|or|ne|go)$/;
+/** Hosts where each name in front is somebody else's site. */
+const SHARED = /^(substack|wordpress|blogspot|tumblr|github|gitlab|netlify|vercel|pages|wixsite|weebly|ghost|medium|typepad|livejournal|beehiiv)\.(com|io|app|dev|org)$/;
 /** example.co.uk from news.example.co.uk. Good enough to tell a site's own pages from others'. */
 export function baseDomain(host: string): string {
   const p = host.toLowerCase().replace(/\.$/, '').split('.');
-  return p.slice(p.length > 2 && p[p.length - 1].length === 2 && SECOND.test(p[p.length - 2]) ? -3 : -2).join('.');
+  return p.slice(p.length > 2 && (SHARED.test(p.slice(-2).join('.')) || (p[p.length - 1].length === 2 && SECOND.test(p[p.length - 2]))) ? -3 : -2).join('.');
 }
 export const SOCIAL = /(^|\.)(facebook|instagram|tiktok|twitter|x|t|linkedin|pinterest|threads|snapchat|whatsapp|wa|telegram|t|bsky|flipboard|youtube|youtu|discord|twitch|spotify|podcasts\.apple|itunes\.apple|overcast|patreon)\.(com|net|me|co|be|gg|app|tv|fm)$/;
 export const SHOP_LINK = /(^|\.)(amazon|ebay|etsy|walmart|bestbuy|target|newegg|aliexpress|temu)\.[a-z.]+$|(^|\.)(amzn\.to|a\.co|shareasale\.com|awin1\.com|redirectingat\.com|skimresources\.com|linksynergy\.com|anrdoezrs\.net|jdoqocy\.com|dpbolvw\.net|tkqlhce\.com|kqzyfj\.com|pxf\.io|sjv\.io|prf\.hn|avantlink\.com|viglink\.com|howl\.me|shop-links\.co|narrativ\.com|geni\.us|rstyle\.me|bit\.ly)$/;

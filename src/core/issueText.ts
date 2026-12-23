@@ -24,3 +24,8 @@ export function issueLink(repo: string, title: string, text: string, most = 6000
   while (lines.length > 1 && url.length > most) { lines = lines.slice(0, -1); url = make(`${lines.join('\n')}\n\nThe rest of the list did not fit.`); }
   return { url, cut: true };
 }
+/** "3 pages", and the real number where only the first 500 are kept. */
+export function pagesText(c: { urls?: number; capped?: { found: number | null } }, num: (n: number) => string): string {
+  const n = c.capped?.found ?? c.urls ?? 0;
+  return `${c.capped && c.capped.found == null ? 'at least ' : ''}${num(n)} page${n === 1 ? '' : 's'}`;
+}

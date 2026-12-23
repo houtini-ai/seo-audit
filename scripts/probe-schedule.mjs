@@ -47,6 +47,15 @@ const o = { dataDir: () => dir, pick: () => manager, jobs: {}, audit: async site
   startDue(s, o, at('2027-01-25T08:06:00Z')); jobs.get(started[4].id).state = 'failed'; jobs.get(started[4].id).error = 'no route'; await finishDone(s, o, at('2027-01-25T08:10:00Z')); ok('a second failure is the end of it, and is said', /did not finish: no route/.test(one(cut).lastResult) && one(cut).nextAt === '2027-02-01T06:00:00.000Z' && (cut !== A || /did not finish/.test(posts.at(-1).text)), one(cut));
   startDue(s, o, at('2027-02-01T07:00:00Z')); jobs.clear(); await finishDone(s, o, at('2027-02-01T08:00:00Z')); ok('a job nobody can find is waited for', one(A).running); await finishDone(s, o, at('2027-02-02T10:00:00Z')); ok('but not for ever', !one(A).running && /try again/.test(one(A).lastResult));
   startDue(s, o, at('2027-02-02T11:30:00Z')); for (const j of jobs.values()) j.state = 'completed'; await finishDone(s, { ...o, post: async () => { throw new Error('It answered 404.'); } }, at('2027-02-02T12:00:00Z')); ok('a webhook that is gone is said, and the audit still counts', /then a problem: It answered 404/.test(one(A).lastResult), one(A));
+  // Closed in the middle of the audit: the audit is still owed, and is done once.
+  startDue(s, o, at('2027-02-09T07:00:00Z')); for (const j of jobs.values()) j.state = 'completed'; const was = audits.length;
+  void finishDone(s, { ...o, audit: () => new Promise(() => {}) }, at('2027-02-09T07:30:00Z')); ok('a site being audited still counts as busy', one(A).running);
+  await finishDone(s, o, at('2027-02-09T07:40:00Z')); ok('a second program leaves a fresh audit alone', !audits.slice(was).includes(A));
+  await finishDone(s, o, at('2027-02-09T09:00:00Z')); ok('an audit cut off by closing the program is done later', audits.slice(was).filter(x => x === A).length === 1 && !one(A).running && /audited/.test(one(A).lastResult), [audits.slice(was), one(A)]);
+  // A busy job that looks dead but was alive minutes ago.
+  startDue(s, o, at('2027-02-16T07:00:00Z')); const mine = started.findLast(j => j.args.siteUrl === A); jobs.get(mine.id).state = 'interrupted';
+  await finishDone(s, { ...o, pick: () => ({ ...manager, possiblyRunning: () => [{ id: mine.id }] }) }, at('2027-02-16T07:05:00Z')); ok('a job that missed one sign of life is not given up', one(A).running);
+  jobs.get(mine.id).state = 'completed'; const sent = posts.length; await finishDone(s, { ...o, audit: async () => saveSchedule(s, { siteUrl: A, every: 'week', day: 1, webhook: '' }, at('2027-02-16T07:30:00Z')) }, at('2027-02-16T07:30:00Z')); ok('a webhook taken away during the audit is not written to', posts.length === sent);
   ok('stopping it', deleteSchedule(s, A) && !one(A) && !deleteSchedule(s, A));
 }
 

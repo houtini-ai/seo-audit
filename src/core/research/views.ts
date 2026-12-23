@@ -39,7 +39,7 @@ import { rivalCoverage } from './rivalCoverage.js';
 import { stories } from './stories.js';
 import { type SerpPage } from './serp.js';
 
-import { type Ask, type RunCtx, type Field, type View, labs, fullSerp, LABS, where, HAS_VOLUME, QUESTION, fetchMetrics, getSerp, holds, num, round, INTENT, type KeywordData, keywordData, KW, kwCells, own, kwArg, domainArg, rivalsArg, rows, short, share, visits, cutNote, notes, KEYWORD, DOMAIN, ownHost, yours } from './base.js';
+import { type Ask, type RunCtx, type Field, type View, labs, fullSerp, LABS, where, HAS_VOLUME, questionWords, fetchMetrics, getSerp, holds, num, round, INTENT, type KeywordData, keywordData, KW, kwCells, own, kwArg, domainArg, rivalsArg, rows, short, share, visits, cutNote, notes, KEYWORD, DOMAIN, ownHost, yours } from './base.js';
 
 /**
  * The Research views. Each one is defined once: what it asks for, what it will cost, how it runs and
@@ -154,22 +154,23 @@ const questions: View = {
   id: 'questions', group: 'Keywords', label: 'Questions', question: 'What do people ask?',
   fields: [KEYWORD, { id: 'clicks', kind: 'choice', label: '"People also ask" depth', options: [{ value: '2', label: 'Open 2 questions' }, { value: '4', label: 'Open 4 questions' }, { value: '1', label: 'Open 1 question' }], help: 'Opening a question makes Google show more.' }, { id: 'limit', kind: 'choice', label: 'Question searches, up to', options: rows(100, 300, 1000) }],
   title: a => kwArg(a),
-  plan: a => [{ label: '"People also ask" on Google', usd: fullSerp(10, Number(a.clicks)) }, { label: 'Searches worded as questions', usd: labs(Number(a.limit)) }],
+  plan: a => [{ label: '"People also ask" on Google', usd: fullSerp(10, Number(a.clicks)) }, ...(questionWords(a.locationCode) ? [{ label: 'Searches worded as questions', usd: labs(Number(a.limit)) }] : [])],
   run: async (a, ctx) => {
     const kw = kwArg(a);
     const s = await getSerp(ctx, a, kw, { complete: true, clicks: Number(a.clicks), step: 'Opening "People also ask"' });
-    const r = await ctx.paid('Finding searches worded as questions', (dfs, o) => dfs.call(`${LABS}/keyword_suggestions/live`, [{ keyword: kw, ...where(a), filters: [HAS_VOLUME, 'and', ['keyword', 'regex', QUESTION]], order_by: ['keyword_info.search_volume,desc'], limit: Number(a.limit) }], o));
-    const list = (itemsOf(r) as any[]).map(keywordData).filter(k => k.keyword);
+    const asks = questionWords(a.locationCode);
+    const r = !asks ? null : await ctx.paid('Finding searches worded as questions', (dfs, o) => dfs.call(`${LABS}/keyword_suggestions/live`, [{ keyword: kw, ...where(a), filters: [HAS_VOLUME, 'and', ['keyword', 'regex', asks]], order_by: ['keyword_info.search_volume,desc'], limit: Number(a.limit) }], o));
+    const list = (r ? itemsOf(r) as any[] : []).map(keywordData).filter(k => k.keyword);
     const site = own(a, ctx, [...list.map(k => k.keyword), ...s.page.questions.map(q => cleanKeyword(q.question).replace(/\?$/, ''))]);
     return {
-      facts: [{ label: 'Questions Google shows', value: s.page.questions.length, kind: 'num' }, { label: 'Searches worded as questions', value: list.length, kind: 'num' }], charts: [],
+      facts: [{ label: 'Questions Google shows', value: s.page.questions.length, kind: 'num' }, { label: 'Searches worded as questions', value: r ? list.length : null, kind: 'num' }], charts: [],
       tree: s.page.questions,
       tables: [
-        { id: 'searches', label: 'Question searches', keywords: true, columns: [...KW, ...site.columns], rows: list.map(k => [...kwCells(k), ...site.cells(k.keyword)]) },
+        { id: 'searches', label: 'Question searches', keywords: true, columns: [...KW, ...site.columns], rows: list.map(k => [...kwCells(k), ...site.cells(k.keyword)]), ...(r ? {} : { empty: 'Not looked up: how questions start in the language of this country is not known here.' }) },
         { id: 'asked', label: 'People also ask', keywords: true, columns: [{ key: 'keyword', label: 'Question', kind: 'keyword' }, { key: 'after', label: 'Shown after opening', kind: 'text' }], rows: s.page.questions.map(q => [q.question, q.after]), empty: 'Google showed no "People also ask" for this search.' },
         { id: 'related', label: 'Related searches', keywords: true, columns: [{ key: 'keyword', label: 'Search', kind: 'keyword' }], rows: s.page.related.map(x => [x]), empty: 'Google showed no related searches.' },
       ],
-      notes: notes(cutNote(list.length, num((firstResult(r) as any)?.total_count), 'question searches'), site.note, DASH_NOTE),
+      notes: notes(r && cutNote(list.length, num((firstResult(r) as any)?.total_count), 'question searches'), site.note, DASH_NOTE),
     };
   },
 };

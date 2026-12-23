@@ -17,7 +17,7 @@ import { PAGE_EXPERIENCE_STAKE_SHARE } from './stakes.js';
 import { chosenSiteType } from '../core/siteProfileStore.js';
 import { replyFor, guidanceReply, type FixData, type FixFinding, type FixOptions, type FixReply } from './fixes.js';
 
-const MAX_PER_CHECK = 500; // bound findings/check so a huge site can't balloon the table
+export const MAX_PER_CHECK = 500; // bound findings/check so a huge site can't balloon the table
 
 // ── 6e priority model: Priority = (T × Y × C) / E — "expected clicks per dev-hour" ──
 // Y (yield): expected % traffic uplift from the fix. Default derived from category×severity;
@@ -238,6 +238,7 @@ export function runAudit(dataDir: string, siteUrl: string, opts: AuditOptions = 
     const byCategory: Record<string, number> = {};
 
     const truncated = new Map<string, number>(); // checkId → true finding count before the cap
+    const cappedPages: Record<string, number> = {}; // checkId → pages with the issue, kept or not
     const notCollected: { checkId: string; note: string }[] = [];
 
     const tx = db.db.transaction(() => {
@@ -258,7 +259,7 @@ export function runAudit(dataDir: string, siteUrl: string, opts: AuditOptions = 
         const scale = effortScale(chk.fixType, all.length);
         const findings = all.slice(0, MAX_PER_CHECK);
         if (all.length > MAX_PER_CHECK) {
-          truncated.set(chk.id, all.length);
+          truncated.set(chk.id, all.length); cappedPages[chk.id] = new Set(all.flatMap(f => (f.urlKey ? [f.urlKey] : []))).size;
           // The pages past the cap still carry a crit/high issue: keep their keys for the health score.
           if (chk.severity === 'crit' || chk.severity === 'high') {
             for (const f of all.slice(MAX_PER_CHECK)) if (f.urlKey) insertErrorPage.run(runId, f.urlKey);
@@ -344,10 +345,10 @@ export function runAudit(dataDir: string, siteUrl: string, opts: AuditOptions = 
     const health = computeHealth(db.db, runId);
     db.db.prepare(
       `UPDATE audit_runs SET finished_at=datetime('now'), finding_count=?, status='completed', crawl_id=?,
-         health_score=?, health_error_pages=?, health_total_pages=?, health_basis=?, check_ids=?, server_version=?
+         health_score=?, health_error_pages=?, health_total_pages=?, health_basis=?, check_ids=?, server_version=?, capped=?
        WHERE run_id=?`,
     ).run(total, crawlId, health?.score ?? null, health?.errorPages ?? null, health?.totalPages ?? null,
-      health ? 'audit' : 'none:no-pages', checkIdsWithGrain(db.db, runId, checks.map(c => c.id), { pageTotals: pageSrc.source === 'page-totals' }), serverVersion(), runId);
+      health ? 'audit' : 'none:no-pages', checkIdsWithGrain(db.db, runId, checks.map(c => c.id), { pageTotals: pageSrc.source === 'page-totals' }), serverVersion(), JSON.stringify(cappedPages), runId);
     startedRunId = null;
 
     // Stored counts, annotated with the true total wherever the per-check cap bit — a bare

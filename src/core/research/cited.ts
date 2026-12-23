@@ -20,14 +20,15 @@ const MOST_SITES = 30, AT_ONCE = 8, WRITER_DAYS = 90, WRITER_MIN = 2, FURNITURE 
 interface Kept { site: string; article: Article; url: string; host: string; sentence: string; anchor: string; kind: CitedKind }
 interface SiteRead { site: string; name: string; found: number; articles: Article[]; error: string | null; dropped: { own: number; social: number; shop: number; furniture: number } }
 
-export function publicationsOf(a: Ask, ctx: Pick<RunCtx, 'store'>): string[] {
+export const publicationsOf = (a: Ask, ctx: Pick<RunCtx, 'store'>): string[] => allPublications(a, ctx).slice(0, MOST_SITES);
+function allPublications(a: Ask, ctx: Pick<RunCtx, 'store'>): string[] {
   const typed = (a.publications as string[] | null ?? []).filter(x => x.trim()).map(domainArg);
   const r = Number(a.from) > 0 ? ctx.store.result(Number(a.from)) : null, t = r?.view === 'audience' ? (r.payload as Payload).tables.find(x => x.id === 'sites') : null;
   const k = t?.columns.findIndex(c => c.key === 'kind') ?? -1, saved = (t?.rows ?? []).filter(x => x[k] === 'Publication').map(x => String(x[0]));
   const l = [...new Set([...typed, ...saved])].filter(d => !ownHost(a, d));
   if (!l.length) throw new Error(r ? 'That audience result has no publications in it. Type some instead.' : 'Add at least one publication, such as a magazine or blog in your field.');
   if (typed.length > MOST_SITES) throw new Error(`Up to ${MOST_SITES} publications at a time.`);
-  return l.slice(0, MOST_SITES);
+  return l;
 }
 
 async function readPublication(ctx: RunCtx, site: string, want: number, topic: string, tick: () => void): Promise<SiteRead> {
@@ -124,7 +125,7 @@ export const cited: View = {
         table({ id: 'evidence', label: 'Every citation', facet: 'kind', read: true, columns: [{ key: 'publication', label: 'Publication', kind: 'text' }, { key: 'source', label: 'Source', kind: 'text' }, { key: 'kind', label: 'Kind', kind: 'text' }, { key: 'sentence', label: 'What the article says', kind: 'text' }, { key: 'url', label: 'Links to', kind: 'url' }, { key: 'article', label: 'Article', kind: 'url' }, { key: 'date', label: 'Published', kind: 'text' }],
           rows: all.map((k): Cell[] => [k.site, k.host, k.kind, k.sentence, k.url, k.article.url, k.article.date]) }),
       ],
-      notes: notes(
+      notes: notes(allPublications(a, ctx).length > list.length && `Read the first ${list.length} of ${allPublications(a, ctx).length} publications.`, 
         'Only links inside a sentence of the article count.', `Left out: ${short(drop.own)} links to the publication's own pages, ${short(drop.social)} to social networks, share buttons or its own apps, ${short(drop.shop)} to shops or through affiliate links, ${short(drop.furniture)} that nearly every article carries.`,
         bodies.length > 0 && `${bodies.length} of ${list.length} publications could not be read, or not in full. "Publications" says why.`,
         read.some(s => s.found < want) && 'Some sites list fewer recent articles than asked for, so fewer were read.',

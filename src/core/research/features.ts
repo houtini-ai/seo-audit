@@ -80,6 +80,8 @@ export const features: View = {
       x.types = new Set(x.serp.features.map(f => f.type)); // what is there now, over what Labs saw some weeks ago
       const at = x.serp.organic.find(o => hostMatchesDomain(o.host, d));
       if (at) { x.position = at.position; x.url = at.url ?? x.url; }
+      // The page just read beats a place seen some weeks ago, when every result on it can be told.
+      else if (x.position != null && x.position <= 10 && x.serp.organic.length >= 8 && x.serp.organic.every(o => o.host)) x.position = null;
     }
     const home = readHome(ctx.dataDir, a.siteUrl!, list.map(x => x.k.keyword), list.flatMap(x => x.url ?? []));
     const type = home?.type ?? null, brands = home?.brands ?? [];

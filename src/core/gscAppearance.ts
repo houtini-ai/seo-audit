@@ -41,10 +41,10 @@ export async function syncAppearance(
     }
     if (o.signal.aborted) return { looks: 0, rows: 0 };
     db.transaction(() => {
-      db.prepare(`DELETE FROM ${APPEARANCE_TABLE} WHERE date >= ?`).run(from);
+      db.prepare(`DELETE FROM ${APPEARANCE_TABLE} WHERE date >= ? AND date <= ?`).run(from, o.endDate);
       const put = db.prepare(`INSERT OR REPLACE INTO ${APPEARANCE_TABLE} VALUES (?,?,?,?,?)`);
       for (const [look, x] of rows) if (x.keys?.[0]) put.run(look, x.keys[0], x.clicks ?? 0, x.impressions ?? 0, x.position ?? null);
-      db.prepare('INSERT OR REPLACE INTO gsc_appearance_state VALUES (1,?,?)').run(state?.s ?? from, o.endDate);
+      db.prepare('INSERT OR REPLACE INTO gsc_appearance_state VALUES (1,?,?)').run(state?.s ?? from, state && state.e > o.endDate ? state.e : o.endDate);
     })();
     return { looks: looks.length, rows: rows.length };
   } catch (e) {

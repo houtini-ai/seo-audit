@@ -60,7 +60,7 @@ If you share the following I can suggest a pair for you:
   const m = t => ({ statements: [{ heading: '', text: t, cites: [] }], sources: [] });
   ok('prices in the wrong money are a gap; right money, no price or a shared sign are not', wrongMoney(m('It costs £90'), 2840)?.want === 'dollars' && !wrongMoney(m('It costs $90'), 2840) && !wrongMoney(m('It is cheap'), 2840) && !wrongMoney(m('It costs £90'), 2036));
 
-  const page = { questions: [{ question: 'Can I wash them?' }, { question: 'What do pairs cost at shops?' }], organic: [{ position: 4, host: 'myshoes.test' }] };
+  const page = { questions: [{ question: 'Can I wash them?' }, { question: 'What do pairs cost at shops?' }], organic: [{ position: 4, host: 'myshoes.test' }], ai: { repaired: false } };
   const o = { locationCode: 2840, domain: 'myshoes.test', brands: ['My Shoes'], keyword: 'k', answers: score };
   const f = await openIn(page, a, o), t = x => f.filter(y => y.type === x);
   ok('a question is a gap only when no statement is about it', t('question').map(x => x.text).join() === 'Can I wash them?', t('question'));
@@ -126,7 +126,7 @@ const day = n => new Date(Date.now() - n * 86400000).toISOString().slice(0, 10),
     const y = await own.best('drying running shoes heater'), n = await own.best('resole running shoes yourself');
     ok('the best passage names its page and heading', y.state === 'yes' && y.page === U('/care') && y.heading === 'Drying', y);
     ok('a search no passage is about is not answered', n.state === 'no', n);
-    ok('nothing to compare with is null, not "not answered"', await own.best('quantum physics lecture') === null);
+    { const q = await own.best('quantum physics lecture'); ok('a search nothing comes near is not answered, and no page is named for it', q?.state === 'no' && q.page === null && q.score === null, q); }
     ok('the bands are the audit\'s', bandOf(3) === 'yes' && bandOf(0) === 'partly' && bandOf(-0.1) === 'no');
     ok('a model that will not load stops the run before anything is paid', /Nothing was spent/.test(await err(modelReady(async () => { throw new Error('offline'); }))) && await err(modelReady(score)) === '');
     const p = pagesToCheck(a);
