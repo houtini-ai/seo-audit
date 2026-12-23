@@ -92,6 +92,8 @@ An audit of thousands of findings comes down to about ten decisions, so the tab 
 
 Each finding shows an **impact score (0-100, normalised to the run's biggest finding)** and a **size badge (S / M / L / XL)** rather than a raw clicks forecast. That's deliberate: the underlying model estimates recoverable clicks, but presenting a precise number would read as a promise, and it isn't one. Real measured traffic stays real; estimates stay relative.
 
+**Make a GitHub issue** (inside each issue) writes the fix and up to 50 pages as a list to tick off, and opens GitHub's own new-issue page with it filled in. Nothing is sent until you submit it there. **Copy the text** works for any other tracker.
+
 ## Crawl
 
 ![The Crawl tab - crawl diagnostics as stat bars](../assets/crawl-health.png)
@@ -259,6 +261,14 @@ Only the third step writes anything, and only when you press the button. Prices 
 - *Google's list of links* reads the export from the Links report in Search Console. Add "Latest links" for the linking pages and "Top linked pages" for your own. Google gives a sample, so a site missing from a newer file is never called lost.
 
 **Groups.** Two searches go together when at least 3 (or 4) of Google's first 10 results are the same page, and every pair in a group must pass. Pages that rank for more than 40% of a list are left out of that count, unless two searches share half their results. Google hides most result addresses, so pages are matched by address where it is known and by site and title where it is not. A group's page is the one Google already shows for its searches, else one whose title or heading matches, else a new page. A page you choose yourself is kept when you group again.
+
+## Refresh a site by itself
+
+In Settings, under **Refresh by itself**, choose a site, a day, and every week or every month. On that day it syncs Search Console, crawls the site, checks indexing and runs the audit. It is off until you turn it on, and it never makes a paid lookup.
+
+It runs only while the dashboard or Claude is open. If the computer was off on the day, it catches up once. If a refresh is cut off, it tries once more an hour later.
+
+You can add a webhook address from Slack, Discord, Teams or your own tool to get a short summary when it ends: clicks, site health, new and fixed findings, and the three things most worth fixing. Press **Send a test** first.
 
 ## Exporting: `export_report`
 

@@ -11,6 +11,9 @@ Each release is tagged `vX.Y.Z` on the release commit (tagging lapsed between 0.
 ## [Unreleased]
 
 ### Added
+- **Refresh by itself.** In Settings: pick a day and a site is synced, crawled, checked and audited every week or month, with an optional summary to your own Slack, Discord, Teams or other webhook. Off until you turn it on. Free: it never makes a paid lookup.
+- **Make a GitHub issue.** Every issue in the audit can open GitHub's own new-issue page with the fix and the pages filled in, or be copied for another tracker. You submit it yourself, and no GitHub access is needed.
+- **A better PDF report.** What to fix is now grouped into jobs, with the fix and the pages beside each issue, plus a chart of clicks by month, your site by section, and searches just off the first page.
 - **Your site by section.** In Research: pages, clicks, change and issues for each part of your site. It starts from your biggest folders and you can name your own. Crawl, Issues and the Research tables can then be narrowed to one section. Free.
 - **What crawlers read.** Add your server's access log (Apache, nginx, IIS, CloudFront or Cloudflare) to see which pages Google and the AI crawlers ask for, what Googlebot wastes requests on, which pages it never asks for, and which visitors only pretend to be a crawler. Read on your computer, no visitor's address kept, file deleted after. Free.
 - **Staging against live.** Compares a copy of your site with the live one before you release it: lost titles, canonicals, structured data, words and links, and pages that are missing or hidden from Google. Works with a copy on your own computer. Free.

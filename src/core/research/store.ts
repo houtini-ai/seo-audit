@@ -63,6 +63,9 @@ const SCHEMA = `
   CREATE TABLE IF NOT EXISTS story_alert (
     id INTEGER PRIMARY KEY, title TEXT NOT NULL, ask TEXT NOT NULL, every TEXT NOT NULL, webhook TEXT NOT NULL,
     next_at TEXT NOT NULL, last_at TEXT, last_result TEXT, seen TEXT NOT NULL DEFAULT '[]'
+  );
+  CREATE TABLE IF NOT EXISTS site_schedule (  -- sites refreshed by themselves; job_id is set while one is running
+    site_url TEXT PRIMARY KEY, every TEXT NOT NULL, day INTEGER NOT NULL, webhook TEXT, next_at TEXT NOT NULL, last_at TEXT, last_result TEXT, job_id TEXT, tries INTEGER NOT NULL DEFAULT 0
   );`;
 
 export interface SavedResult { id: number; view: string; title: string; createdAt: string; costUsd: number }

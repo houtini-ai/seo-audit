@@ -24,6 +24,9 @@ export interface ResultTable {
   /** What an empty table means. */
   empty?: string;
 }
+/** A site the console refreshes by itself. `day`: 0 to 6 from Sunday, or the day of the month. */
+export type Every = 'week' | 'month';
+export interface Schedule { siteUrl: string; every: Every; day: number; host: string | null; nextAt: string; lastAt: string | null; lastResult: string | null; running: boolean }
 export type ContactKind = 'site' | 'show' | 'channel' | 'group' | 'writer' | 'page';
 /** A source found for a topic, kept with the result so topics can be compared. */
 export interface AudienceSource { kind: 'Site' | 'Podcast' | 'Channel' | 'Community'; name: string; searches: number; of: number }

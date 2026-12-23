@@ -13,6 +13,7 @@ import { issuePrompt } from '../core/prompts.js';
 import { esc, fmtNum, icons, sevBadge } from './lib/index.js';
 import { toast } from './lib/host-io.js';
 import { askButton, promptTarget } from './askClaude.js';
+import { githubForm } from './githubIssue.js';
 import { SEV_ORDER } from './panels.js';
 
 type Findings = NonNullable<DashboardData['findings']>;
@@ -66,7 +67,7 @@ export function renderJobs(el: HTMLElement, fc: Findings, ctx: IssuesCtx): (chec
     const examples = (rec?.examples ?? []).map(e => e.urlKey).filter((u): u is string => !!u);
     body.innerHTML = `<p class="rec-fix">${esc(rec?.fix || 'No fix text for this check.')}</p><div class="fi-actions">` +
       askButton(issuePrompt(site, rec?.title ?? id, count, rec?.fix ?? '', examples), 'Ask Claude to fix these') +
-      (ctx.live ? '<button type="button" class="fi-btn" data-csv>Download CSV</button>' : '') + '</div><div class="findings-table" data-list></div><p class="muted fi-count"></p>';
+      (ctx.live ? '<button type="button" class="fi-btn" data-csv>Download CSV</button><button type="button" class="fi-btn" data-gh>Make a GitHub issue</button>' : '') + '</div><div data-ghbox hidden></div><div class="findings-table" data-list></div><p class="muted fi-count"></p>';
     const list = body.querySelector<HTMLElement>('[data-list]')!, foot = body.querySelector<HTMLElement>('.fi-count')!;
     let rows: FindingRow[] = [];
     let sort: { key: string; column: number; dir: SortDir } | null = null;
@@ -115,6 +116,11 @@ export function renderJobs(el: HTMLElement, fc: Findings, ctx: IssuesCtx): (chec
     };
     if (ctx.live) void load();
     else { rows = fc.top.filter(f => f.check_id === id); if (rows.length) draw(count); else list.innerHTML = examples.map(u => `<div class="rec-ex"><a class="rec-url" href="${esc(u)}" target="_blank" rel="noopener">${esc(u)}</a></div>`).join(''); }
+    const gh = body.querySelector<HTMLButtonElement>('[data-gh]');
+    if (gh) gh.onclick = (): void => {
+      const box = body.querySelector<HTMLElement>('[data-ghbox]')!; box.hidden = !box.hidden; if (box.hidden) return;
+      void githubForm(box, { siteUrl: ctx.siteUrl, title: rec?.title ?? id, fix: rec?.fix ?? '', severity: fc.byCheck.find(c => c.check_id === id)!.severity, section: ctx.section, pages: async () => { const p = await read(0, 50); return { total: p.total, urls: p.rows.map(r => r.url_key) }; } });
+    };
     const csv = body.querySelector<HTMLButtonElement>('[data-csv]');
     if (csv) csv.onclick = async (): Promise<void> => {
       csv.disabled = true;

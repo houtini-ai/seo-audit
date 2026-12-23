@@ -19,6 +19,8 @@ import { SITE_TYPES, SITE_TYPE_LABEL } from './siteProfileStore.js';
 import { AuditDatabase } from './AuditDatabase.js';
 import { liveJobTypes, runnerAlive, type JobManager, type Job } from './JobManager.js';
 import { submitJob, type JobDeps } from './jobKinds.js';
+import { send, webhookArg } from './research/alerts.js';
+import { deleteSchedule, saveSchedule, schedules, withSchedules } from './siteSchedule.js';
 import { jobScopeFor, dbPathFor } from './paths.js';
 import { liveCrawlKind } from './auditGuard.js';
 import { runAuditAsync } from '../audit/runAuditAsync.js';
@@ -234,7 +236,12 @@ export function buildWebCallHandlers(deps: WebHandlerDeps): WebCallHandlers {
     },
 
     // Settings: which services are connected. Keys are reported as set or not, never shown.
+    // A site refreshed by itself: only when the user sets it up, and only the free steps.
+    schedule_save: async (a) => { requireJobs(); const siteUrl = requireProperty(a); return { schedules: withSchedules(dataDir(), s => { saveSchedule(s, { siteUrl, every: a.every, day: a.day, webhook: a.webhook }); return schedules(s); }) }; },
+    schedule_delete: async (a) => ({ schedules: withSchedules(dataDir(), s => { deleteSchedule(s, String(a.siteUrl ?? '')); return schedules(s); }) }),
+    schedule_test: async (a) => { await send(webhookArg(a.webhook), 'A test from SEO Audit Console. Summaries of your site will arrive here.'); return { sent: true }; },
     settings: async () => ({
+      schedules: deps.jobs ? withSchedules(dataDir(), schedules) : null,
       sources: sourcesFor(dataDir()).list(),
       accounts: { searchConsole: !!deps.jobs?.gsc(), ...deps.apiKeys(), gemini: !!optionalSecret('GEMINI_API_KEY') },
     }) as unknown as Record<string, unknown>,
