@@ -25,6 +25,7 @@ import { brandCheck } from './brandCheck.js';
 import { filterPages } from './filterPages.js';
 import { merchant } from './merchant.js';
 import { jobsView } from './jobs.js';
+import { changeTest, forecastView, indexWatch, timeline } from './history.js';
 import { googleLinks, linkChanges, linkedPages, mentions } from './links.js';
 import { airules, byline, trafficTypes } from './publisher.js';
 import { linksToAdd } from './linksToAdd.js';
@@ -369,4 +370,4 @@ const topics: View = {
   },
 };
 
-export const VIEWS: View[] = [overview, ideas, questions, serp, gap, features, domain, competitors, pages, topics, audience, compareAudiences, stories, cited, beatable, pitchable, calendar, rivalCoverage, linkChanges, linkedPages, mentions, googleLinks, sitePlan, linksToAdd, topicCover, seasons, lostPages, filterPages, brandCheck, merchant, jobsView, trafficTypes, byline, airules, next, facts, aipages, followups, aigaps];
+export const VIEWS: View[] = [overview, ideas, questions, serp, gap, features, domain, competitors, pages, topics, audience, compareAudiences, stories, cited, beatable, pitchable, calendar, rivalCoverage, linkChanges, linkedPages, mentions, googleLinks, changeTest, timeline, indexWatch, forecastView, sitePlan, linksToAdd, topicCover, seasons, lostPages, filterPages, brandCheck, merchant, jobsView, trafficTypes, byline, airules, next, facts, aipages, followups, aigaps];

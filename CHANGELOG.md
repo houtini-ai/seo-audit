@@ -11,6 +11,10 @@ Each release is tagged `vX.Y.Z` on the release commit (tagging lapsed between 0.
 ## [Unreleased]
 
 ### Added
+- **Did a change work?** In Research: name the pages you changed and the day, and see whether they did better than the pages you left alone. It says "no clear change" when pages move that much by themselves. Free.
+- **What happened when.** Your clicks by day with Google's announced updates marked, and your own notes. Free.
+- **Dropped by Google.** Pages shown most days that have not been shown for two weeks, with the reason where it is known, and what changed between two URL inspections: dropped, back, or another address chosen. Changes are kept from this version on. Free.
+- **Where clicks are heading.** The next 12 weeks as a range, tested on your site's own past. Free.
 - **Links won and lost.** In Research: which sites started and stopped linking to a domain. The pages that dropped a link are opened to see whether it is really gone, so you know which are worth a message. Shows its price first.
 - **Pages with the most links.** For up to five domains, yours or a competitor's: what earns links, and which linked pages are broken today, with your closest page to offer or redirect to. Shows its price first.
 - **Mentions without a link.** Pages that name you and do not link, checked live, with the ones on your subject first. Shows its price first.
