@@ -46,6 +46,8 @@ export interface RunCtx {
   botList: (url: string) => Promise<unknown>;
   /** Google services beyond Search Console, with the user's own service account; null = no key. */
   google: Google | null;
+  /** Merchant Center's own key file when it has one, else the same as google. */
+  merchant: Google | null;
   /** One free speed test on Google's computers. */
   speed: SpeedTest;
   /** The free data services. */

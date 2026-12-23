@@ -82,7 +82,7 @@ export function setupPayload(at: Step, email: string | null, account: string | n
 
 const shopHost = (s: string): string => { try { return new URL(/^https?:/i.test(s) ? s : `https://${s}`).hostname.replace(/^www\./, '').toLowerCase(); } catch { return ''; } };
 async function run(a: Ask, ctx: RunCtx): Promise<Payload> {
-  const g = ctx.google; if (!g) return setupPayload('key', null, null, null);
+  const g = ctx.merchant; if (!g) return setupPayload('key', null, null, null);
   const m = new Merchant(g), site = a.siteUrl!, host = shopHost(site.replace(/^sc-domain:/, '')); let account: string | null = null;
   const setup = (e: unknown): Payload => { const s = stepFor(e); if (!s) throw e instanceof GoogleError ? new Error(`Merchant Center could not be read: ${e.message}`) : e; return setupPayload(s, g.email, account, e instanceof Error ? e.message : null); };
   ctx.say('Looking for your Merchant Center account');

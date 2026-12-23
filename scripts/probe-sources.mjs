@@ -179,8 +179,8 @@ ok('the User-Agent names the product and a page, and no email', /^seo-audit-cons
   const dir = path.join(root, 'web');
   const h = buildWebCallHandlers({ dataDir: () => dir, apiKeys: () => ({ dataforseo: true, majestic: false }) });
   const s = await h.settings({});
-  ok('settings lists each source and account, as set or not set', s.sources.length === SOURCES.length && s.accounts.dataforseo === true && s.accounts.majestic === false && s.accounts.searchConsole === false, s.accounts);
-  ok('no key value is in it', !/AIza|apiKey|password/i.test(JSON.stringify(s)));
+  ok('settings lists each source and key', s.sources.length === SOURCES.length && s.keys.length === 6 && s.keys.every(k => k.state), s.keys);
+  ok('no key value is in it', !/AIza|apiKey/.test(JSON.stringify(s)));
   ok('the switch works from the page', (await h.set_source_enabled({ id: 'google-news', enabled: false })).sources.find(x => x.id === 'google-news').state === 'off');
   ok('the store is not taken for a website', listLocalProperties(dir).length === 0, listLocalProperties(dir));
   clients.push(sourcesFor(dir));

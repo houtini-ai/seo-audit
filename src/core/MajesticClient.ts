@@ -209,7 +209,7 @@ export class MajesticClient {
     if (!res.ok) throw new Error(`Majestic HTTP ${res.status}`);
     // Message-level Code must be OK; anything else (e.g. auth/units) is surfaced loudly, not stored.
     if (json.Code && json.Code !== 'OK') {
-      throw new Error(`Majestic ${json.Code}: ${json.ErrorMessage || json.FullError || 'request failed'}`.trim());
+      throw this.refusal(json, 'request failed');
     }
     const indexBuildDate = str(json.IndexBuildDate);
     const uniqueIndexId = str(json.UniqueIndexID);
@@ -273,6 +273,11 @@ export class MajesticClient {
     return out;
   }
 
+  /** Majestic repeats the key in its error text: take it out before anyone sees it. */
+  private refusal(json: any, other: string): Error {
+    return new Error(`Majestic ${json.Code}: ${json.ErrorMessage || json.FullError || other}`.split(this.key).join('[your key]').trim());
+  }
+
   /** Confirm the key works + see remaining units, without spending an index query. */
   async subscriptionInfo(): Promise<Record<string, unknown>> {
     const p = new URLSearchParams();
@@ -281,7 +286,7 @@ export class MajesticClient {
     const res = await fetch(`${this.host}/api/json?${p.toString()}`, { signal: AbortSignal.timeout(30000) });
     const json: any = await res.json();
     if (json.Code && json.Code !== 'OK') {
-      throw new Error(`Majestic ${json.Code}: ${json.ErrorMessage || json.FullError || 'GetSubscriptionInfo failed'}`.trim());
+      throw this.refusal(json, 'GetSubscriptionInfo failed');
     }
     return json;
   }

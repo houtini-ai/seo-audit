@@ -3,24 +3,19 @@
  *  SPDX-License-Identifier: LicenseRef-Houtini-SUL-1.0
  */
 
-// Settings in the browser dashboard: the accounts and free data sources the console can use, and
-// whether each is on. A key is only ever reported as set or not set.
+// Settings in the browser dashboard: the keys and free data sources the console can use, and whether
+// each works. A key itself never reaches this page.
 import { esc, fmtDate, fmtNum } from './lib/index.js';
-import { askChip } from './askClaude.js';
+import { keysCard, whereCard, wireKeys } from './settingsKeys.js';
 import { showSiteProfile } from './siteProfile.js';
 import { wireSchedules } from './schedules.js';
 import type { Schedule } from '../core/research/types.js';
+import type { KeyRow } from '../core/keys.js';
+import type { ConfigFile } from '../core/configFiles.js';
 import type { SourceStatus } from '../core/sources/SourceClient.js';
 
 type Call = (name: string, args: Record<string, unknown>) => Promise<any>;
-interface SettingsData { schedules: Schedule[] | null; sources: SourceStatus[]; accounts: { searchConsole: boolean; dataforseo: boolean; majestic: boolean; gemini: boolean } }
-
-const ACCOUNTS: { key: keyof SettingsData['accounts']; name: string; use: string; cost: string }[] = [
-  { key: 'searchConsole', name: 'Google Search Console', use: 'Your clicks, impressions and positions, and how Google sees each page', cost: 'Free' },
-  { key: 'dataforseo', name: 'DataForSEO', use: 'Search volumes, Google results, competitors and backlinks', cost: 'Paid per lookup, quoted first' },
-  { key: 'majestic', name: 'Majestic', use: 'Trust Flow scores for linking domains', cost: 'Your Majestic plan' },
-  { key: 'gemini', name: 'Gemini', use: 'Checks facts on your pages against the sources they link to. It is sent text from public pages, never your Search Console data. On the free tier Google may use what it is sent to improve its products', cost: 'Your own key, billed by Google' },
-];
+interface SettingsData { schedules: Schedule[] | null; sources: SourceStatus[]; keys: KeyRow[]; config: { container: boolean; files: ConfigFile[] } }
 
 const badge = (tone: 'ok' | 'off' | 'warn', text: string): string => `<span class="set-state ${tone}">${esc(text)}</span>`;
 
@@ -42,12 +37,8 @@ export async function showSettings(page: HTMLElement, call: Call, properties: st
   }
   const paint = (error = ''): void => {
     root.innerHTML = `
-      <div class="chart-card"><h2>Accounts</h2><div class="hint">Keys live in the settings of the app that runs the console. They are never shown here.</div>
-        <div class="findings-table"><table class="data-grid"><thead><tr><th>Account</th><th>Status</th><th>Used for</th><th>Cost</th></tr></thead><tbody>
-          ${ACCOUNTS.map(a => `<tr><td><b>${esc(a.name)}</b></td><td>${d.accounts[a.key] ? badge('ok', 'Connected') : badge('off', 'Not connected')}</td><td>${esc(a.use)}</td><td>${esc(a.cost)}</td></tr>`).join('')}
-        </tbody></table></div>
-        ${ACCOUNTS.some(a => !d.accounts[a.key]) ? askChip('Help me connect my accounts to SEO Audit Console', 'To connect one, ask Claude:') : ''}
-      </div>
+      ${keysCard(d.keys)}
+      ${whereCard(d.keys, d.config)}
       <div class="chart-card"><h2>Free data sources</h2><div class="hint">Public services the console can read at no cost. It asks them slowly, one request at a time, and keeps the answers. Switch off any you would rather not use.</div>
         ${error ? `<div class="set-error" role="alert">${esc(error)}</div>` : ''}
         <div class="findings-table"><table class="data-grid"><thead><tr><th>Source</th><th>Status</th><th>Used for</th><th>Last used</th><th class="num">Stored answers</th><th>Licence</th><th data-nosort>Switch</th></tr></thead><tbody>
@@ -60,8 +51,9 @@ export async function showSettings(page: HTMLElement, call: Call, properties: st
             <td>${esc(s.licence)}</td>
             <td><button type="button" class="btn" data-source="${esc(s.id)}" data-on="${s.state === 'off' ? '1' : ''}" aria-label="Switch ${esc(s.name)} ${s.state === 'off' ? 'on' : 'off'}">Switch ${s.state === 'off' ? 'on' : 'off'}</button></td></tr>`).join('')}
         </tbody></table></div>
-        ${d.sources.some(s => s.state === 'needs-key') ? askChip(`Help me add a key for ${d.sources.filter(s => s.state === 'needs-key').map(s => s.name).join(' and ')} to SEO Audit Console`, 'To add a key, ask Claude:') : ''}
+        ${d.sources.some(s => s.state === 'needs-key') ? '<p class="muted">A source that needs a key takes it from the table above.</p>' : ''}
       </div>`;
+    wireKeys(root, call, d.keys, keys => { d = { ...d, keys }; });
     root.querySelectorAll<HTMLButtonElement>('[data-source]').forEach(b => {
       b.onclick = (): void => {
         b.disabled = true;

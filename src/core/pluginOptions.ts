@@ -23,6 +23,7 @@ export const PLUGIN_OPTION_ENV = {
   MAJESTIC_API_KEY: 'MAJESTIC_API_KEY',
   CRUX_API_KEY: 'CRUX_API_KEY',
   GEMINI_API_KEY: 'GEMINI_API_KEY',
+  MERCHANT_CREDENTIALS_FILE: 'MERCHANT_CREDENTIALS_FILE',
 } as const;
 
 /** Copies usable CLAUDE_PLUGIN_OPTION_* values onto their env names. Returns the names it set. */

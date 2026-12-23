@@ -13,7 +13,8 @@ import { PortfolioStore, resolveLocation, LOCATION_LABEL, LOCATION_ISO } from '.
 import { targetForProperty } from './portfolioTarget.js';
 import { fetchGoogleNews } from './googleNews.js';
 import { sourcesFor } from './sources/SourceClient.js';
-import { optionalSecret } from './secrets.js';
+import { checkKey, keyRows, type CheckDeps, type KeyId } from './keys.js';
+import { configFiles } from './configFiles.js';
 import { saveSiteProfile, siteProfileView } from './siteProfile.js';
 import { SITE_TYPES, SITE_TYPE_LABEL } from './siteProfileStore.js';
 import { AuditDatabase } from './AuditDatabase.js';
@@ -48,6 +49,8 @@ export interface WebHandlerDeps {
    * runs the job itself otherwise. Absent = the dashboard is read-only. `all`: every manager `pick`
    * can return, so a job started through one can still be cancelled after `pick` switches to another.
    */
+  /** Stand-in services for tests of the key checks. */
+  keyCheck?: CheckDeps;
   jobs?: { pick: () => JobManager; all?: () => JobManager[]; deps: JobDeps; gsc: () => boolean };
 }
 
@@ -243,8 +246,11 @@ export function buildWebCallHandlers(deps: WebHandlerDeps): WebCallHandlers {
     settings: async () => ({
       schedules: deps.jobs ? withSchedules(dataDir(), schedules) : null,
       sources: sourcesFor(dataDir()).list(),
-      accounts: { searchConsole: !!deps.jobs?.gsc(), ...deps.apiKeys(), gemini: !!optionalSecret('GEMINI_API_KEY') },
+      keys: keyRows(dataDir()),
+      config: configFiles(),
     }) as unknown as Record<string, unknown>,
+    /** One free call to one service, only when its button is pressed. */
+    key_check: async (a) => ({ keys: await checkKey(dataDir(), String(a.id ?? '') as KeyId, deps.keyCheck) }) as unknown as Record<string, unknown>,
     site_profile: async (a) => ({
       ...siteProfileView(dataDir(), requireProperty(a)),
       types: SITE_TYPES.map(id => ({ id, label: SITE_TYPE_LABEL[id] })),

@@ -29,8 +29,8 @@ export function googleError(e: unknown): GoogleError {
 }
 
 /** Null when no key is set or it can't be read. */
-export function googleFromEnv(env: NodeJS.ProcessEnv = process.env): Google | null {
-  const file = env.GOOGLE_APPLICATION_CREDENTIALS?.trim(); if (!file || placeholderReason(file)) return null;
+export function googleFromEnv(env: NodeJS.ProcessEnv = process.env, setting = 'GOOGLE_APPLICATION_CREDENTIALS'): Google | null {
+  const file = env[setting]?.trim(); if (!file || placeholderReason(file)) return null;
   let k: { client_email?: string; private_key?: string; private_key_id?: string };
   try { k = JSON.parse(readFileSync(file, 'utf8')); } catch { return null; }
   if (!k.client_email || !k.private_key) return null;

@@ -57,6 +57,7 @@ const SCHEMA = `
   );
   CREATE TABLE IF NOT EXISTS outreach_never (key TEXT PRIMARY KEY, name TEXT NOT NULL, added_at TEXT NOT NULL);  -- people who must not be contacted, whatever list they turn up in
   CREATE TABLE IF NOT EXISTS indexnow_key (site_url TEXT PRIMARY KEY, key TEXT NOT NULL);  -- public by design: the site serves it as a file
+  CREATE TABLE IF NOT EXISTS key_check (id TEXT PRIMARY KEY, mark TEXT NOT NULL, state TEXT NOT NULL, detail TEXT NOT NULL, checked_at TEXT NOT NULL);  -- the last check of each key. mark is a salted hash, never the key
   CREATE TABLE IF NOT EXISTS indexnow_sent (site_url TEXT NOT NULL, url TEXT NOT NULL, sent_at TEXT NOT NULL);
   CREATE TABLE IF NOT EXISTS indexing_sent (url TEXT NOT NULL, type TEXT NOT NULL, sent_at TEXT NOT NULL, day TEXT NOT NULL);  -- job pages Google was told about; day is California's, which is how Google counts
   CREATE TABLE IF NOT EXISTS google_links (id INTEGER PRIMARY KEY, site_url TEXT NOT NULL, kind TEXT NOT NULL, taken_at TEXT NOT NULL);  -- links exports the user added from Search Console

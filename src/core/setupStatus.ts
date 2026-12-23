@@ -9,7 +9,8 @@
 // a block at the top of seo_audit_help, which every credentials error points to. Before this, a
 // missing or placeholder key surfaced only on stderr or as the error of whichever tool hit it first.
 import { existsSync, readFileSync } from 'node:fs';
-import { dataForSeoCredentials, optionalSecret, placeholderReason } from './secrets.js';
+import { isSet, keyDef, type KeyId } from './keys.js';
+import { placeholderReason } from './secrets.js';
 import { listLocalProperties } from './webServer.js';
 import { jobRunnerModeFromEnv } from './JobManager.js';
 
@@ -28,7 +29,7 @@ export interface SetupStatus {
   runner: 'in-process' | 'external';
 }
 
-const GSC_FIX = 'Set GOOGLE_APPLICATION_CREDENTIALS to the path of a Google Cloud service-account JSON key, then add that key\'s client_email as a user on the property in Search Console (manual/getting-started.md, step 2).';
+const GSC_FIX = keyDef('searchConsole').fix;
 
 function gscStatus(env: NodeJS.ProcessEnv): SetupStatus['gsc'] {
   const raw = env.GOOGLE_APPLICATION_CREDENTIALS;
@@ -46,8 +47,10 @@ function gscStatus(env: NodeJS.ProcessEnv): SetupStatus['gsc'] {
   }
 }
 
-const optional = (on: boolean, names: string, what: string, fix: string): SourceStatus =>
-  on ? { ok: true, detail: `${names} set` } : { ok: false, detail: `${names} not set (or a placeholder): ${what} off`, fix };
+const optional = (id: KeyId, env: NodeJS.ProcessEnv): SourceStatus => {
+  const k = keyDef(id), names = k.settings.join(' / ');
+  return isSet(k, env) ? { ok: true, detail: `${names} set` } : { ok: false, detail: `${names} not set (or a placeholder): ${k.off} off`, fix: k.fix };
+};
 
 export function setupStatus(dataDir: string, env: NodeJS.ProcessEnv = process.env): SetupStatus {
   let properties = 0, otherDomains = 0;
@@ -58,10 +61,10 @@ export function setupStatus(dataDir: string, env: NodeJS.ProcessEnv = process.en
   } catch { /* unreadable data dir */ }
   return {
     gsc: gscStatus(env),
-    dataforseo: optional(!!dataForSeoCredentials(env), 'DATAFORSEO_USERNAME / DATAFORSEO_PASSWORD', 'the paid keyword, SERP, competitor and backlink tools are', 'Optional, paid: a DataForSEO account (manual/dataforseo.md).'),
-    majestic: optional(!!optionalSecret('MAJESTIC_API_KEY', env), 'MAJESTIC_API_KEY', 'Trust Flow enrichment is', 'Optional, paid (manual/majestic.md).'),
-    crux: optional(!!optionalSecret('CRUX_API_KEY', env), 'CRUX_API_KEY', 'real-user Core Web Vitals (sync_crux) are', 'Optional, free: a Google Cloud API key with the Chrome UX Report API (manual/getting-started.md, "CrUX key").'),
-    gemini: optional(!!optionalSecret('GEMINI_API_KEY', env), 'GEMINI_API_KEY', 'checking facts on your pages against sources is', 'Optional: your own Gemini API key. On the free tier Google may use what is sent to improve its products; only text from public pages is sent.'),
+    dataforseo: optional('dataforseo', env),
+    majestic: optional('majestic', env),
+    crux: optional('crux', env),
+    gemini: optional('gemini', env),
     dataDir,
     properties,
     otherDomains,

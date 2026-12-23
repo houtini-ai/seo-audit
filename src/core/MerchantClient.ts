@@ -8,7 +8,8 @@ import { GoogleError, type Google } from './googleApi.js';
 /**
  * Google Merchant Center, read only: products and their problems, clicks, and Google's market reports.
  * There is no read-only permission in Google's API (its one scope is "content"), so what this may do is set by the
- * role the user gives the service account. The only write here is the one-time registration Google requires.
+ * role the user gives the service account, and by readOnly below: every request the Merchant class makes passes through
+ * it. The one write, the registration Google requires once, stands apart (registerProject) and runs only from its own button.
  * Shapes follow Google's published definitions of products_v1, reports_v1 and accounts_v1 (December 2026).
  */
 const SCOPE = 'https://www.googleapis.com/auth/content', BASE = 'https://merchantapi.googleapis.com';
@@ -35,8 +36,19 @@ export function feedProduct(p: any): FeedProduct {
   };
 }
 
+/** Google's one permission also covers changes, so the code refuses them: reads, and searches of reports, nothing else. */
+export const readOnly = (g: Google): Google => ({
+  email: g.email,
+  call: async (url, o) => {
+    const u = new URL(url), read = (o.method ?? 'GET') === 'GET' && o.body === undefined, search = o.method === 'POST' && /^\/reports\/v1\/accounts\/\d+\/reports:search$/.test(u.pathname);
+    if (u.origin !== BASE || !(read || search)) throw new Error('Refused: Merchant Center is only ever read.');
+    return g.call(url, o);
+  },
+});
+
 export class Merchant {
-  constructor(private readonly google: Google) {}
+  private readonly google: Google;
+  constructor(google: Google) { this.google = readOnly(google); }
   private get = (path: string): Promise<any> => this.google.call(`${BASE}/${path}`, { scope: SCOPE });
 
   async accounts(): Promise<MerchantAccount[]> {
@@ -67,10 +79,11 @@ export class Merchant {
     } while (token && out.length < cap);
     return out;
   }
-  /** A write: tells Google who to contact about this project. Needs the Admin role, once. */
-  async register(account: string, email: string): Promise<void> {
-    await this.google.call(`${BASE}/accounts/v1/accounts/${account}/developerRegistration:registerGcp`, { scope: SCOPE, method: 'POST', body: { developerEmail: email } });
-  }
+}
+/** A write: tells Google who to contact about this project. Needs the Admin role, once, and the user's own press of the button. */
+export async function registerProject(google: Google, account: string, email: string): Promise<void> {
+  if (!/^\d+$/.test(account)) throw new Error('Nothing chosen.');
+  await google.call(`${BASE}/accounts/v1/accounts/${account}/developerRegistration:registerGcp`, { scope: SCOPE, method: 'POST', body: { developerEmail: email } });
 }
 
 export type Step = 'key' | 'api' | 'person' | 'register' | 'reports';
