@@ -107,7 +107,7 @@ export function researchHandlers(deps: ResearchDeps): WebCallHandlers {
       const ctx: RunCtx = {
         dataDir: dataDir(), store: db(), maxSerpAgeDays: q.fresh ? 0 : SERP_DAYS, say: step => { run.step = step; },
         reader: deps.reader ? deps.reader() : key ? geminiReader(key) : null, readPage: deps.readPage ?? fetchPlainPage, score: deps.score ?? localScorer, embed: deps.embed ?? embed,
-        visit: deps.visit ?? politeReader(), visitOwn: deps.visit ?? politeReader({ gapMs: 300 }), speed: deps.speed ?? speedTest(speedKey()), fetchOwn: deps.fetchOwn ?? fetchOwn, botList: deps.botList ?? botList, sources: deps.sources?.() ?? sourcesFor(dataDir()), google: deps.google ? deps.google() : googleFromEnv(), merchant: deps.google ? deps.google() : merchantGoogle(),
+        visit: deps.visit ?? politeReader(), visitOwn: deps.visit ?? politeReader({ gapMs: 300, own: true }), speed: deps.speed ?? speedTest(speedKey()), fetchOwn: deps.fetchOwn ?? fetchOwn, botList: deps.botList ?? botList, sources: deps.sources?.() ?? sourcesFor(dataDir()), google: deps.google ? deps.google() : googleFromEnv(), merchant: deps.google ? deps.google() : merchantGoogle(),
         paid: async (step, call) => {
           // A lookup that wasn't in the quote is a fault in the view, never a silent charge.
           if (!dfs) throw new Error('This needed a paid lookup that was not in the quote, so it was stopped.');

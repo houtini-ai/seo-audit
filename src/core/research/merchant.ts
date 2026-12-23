@@ -11,7 +11,7 @@ import { day, Merchant, MOST_PRODUCTS, refusedBy, stepFor, type FeedProduct, typ
 import { hostFormForProperty, urlKey } from '../url-key.js';
 import { notes, round, short, type Ask, type RunCtx, type View } from './base.js';
 import { withSite } from './lists.js';
-import { reread } from './reread.js';
+import { REREAD_MS, reread } from './reread.js';
 import { DASH_NOTE, type Cell, type Payload } from './types.js';
 
 /** Google Merchant Center beside the crawl: what stops a product from showing, and where the feed and the site disagree. */
@@ -165,12 +165,12 @@ async function run(a: Ask, ctx: RunCtx): Promise<Payload> {
     if (s && s.i >= 200 && !s.c) ignored.push({ p, i });
   }
   // The feed was read just now and the crawl was not, so what the crawl says is only a reason to look again.
-  old.sort((x, y) => y.i - x.i); const fresh = await reread(ctx, site, old.map(o => o.page.url)); let settled = 0;
+  old.sort((x, y) => y.i - x.i); const until = Date.now() + REREAD_MS, fresh = await reread(ctx, site, old.map(o => o.page.url), until); let settled = 0, slowed = fresh.slowed;
   // A page that had a price and now shows none may have been a check for robots, so it settles nothing.
   const asNow = (o: (typeof old)[number], at: string): ShopPage | null => { const l = fresh.get(at) ?? again.get(at); return l && (l.why || !o.page.offers.length || offersOf(l.page?.jsonLd ?? null).length) ? { ...o.page, url: at, status: l.status, indexable: !l.why, why: l.why, offers: offersOf(l.page?.jsonLd ?? null) } : null; }, again = new Map<string, NonNullable<ReturnType<typeof fresh.get>>>();
   // A variant's own address can show its own price, and it is the one Google opens.
   const own2 = old.filter(o => { const n = asNow(o, o.page.url); return n && !n.why && o.p.link && o.p.link !== o.page.url && shopHost(o.p.link) === shopHost(o.page.url) && differences(o.p, n).length; });
-  for (const [k, v] of own2.length ? await reread(ctx, site, own2.map(o => o.p.link!)) : []) again.set(k, v);
+  if (own2.length) { const more = await reread(ctx, site, own2.map(o => o.p.link!), until); slowed ||= more.slowed; for (const [k, v] of more) again.set(k, v); }
   for (const o of old) {
     const base = asNow(o, o.page.url), link = own2.includes(o) ? asNow(o, o.p.link!) : null, half = own2.includes(o) && !link, now = link ?? base, page = now ?? o.page, live = !!now && !half, was = clash.length + blocked.length;
     if (page.status === 200) for (const d of differences(o.p, page)) clash.push({ ...o, page, d, live });
@@ -199,7 +199,7 @@ async function run(a: Ask, ctx: RunCtx): Promise<Payload> {
       { id: 'best', label: 'Best sellers you lack', about: miss.length ? `Google's most popular products in ${country}, ${day(best![0].reportDate) ?? 'latest month'}, in categories you already sell in, that you do not have in stock.` : undefined, empty: why.best ?? (!best?.length ? `Google has no best sellers for ${country}.` : !lack!.known ? 'Google gives no detailed category for your products, so these could not be narrowed from the whole market.' : `None of the ${short(best.length)} products Google ranks is in a category you sell in.`), columns: [{ key: 'rank', label: 'Place in its department', kind: 'num' }, { key: 'title', label: 'Product', kind: 'text' }, { key: 'brand', label: 'Brand', kind: 'text' }, { key: 'cat', label: 'Category you sell in', kind: 'text' }, { key: 'n', label: 'Products you have there', kind: 'num' }, { key: 'demand', label: 'Demand', kind: 'text' }, { key: 'change', label: 'Change', kind: 'text' }, { key: 'state', label: 'You', kind: 'text' }], rows: miss.slice(0, COUNT).map(({ b, cat, n }) => [Number(b.rank), b.title, b.brand ?? null, cat, n, WORDS[b.relativeDemand] ?? null, WORDS[b.relativeDemandChange] ?? null, b.inventoryStatus === 'OUT_OF_STOCK' ? 'Out of stock' : 'Do not sell it']) },
       { id: 'rivals', label: 'Shops beside yours', about: rivals?.length ? `In free listings for ${top!.name}, ${country}: the department with most of your products.` : undefined, empty: why.rivals ?? 'Google names no other shop here.', domains: true, columns: [{ key: 'domain', label: 'Shop', kind: 'domain' }, { key: 'rank', label: 'Place', kind: 'num' }, { key: 'overlap', label: 'On the same page as you, %', kind: 'num' }, { key: 'higher', label: 'Above you when both show, %', kind: 'num' }, { key: 'vis', label: 'Shown compared with you', kind: 'num' }], rows: (rivals ?? []).filter((r: any) => !r.isYourDomain).slice(0, 100).map((r: any) => [r.domain, Number(r.rank), r.pageOverlapRate == null ? null : round(r.pageOverlapRate * 100, 1), r.higherPositionRate == null ? null : round(r.higherPositionRate * 100, 1), r.relativeVisibility == null ? null : round(r.relativeVisibility, 2)]) },
     ],
-    notes: notes(`Merchant Center account ${account}, read just now. Nothing in it was changed.`, shop?.pages.size ? old.length > 0 && `${prod(old.length)} looked wrong in the crawl${shop.crawled ? ` of ${shop.crawled.slice(0, 10)}` : ''}, so we read ${old.length === 1 ? 'its page' : 'their pages'} again: ${short(settled)} ${settled === 1 ? 'is' : 'are'} fine now${unread ? `, and ${short(unread)} could not be read again or ${unread === 1 ? 'was' : 'were'} past the limit for one run` : ''}.` : 'This site has not been crawled here, so its pages could not be compared.',
+    notes: notes(`Merchant Center account ${account}, read just now. Nothing in it was changed.`, shop?.pages.size ? old.length > 0 && `${prod(old.length)} looked wrong in the crawl${shop.crawled ? ` of ${shop.crawled.slice(0, 10)}` : ''}, so we read ${old.length === 1 ? 'its page' : 'their pages'} again: ${short(settled)} ${settled === 1 ? 'is' : 'are'} fine now${unread ? `, and ${short(unread)} ${slowed ? 'could not be read again because the site asked us to slow down. Try again later' : `could not be read again or ${unread === 1 ? 'was' : 'were'} past the limit for one run`}` : ''}.` : 'This site has not been crawled here, so its pages could not be compared.',
       shop?.pages.size ? 'Only pages that looked wrong in the crawl are read again. A price that changed on your site since then can be missed: crawl again to be sure.' : false, fit.length > 1 && `${fit.length} accounts belong to this site. This is the first.`,
       more && `Read the first ${short(MOST_PRODUCTS)} products. The account has more.`, best != null && best.length >= WHOLE && `Google ranks more best sellers than this reads. These come from the ${short(WHOLE)} highest places.`, miss.length > 0 && products.some(p => !p.gtins.length) && 'Google finds your products by barcode. One without a barcode in the feed can be listed as a best seller you lack.', cut > 0 && `Tables show up to ${COUNT} rows, the most often shown first.`, ...refused, 'Only the markup on your page is compared with the feed, not the price a shopper reads.', "Best sellers, benchmarks and shops beside yours are Google's own estimates.", DASH_NOTE),
   };
@@ -207,5 +207,5 @@ async function run(a: Ask, ctx: RunCtx): Promise<Payload> {
 
 export const merchant: View = {
   id: 'merchant', group: 'By industry', label: 'Merchant Center', question: 'What stops my products from showing on Google?', free: true, needsSite: true, fields: [],
-  title: a => String(a.siteUrl).replace(/^sc-domain:|^https?:\/\/|\/$/g, ''), plan: () => [], seconds: () => 90, run,
+  title: a => String(a.siteUrl).replace(/^sc-domain:|^https?:\/\/|\/$/g, ''), plan: () => [], seconds: () => 120, run,
 };
