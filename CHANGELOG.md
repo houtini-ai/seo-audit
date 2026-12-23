@@ -10,88 +10,98 @@ Each release is tagged `vX.Y.Z` on the release commit (tagging lapsed between 0.
 
 ## [Unreleased]
 
-### Security
-- A Majestic error no longer repeats your key. Majestic writes the key into its own error text, and it was passed on.
-- Merchant Center is now read only in the code itself: anything but a read or a report search is refused before it is sent. Registering your project, which Google requires once, is a separate button.
+## [1.4.0] — 2026-12-23
+
+There was no 1.3.0 release: this follows 1.2.1. The largest part is **Research**, a new section of the dashboard. Paid lookups there show their price first and wait for your click.
+
+### Not yet run on real data
+Built and tested, but only against made-up data or stand-ins. Please report anything that looks wrong.
+- **After the click** and **Speed test**: no real figures from Google Analytics or PageSpeed Insights yet.
+- **Bing and Copilot**, **Google's list of links** and **What crawlers read**: made-up files only, no real export or server log.
+- **Telling Google about jobs** (Indexing API) and **telling Bing what changed** (IndexNow): nothing has ever been sent for real.
+- **Refresh by itself**, and the messages it and **Stories to react to** can send to a webhook.
+
+Two more limits. **Merchant Center** has been read on one real account only, and its one-time registration button has never been pressed. **Facts to check** settles very few facts: 2 of 291 in our last test, with none wrongly called out of date, and one old version it missed.
 
 ### Added
-- **Excel for everything.** Every table has an Excel download beside its CSV: the rows you filtered, or all of them. Research results, keyword lists, outreach lists and All domains each download whole, a tab for each table. A site's own workbook now holds everything stored for it, from content to-dos and AI answer gaps to crawl history. The first tab says where each one came from, and whether it was measured, estimated or sampled. Free.
-- **Your keys, and whether they work.** Settings lists every key, with a free check for each, the credit or units left where the service says, and a link to get the ones you don't have. It also shows where a key goes on your computer and the line to paste. No key is ever shown or sent to the page.
-- **A key file of its own for Merchant Center**, if you want one (`MERCHANT_CREDENTIALS_FILE`). Without it, the Search Console one is used as before.
-- **After the click.** In Research: what visitors from Google and AI assistants do on your site, page by page beside your Search Console clicks, from your own Google Analytics. Free, and it only reads.
-- **Speed test.** Google's PageSpeed Insights on your busiest pages, with the fix that would help most. Free with your own Google key.
-- **Bing and Copilot.** Add an export from Bing Webmaster Tools to see which pages Copilot cites that Google does not show, and which cited pages are broken. Free.
-- **Tell Bing what changed.** Lists new, changed and removed pages, and can send them to Bing and others through IndexNow. Nothing is sent until you tick a box and press the button. Free.
-- **Refresh by itself.** In Settings: pick a day and a site is synced, crawled, checked and audited every week or month, with an optional summary to your own Slack, Discord, Teams or other webhook. Off until you turn it on. Free: it never makes a paid lookup.
-- **Make a GitHub issue.** Every issue in the audit can open GitHub's own new-issue page with the fix and the pages filled in, or be copied for another tracker. You submit it yourself, and no GitHub access is needed.
-- **A better PDF report.** What to fix is now grouped into jobs, with the fix and the pages beside each issue, plus a chart of clicks by month, your site by section, and searches just off the first page.
-- **Your site by section.** In Research: pages, clicks, change and issues for each part of your site. It starts from your biggest folders and you can name your own. Crawl, Issues and the Research tables can then be narrowed to one section. Free.
-- **What crawlers read.** Add your server's access log (Apache, nginx, IIS, CloudFront or Cloudflare) to see which pages Google and the AI crawlers ask for, what Googlebot wastes requests on, which pages it never asks for, and which visitors only pretend to be a crawler. Read on your computer, no visitor's address kept, file deleted after. Free.
-- **Staging against live.** Compares a copy of your site with the live one before you release it: lost titles, canonicals, structured data, words and links, and pages that are missing or hidden from Google. Works with a copy on your own computer. Free.
+
+**Research: keywords and competitors**
+- **Any keyword or site**, whether or not it is yours: keyword overview, keyword ideas, questions, results page, keyword gap, domain overview, competitors, top pages and topic map. Every answer is saved and opens again for free.
+- **Keyword lists.** Save keywords from any result, group them by shared Google results or by wording, and give each group the page that should answer it: one of yours, or a new one. Tags, fresh figures, downloads and an outline prompt for Claude.
+- **Features to win.** Which AI Overviews, videos, product grids, forum threads and other features show for the keywords you rank for, who has them, which suit your kind of site, and what your page is missing. It also counts markup for features Google has ended.
+- **Topic coverage.** What a subject is made of, from Wikidata and Wikipedia, against what your pages answer and what people search for. Shows its price first if you want search volumes.
+- **Seasons.** The week interest in a topic rises each year, from up to five years of Wikipedia article views, and the date to be ready. Free.
+
+**Research: AI answers**
+- **AI winners and losers.** Which of your pages Google's AI answers show more or less than the month before, and what to do about the ones that lost. Free.
+- **AI follow-up searches.** What ChatGPT looks up when it answers a question, which of those searches people make too, and whether your site answers them.
+- **Gaps in AI Overviews.** Questions Google's answer skips, figures with no source, old sources, and prices for the wrong country, read more than once so chance findings stand out.
+- **AI crawler rules.** What each AI crawler may take from your site against what you want, with the corrected lines for your robots.txt, and any licence signals you publish. Free.
+
+**Research: your pages**
+- **What to do next.** One list of content work in order of return: what to write, extend, update or merge, and which gaps in AI answers to fill. Each job shows its evidence, how sure it is, and the hours it assumes. It checks your own pages first, so it does not suggest what you already answer. Free.
+- **Site plan.** Your pages grouped into sections by what they say, beside how they are grouped now, each page marked keep, improve, merge, split or decide, and each new page marked create. Free.
+- **Links to add.** Sentences you have already written that name another of your pages without linking to it, strongest page first. Free.
+- **Facts to check.** Lists the prices, versions, dates and requirements on your pages that can go out of date. With your own Gemini key it compares them with the sources your pages link to, and shows both quotes. A fact is called wrong only when the maker, or two sites, say otherwise. It never changes your site.
+- **Authors and old articles.** What each author's articles bring in, and for every article not touched for a year: keep it, update it, or merge it into the closest page. Free.
+- **Brand check.** Whether your markup, your profiles and Wikidata agree about who you are. Free.
+- **Lost pages.** Old addresses from the Internet Archive, Search Console and stored backlinks that now fail, with the closest page you have. Free.
+- **Your site by section.** Pages, clicks, change and issues for each part of your site. It starts from your biggest folders and you can name your own. Crawl, Issues and the Research tables can then be narrowed to one section. Free.
 - **Pull data from pages.** Collect any value from your pages, such as a price, an author or a tracking code, by CSS selector or pattern. Free.
-- **Did a change work?** In Research: name the pages you changed and the day, and see whether they did better than the pages you left alone. It says "no clear change" when pages move that much by themselves. Free.
+- **Staging against live.** Compares a copy of your site with the live one before you release it: lost titles, canonicals, structured data, words and links, and pages that are missing or hidden from Google. Works with a copy on your own computer. Free.
+- **What crawlers read.** Add your server's access log (Apache, nginx, IIS, CloudFront or Cloudflare) to see which pages Google and the AI crawlers ask for, what Googlebot wastes requests on, which pages it never asks for, and which visitors only pretend to be a crawler. Read on your computer, no visitor's address kept, file deleted after. Free.
+
+**Research: traffic**
+- **Google traffic by type.** Clicks from Discover, Google News, the News, Images and Videos tabs, Lens and AI answers, by page, and normal search by the hour for the last three days. Free. Search Console syncs now fetch these, and clicks by result type (job listings, review stars, videos...), back to the start of Google's 16 months.
+- **Did a change work?** Name the pages you changed and the day, and see whether they did better than the pages you left alone. It says "no clear change" when pages move that much by themselves. Free.
 - **What happened when.** Your clicks by day with Google's announced updates marked, and your own notes. Free.
 - **Dropped by Google.** Pages shown most days that have not been shown for two weeks, with the reason where it is known, and what changed between two URL inspections: dropped, back, or another address chosen. Changes are kept from this version on. Free.
 - **Where clicks are heading.** The next 12 weeks as a range, tested on your site's own past. Free.
-- **Links won and lost.** In Research: which sites started and stopped linking to a domain. The pages that dropped a link are opened to see whether it is really gone, so you know which are worth a message. Shows its price first.
+- **After the click.** What visitors from Google and AI assistants do on your site, page by page beside your Search Console clicks, from your own Google Analytics. Free, and it only reads.
+- **Speed test.** Google's PageSpeed Insights on your busiest pages, with the fix that would help most. Free with your own Google key.
+- **Bing and Copilot.** Add an export from Bing Webmaster Tools to see which pages Copilot cites that Google does not show, and which cited pages are broken. Free.
+- **Tell Bing what changed.** Lists new, changed and removed pages, and can send them to Bing and others through IndexNow. Nothing is sent until you tick a box and press the button. Free.
+
+**Research: links from other sites**
+- **Links won and lost.** Which sites started and stopped linking to a domain. The pages that dropped a link are opened to see whether it is really gone, so you know which are worth a message. Shows its price first.
 - **Pages with the most links.** For up to five domains, yours or a competitor's: what earns links, and which linked pages are broken today, with your closest page to offer or redirect to. Shows its price first.
 - **Mentions without a link.** Pages that name you and do not link, checked live, with the ones on your subject first. Shows its price first.
 - **Google's list of links.** Add the links export from Search Console to see which of your linked pages are broken, and which sites are new since the last file. Free. The file is deleted once read.
-- **Four link checks**, 195 in all: pages whose every link says "read more", the same words linking to different pages, affiliate links not marked as paid, and pages linked only from menus.
-- **Merchant Center.** In Research, for shops: what stops products from showing, where your feed and your pages disagree on price or stock, products no page links to, prices against Google's benchmark, and best sellers you do not stock. It finds the first missing setup step and says how to fix it. It reads a page again before saying it disagrees with your feed. Reads only; free.
-- **Job listings.** In Research: which jobs are open, expired, or closed but still offered to Google; roles with several jobs and no page listing them; and what changed since the last crawl. You can tell Google about new and removed job pages from there: it is off until you tick a box and press Send, reads each page again first, and keeps to Google's 200 a day. Sending has been tested only against a stand-in.
-- **Google traffic by type.** Clicks from Discover, Google News, the News, Images and Videos tabs, Lens and AI answers, by page, and normal search by the hour for the last three days. Free. Search Console syncs now also fetch the News, Images and Videos tabs and Google News.
-- **Authors and old articles.** What each author's articles bring in, and for every article not touched for a year: keep it, update it, or merge it into the closest page. Free.
-- **AI crawler rules.** What each AI crawler may take from your site against what you want, with the lines for your robots.txt, and any licence signals you publish. Free.
-- **22 checks for one kind of business each**, 191 in all. Shops: a price in the markup that is not on the page, wrong or shared barcode numbers, variants not tied together, sold-out products people still land on, missing delivery and returns details, star ratings about your own business. Job sites: closed jobs still offered to Google, expired jobs still listed, titles, remote jobs, salaries that do not match, several jobs on one page, empty lists. Travel, events and local: past events, location pages that say the same thing, currency copies, holiday rentals, and fewer clicks than the same weeks last year. Publishers: news sitemap rules, paywall markup, unclear authors. Each fires only where it applies. The price, salary and news sitemap checks need a new crawl.
-- **Site plan.** In Research: your pages grouped into sections by what they say, beside how they are grouped now, each page marked keep, improve, merge, split or decide, and each new page marked create. Free.
-- **Links to add.** Sentences you have already written that name another of your pages without linking to it, strongest page first. Free.
-- **Topic coverage.** What a subject is made of, from Wikidata and Wikipedia, against what your pages answer and what people search for. Shows its price first if you want search volumes.
-- **Seasons.** The week interest in a topic rises each year, from up to five years of Wikipedia article views, and the date to be ready. Free.
-- **Lost pages.** Old addresses from the Internet Archive, Search Console and stored backlinks that now fail, with the closest page you have. Free.
-- **Filter pages.** For shops: which filters have the searches and the products to deserve a page, and which to keep out of Google.
-- **Brand check.** Whether your markup, your profiles and Wikidata agree about who you are. Free.
-- **Stories to react to.** In Research: recent stories from sites you name, Google News, and government and statistics newsrooms, ranked by how close they are to your topics and whether people are searching for it more. Free. It can send new ones to your own webhook address, but only if you set that up.
+
+**Research: audience and stories**
+- **Audience.** Name a topic and see where its searches lead: the sites, podcasts, YouTube channels and communities that are prominent for it, the words people use, the questions they ask, and what Wikipedia readers open next. Sites are compared with ordinary searches, so Wikipedia and YouTube do not top every list. It shows what is prominent for a topic, not who the people are. It can suggest searches from your own Search Console, and two saved topics can be compared for free.
+- **Outreach lists.** Save sites, podcasts, channels, communities and writers with the reason, their contact page, a status, your note, follow-up reminders after a week and a "Never contact" list. Writers you do not contact are removed after 180 days. Nothing is ever sent.
+- **Stories to react to.** Recent stories from sites you name, Google News, and government and statistics newsrooms, ranked by how close they are to your topics and whether people are searching for it more. Free. It can send new ones to your own webhook address, but only if you set that up.
 - **What publications cite.** Reads recent articles from publications you choose and shows which sources they link to, what kind they are, and who writes about your topic. Free.
 - **Cited pages to beat.** Of those sources, which are dead, moved, old, or give figures with no method, and who cites them. Free.
 - **Pages worth pitching.** Which of your pages have figures of your own that a writer could use, and what each one is missing. Free.
 - **Story calendar.** Public holidays, shopping dates and UK statistics releases for the next 12 months, matched to your topics, with a date to start. Free.
 - **Competitor coverage.** Which sites have started linking to your competitors, and the news about them. Shows its price first.
-- Outreach lists gain writers, follow-up reminders after a week, and a "Never contact" list. Writers you do not contact are removed after 180 days.
-- **Audience.** In Research: name a topic and see where its searches lead - the sites, podcasts, YouTube channels and communities that are prominent for it, the words people use, the questions they ask, and what Wikipedia readers open next. Sites are compared with ordinary searches, so Wikipedia and YouTube do not top every list. It shows what is prominent for a topic, not who the people are.
-- **Compare audiences.** Two saved topics side by side: what they share, and what only one has. Free.
-- **Suggested searches.** The Audience form can fill itself from your own Search Console, then from paid keyword data if you want more.
-- **Outreach lists.** Save sites, podcasts, channels and communities with the reason, their contact page, a status and your note. Nothing is ever sent.
 
-### Changed
-- The Link prospects tab of a site's workbook no longer has contact email addresses. They are in outreach lists, which have their own download.
+**Research: shops and job sites**
+- **Merchant Center.** What stops products from showing, where your feed and your pages disagree on price or stock, products no page links to, prices against Google's benchmark, and best sellers you do not stock. It finds the first missing setup step and says how to fix it. It reads a page again before saying it disagrees with your feed, and waits when your site asks it to slow down. It only reads: anything else is refused in the code, apart from the one-time registration Google requires, which is a separate button. It can use a key file of its own (`MERCHANT_CREDENTIALS_FILE`). Free.
+- **Filter pages.** For shops: which filters have the searches and the products to deserve a page, and which to keep out of Google.
+- **Job listings.** Which jobs are open, expired, or closed but still offered to Google; roles with several jobs and no page listing them; and what changed since the last crawl. You can tell Google about new and removed job pages from there: it is off until you tick a box and press Send, reads each page again first, and keeps to Google's 200 a day.
 
-### Fixed
-- **Pages with an issue are counted in full.** The audit keeps 500 findings of each kind, and a check that found more read "500 pages". It now gives the real number, or "at least 500" for an audit run before this version.
-- **No change is shown for a window with only part of its days.** New sites looked as if their clicks had jumped, in site sections, traffic by type and authors.
-- **"Fewer clicks than last year"** leaves out pages that are gone or hidden, and news and job adverts from that time.
-- **AI crawler rules** give you the whole corrected robots.txt when a crawler already has rules of its own. Lines added at the end could lose to them.
-- **What crawlers read** no longer calls a request the real Googlebot when Google's address list could not be read.
-- **Links to add** takes seconds on a big site, and no longer holds up the rest of the dashboard.
-- **Several paid lookups at once** can no longer pass your monthly limit together: each counts at its quote until it ends.
-- **A scheduled refresh** cut off while auditing now finishes later, and a busy one is not given up too early.
-- Research says "not measured" in more places where it guessed: whether an AI answer names you, filters nobody looked up, a profile that Wikidata lists by number, and question searches in languages it has no rules for.
+**Audit**
+- **26 new checks**, 195 in all. 22 are for one kind of business, and each fires only where it applies:
+  - Shops: a price in the markup that is not on the page, wrong or shared barcode numbers, variants not tied together, sold-out products people still land on, missing delivery and returns details, star ratings about your own business.
+  - Job sites: closed jobs still offered to Google, expired jobs still listed, titles, remote jobs, salaries that do not match, several jobs on one page, empty lists.
+  - Travel, events and local: past events, location pages that say the same thing, currency copies, holiday rentals, and fewer clicks than the same weeks last year.
+  - Publishers: news sitemap rules, paywall markup, unclear authors.
+- The other four are about links: pages whose every link says "read more", the same words linking to different pages, affiliate links not marked as paid, and pages linked only from menus.
+- The price, salary and news sitemap checks need a new crawl.
+- **Make a GitHub issue.** Every issue in the audit can open GitHub's own new-issue page with the fix and the pages filled in, or be copied for another tracker. You submit it yourself, and no GitHub access is needed.
+- **A better PDF report.** What to fix is now grouped into jobs, with the fix and the pages beside each issue, plus a chart of clicks by month, your site by section, and searches just off the first page.
 
-## [1.3.0] — 2026-12-22
+**Settings and downloads**
+- **Settings page.** Lists every key and data source: what is on, off or needs a key, with the licence of each. You can switch off any source you would rather not use. Each key has a free check, the credit or units left where the service says, where it goes on your computer, and a link to get the ones you don't have. No key is ever shown or sent to the page.
+- **Site profile.** Say what kind of site it is, its brand names, competitors, countries and topics. The type is suggested from the crawled pages. Searches with your brand names count as branded, and audits leave out checks made for other kinds of site.
+- **Refresh by itself.** Pick a day and a site is synced, crawled, checked and audited every week or month, with an optional summary to your own Slack, Discord, Teams or other webhook. Off until you turn it on. Free: it never makes a paid lookup.
+- **Excel for everything.** Every table has an Excel download beside its CSV: the rows you filtered, or all of them. Research results, keyword lists, outreach lists and All domains each download whole, a tab for each table. A site's own workbook now holds everything stored for it, from content to-dos and AI answer gaps to crawl history. The first tab says where each one came from, and whether it was measured, estimated or sampled. Free.
 
-### Added
-- **What to do next.** In Research: one list of content work in order of return - what to write, extend, update or merge, and which gaps in AI answers to fill. Each job shows its evidence, how sure it is, and the hours it assumes. It checks your own pages first, so it does not suggest what you already answer. Free.
-- **Facts to check.** Lists the prices, versions, dates and requirements on your pages that can go out of date. With your own Gemini key it compares them with the sources your pages link to, and shows both quotes. A fact is called wrong only when the maker, or two sites, say otherwise. It never changes your site.
-- **AI winners and losers.** Which of your pages Google's AI answers show more or less than the month before, and what to do about the ones that lost. Free.
-- **AI follow-up searches.** What ChatGPT looks up when it answers a question, which of those searches people make too, and whether your site answers them.
-- **Gaps in AI Overviews.** Questions Google's answer skips, figures with no source, old sources, and prices for the wrong country, read more than once so chance findings stand out.
-- **Features to win.** In Research: which AI Overviews, videos, product grids, forum threads and other features show for the keywords you rank for, who has them, which suit your kind of site, and what your page is missing. It also counts markup for features Google has ended.
-- **Clicks by result type** (job listings, review stars, videos...) arrive with each Search Console sync, back to the start of Google's 16 months. Free.
-- **Research.** A new section of the dashboard for any keyword or site, whether or not it is yours: keyword overview, keyword ideas, questions, results page, keyword gap, domain overview, competitors, top pages and topic map. Each shows its price before it runs, and every answer is saved and opens again for free.
-- **Keyword lists.** Save keywords from any result, group them by shared Google results or by wording, and give each group the page that should answer it: one of yours, or a new one. Tags, fresh figures, CSV and an outline prompt for Claude.
-- **Site profile.** In Settings, say what kind of site it is, its brand names, competitors, countries and topics. The type is suggested from the crawled pages. Searches with your brand names count as branded, and audits leave out checks made for other kinds of site.
-- **Settings page.** See which accounts are connected and which free data sources are on, off or need a key, with the licence of each. Switch off any source you would rather not use.
-- **Ten site-architecture and content methods for Claude**, from topic maps to seasonal calendars, each with its steps and the data it needs. Ask for one by name, such as "make a topic map for this site".
+**In Claude**
+- **Ten site-architecture and content methods**, from topic maps to seasonal calendars, each with its steps and the data it needs. Ask for one by name, such as "make a topic map for this site".
 
 ### Changed
 - **Paid DataForSEO lookups can now start from the dashboard**, in Research only. Each needs a click on its own price, counts towards the monthly budget and is refused unless it comes from the dashboard's own page.
@@ -101,22 +111,25 @@ Each release is tagged `vX.Y.Z` on the release commit (tagging lapsed between 0.
 - **Colours mean one thing.** Priority bars take the colour of the worst issue, and a drop in clicks is amber or red, never blue.
 - **Site structure** lists the pages with no in-content links under the map, instead of stacking them on top of it.
 - **Phones.** The first column of a table stays put while the numbers scroll, a fading edge shows there is more, and chart legends no longer cover the chart.
-
 - **Free services are asked more politely.** One request at a time across the dashboard, Claude and background jobs, more slowly than each published limit. "Too many requests", server errors and no answer all make every process wait, longer each time. You are told "Rate limited by ... Try again after 10:10 UTC", never shown an empty result, and older saved news says how old it is. Chrome UX Report now follows the same rules and says which targets it did not read.
-- **Research, corrected against real answers.** The AI Overview's named sources are shown even when Google altered the page; weeks Google Trends could not measure keep their place on the chart; small shares read "under 0.1%", not 0%; addresses on one site show the part that differs; two sites with no keyword in common no longer read as unknown. Grouping a list reads Google's real results: without DataForSEO's repair, Google gives machines a made-up page and one topic splits into many ($0.004 a keyword, was $0.002).
 - **AI advice matches what Google says.** Subheadings, short answers and clear openings are now recommended for readers, not as AI requirements, and `llms.txt` is marked as ignored by Google Search. The agent-readiness report reminds you to check the site's AI setting in Search Console.
 - **FAQ and How-to markup** is a low-priority finding that says why: Google no longer shows either result.
-
-### Internal
-- **Every tool says what it does to your data**: free and read-only, adds, or can replace or delete. Tools that can cost money are never marked read-only.
-- Tool descriptions trimmed: the tools list is 78,400 bytes of the 80,000 limit, hints included (was 79,974).
-- **One way out to free services** (`src/core/sources/`). Each host has one queue, spacing, back-off and cache, shared by every process, under one honest User-Agent. Wikidata and the Google News feed moved onto it; Wikidata answers already stored are kept.
-- **One gate for paid lookups** (`src/core/paidGate.ts`, #122). Four tools each decided for themselves whether to quote, refuse or run; they now share one rule, one wording and one spend record. DataForSEO replies are read through typed helpers (`src/core/dfsTypes.ts`).
+- The Link prospects tab of a site's workbook no longer has contact email addresses.
 
 ### Fixed
+- **Pages with an issue are counted in full.** The audit keeps 500 findings of each kind, and a check that found more read "500 pages". It now gives the real number, or "at least 500" for an audit run before this version.
+- **Several paid lookups at once** can no longer pass your monthly budget together: each counts at its quote until it ends.
 - **Accessibility.** An automated scan of every tab found 509 low-contrast texts, headings out of order and pages with no main region. It now finds none, in light or dark.
 - The period buttons no longer show on Links and Content research, which never used them.
 - Two crawls on the same day are told apart by time.
+
+### Security
+- A Majestic error no longer repeats your key. Majestic writes the key into its own error text, and it was passed on.
+
+### Internal
+- **Every tool says what it does to your data**: free and read-only, adds, or can replace or delete. Tools that can cost money are never marked read-only.
+- **One way out to free services** (`src/core/sources/`). Each host has one queue, spacing, back-off and cache, shared by every process, under one honest User-Agent. Wikidata and the Google News feed moved onto it; Wikidata answers already stored are kept.
+- **One gate for paid lookups** (`src/core/paidGate.ts`, #122). Four tools each decided for themselves whether to quote, refuse or run; they now share one rule, one wording and one spend record. DataForSEO replies are read through typed helpers (`src/core/dfsTypes.ts`).
 
 ## [1.2.1] — 2026-12-22
 
