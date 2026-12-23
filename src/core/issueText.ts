@@ -1,0 +1,26 @@
+/*! SEO Audit Console. Copyright (c) 2024-2026 Houtini Ltd. All rights reserved, except as granted in LICENSE.
+ *  Licensed under the Houtini Single User Licence: see LICENSE, or https://github.com/houtini-ai/seo-audit
+ *  SPDX-License-Identifier: LicenseRef-Houtini-SUL-1.0
+ */
+
+/** The words of a GitHub issue made from one audit issue. Pure, so that it can be tested. */
+export interface IssueParts { site: string; title: string; fix: string; severity: string; section?: string; urls: string[]; total: number }
+const LEVEL: Record<string, string> = { crit: 'critical', high: 'high', med: 'medium', low: 'low', info: 'for information' };
+/** "owner/name", from that or from a github.com address. */
+export function repoName(v: string): string | null {
+  const m = /^(?:https?:\/\/(?:www\.)?github\.com\/)?([A-Za-z0-9](?:[A-Za-z0-9-]{0,38}))\/([A-Za-z0-9._-]{1,100}?)(?:\.git)?(?:\/.*)?$/.exec(v.trim());
+  return m && !/^\.+$/.test(m[2]) ? `${m[1]}/${m[2]}` : null;
+}
+// GitHub notifies whoever an @name belongs to, and links #numbers to other issues: neither is meant here.
+const quiet = (s: string): string => s.replace(/[@#]/g, c => `${c}\u200b`);
+export function issueText(p: IssueParts): string {
+  return [`**${quiet(p.title)}** on ${p.site}${p.section ? `, in ${quiet(p.section)}` : ''}. Severity: ${LEVEL[p.severity] ?? p.severity}.`, ...(p.fix ? ['', '### What to do', '', quiet(p.fix)] : []),
+    ...(p.urls.length ? ['', `### Pages (${p.urls.length < p.total ? `the ${p.urls.length} most valuable of ${p.total}` : p.total})`, '', ...p.urls.map(u => `- [ ] <${u.replace(/[<>\s]/g, encodeURIComponent)}>`)] : []), '', 'Found by SEO Audit Console.'].join('\n');
+}
+/** GitHub refuses very long addresses, so a long text is cut at a line and said to be. */
+export function issueLink(repo: string, title: string, text: string, most = 6000): { url: string; cut: boolean } {
+  const make = (t: string): string => `https://github.com/${repo}/issues/new?${new URLSearchParams({ title, body: t })}`;
+  let lines = text.split('\n'), url = make(text); if (url.length <= most) return { url, cut: false };
+  while (lines.length > 1 && url.length > most) { lines = lines.slice(0, -1); url = make(`${lines.join('\n')}\n\nThe rest of the list did not fit.`); }
+  return { url, cut: true };
+}

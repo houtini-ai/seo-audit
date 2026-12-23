@@ -14,6 +14,7 @@ import { PACKAGE_VERSION } from './core/version.js';
 import { JobManager, jobsDbPath, jobRunnerModeFromEnv, runnerAlive } from './core/JobManager.js';
 import { buildJobDeps } from './core/jobRunner.js';
 import { startAlerts } from './core/research/alerts.js';
+import { startSchedules } from './core/siteSchedule.js';
 import { DataForSeoClient, dfsCacheDaysFromEnv } from './core/DataForSeoClient.js';
 import { resolveDataDir } from './core/paths.js';
 import { dataForSeoCredentials, optionalSecret } from './core/secrets.js';
@@ -75,6 +76,7 @@ async function main(): Promise<void> {
   // Never stdout — parity with the MCP's stdio rule (and harmless here). Log the reachable URL.
   console.error(`[seo-audit-dashboard] serving ${url} — data dir ${DATA_DIR}, DataForSEO ${dfs ? 'on' : 'off'}`);
   startAlerts(dataDir);
+  startSchedules({ dataDir, pick: pickJobs, jobs: jobDeps, log: m => console.error(`[schedule] ${m}`) });
   // startDashboardServer unref()s its listener so it can't hold an MCP process open; this is a
   // dedicated process whose whole job is to stay up, so keep the event loop alive explicitly.
   setInterval(() => { /* keep-alive */ }, 1 << 30);

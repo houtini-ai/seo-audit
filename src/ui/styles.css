@@ -1028,6 +1028,10 @@ select, select.sel, #cannSelect {
 .cx { display: grid; grid-template-columns: 190px minmax(0, 1fr); gap: 24px; align-items: start; }
 .cx[hidden], .cx-off { display: none !important; }
 .cx-rail { display: flex; flex-direction: column; position: sticky; top: 72px; }
+.gh-form { margin: 8px 0 14px; max-width: 760px; }
+.gh-form .sp-field + .sp-field { margin-top: 14px; }
+.gh-form textarea { font: 13px/1.5 var(--font-mono, monospace); width: 100%; }
+.sc-none { display: flex; gap: 6px; align-items: center; font-size: 14px; margin-top: 6px; }
 .sec-pick { display: flex; align-items: center; gap: 8px; font-size: 14px; color: var(--text-secondary); margin: 0 0 10px; }
 .sec-pick select { min-width: 0; width: auto; max-width: 220px; margin: 0; }
 .cx-rail .sec-pick { flex-wrap: wrap; } .cx-rail .sec-pick select { width: 100%; max-width: none; }
@@ -1166,6 +1170,7 @@ select, select.sel, #cannSelect {
 .sp-chip button { width: 24px; height: 24px; border: 0; border-radius: 50%; background: none; color: var(--text-secondary); font-size: 16px; line-height: 1; cursor: pointer; }
 .sp-chip button:hover { background: var(--bg-surface-hover); color: var(--text-primary); }
 .sp-foot { display: flex; align-items: center; gap: 12px; margin-top: 18px; flex-wrap: wrap; }
+.sp-foot .btn-primary { margin-top: 0; }
 .btn-primary { font: inherit; font-size: 14px; font-weight: 600; padding: 8px 16px; border: 1px solid var(--accent); border-radius: var(--radius-sm); background: var(--accent); color: var(--accent-on, #fff); cursor: pointer; }
 .btn-primary:disabled { opacity: .55; cursor: default; }
 @media (max-width: 760px) { .sp-grid { grid-template-columns: minmax(0, 1fr); } }

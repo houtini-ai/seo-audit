@@ -11,6 +11,9 @@ import { targetForProperty } from './portfolioTarget.js';
 import { sanitizeProperty } from './paths.js';
 import { buildPrintReport } from './printReport.js';
 import { generatorString } from './provenance.js';
+import { sectionsView } from './research/crawlViews.js';
+import type { Ask, RunCtx } from './research/base.js';
+import type { ResultTable } from './research/types.js';
 import { pdfFromHtml, RendererUnavailableError } from './render.js';
 
 export interface A4Report { domain: string; htmlFile: string; pdfFile: string | null; note: string; findings: number }
@@ -26,7 +29,9 @@ export async function writeA4Report(dataDir: string, siteUrl: string, apiKeys: {
   let portfolio: ReturnType<typeof getPortfolioData> | null = null;
   try { portfolio = getPortfolioData(dataDir); } catch (e) { console.error('[report] market section left out:', e instanceof Error ? e.message : String(e)); }
   const domain = targetForProperty(siteUrl);
-  const html = buildPrintReport({ data, portfolio, domain, version });
+  let sections: ResultTable | null = null;
+  try { sections = (await sectionsView.run({ siteUrl } as Ask, { dataDir } as RunCtx)).tables[0]; } catch { /* no crawl yet: that part is left out */ }
+  const html = buildPrintReport({ data, portfolio, domain, sections, version });
   const dir = path.join(dataDir, 'reports');
   mkdirSync(dir, { recursive: true });
   const htmlFile = path.join(dir, `${sanitizeProperty(siteUrl)}-report-a4.html`);
