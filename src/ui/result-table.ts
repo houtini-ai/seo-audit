@@ -8,6 +8,7 @@
 import { showSort, type SortChange, type SortDir } from './lib/data-grid.js';
 import { esc, fmtNum } from './lib/index.js';
 import { sectionMatcher, type Section } from '../core/segments.js';
+import { canExcel, excelTable, type PageWorkbook } from './lib/excel.js';
 import type { Cell, Column, ResultTable } from '../core/research/types.js';
 
 const PAGE = 100;
@@ -39,6 +40,8 @@ export interface TableOpts {
   href?: (kind: 'keyword' | 'domain', value: string) => string;
   csvName: string;
   downloadCsv: (name: string, rows: unknown[][]) => Promise<void>;
+  /** Where the figures come from, for the contents page of an Excel download. */
+  says?: Omit<PageWorkbook, 'tables'>;
   /** Rows can be ticked; the bar gets this html, and `wire` its handlers. */
   bar?: { html: string; wire: (bar: HTMLElement, ticked: () => Cell[][]) => void };
   onOpen?: (value: string) => void;
@@ -69,7 +72,7 @@ export function drawTable(root: HTMLElement, t: ResultTable, o: TableOpts): void
       ${vol >= 0 ? `<label class="rt-num">Searches from <input class="field-in" type="number" min="0" data-f="vol"></label>` : ''}
       ${dif >= 0 ? `<label class="rt-num">Difficulty to <input class="field-in" type="number" min="0" max="100" data-f="dif"></label>` : ''}
       ${t.keywords && t.id !== 'asked' && t.id !== 'searches' ? `<label class="rt-tick"><input type="checkbox" data-f="q"> Questions only</label>` : ''}`}
-      <button type="button" class="link-btn rt-csv">Download CSV</button></div>
+      <span class="rt-dl">${canExcel() ? '<button type="button" class="link-btn rt-xl">Download Excel</button><button type="button" class="link-btn rt-xl-all" hidden></button>' : ''}<button type="button" class="link-btn rt-csv">Download CSV</button></span></div>
     ${o.bar ? `<div class="rt-bar"><span class="rt-n" role="status"></span>${o.bar.html}</div>` : ''}
     <div class="findings-table"><table id="${id}"><thead><tr>${o.bar ? '<th data-nosort class="rt-c"><input type="checkbox" aria-label="Choose every row shown by the filters"></th>' : ''}${drawn.map(i => t.columns[i]).map(c => `<th${numeric(c) ? ' class="num"' : ''}>${esc(c.label)}</th>`).join('')}</tr></thead><tbody></tbody></table></div><div class="fi-count"></div>`;
   const table = root.querySelector('table')!, body = table.tBodies[0], foot = root.querySelector<HTMLElement>('.fi-count')!, off = o.bar ? 1 : 0;
@@ -110,6 +113,10 @@ export function drawTable(root: HTMLElement, t: ResultTable, o: TableOpts): void
     const seen = new Set(view); for (const r of ticked) if (!seen.has(r)) ticked.delete(r);
     if (sort) { const { c, dir } = sort; view = [...view].sort((x, y) => compare(x[c], y[c], dir)); }
     body.innerHTML = ''; shown = 0; more(); count();
+    // With a filter on, each button says how many rows it gives.
+    const cut = view.length < t.rows.length, xl = root.querySelector<HTMLButtonElement>('.rt-xl'), all = root.querySelector<HTMLButtonElement>('.rt-xl-all'), csv = root.querySelector<HTMLButtonElement>('.rt-csv')!;
+    csv.textContent = cut ? `CSV: ${fmtNum(view.length)} filtered` : 'Download CSV'; csv.disabled = !view.length;
+    if (xl && all) { xl.textContent = cut ? `Excel: ${fmtNum(view.length)} filtered` : 'Download Excel'; xl.disabled = !view.length; all.hidden = !cut; all.textContent = `Excel: all ${fmtNum(t.rows.length)}`; }
   };
   table.setAttribute('data-paged', ''); // sorted here, over every row, not only those drawn
   table.addEventListener('sortchange', e => { const { column, dir } = (e as CustomEvent<SortChange>).detail; sort = { c: drawn[column - off], dir }; draw(); showSort(table, column, dir); });
@@ -122,6 +129,8 @@ export function drawTable(root: HTMLElement, t: ResultTable, o: TableOpts): void
   });
   table.addEventListener('click', e => { const b = (e.target as Element).closest<HTMLElement>('[data-open]'); if (b) o.onOpen?.(b.dataset.open!); });
   root.querySelector<HTMLButtonElement>('.rt-csv')!.onclick = () => void o.downloadCsv(`${o.csvName}.csv`, [t.columns.map(c => c.label), ...view]);
+  const book = (rows: Cell[][]): PageWorkbook => ({ title: o.csvName, ...o.says, tables: [{ name: t.label, about: `${t.about ?? ''}${rows.length < t.rows.length ? ` Only the ${fmtNum(rows.length)} rows the filters on the page left, of ${fmtNum(t.rows.length)}.` : ''}`.trim(), columns: t.columns, rows }] });
+  for (const [sel, rows] of [['.rt-xl', () => view], ['.rt-xl-all', () => t.rows]] as const) { const b = root.querySelector<HTMLButtonElement>(sel); if (b) b.onclick = () => void excelTable(b, () => book(rows())); }
   const bar = root.querySelector<HTMLElement>('.rt-bar');
   if (bar && o.bar) o.bar.wire(bar, () => [...ticked]);
   draw();

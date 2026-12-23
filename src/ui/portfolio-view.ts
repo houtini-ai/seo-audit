@@ -10,6 +10,7 @@ import { esc, fmtNum, fmtCompact, fmtDate, fmtMonth } from './lib/h.js';
 import { renderDomainOverview } from './portfolio-domain.js';
 import { copyText, browserDownload } from './lib/host-io.js';
 import { toCsv } from '../core/csv.js';
+import { canExcel, excelStored, excelTable } from './lib/excel.js';
 
 interface Change { from: string; to: string; mode: 'pct' | 'abs'; value: number; diff: number }
 interface Metric { value: number | null; source: 'snapshot' | 'history' | null; asOf: string | null; month: Change | null; year: Change | null; spark: (number | null)[]; partial: number | null; empty?: string }
@@ -303,18 +304,22 @@ const arrow = (col: SortColumn): string => (sortColumn !== col ? '' : `<span cla
 const th = (col: SortColumn, label: string, extra = ''): string =>
   `<th class="clickable num ${sortColumn === col ? 'active' : ''}" data-sort="${col}" aria-sort="${sortColumn === col ? (sortDir === 1 ? 'ascending' : 'descending') : 'none'}">${label}${extra}${arrow(col)}</th>`;
 
+/** The table as filtered and sorted on the page. */
+const EXCEL_HEAD = ([['Domain', 'domain'], ['Country', 'text'], ['Kind', 'text'], ['Group', 'text'], ['Clicks, last 28 days (measured)', 'num'], ['Keywords in Google', 'num'], ['Estimated monthly visits', 'num'], ['Paid keywords', 'num'], ['Estimated paid visits', 'num'],
+  ['Sites linking', 'num'], ['Site rank', 'num'], ['AI mentions a month', 'num'], ['Audit health (0-100)', 'num'], ['Change is between', 'text'], ['Needs attention', 'text']] as const).map(([label, kind]) => ({ label, kind }));
+function tableRows(): unknown[][] {
+  return visibleRows().map(r => {
+    const ch = changeOf(r.organicTraffic) ?? changeOf(r.referringDomains);
+    return [r.domain, r.country, r.kind, r.group ?? '', r.clicks28?.value ?? '', r.organicKeywords.value ?? '', r.organicTraffic.value ?? '',
+      r.paidKeywords.value ?? '', r.paidTraffic.value ?? '', r.referringDomains.value ?? '', r.domainRank.value ?? '', r.aiMentions.value ?? '',
+      r.audit?.score ?? '', ch ? `${ch.from} to ${ch.to}` : '', r.attention.join('; ')];
+  });
+}
 function exportCSV(): void {
   if (!payload) return;
   const headers = ['domain', 'country', 'kind', 'group', 'clicks_28d_measured', 'organic_keywords', 'organic_traffic_est', 'paid_keywords', 'paid_traffic_est',
     'referring_domains', 'domain_rank_dataforseo', 'ai_mentions_monthly', 'audit_health', 'change_basis', 'needs_attention'];
-  const lines: unknown[][] = [headers];
-  for (const r of visibleRows()) {
-    const ch = changeOf(r.organicTraffic) ?? changeOf(r.referringDomains);
-    lines.push([r.domain, r.country, r.kind, r.group ?? '', r.clicks28?.value ?? '', r.organicKeywords.value ?? '', r.organicTraffic.value ?? '',
-      r.paidKeywords.value ?? '', r.paidTraffic.value ?? '', r.referringDomains.value ?? '', r.domainRank.value ?? '', r.aiMentions.value ?? '',
-      r.audit?.score ?? '', ch ? `${ch.from} to ${ch.to}` : '', r.attention.join('; ')]);
-  }
-  void (host!.saveCsv ?? browserDownload)(`portfolio-${payload.months.lastComplete}.csv`, toCsv(lines));
+  void (host!.saveCsv ?? browserDownload)(`portfolio-${payload.months.lastComplete}.csv`, toCsv([headers, ...tableRows()]));
 }
 
 function renderTable(el: HTMLElement): void {
@@ -351,6 +356,7 @@ function renderTable(el: HTMLElement): void {
           <button type="button" data-mode="year" class="${periodMode === 'year' ? 'active' : ''}" aria-pressed="${periodMode === 'year'}">Year</button>
         </div>
         <label class="checkbox"><input type="checkbox" id="show-paid" ${showPaid ? 'checked' : ''}> Show paid</label>
+        ${canExcel() ? `<button class="btn" type="button" id="export-xl" ${p.empty ? 'disabled' : ''}>Excel: this table</button><button class="btn" type="button" id="export-xl-all" ${p.empty ? 'disabled' : ''}>Excel: everything</button>` : ''}
         <button class="btn" type="button" id="export-csv" ${p.empty ? 'disabled' : ''}>Export CSV</button>
       </div>
     </div>
@@ -468,6 +474,8 @@ function renderTable(el: HTMLElement): void {
   const sp = el.querySelector<HTMLInputElement>('#show-paid');
   sp?.addEventListener('change', () => { showPaid = sp.checked; rerender(); });
   el.querySelector('#export-csv')?.addEventListener('click', exportCSV);
+  el.querySelector('#export-xl')?.addEventListener('click', e => void excelTable(e.currentTarget as HTMLButtonElement, () => ({ title: 'All domains', source: 'DataForSEO; Search Console for your own clicks', basis: 'Clicks measured; the rest estimated', tables: [{ name: 'Domains', about: 'The table as filtered on the page.', columns: EXCEL_HEAD, rows: tableRows() }] })));
+  el.querySelector('#export-xl-all')?.addEventListener('click', e => void excelStored(e.currentTarget as HTMLButtonElement, 'domains', 0));
   el.querySelector<HTMLButtonElement>('#copy-prompt')?.addEventListener('click', e => void copyRefreshPrompt(e.currentTarget as HTMLButtonElement));
   el.querySelector<HTMLButtonElement>('#ask-refresh')?.addEventListener('click', e => void askToRefresh(e.currentTarget as HTMLButtonElement));
   el.querySelector<HTMLButtonElement>('#pf-reload')?.addEventListener('click', () => void refreshPortfolio());

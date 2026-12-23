@@ -13,7 +13,7 @@ import { deflateRawSync, constants } from 'node:zlib';
 import { csvCell } from './csv.js';
 
 export type Cell = string | number | null | undefined;
-export interface SheetColumn { label: string; kind?: 'text' | 'num' | 'date' | 'url'; width?: number }
+export interface SheetColumn { label: string; kind?: 'text' | 'num' | 'date' | 'url' | /** The name of another tab: opens it. */ 'tab'; width?: number }
 /** Rows given as a function are written after every other sheet and receive their row counts (a contents page). */
 export interface Sheet { name: string; columns: SheetColumn[]; rows: Iterable<Cell[]> | ((counts: Record<string, number>) => Iterable<Cell[]>) }
 
@@ -97,12 +97,18 @@ const XML = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n';
 const MAIN = 'xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"';
 const REL = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
 
-function* sheetXml(s: Sheet, rows: Iterable<Cell[]>, done: (rows: number) => void): Generator<string> {
+/** Excel opens no more than this many links on a tab; the rest stay as text. */
+export const MAX_LINKS = 65_530;
+/** An address Excel can open as a link. One it can't read makes it "repair" the whole file, so the doubtful stay as text. */
+const linkable = (v: string): boolean => v.length <= 2000 && /^https?:\/\/[^\s"<>\\^`{|}[\]]+$/.test(v) && !/%(?![0-9a-f]{2})/i.test(v) && v.split('#').length < 3 && URL.canParse(v);
+
+function* sheetXml(s: Sheet, rows: Iterable<Cell[]>, tabs: ReadonlySet<string>, links: string[], done: (rows: number) => void): Generator<string> {
   const widths = s.columns.map((c, i) => `<col min="${i + 1}" max="${i + 1}" width="${c.width ?? (c.kind === 'url' ? 60 : c.kind === 'num' || c.kind === 'date' ? 14 : 32)}" customWidth="1"/>`).join('');
-  yield `${XML}<worksheet ${MAIN}><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><cols>${widths}</cols><sheetData>`;
+  yield `${XML}<worksheet ${MAIN} xmlns:r="${REL}"><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><cols>${widths}</cols><sheetData>`;
   const text = (v: string, style = ''): string => `<c${style} t="inlineStr"><is><t xml:space="preserve">${xml(v)}</t></is></c>`;
   yield `<row>${s.columns.map(c => text(c.label, ' s="1"')).join('')}</row>`;
   let n = 0;
+  const cells: string[] = [], jumps: string[] = [];
   for (const r of rows) {
     if (n + 1 >= MAX_ROWS) break;
     n++;
@@ -111,10 +117,15 @@ function* sheetXml(s: Sheet, rows: Iterable<Cell[]>, done: (rows: number) => voi
       if (v == null || v === '') return '<c/>';
       if (typeof v === 'number') return Number.isFinite(v) ? `<c><v>${v}</v></c>` : '<c/>';
       const d = c.kind === 'date' ? serial(v) : null;
-      return d == null ? text(v) : `<c s="2"><v>${d}</v></c>`;
+      if (d != null) return `<c s="2"><v>${d}</v></c>`;
+      const at = `${colName(i)}${n + 1}`, linked = `<c r="${at}" s="3" t="inlineStr"><is><t xml:space="preserve">${xml(v)}</t></is></c>`;
+      if (c.kind === 'tab' && tabs.has(v)) { jumps.push(`<hyperlink ref="${at}" location="${xml(`'${v.replace(/'/g, "''")}'!A1`)}"/>`); return linked; }
+      if (c.kind !== 'url' || links.length >= MAX_LINKS || !linkable(v)) return text(v);
+      links.push(v); cells.push(at);
+      return linked;
     }).join('')}</row>`;
   }
-  yield `</sheetData>${n ? `<autoFilter ref="A1:${colName(s.columns.length - 1)}${n + 1}"/>` : ''}</worksheet>`;
+  yield `</sheetData>${n ? `<autoFilter ref="A1:${colName(s.columns.length - 1)}${n + 1}"/>` : ''}${cells.length + jumps.length ? `<hyperlinks>${jumps.join('')}${cells.map((ref, i) => `<hyperlink ref="${ref}" r:id="rId${i + 1}"/>`).join('')}</hyperlinks>` : ''}</worksheet>`;
   done(n);
 }
 
@@ -150,9 +161,17 @@ export function writeWorkbook(file: string, sheets: Sheet[]): Record<string, num
     zip.add('_rels/.rels', [`${XML}<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="${REL}/officeDocument" Target="xl/workbook.xml"/></Relationships>`]);
     zip.add('xl/workbook.xml', [`${XML}<workbook ${MAIN} xmlns:r="${REL}"><sheets>${names.map((n, i) => `<sheet name="${xml(n)}" sheetId="${i + 1}" r:id="rId${i + 1}"/>`).join('')}</sheets></workbook>`]);
     zip.add('xl/_rels/workbook.xml.rels', [`${XML}<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${names.map((_, i) => `<Relationship Id="rId${i + 1}" Type="${REL}/worksheet" Target="worksheets/sheet${i + 1}.xml"/>`).join('')}<Relationship Id="rId${names.length + 1}" Type="${REL}/styles" Target="styles.xml"/></Relationships>`]);
-    // Styles: 0 plain, 1 bold header, 2 date.
-    zip.add('xl/styles.xml', [`${XML}<styleSheet ${MAIN}><numFmts count="1"><numFmt numFmtId="164" formatCode="yyyy\\-mm\\-dd"/></numFmts><fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts><fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills><borders count="1"><border/></borders><cellStyleXfs count="1"><xf/></cellStyleXfs><cellXfs count="3"><xf/><xf fontId="1" applyFont="1"/><xf numFmtId="164" applyNumberFormat="1"/></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>`]);
-    writeSheets(sheets, (s, i, rows) => zip.add(`xl/worksheets/sheet${i + 1}.xml`, sheetXml(s, rows, n => { counts[s.name] = n; })), counts);
+    // Styles: 0 plain, 1 bold header, 2 date, 3 link.
+    zip.add('xl/styles.xml', [`${XML}<styleSheet ${MAIN}><numFmts count="1"><numFmt numFmtId="164" formatCode="yyyy\\-mm\\-dd"/></numFmts><fonts count="3"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font><font><u/><sz val="11"/><color rgb="FF0563C1"/><name val="Calibri"/></font></fonts><fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills><borders count="1"><border/></borders><cellStyleXfs count="1"><xf/></cellStyleXfs><cellXfs count="4"><xf/><xf fontId="1" applyFont="1"/><xf numFmtId="164" applyNumberFormat="1"/><xf fontId="2" applyFont="1"/></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>`]);
+    writeSheets(sheets, (s, i, rows) => {
+      const links: string[] = [];
+      zip.add(`xl/worksheets/sheet${i + 1}.xml`, sheetXml(s, rows, new Set(names), links, n => { counts[s.name] = n; }));
+      if (links.length) zip.add(`xl/worksheets/_rels/sheet${i + 1}.xml.rels`, (function* () {
+        yield `${XML}<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">`;
+        for (const [k, u] of links.entries()) yield `<Relationship Id="rId${k + 1}" Type="${REL}/hyperlink" Target="${xml(u)}" TargetMode="External"/>`;
+        yield '</Relationships>';
+      })());
+    }, counts);
   });
   return counts;
 }

@@ -120,8 +120,8 @@ export function addKeywords(store: ResearchStore, listId: number, items: ({ keyw
   return { added, already, over };
 }
 
-export const listKeywords = (store: ResearchStore, listId: number): (KeywordMetrics & { keyword: string; clusterId: number | null; measuredAt: string | null; tags: string[] })[] =>
-  (store.db.prepare(`SELECT keyword, cluster_id clusterId, volume, difficulty, cpc, intent, measured_at measuredAt, tags FROM research_keyword WHERE list_id = ? ORDER BY volume IS NULL, volume DESC, keyword`).all(listId) as any[])
+export const listKeywords = (store: ResearchStore, listId: number): (KeywordMetrics & { keyword: string; clusterId: number | null; measuredAt: string | null; addedAt: string; tags: string[] })[] =>
+  (store.db.prepare(`SELECT keyword, cluster_id clusterId, volume, difficulty, cpc, intent, measured_at measuredAt, added_at addedAt, tags FROM research_keyword WHERE list_id = ? ORDER BY volume IS NULL, volume DESC, keyword`).all(listId) as any[])
     .map(k => ({ ...k, tags: JSON.parse(k.tags) as string[] }));
 
 /** Replace a list's groups. A page the user chose stays with the group that keeps its first keyword. */
