@@ -8,10 +8,12 @@
 import { esc, fmtDate, fmtNum } from './lib/index.js';
 import { askChip } from './askClaude.js';
 import { showSiteProfile } from './siteProfile.js';
+import { wireSchedules } from './schedules.js';
+import type { Schedule } from '../core/research/types.js';
 import type { SourceStatus } from '../core/sources/SourceClient.js';
 
 type Call = (name: string, args: Record<string, unknown>) => Promise<any>;
-interface SettingsData { sources: SourceStatus[]; accounts: { searchConsole: boolean; dataforseo: boolean; majestic: boolean; gemini: boolean } }
+interface SettingsData { schedules: Schedule[] | null; sources: SourceStatus[]; accounts: { searchConsole: boolean; dataforseo: boolean; majestic: boolean; gemini: boolean } }
 
 const ACCOUNTS: { key: keyof SettingsData['accounts']; name: string; use: string; cost: string }[] = [
   { key: 'searchConsole', name: 'Google Search Console', use: 'Your clicks, impressions and positions, and how Google sees each page', cost: 'Free' },
@@ -30,7 +32,7 @@ function sourceState(s: SourceStatus): string {
 }
 
 export async function showSettings(page: HTMLElement, call: Call, properties: string[], forSite?: string): Promise<void> {
-  page.innerHTML = '<div class="chart-card" id="setProfile" hidden></div><div id="setMain"><div class="state">Loading settings...</div></div>';
+  page.innerHTML = '<div class="chart-card" id="setProfile" hidden></div><div class="chart-card" id="setSchedule" hidden></div><div id="setMain"><div class="state">Loading settings...</div></div>';
   const root = document.getElementById('setMain')!;
   if (properties.length) void showSiteProfile(document.getElementById('setProfile')!, call, properties, forSite && properties.includes(forSite) ? forSite : properties[0]);
   let d: SettingsData;
@@ -71,4 +73,5 @@ export async function showSettings(page: HTMLElement, call: Call, properties: st
     });
   };
   paint();
+  if (d.schedules && properties.length) wireSchedules(document.getElementById('setSchedule')!, call, properties, forSite && properties.includes(forSite) ? forSite : properties[0], d.schedules);
 }

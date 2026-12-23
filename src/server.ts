@@ -105,6 +105,7 @@ import { getPortfolioData, getDomainOverview, readSchedule } from './core/portfo
 import { gateTool, usd } from './core/paidGate.js';
 import { firstResult, itemsOf, resultsOf, type DfsSearchVolume, type DfsSearchIntent, type DfsCompetitor, type DfsRelevantPage, type DfsRankedKeyword } from './core/dfsTypes.js';
 import { startAlerts } from './core/research/alerts.js';
+import { startSchedules } from './core/siteSchedule.js';
 import { previewSchedule, saveSchedule, disableSchedule, startPortfolioScheduler } from './core/portfolioSchedule.js';
 import { quoteSuggest, runSuggest, ownedRowFor, SUGGEST_DEFAULT_LIMIT, SUGGEST_MAX_LIMIT } from './core/competitorSuggest.js';
 import {
@@ -3326,6 +3327,7 @@ Ask the user in chat whether to ${action} ${prune.siteUrl}, and only if they say
     const npxHint = npxInContainerWarning();
     if (npxHint) console.error(npxHint);
     startAlerts(dataDir);
+    startSchedules({ dataDir, pick: () => jobs, jobs: jobDeps });
     // Scheduled portfolio refreshes run here unless a job runner owns jobs (then it runs them). The
     // claim is atomic in _portfolio.db, so several MCP processes ticking at once start a run once.
     if (dfs && !jobs.external) {
