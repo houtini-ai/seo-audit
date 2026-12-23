@@ -206,6 +206,10 @@ In the browser dashboard only, under **Research** in the menu. It works for any 
 | Filter pages | Which filters of my shop deserve a page of their own? | Product markup, category links, Search Console, and paid search volumes if ticked |
 | Brand check | Can search engines tell who we are? | Your home page markup, the profiles it links to, Wikidata and Search Console. Free |
 | Merchant Center | What stops my products from showing on Google? | Google Merchant Center, read only, beside your crawl. Free. Needs setting up once |
+| Job listings | Which jobs are open, which should close, and what does Google need to know? | Your crawl and Search Console. Free |
+| Google traffic by type | How much comes from Discover, Google News, images and AI answers? | Search Console, with the last three days by the hour. Free |
+| Authors and old articles | Whose articles bring people in, and which old ones need work? | Your crawl and Search Console. Free |
+| AI crawler rules | What may AI companies take from my site, and is that what I want? | Your robots.txt and home page. Free |
 | Topic map | What should this site cover? | Your own Search Console data, free |
 | Saved lists | What am I working on? | Keywords you saved |
 
@@ -216,6 +220,13 @@ In the browser dashboard only, under **Research** in the menu. It works for any 
 **Stories and PR.** Start with What publications cite: it feeds Cited pages to beat, and its writers can be saved to an outreach list. The checks read words, not meaning, so open a page before you tell anyone it is wrong. World news from GDELT is off by default because it often refuses to answer. Alerts are off until you give a webhook address on a stories result. They read your sites and the official newsrooms, not Google News, and need the dashboard or Claude to be running. No outreach message is ever sent from here.
 
 **Site plan.** It proposes how pages should link to each other, not new addresses. Changing an address costs a redirect and some of its links. Sections and their names are worked out on your computer from what the pages say, so move a page if it reads better elsewhere. A page is never proposed only because an encyclopaedia covers the subject: it needs searches behind it.
+
+**Telling Google about jobs.** Job listings can send new and removed job pages to Google's Indexing API, which Google allows only for job pages. Nothing is sent until you tick the box and press Send. Before the first time:
+
+1. In the Google Cloud project that holds the service account, turn on **Web Search Indexing API**.
+2. In Search Console, under Settings, Users and permissions, make the service account's address an **Owner** of the site.
+
+Each page is read again just before it is sent, and skipped if it has changed. Google takes 200 a day.
 
 **Merchant Center.** It uses the service account that reads Search Console. The page finds the first step that is missing and says what to do. The steps:
 
