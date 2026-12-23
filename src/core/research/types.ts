@@ -48,6 +48,8 @@ export interface Payload {
   /** Google needs this project registered before it answers: the page asks for the contact address. */
   register?: { account: string };
   /** Job pages Google can be told about: the page offers to send them, some at a time. */
+  /** Changed pages that Bing can be told about. The key goes on the site as a file. */
+  indexNow?: { key: string; pages: number; most: number };
   notify?: { waiting: number; left: number; press: number };
   /** The user's own notes, which the page can add to and remove. */
   chartNotes?: { id: number; date: string; text: string }[];
@@ -58,7 +60,7 @@ export interface Payload {
   notes: string[];
 }
 /** Calls that can spend money, or tell someone outside something: refused unless the browser proves the request came from this dashboard's own page. */
-export const PAID_CALLS: ReadonlySet<string> = new Set(['research_run', 'alert_save', 'alert_test', 'merchant_register', 'jobs_notify']);
+export const PAID_CALLS: ReadonlySet<string> = new Set(['research_run', 'alert_save', 'alert_test', 'merchant_register', 'jobs_notify', 'indexnow_send']);
 export const DASH_NOTE = 'A dash means not measured, never zero.';
 export const AUTHORITY_NOTE = "Site rank is DataForSEO's 0-100 measure of a site's backlinks. It is not a Google score.";
 

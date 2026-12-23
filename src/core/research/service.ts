@@ -25,6 +25,7 @@ import { DEFAULT_LOCATION_CODE, LOCATION_LABEL, PortfolioStore } from '../Portfo
 import { addNote, deleteNote } from './history.js';
 import { saveSections, siteSections } from '../siteSections.js';
 import { botList, fetchOwn } from '../ownFetch.js';
+import { postIndexNow, readKeyFile, sendIndexNow, speedKey, speedTest } from './connections.js';
 import { dropUpload, uploadPath } from '../uploads.js';
 import { targetForProperty } from '../portfolioTarget.js';
 import { getSiteProfile } from '../siteProfile.js';
@@ -49,7 +50,7 @@ export const SERP_DAYS = 20;
 interface Quote { usd: number; lines: PlanLine[]; note: string; expires: number; work: (ctx: RunCtx) => Promise<{ resultId?: number; listId?: number; lines?: string[]; note?: string }>; fresh: boolean; files?: string[]; after?: (id: number, spent: number) => void }
 interface Run { state: 'running' | 'done' | 'failed'; step: string; startedAt: string; spentUsd: number; resultId?: number; listId?: number; lines?: string[]; note?: string; error?: string }
 
-export interface ResearchDeps { dataDir: () => string; dfs?: () => DataForSeoClient | null; /** Stand-ins for tests. */ fetchOwn?: RunCtx['fetchOwn']; botList?: RunCtx['botList']; google?: () => Google | null; reader?: () => Reader | null; score?: RunCtx['score']; embed?: RunCtx['embed']; readPage?: RunCtx['readPage']; visit?: RunCtx['visit']; sources?: () => RunCtx['sources']; post?: typeof send; probe?: typeof probeUrls }
+export interface ResearchDeps { dataDir: () => string; dfs?: () => DataForSeoClient | null; /** Stand-ins for tests. */ speed?: RunCtx['speed']; keyFile?: Parameters<typeof sendIndexNow>[0]['read']; indexNow?: Parameters<typeof sendIndexNow>[0]['post']; fetchOwn?: RunCtx['fetchOwn']; botList?: RunCtx['botList']; google?: () => Google | null; reader?: () => Reader | null; score?: RunCtx['score']; embed?: RunCtx['embed']; readPage?: RunCtx['readPage']; visit?: RunCtx['visit']; sources?: () => RunCtx['sources']; post?: typeof send; probe?: typeof probeUrls }
 
 export function researchHandlers(deps: ResearchDeps): WebCallHandlers {
   const { dataDir } = deps;
@@ -104,7 +105,7 @@ export function researchHandlers(deps: ResearchDeps): WebCallHandlers {
       const ctx: RunCtx = {
         dataDir: dataDir(), store: db(), maxSerpAgeDays: q.fresh ? 0 : SERP_DAYS, say: step => { run.step = step; },
         reader: deps.reader ? deps.reader() : key ? geminiReader(key) : null, readPage: deps.readPage ?? fetchPlainPage, score: deps.score ?? localScorer, embed: deps.embed ?? embed,
-        visit: deps.visit ?? politeReader(), visitOwn: deps.visit ?? politeReader({ gapMs: 300 }), fetchOwn: deps.fetchOwn ?? fetchOwn, botList: deps.botList ?? botList, sources: deps.sources?.() ?? sourcesFor(dataDir()), google: deps.google ? deps.google() : googleFromEnv(),
+        visit: deps.visit ?? politeReader(), visitOwn: deps.visit ?? politeReader({ gapMs: 300 }), speed: deps.speed ?? speedTest(speedKey()), fetchOwn: deps.fetchOwn ?? fetchOwn, botList: deps.botList ?? botList, sources: deps.sources?.() ?? sourcesFor(dataDir()), google: deps.google ? deps.google() : googleFromEnv(),
         paid: async (step, call) => {
           // A lookup that wasn't in the quote is a fault in the view, never a silent charge.
           if (!dfs) throw new Error('This needed a paid lookup that was not in the quote, so it was stopped.');
@@ -204,6 +205,14 @@ export function researchHandlers(deps: ResearchDeps): WebCallHandlers {
       if (!r || r.view !== 'jobs') throw new Error('That result is gone. Build it again.');
       const s = site(r.input.siteUrl)!, host = new URL(s.replace(/^sc-domain:/, 'https://')).hostname;
       return reply(await notifyGoogle({ store: db(), payload: r.payload, google: g, probe: urls => (deps.probe ?? probeUrls)(urls.map(url => ({ url })), host, { followRedirects: false, budgetMs: 90000, concurrency: 2 }) }));
+    },
+
+    /** Tells Bing and the others about changed pages: only from a saved result, only when the user has ticked and pressed. */
+    indexnow_send: async (a) => {
+      if (a.confirm !== true) throw new Error('Tick the box to say you want them told.');
+      const r = db().result(id(a.resultId)); if (!r || r.view !== 'tell-bing') throw new Error('That result is gone. Build it again.');
+      const s = site(r.input.siteUrl)!, host = new URL(s.replace(/^sc-domain:/, 'https://')).hostname;
+      return reply(await sendIndexNow({ store: db(), siteUrl: s, payload: r.payload, read: deps.keyFile ?? readKeyFile, post: deps.indexNow ?? postIndexNow, probe: urls => (deps.probe ?? probeUrls)(urls.map(url => ({ url })), host, { followRedirects: false, budgetMs: 90000, concurrency: 2 }) }));
     },
 
     /** Runs a quote once. The page's own press of the button is the yes. */
