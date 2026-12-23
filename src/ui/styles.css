@@ -1028,6 +1028,9 @@ select, select.sel, #cannSelect {
 .cx { display: grid; grid-template-columns: 190px minmax(0, 1fr); gap: 24px; align-items: start; }
 .cx[hidden], .cx-off { display: none !important; }
 .cx-rail { display: flex; flex-direction: column; position: sticky; top: 72px; }
+.sec-pick { display: flex; align-items: center; gap: 8px; font-size: 14px; color: var(--text-secondary); margin: 0 0 10px; }
+.sec-pick select { min-width: 0; width: auto; max-width: 220px; margin: 0; }
+.cx-rail .sec-pick { flex-wrap: wrap; } .cx-rail .sec-pick select { width: 100%; max-width: none; }
 .cx-item { display: flex; justify-content: space-between; align-items: center; gap: 8px; font: inherit; font-size: 14px; text-align: left; color: var(--text-secondary); background: none; border: 0; border-left: 2px solid transparent; padding: 6px 10px; cursor: pointer; }
 .cx-item:hover { color: var(--text-primary); background: var(--bg-surface-hover); }
 .cx-item.active { color: var(--accent); border-left-color: var(--accent); font-weight: 600; }
@@ -1068,6 +1071,7 @@ select, select.sel, #cannSelect {
 @media (max-width: 860px) {
   .cx { grid-template-columns: minmax(0, 1fr); gap: 14px; }
   .cx-rail { position: static; flex-direction: row; overflow-x: auto; }
+  .cx-rail .sec-pick { flex: 0 0 auto; flex-wrap: nowrap; margin: 0; padding: 4px 8px 4px 0; } .cx-rail .sec-pick select { width: auto; }
   .cx-item { white-space: nowrap; border-left: 0; border-bottom: 2px solid transparent; }
   .cx-item.active { border-bottom-color: var(--accent); }
   .cx-bar { grid-template-columns: 8px minmax(0, 1fr) 60px; } .cx-bar .stat-track { display: none; }

@@ -244,6 +244,13 @@ Only the third step writes anything, and only when you press the button. Prices 
 - *Dropped by Google* lists pages that vanished from the results. Run Inspect now and then: each run is compared with the one before.
 - *Where clicks are heading* tries three simple guesses on your own past, uses the one that missed by least, and draws the range from how far it missed.
 
+**Crawl.** Four free pages about your own site.
+
+- *Your site by section* starts from your biggest folders. To name your own, write one a line, such as `Guides = /guides/*, /how-to/*`. A `*` stands for anything, and a page counts in the first section it fits. The Section box in Crawl, in Issues and above Research tables of your pages then uses the same names. Overview and Search performance always cover the whole site, and an issue about the whole site belongs to no section.
+- *What crawlers read* needs the access log from your web server or CDN. A crawler counts as real only when its address is in the list its owner publishes; where there is no list, it says "not checked". If every Googlebot looks fake, your log is recording the address of a service in front of your site instead of the visitor's.
+- *Staging against live* reads the same pages from both sites. A canonical pointing at either address is fine, and so is a noindex on staging, as long as it goes before release. It reads the HTML each server sends, so text added by scripts is not compared.
+- *Pull data from pages* takes one value a line: `Price = .price` for text, `Author = meta[name=author] @content` for an attribute, `Reviews = .review @count` to count, or `SKU = /"sku":"(.+?)"/` for a pattern in the source.
+
 **Links.** Four pages about links from other sites.
 
 - *Links won and lost* asks DataForSEO which sites started and stopped linking, then opens the pages that dropped a link. Some are still there, some pages are gone, and some took the link off: only the last kind is worth a message.

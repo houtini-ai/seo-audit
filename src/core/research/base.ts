@@ -15,6 +15,7 @@ import { cleanKeyword, OWN_DAYS, ownPages, withSite, type OwnRank } from './list
 import { readSerp, type SerpPage } from './serp.js';
 import type { ResearchStore } from './store.js';
 import type { ReadPublic } from '../politeReader.js';
+import type { OwnFetch } from './crawlViews.js';
 import type { SourceClient } from '../sources/SourceClient.js';
 
 /** What every Research view is built from: its shape, prices, paid calls and the readers of their replies. */
@@ -36,6 +37,12 @@ export interface RunCtx {
   readPage: (url: string, maxChars: number) => Promise<{ title: string | null; content: string }>;
   /** Reads a page on someone else's site, as a polite guest. */
   visit: ReadPublic;
+  /** The same for a page of the user's own site, which can be read a little faster. */
+  visitOwn: ReadPublic;
+  /** One request to a site the user says is theirs: any address, no redirects followed. */
+  fetchOwn: OwnFetch;
+  /** A crawler owner's published list of addresses. */
+  botList: (url: string) => Promise<unknown>;
   /** Google services beyond Search Console, with the user's own service account; null = no key. */
   google: Google | null;
   /** The free data services. */
@@ -51,7 +58,7 @@ export type Field =
 /** A page's title without the site's name after it, and never cut inside a bracket. */
 export const shortTitle = (t: string): string => { const s = t.split(/\s[|·–-]\s/)[0]; return s.split('(').length > s.split(')').length ? t : s; };
 export interface View {
-  id: string; label: string; question: string; group: 'Keywords' | 'Sites' | 'AI answers' | 'Audience' | 'Stories and PR' | 'Links' | 'Search Console' | 'Site plan' | 'By industry' | 'Your plan';
+  id: string; label: string; question: string; group: 'Keywords' | 'Sites' | 'AI answers' | 'Audience' | 'Stories and PR' | 'Links' | 'Crawl' | 'Search Console' | 'Site plan' | 'By industry' | 'Your plan';
   fields: Field[];
   /** Free views read what the console already holds. */
   free?: true;

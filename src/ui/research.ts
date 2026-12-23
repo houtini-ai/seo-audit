@@ -15,6 +15,7 @@ import type { ListView } from '../core/research/lists.js';
 import type { ListRow, SavedResult } from '../core/research/store.js';
 import type { Contact, OutreachList } from '../core/research/outreach.js';
 import type { Alert } from '../core/research/alerts.js';
+import type { Section } from '../core/segments.js';
 
 type Call = (name: string, args: Record<string, unknown>) => Promise<any>;
 type Input = Record<string, any>;
@@ -22,6 +23,7 @@ interface ViewInfo { id: string; label: string; question: string; group: string;
 interface Site { siteUrl: string; domain: string; locationCode: number; competitors: string[]; topics: string[] }
 interface Home { views: ViewInfo[]; countries: { code: number; label: string }[]; sites: Site[]; watched: string[]; recent: SavedResult[]; lists: (ListRow & { keywords: number; clusters: number })[]; outreach: OutreachList[]; alerts: Alert[]; connected: boolean; budget: { cap: number | null; spent: number } }
 interface Quote { quoteId: string; usd: number; lines: PlanLine[]; budget: Home['budget']; connected: boolean; seconds?: number }
+type Drawn = SavedResult & { input: Input; payload: Payload; /** Parts of the user's site, to narrow its tables. */ siteSections?: Section[] };
 export interface ResearchCtx { root: HTMLElement; call: Call; downloadCsv: (name: string, rows: unknown[][]) => Promise<void>; setTitle: (t: string) => void; forSite?: string }
 
 const errText = (e: unknown): string => (e instanceof Error ? e.message : String(e));
@@ -157,7 +159,7 @@ export async function showResearch(ctx: ResearchCtx): Promise<void> {
   async function openView(v: ViewInfo, q: URLSearchParams): Promise<void> {
     const my = turn;
     setTitle(v.label); drawNav(v.id);
-    let saved: (SavedResult & { input: Input; payload: Payload }) | null = null;
+    let saved: Drawn | null = null;
     root.innerHTML = `<div class="chart-card" id="rForm"></div><div id="rOut"></div>`;
     const out = root.querySelector<HTMLElement>('#rOut')!;
     if (q.get('id')) {
@@ -292,7 +294,7 @@ export async function showResearch(ctx: ResearchCtx): Promise<void> {
     return `<details><summary><b>${esc(n.label)}</b> <span class="muted">${fmtNum(n.count)}${[...work].map(([m, c]) => `, ${fmtNum(c)} to ${m.toLowerCase()}`).join('')}</span></summary><ul>${n.children.map(c => `<li>${c.mark ? `<span class="r-mark r-m-${MARKS[c.mark] ?? 'ok'}">${esc(c.mark)}</span> ` : ''}${c.url && /^https?:/.test(c.url) ? `<a class="r-link" href="${esc(c.url)}" target="_blank" rel="noopener noreferrer">${esc(c.label)}</a>` : esc(c.label)}</li>`).join('')}</ul></details>`;
   }).join('')}</div>`;
 
-  function drawResult(out: HTMLElement, v: ViewInfo, r: SavedResult & { input: Input; payload: Payload }, again: () => void): void {
+  function drawResult(out: HTMLElement, v: ViewInfo, r: Drawn, again: () => void): void {
     const p = r.payload;
     out.innerHTML = `<div class="r-head"><div><h2>${esc(r.title)}</h2><span class="muted">${v.free && !v.country ? '' : `${esc(home.countries.find(c => c.code === r.input.locationCode)?.label ?? '')}, `}${fmtDate(r.createdAt)}${v.free || !r.costUsd ? '' : `, cost $${r.costUsd.toFixed(3)}`}</span></div><div class="r-go">${v.id === 'domain' ? '<button type="button" class="btn" data-watch>Watch this site</button>' : ''}<button type="button" class="btn" data-again${v.fields.some(f => f.kind === 'file') ? ' hidden' : ''}>${v.free ? 'Build it again' : 'Get new figures'}</button><button type="button" class="link-btn" data-del>Delete</button></div></div>
       ${p.verdict ? `<p class="r-verdict">${esc(p.verdict)}</p>` : ''}
@@ -300,7 +302,14 @@ export async function showResearch(ctx: ResearchCtx): Promise<void> {
       ${p.outline?.length ? `<div class="chart-card"><h2>Your site now, and as proposed</h2><div class="hint">Open a group to see its pages. Each has the mark that says what to do with it.</div><div class="r-outline">${p.outline.map(outline).join('')}</div></div>` : ''}
       ${p.tree?.length ? `<div class="chart-card"><h2>People also ask</h2><div class="hint">Each question is under the one Google showed it after.</div><div class="r-tree">${tree(p.tree)}</div></div>` : ''}
       ${p.tables.length ? `<div class="chart-card">${p.tables.length > 1 ? `<div class="r-tabs" role="tablist">${p.tables.map(t => `<button type="button" role="tab" class="r-tab" data-t="${t.id}">${esc(t.label)} <span class="r-tabn">${fmtNum(t.rows.length)}</span></button>`).join('')}</div>` : `<h2>${esc(p.tables[0].label)}</h2>`}<div id="rTable" role="tabpanel"></div></div>` : ''}
-      ${p.copy ? `<div class="chart-card"><h2>${esc(p.copy.label)}</h2><div class="hint">${esc(p.copy.about)}</div><pre class="r-copy" tabindex="0">${esc(p.copy.text)}</pre><div class="sp-foot"><button type="button" class="btn" data-copy>Copy</button></div></div>` : ''}${p.register ? '<div id="rRegister"></div>' : ''}${p.notify ? '<div id="rNotify"></div>' : ''}${v.id === 'stories' ? '<div id="rAlert"></div>' : ''}${p.chartNotes ? '<div id="rNotes"></div>' : ''}${p.notes.length ? `<div class="r-notes">${p.notes.map(n => `<p>${esc(n)}</p>`).join('')}</div>` : ''}`;
+      ${p.copy ? `<div class="chart-card"><h2>${esc(p.copy.label)}</h2><div class="hint">${esc(p.copy.about)}</div><pre class="r-copy" tabindex="0">${esc(p.copy.text)}</pre><div class="sp-foot"><button type="button" class="btn" data-copy>Copy</button></div></div>` : ''}${p.register ? '<div id="rRegister"></div>' : ''}${p.notify ? '<div id="rNotify"></div>' : ''}${v.id === 'stories' ? '<div id="rAlert"></div>' : ''}${p.chartNotes ? '<div id="rNotes"></div>' : ''}${p.sections ? '<div id="rParts"></div>' : ''}${p.notes.length ? `<div class="r-notes">${p.notes.map(n => `<p>${esc(n)}</p>`).join('')}</div>` : ''}`;
+    const parts = out.querySelector<HTMLElement>('#rParts');
+    if (parts) {
+      parts.innerHTML = `<form class="chart-card sp-form"><h2>${p.sections!.text ? 'Your sections' : 'Name your own sections'}</h2><div class="hint">One a line: a name, then the addresses in it, with commas between. A * stands for anything. They then work in Crawl, Issues and the tables here.</div><div class="sp-field"><label for="rPartsT">Sections</label><textarea class="field-in" id="rPartsT" rows="8" spellcheck="false">${esc(p.sections!.from)}</textarea></div><div class="sp-foot"><button class="btn-primary">Save sections</button>${p.sections!.text ? '<button type="button" class="btn" data-auto>Use my folders again</button>' : ''}<span class="set-error" role="alert"></span></div></form>`;
+      const save = (text: string): void => { void call('sections_save', { siteUrl: r.input.siteUrl, text }).then(again).catch(e => { parts.querySelector('.set-error')!.textContent = errText(e); }); };
+      parts.querySelector('form')!.onsubmit = e => { e.preventDefault(); save(parts.querySelector('textarea')!.value); };
+      parts.querySelector<HTMLButtonElement>('[data-auto]')?.addEventListener('click', () => save(''));
+    }
     const cn = out.querySelector<HTMLElement>('#rNotes');
     if (cn) {
       cn.innerHTML = `<div class="chart-card"><h2>Your notes</h2><div class="hint">Say what you changed and when. It is marked on the charts above.</div>${p.chartNotes!.length ? `<div class="findings-table"><table><thead><tr><th>Day</th><th>What happened</th><th data-nosort></th></tr></thead><tbody>${p.chartNotes!.map(n => `<tr><td>${fmtDate(n.date)}</td><td>${esc(n.text)}</td><td><button type="button" class="link-btn" data-note="${n.id}">Remove</button></td></tr>`).join('')}</tbody></table></div>` : ''}
@@ -335,7 +344,7 @@ export async function showResearch(ctx: ResearchCtx): Promise<void> {
       const t = p.tables.find(x => x.id === id)!;
       out.querySelectorAll<HTMLElement>('.r-tab').forEach(b => { const on = b.dataset.t === id; b.classList.toggle('active', on); b.setAttribute('aria-selected', String(on)); });
       drawTable(out.querySelector<HTMLElement>('#rTable')!, t, {
-        href: link, facetValue, downloadCsv: ctx.downloadCsv, csvName: `${v.id}-${r.title}-${t.id}`.toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 80),
+        href: link, facetValue, sections: r.siteSections, downloadCsv: ctx.downloadCsv, csvName: `${v.id}-${r.title}-${t.id}`.toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 80),
         ...(t.opens ? { onOpen: (x: string) => show(t.opens!.table, x) } : {}),
         ...(t.keywords ? { bar: saveBar(t, r) } : t.domains ? { bar: rivalBar(t, r) } : t.contacts ? { bar: contactBar(t, r) } : {}),
       });

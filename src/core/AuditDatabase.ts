@@ -318,6 +318,8 @@ export class AuditDatabase {
         inspected_at TEXT DEFAULT (datetime('now'))
       );
       CREATE INDEX IF NOT EXISTS idx_inspection_coverage ON url_inspection(coverage_state);
+      -- The user's own names for parts of the site. None: its biggest folders are used.
+      CREATE TABLE IF NOT EXISTS site_section (name TEXT PRIMARY KEY, patterns TEXT NOT NULL);
       -- What was different the next time a page was inspected: the table above holds only the latest look.
       CREATE TABLE IF NOT EXISTS inspection_change (
         id INTEGER PRIMARY KEY, url_key TEXT NOT NULL, url TEXT NOT NULL, kind TEXT NOT NULL, was TEXT, now TEXT,

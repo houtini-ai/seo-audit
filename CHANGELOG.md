@@ -11,6 +11,10 @@ Each release is tagged `vX.Y.Z` on the release commit (tagging lapsed between 0.
 ## [Unreleased]
 
 ### Added
+- **Your site by section.** In Research: pages, clicks, change and issues for each part of your site. It starts from your biggest folders and you can name your own. Crawl, Issues and the Research tables can then be narrowed to one section. Free.
+- **What crawlers read.** Add your server's access log (Apache, nginx, IIS, CloudFront or Cloudflare) to see which pages Google and the AI crawlers ask for, what Googlebot wastes requests on, which pages it never asks for, and which visitors only pretend to be a crawler. Read on your computer, no visitor's address kept, file deleted after. Free.
+- **Staging against live.** Compares a copy of your site with the live one before you release it: lost titles, canonicals, structured data, words and links, and pages that are missing or hidden from Google. Works with a copy on your own computer. Free.
+- **Pull data from pages.** Collect any value from your pages, such as a price, an author or a tracking code, by CSS selector or pattern. Free.
 - **Did a change work?** In Research: name the pages you changed and the day, and see whether they did better than the pages you left alone. It says "no clear change" when pages move that much by themselves. Free.
 - **What happened when.** Your clicks by day with Google's announced updates marked, and your own notes. Free.
 - **Dropped by Google.** Pages shown most days that have not been shown for two weeks, with the reason where it is known, and what changed between two URL inspections: dropped, back, or another address chosen. Changes are kept from this version on. Free.
