@@ -213,6 +213,10 @@ In the browser dashboard only, under **Research** in the menu. It works for any 
 | Authors and old articles | Whose articles bring people in, and which old ones need work? | Your crawl and Search Console. Free |
 | AI crawler rules | What may AI companies take from my site, and is that what I want? | Your robots.txt and home page. Free |
 | Topic map | What should this site cover? | Your own Search Console data, free |
+| After the click | What do visitors from Google and AI assistants do on my site? | Your own Google Analytics, free |
+| Speed test | Which of my busiest pages are slow, and what would help most? | Google PageSpeed Insights, free |
+| Bing and Copilot | What does Bing show and Copilot cite that Google does not? | An export you add from Bing Webmaster Tools, free |
+| Tell Bing what changed | Which changed pages should Bing read again? | Your last two crawls, free |
 | Saved lists | What am I working on? | Keywords you saved |
 
 **Prices.** "Check the price" costs nothing. It lists what will be bought and the most it can cost, and the price is good for one run within 15 minutes. Runs count towards the same monthly budget as the portfolio. A saved answer opens again for free; "Get new figures" asks for a new price.
@@ -245,6 +249,13 @@ Only the third step writes anything, and only when you press the button. Prices 
 - *What happened when* marks Google's announced updates and your own notes on your clicks. Updates are judged from the day they finish.
 - *Dropped by Google* lists pages that vanished from the results. Run Inspect now and then: each run is compared with the one before.
 - *Where clicks are heading* tries three simple guesses on your own past, uses the one that missed by least, and draws the range from how far it missed.
+
+**Connections.** Four free pages that use services you already have.
+
+- *After the click* reads Google Analytics with the service account that reads Search Console. Turn on **Google Analytics Data API** in its Google Cloud project, then in Analytics, under Admin, Property access management, add its address as a **Viewer**. Type the property number, digits only. It only reads.
+- *Speed test* runs PageSpeed Insights on your busiest pages, or the ones you name. It uses your `CRUX_API_KEY`: turn on **PageSpeed Insights API** in that key's project, and allow the key to use it. The audit's speed check uses the results too.
+- *Bing and Copilot* reads one export at a time from AI Performance or Search Performance in Bing Webmaster Tools, and deletes it once read.
+- *Tell Bing what changed* lists new, changed and removed pages, and can send them to Bing, Yandex, Seznam and Naver through IndexNow. Google does not use it. Put the key file on your site first. Nothing is sent until you tick the box and press the button, 50 pages at a time.
 
 **Crawl.** Four free pages about your own site.
 

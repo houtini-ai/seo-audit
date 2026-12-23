@@ -1028,6 +1028,10 @@ select, select.sel, #cannSelect {
 .cx { display: grid; grid-template-columns: 190px minmax(0, 1fr); gap: 24px; align-items: start; }
 .cx[hidden], .cx-off { display: none !important; }
 .cx-rail { display: flex; flex-direction: column; position: sticky; top: 72px; }
+.r-key { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 6px 16px; margin: 12px 0 0; font-size: 14px; }
+.r-key dt { color: var(--muted, inherit); }
+.r-key dd { margin: 0; overflow-wrap: anywhere; }
+.sp-form .set-error { overflow-wrap: anywhere; }
 .gh-form { margin: 8px 0 14px; max-width: 760px; }
 .gh-form .sp-field + .sp-field { margin-top: 14px; }
 .gh-form textarea { font: 13px/1.5 var(--font-mono, monospace); width: 100%; }
