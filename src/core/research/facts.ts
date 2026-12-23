@@ -5,6 +5,7 @@
 
 import { newestSchemaDate } from '../../audit/checks.js';
 import type { AuditDatabase } from '../AuditDatabase.js';
+import { reread } from './reread.js';
 import { checkClaims, isOfficial, volatileClaims, type Claim, type Source, type Verdict } from '../factCheck.js';
 import { isForum } from '../aiAnswer.js';
 import { gscFreshness } from '../gscFreshness.js';
@@ -17,6 +18,8 @@ import { withSiteAsync } from './lists.js';
 import { DASH_NOTE, type Cell } from './types.js';
 
 /** Facts on the site's pages that may have gone out of date. The list is free and exact; the reading needs the user's own Gemini key. */
+/** Words alone: how a sentence was split into tags does not matter. */
+const said = (s: string): string => s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
 const DAYS = 28, PER_READ = 20, MOST_CLAIMS = 40, MOST_SOURCES = 6, SOURCE_CHARS = 60000, SHOWN = 1000;
 interface PageClaims { page: string; title: string; claims: Claim[]; clicks: number | null; dated: string | null; weight: number }
 
@@ -60,24 +63,27 @@ export const facts: View = {
     const n = Number(a.pages), d = targetForProperty(a.siteUrl!);
     if (n && !ctx.reader) throw new Error('Checking needs your own Gemini key (GEMINI_API_KEY), and none is set. You can list the facts without it, then ask Claude in chat to check a page against its sources.');
     const r = await withSiteAsync(ctx.dataDir, a.siteUrl, async adb => {
-      const all = pagesToCheck(adb), read: { p: PageClaims; verdicts: Verdict[]; sources: number; error: string | null }[] = [];
+      const all = pagesToCheck(adb), read: { p: PageClaims; verdicts: Verdict[]; sources: number; error: string | null; gone: number; old: boolean }[] = [];
       for (const [i, p] of all.slice(0, n).entries()) {
         ctx.say(`Checking page ${i + 1} of ${Math.min(n, all.length)}`);
+        // The words come from the crawl and the sources are read now, so a sentence already corrected must not be called wrong.
+        const has = said(((await reread(ctx, a.siteUrl!, [p.page])).get(p.page)?.page?.bodyChunks ?? []).map(c => `${c.heading} ${c.text}`).join(' ')), still = has ? p.claims.filter(c => has.includes(said(c.text))) : p.claims;
         const urls = sourcesOf(adb, p.page, d, `${p.title} ${p.claims.map(c => c.text).join(' ')}`), sources: Source[] = [];
-        for (const url of urls) try { const s = await ctx.readPage(url, SOURCE_CHARS); sources.push({ url, host: new URL(url).hostname.replace(/^www\./, ''), title: s.title, text: s.content }); } catch { /* a source that can't be read settles nothing */ }
-        const claims = p.claims.slice(0, MOST_CLAIMS), verdicts: Verdict[] = []; let error: string | null = null;
+        if (still.length) for (const url of urls) try { const s = await ctx.readPage(url, SOURCE_CHARS); sources.push({ url, host: new URL(url).hostname.replace(/^www\./, ''), title: s.title, text: s.content }); } catch { /* a source that can't be read settles nothing */ }
+        const claims = still.slice(0, MOST_CLAIMS), verdicts: Verdict[] = []; let error: string | null = null;
         try { for (let j = 0; j < claims.length; j += PER_READ) verdicts.push(...(await checkClaims(ctx.reader!, { title: p.title, domain: d }, claims.slice(j, j + PER_READ), sources)).verdicts); }
         catch (e) { error = e instanceof Error ? e.message : String(e); if (!read.length) throw e; }
-        read.push({ p, verdicts, sources: sources.length, error });
+        if (!has) for (const v of verdicts) if (v.state === 'Wrong' || v.state === 'Out of date') { v.state = 'May be wrong'; v.why = `Your page could not be read again, so this is what it said at the last crawl. ${v.why}`; }
+        read.push({ p, verdicts, sources: sources.length, error, gone: p.claims.length - still.length, old: !has });
         const sure = verdicts.filter(v => v.state === 'Wrong' || v.state === 'Out of date');
-        if (!error) ctx.store.saveGaps(a.siteUrl!, 'facts', p.page, sure.length ? [{ kind: 'fact', query: p.title, what: `Correct ${sure.length === 1 ? 'a fact' : `${sure.length} facts`} on "${shortTitle(p.title)}"`, why: `"${sure[0].claim.text.slice(0, 160)}" The source says: "${(sure[0].quote ?? '').slice(0, 160)}"`, page: p.page, volume: null, seen: sure.length, of: verdicts.length, state: null, needs: null } as Gap] : []);
+        if (!error && has) ctx.store.saveGaps(a.siteUrl!, 'facts', p.page, sure.length ? [{ kind: 'fact', query: p.title, what: `Correct ${sure.length === 1 ? 'a fact' : `${sure.length} facts`} on "${shortTitle(p.title)}"`, why: `"${sure[0].claim.text.slice(0, 160)}" The source says: "${(sure[0].quote ?? '').slice(0, 160)}"`, page: p.page, volume: null, seen: sure.length, of: verdicts.length, state: null, needs: null } as Gap] : []);
         if (error) break;
       }
       return { all, read };
     });
     if (!r) throw new Error('This site has no data here yet. Crawl it first.');
     const claims = r.all.flatMap(p => p.claims.map(c => ({ p, c }))), done = r.read.flatMap(x => x.verdicts.map(v => ({ x, v }))), count = (s: Verdict['state']): number => done.filter(({ v }) => v.state === s).length, bad = count('Wrong') + count('Out of date'), settled = done.length - count('Could not check');
-    const failed = r.read.find(x => x.error), bare = r.read.filter(x => !x.sources).length;
+    const failed = r.read.find(x => x.error), bare = r.read.filter(x => !x.sources).length, gone = r.read.reduce((s, x) => s + x.gone, 0), old = r.read.filter(x => x.old).length;
     const PAGE = { key: 'page', label: 'Page', kind: 'url' as const };
     return {
       verdict: n ? (bad ? `${short(bad)} ${bad === 1 ? 'fact is' : 'facts are'} wrong or out of date. Open the source before you change anything.` : settled ? 'No fact was found to be wrong. Facts that could not be checked are listed as such.' : done.length ? 'None of these facts could be checked: the sources your pages link to do not settle them.' : null) : claims.length ? `${short(claims.length)} facts on ${short(r.all.length)} pages can go out of date. Start with the pages at the top.` : null,
@@ -93,6 +99,8 @@ export const facts: View = {
         'This lists facts that can change, not mistakes. What you say you did, saw or think is left out.',
         n > 0 && 'A fact is called wrong only when the quote is in the source, both name the same thing, a second reading agrees, and the source is the maker or two sites say the same. Mistakes will be missed.',
         bare > 0 && `${bare} ${bare === 1 ? 'page links' : 'pages link'} to no source that could be read, so nothing on ${bare === 1 ? 'it' : 'them'} could be checked.`,
+        gone > 0 && `${short(gone)} ${gone === 1 ? 'fact was' : 'facts were'} left out: your ${r.read.length === 1 ? 'page has' : 'pages have'} changed since the crawl and no longer ${gone === 1 ? 'says it' : 'say them'}.`,
+        old > 0 && `${short(old)} of your pages could not be read again, so ${old === 1 ? 'its words are' : 'their words are'} from the last crawl and nothing on ${old === 1 ? 'it' : 'them'} is called wrong.`,
         r.read.some(x => x.p.claims.length > MOST_CLAIMS) && `Only the first ${MOST_CLAIMS} facts of a page are checked.`,
         failed && `Stopped early: ${failed.error}`,
         !n && 'To check a page without a Gemini key, ask Claude in chat to compare it with its sources.',

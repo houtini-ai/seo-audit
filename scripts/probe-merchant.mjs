@@ -5,9 +5,9 @@ import os from 'node:os';
 import path from 'node:path';
 import { googleError, googleFromEnv, GoogleError } from '../dist/core/googleApi.js';
 import { feedProduct, stepFor } from '../dist/core/MerchantClient.js';
-import { differences, offersOf, stockOf } from '../dist/core/research/merchant.js';
+import { countryOf, differences, lacking, offersOf, stockOf } from '../dist/core/research/merchant.js';
 import { researchHandlers } from '../dist/core/research/service.js';
-import { google, ld, refusal, shop, site, state } from './fixtures/merchant/stand-in.mjs';
+import { google, ld, live, page as html, refusal, shop, site, state, visit, visited } from './fixtures/merchant/stand-in.mjs';
 import { PAID_CALLS } from '../dist/core/research/types.js';
 
 let pass = 0, fail = 0;
@@ -39,7 +39,7 @@ const page = j => ({ url: 'u', status: 200, indexable: true, why: null, links: 1
 }
 // 3. The view.
 shop(dir);
-const h = researchHandlers({ dataDir: () => dir, google: () => (state.none ? null : google) });
+const h = researchHandlers({ dataDir: () => dir, google: () => (state.none ? null : google), visit });
 const run = async (siteUrl = site) => { const q = await h.research_quote({ view: 'merchant', input: { siteUrl }, fresh: true }), { runId } = await h.research_run({ quoteId: q.quoteId }); let r; do { await new Promise(r => setTimeout(r, 10)); r = await h.research_progress({ runId }); } while (r.state === 'running'); const p = r.resultId ? (await h.research_result({ id: r.resultId })).payload : null; return { ...r, p, rows: k => p.tables.find(t => t.id === k).rows }; };
 {
   const r = await run();
@@ -55,6 +55,10 @@ const run = async (siteUrl = site) => { const q = await h.research_quote({ view:
   state.fail = { product_performance_view: refusal(403, 'PERMISSION_DENIED_ACCOUNT'), best_sellers_product_cluster_view: refusal(403, 'NOT_ELIGIBLE') };
   const s = await run();
   ok('a report Google refuses is "not available", and never zero', s.state === 'done' && s.p.facts[3].value === null && s.rows('best').length === 0 && s.p.notes.some(n => /^Clicks: not available/.test(n)) && s.rows('clash')[0][4] === null, s.error ?? s.p.notes);
+  const empty = (x, k) => x.p.tables.find(t => t.id === k).empty;
+  ok('refused says refused; what hangs on it says it was not asked for', /^Not available for this account/.test(empty(s, 'best')) && /^Not asked for: it needs the number of your main category/.test(empty(s, 'rivals')), [empty(s, 'best'), empty(s, 'rivals')]);
+  state.fail = { best_sellers_product_cluster_view: refusal(503, 'UNAVAILABLE', 'busy') }; const busy = await run(); ok('a report that failed is not called refused', /^Could not be read just now: busy/.test(empty(busy, 'best')), empty(busy, 'best'));
+  state.fail = { product_view: refusal(403, 'PERMISSION_DENIED_ACCOUNT') }; const blind = await run(), asked = state.sent.slice(-6).map(x => x.body?.query ?? '').join(); ok('with no categories of yours, the whole market is not shown', /^Not asked for/.test(empty(blind, 'best')) && /^Not asked for/.test(empty(blind, 'rivals')) && !/best_sellers/.test(asked), empty(blind, 'best'));
   state.fail = { accounts: refusal(403, 'SERVICE_DISABLED') }; const off = await run();
   ok('setup shows what is done and the next step', off.state === 'done' && off.p.tables[0].rows.map(x => x[1]).join() === 'Done,Do this next,Later,Later,Later' && off.p.facts[0].value === google.email && !off.p.register, off.error ?? off.p?.tables[0].rows);
   state.fail = { products: refusal(401, 'GCP_NOT_REGISTERED') }; const reg = await run();
@@ -64,7 +68,41 @@ const run = async (siteUrl = site) => { const q = await h.research_quote({ view:
   state.accounts = [keep[0]]; ok('an account for another website is refused by name', /None of the 1 .* other\.test/.test((await run()).error)); state.accounts = keep;
   state.fail = { products: refusal(503, 'UNAVAILABLE', 'busy') }; ok('a broken service is said, not blamed on setup', /could not be read: busy/.test((await run()).error)); state.fail = {};
 }
-// 4. The one write.
+// 4. A real account's shape: its own feed labels, and a market it mostly does not stock.
+{
+  const f = (o, label = 'AAA_999999999999') => feedProduct({ offerId: 'x', feedLabel: label, productStatus: { destinationStatuses: [o] } }), empty = (x, k) => x.p.tables.find(t => t.id === k).empty;
+  ok('the country is the one Google approved, never read out of a label', countryOf([f({ approvedCountries: ['AU'] }), f({ approvedCountries: ['AU', 'NZ'] })]) === 'AU' && countryOf([f({}), f({})]) === null && countryOf([f({}, 'GB')]) === 'GB' && countryOf([f({ approvedCountries: ['AU'] }, 'GB')]) === 'AU' && countryOf([f({ disapprovedCountries: ['AU'] })]) === 'AU');
+  const row = (rank, title, cats, o = {}) => ({ rank: String(rank), title, reportCategoryId: '166', categoryL1: cats[0], categoryL2: cats[1] ?? '', categoryL3: cats[2] ?? '', inventoryStatus: 'NOT_IN_INVENTORY', reportDate: { year: 2026, month: 11, day: 1 }, ...o });
+  state.products = p => ({ ...p, feedLabel: 'AAA_999999999999', productAttributes: { ...p.productAttributes, gtins: ['0012345678905'] } });
+  state.best = [row(1, 'Phone', ['Electronics', 'Phones'], { reportCategoryId: '222' }), row(2, 'Shirt', ['Clothing', 'Tops']), row(3, 'Some shoe', ['Clothing', 'Shoes']), row(4, 'Winter boot', ['Clothing', 'Shoes', 'Boots']), row(5, 'A boot you have', ['Clothing', 'Shoes', 'Boots'], { variantGtins: ['12345678905'] })];
+  const n = state.sent.length, r = await run(), q = state.sent.slice(n).map(x => x.body?.query ?? '');
+  ok('a label like AAA_999 still gets its best sellers, for the approved country', q.some(x => /best_sellers.*report_country_code = 'GB'/.test(x)) && !q.some(x => /AAA/.test(x)), q);
+  ok('nothing in stock among them: only categories the shop sells in are listed, with how many it has there', r.rows('best').map(x => `${x[1]}|${x[3]}|${x[4]}`).join() === 'Winter boot|Clothing > Shoes > Boots|2', r.rows('best'));
+  ok('the shops beside yours are asked for by the main department', q.some(x => /competitive_visibility.*report_category_id = 166 /.test(x)) && r.rows('rivals').length === 1, q);
+  state.best = state.best.slice(0, 2); const none = await run(); ok('none in your categories is said, with how many were looked at', none.rows('best').length === 0 && /^None of the 2 products Google ranks/.test(empty(none, 'best')), empty(none, 'best'));
+  state.best = [state.best[0]]; const far = await run(); ok('a department that matches nothing is not guessed at', /^Not asked for: it needs your main category, and none/.test(empty(far, 'rivals')) && far.rows('rivals').length === 0, empty(far, 'rivals'));
+  state.products = p => ({ ...p, feedLabel: 'AAA_9', productStatus: {} }); const lost = await run(); ok('no country at all: both tables say it was not asked for', ['best', 'rivals'].every(k => /^Not asked for: Google names no country/.test(empty(lost, k))), empty(lost, 'best'));
+  ok('one broad category is not enough to pick from the market', lacking([row(1, 'Shirt', ['Clothing', 'Tops'])], [{ categoryL1: 'Clothing' }], new Set()).known === false);
+  state.products = state.best = null;
+}
+// 5. The crawl is old and the feed is not.
+{
+  const was = { ...live }, fact = r => r.p.facts.find(f => f.label === 'Feed and site disagree');
+  let r = await run(); ok('a difference still there today is claimed, and says when it was read', fact(r).value === 1 && r.rows('clash')[0][5] === 'Just now' && r.rows('blocked')[0][3] === 'Just now', r.rows('clash'));
+  state.products = p => ({ ...p, productStatus: { destinationStatuses: [{ approvedCountries: ['GB'] }], itemLevelIssues: [] } });
+  live['/products/shoe'] = html(ld({ sku: 'S1' })); live['/products/hidden'] = html(null); r = await run();
+  ok('pages put right since the crawl are not reported', r.rows('clash').length === 0 && r.rows('blocked').length === 0 && fact(r).value === 0 && !/But|may differ/.test(r.p.verdict) && r.p.notes.some(n => /^2 products looked wrong in the crawl of 2026-12-20, so we read their pages again: 2 are fine now\.$/.test(n)), [r.p.verdict, r.p.notes]);
+  live['/products/shoe'] = live['/products/hidden'] = 'busy'; r = await run();
+  ok('a page that could not be read again stays, marked, and is never claimed', r.rows('clash')[0][5] === 'Crawl of 2026-12-20, not confirmed' && fact(r).value === null && /^1 more not confirmed/.test(fact(r).note) && /2 products may differ from your site, but/.test(r.p.verdict) && !/something different|can't use/.test(r.p.verdict), [r.p.verdict, r.rows('clash'), fact(r)]);
+  live['/products/shoe'] = html(null); r = await run(); ok('a page with no price in it any more settles nothing', r.rows('clash')[0]?.[5] === 'Crawl of 2026-12-20, not confirmed' && fact(r).value === null, r.rows('clash'));
+  live['/products/shoe'] = 404; live['/products/hidden'] = html(null); r = await run();
+  ok('a page gone since is told as gone, not as a price', r.rows('clash').length === 0 && r.rows('blocked').map(x => `${x[0]} ${x[1]} ${x[3]}`).join() === 'shoe Answers 404 Just now', r.rows('blocked'));
+  live['/products/shoe'] = html(ld({ sku: 'S1', offers: { price: 99, priceCurrency: 'GBP' } })); live['/products/shoe?variant=2'] = html(ld({ sku: 'S1' })); const all = state.products; state.products = p => { const x = all(p); return p.offerId === 'S1' ? { ...x, productAttributes: { ...x.productAttributes, link: 'https://shop.test/products/shoe?variant=2' } } : x; }; r = await run();
+  ok("a variant's own address settles it", r.rows('clash').length === 0 && visited.includes('/products/shoe?variant=2'), r.rows('clash'));
+  live['/robots.txt'] = 'User-agent: Googlebot\nDisallow: /products/hidden'; r = await run(); ok("Googlebot's own rules are the ones that count", r.rows('blocked').map(x => x[1]).join() === 'Blocked by robots.txt', r.rows('blocked'));
+  for (const k of Object.keys(live)) delete live[k]; Object.assign(live, was); state.products = null;
+}
+// 6. The one write.
 {
   const no = async a => { try { await h.merchant_register(a); return ''; } catch (e) { return e.message; } }, n = state.sent.length;
   ok("the service account's own address, no address and no account are refused before anything is sent", /person's address/.test(await no({ account: '42', email: google.email })) && /person's address/.test(await no({ account: '42', email: 'x' })) && /Nothing chosen/.test(await no({ account: '../1', email: 'a@b.test' })) && state.sent.length === n);
