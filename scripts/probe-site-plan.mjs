@@ -81,7 +81,7 @@ const VOCAB = ['trail', 'shoe', 'sock', 'nutrition', 'gel', 'race', 'training', 
 }
 
 // 7. The views, end to end, on a site served from this computer.
-const live = createServer((q, r) => { const u = q.url; if (u === '/old-shoes') { r.writeHead(404).end(); } else if (u === '/moved') { r.writeHead(301, { location: '/shoes/trail-shoes' }).end(); } else if (u === '/dropped') { r.writeHead(301, { location: '/' }).end(); } else r.writeHead(200, { 'content-type': 'text/html' }).end('<title>x</title>'); });
+const live = createServer((q, r) => { const u = q.url; if (u === '/old-shoes' || u === '/jobs/ended') { r.writeHead(404).end(); } else if (u === '/moved') { r.writeHead(301, { location: '/shoes/trail-shoes' }).end(); } else if (u === '/dropped') { r.writeHead(301, { location: '/' }).end(); } else r.writeHead(200, { 'content-type': 'text/html' }).end('<title>x</title>'); });
 await new Promise(r => live.listen(0, '127.0.0.1', r));
 globalThis.fetch = (u, o) => { const x = new URL(typeof u === 'string' ? u : u.url ?? u); if (x.hostname !== 'runs.test') return Promise.reject(new Error(`network: ${x.href}`)); return realFetch(`http://127.0.0.1:${live.address().port}${x.pathname}`, { ...o, dispatcher: undefined }); };
 const site = 'sc-domain:runs.test', B = 'https://runs.test', end = Date.now() - 3 * DAY;
@@ -106,7 +106,7 @@ const WD = { P856: v => [{ mainsnak: { datavalue: { value: v } } }] }, asked = [
 const json = o => new Response(JSON.stringify(o), { status: 200 }), sections = l => l.map(line => ({ line, level: '2' }));
 const sources = new SourceClient(dir, { sleep: async () => {}, fetchImpl: async u => {
   const x = new URL(String(u)), p = Object.fromEntries(x.searchParams); asked.push(String(u));
-  if (x.hostname === 'web.archive.org') return json([['original', 'timestamp'], ...['/old-shoes', '/moved', '/dropped', '/shoes/clean', '/feed/', '/jobs/driver'].map(a => [B + a, '20240101000000']), ['https://shop.runs.test/a', '20240101000000']]);
+  if (x.hostname === 'web.archive.org') return json([['original', 'timestamp'], ...['/old-shoes', '/moved', '/dropped', '/shoes/clean', '/feed/', '/jobs/driver', '/jobs/ended'].map(a => [B + a, '20240101000000']), ['https://shop.runs.test/a', '20240101000000']]);
   if (x.hostname === 'wikimedia.org') { const l = []; for (let t = Date.UTC(2021, 0, 1); t < Date.UTC(2026, 0, 1); t += DAY) { const d = new Date(t), m = d.getUTCMonth(); l.push({ timestamp: `${iso(t).replace(/-/g, '')}00`, views: m === 5 ? 500 : 100 }); } return json({ items: l }); }
   if (x.hostname === 'en.wikipedia.org') return p.action === 'parse' ? json({ parse: { sections: sections(['History', 'See also', 'Grip', 'Obscure lore']) } }) : p.prop === 'pageprops' ? json({ query: { pages: [{ pageprops: { wikibase_item: 'Q1' } }] } }) : json({ query: { search: /nothing/.test(p.srsearch) ? [{ title: 'Something else' }] : [{ title: 'Trail run history' }, { title: 'Trail shoe' }] } });
   if (p.action === 'wbsearchentities') return json({ search: [{ id: 'Q9' }, { id: 'Q8' }] });
@@ -138,7 +138,8 @@ const fits = r => r.p.tables.every(x => x.rows.every(y => y.length === x.columns
   ok('a season gets dates; a topic with no article says so', w.state === 'done' && fits(w) && /^\d{4}-05-|^Now$/.test(w.t('seasons').rows[0][2]) && w.t('seasons').rows[1][1] === null && /no article/.test(w.t('seasons').rows[1][6]), w.error ?? w.t('seasons').rows);
   ok('the typical year is drawn', w.p.charts[0].points.length === 52 && Math.max(...w.p.charts[0].points.map(p => p.y)) > 400);
   const x = await run('lost-pages');
-  ok('lost pages are found, most valuable first, and other hosts are not touched', x.state === 'done' && fits(x) && x.t('lost').rows.map(r => `${r[0]} ${r[1]}`).join() === `${B}/old-shoes Gone,${B}/dropped Sent to the home page` && !JSON.stringify(x.p).includes('shop.runs.test'), x.error ?? x.t('lost').rows);
+  ok('lost pages are found, most valuable first, and other hosts are not touched', x.state === 'done' && fits(x) && x.t('lost').rows.map(r => `${r[0]} ${r[1]}`).join() === `${B}/old-shoes Gone,${B}/dropped Sent to the home page,${B}/jobs/ended Gone` && !JSON.stringify(x.p).includes('shop.runs.test'), x.error ?? x.t('lost').rows);
+  ok('an ended job is listed, and not counted as a loss', /^2 old pages are lost, and 1 of them has/.test(x.p.verdict) && /Another 1 was a job, event or offer that ended/.test(x.p.verdict) && x.p.facts[1].value === 2, [x.p.verdict, x.p.facts]);
   ok('a proper redirect is fine, and a live page is not asked for', x.t('fine').rows.some(r => r[0] === `${B}/moved`) && !JSON.stringify(x.p.tables).includes(`${B}/shoes/clean"`));
   ok('no stored backlinks means not measured, not none', x.t('lost').rows[0][2] === null && x.p.notes.some(n => /No backlinks are stored/.test(n)));
   const b = await run('brand-check'), res = k => b.t('checks').rows.find(r => r[0].startsWith(k));
