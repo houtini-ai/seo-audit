@@ -18,7 +18,7 @@ import { pageRowsFor, pageTotalsRange } from '../core/gscPageTotals.js';
 import type { NewsSitemap } from '../core/sitemap.js';
 import { isShown, MONEY, type Shown } from '../core/amounts.js';
 
-const rows = (c: CheckContext, sql: string, ...args: unknown[]): any[] => c.db.prepare(sql).all(...args);
+const rows = (c: Pick<CheckContext, 'db'>, sql: string, ...args: unknown[]): any[] => c.db.prepare(sql).all(...args);
 const DOCS = 'https://developers.google.com/search/docs/appearance/structured-data';
 const LIVE = `status_code = 200 AND ${HTML_CT}`, IDX = `${LIVE} AND indexable = 1`;
 const SAMPLE = 10, DAY = 86400000;
@@ -27,7 +27,7 @@ const text = (v: unknown): string => (typeof v === 'string' ? v.trim() : typeof 
 const host = (u: string): string => { try { return new URL(u).hostname.replace(/^www\./, ''); } catch { return ''; } };
 const words = (s: string): string[] => s.toLowerCase().normalize('NFKD').replace(/\p{M}/gu, '').match(/[\p{L}\p{N}]+/gu) ?? [];
 /** When the pages were read: what "past" is measured against. */
-const crawledAt = (c: CheckContext): number => { const d = rows(c, `SELECT MAX(started_at) d FROM crawl_metadata WHERE status = 'completed'`)[0]?.d as string | null, t = d ? Date.parse(/[zZ]|[+-]\d\d:?\d\d$/.test(d) ? d : `${d.replace(' ', 'T')}Z`) : NaN; return Number.isFinite(t) ? t : Date.now(); };
+export const crawledAt = (c: Pick<CheckContext, 'db' | 'gscMaxDate'>): number => { const d = rows(c, `SELECT MAX(started_at) d FROM crawl_metadata WHERE status = 'completed'`)[0]?.d as string | null, t = d ? Date.parse(/[zZ]|[+-]\d\d:?\d\d$/.test(d) ? d : `${d.replace(' ', 'T')}Z`) : NaN; return Number.isFinite(t) ? t : Date.now(); };
 /** A date with no time runs to the end of that day, in the last time zone to finish it. */
 export const endOf = (v: unknown): number | null => { const s = text(v); if (!/^\d{4}-\d\d-\d\d/.test(s)) return null; const t = Date.parse(s.length === 10 ? `${s}T23:59:59-12:00` : s); return Number.isFinite(t) ? t : null; };
 /** A page's text. `whole` is false when the crawl kept only part of it, so nothing can be called missing. */
@@ -254,7 +254,7 @@ function newsSitemap(c: CheckContext): RawFinding[] {
   });
 }
 const ARTICLES = `SELECT url_key k, url, json_ld j FROM pages WHERE ${IDX} AND (json_ld LIKE '%Article%' OR json_ld LIKE '%BlogPosting%')`;
-const articles = (j: string | null): any[] => parseJsonLdNodes(j).filter(n => typesOf(n).some(t => /article$|blogposting$/.test(t)));
+export const articles = (j: string | null): any[] => parseJsonLdNodes(j).filter(n => typesOf(n).some(t => /article$|blogposting$/.test(t)));
 function paywall(c: CheckContext): RawFinding[] {
   const no = (v: unknown): boolean => v === false || /^(?:https?:\/\/schema\.org\/)?false$/i.test(text(v));
   return rows(c, `${ARTICLES} AND json_ld LIKE '%isAccessibleForFree%'`).flatMap(r => {
@@ -264,16 +264,19 @@ function paywall(c: CheckContext): RawFinding[] {
     return problem ? [{ urlKey: r.k, evidence: { problem } }] : [];
   });
 }
+/** An article's authors. In a graph the author is often only a reference to a fuller entry; one that leads nowhere is left out. */
+export function authorsOf(jsonLd: string | null, article: any): { name: string; node: any }[] {
+  const graph = parseJsonLdNodes(jsonLd);
+  return list(article.author).map(x => { if (!x?.['@id']) return x; const full = graph.find(n => n !== x && n['@id'] === x['@id']); return full ? { ...full, ...x } : x.name ? x : null; }).filter(x => x != null).map(x => ({ name: text(x), node: x }));
+}
 function authors(c: CheckContext): RawFinding[] {
   const by = new Map<string, { author: string; problem: string; articles: number; url: string }>(); let read = 0, none = 0;
   const add = (author: string, problem: string, url: string): void => { const k = `${author}\t${problem}`, x = by.get(k); if (x) x.articles++; else by.set(k, { author, problem, articles: 1, url }); };
   for (const r of rows(c, ARTICLES)) {
     const a = articles(r.j)[0]; if (!a) continue; read++;
-    // In a graph the author is often only a reference to a fuller entry.
-    const graph = parseJsonLdNodes(r.j), of = (x: any): any => { if (!x?.['@id']) return x; const full = graph.find(n => n !== x && n['@id'] === x['@id']); return full ? { ...full, ...x } : x.name ? x : null; }, l = list(a.author).map(of).filter(x => x != null);
     if (!list(a.author).length) { none++; continue; }
-    for (const x of l) {
-      const name = text(x); if (!name) continue;
+    for (const { name, node: x } of authorsOf(r.j, a)) {
+      if (!name) continue;
       if (/^(?:by|posted by)\s|,\s*(?:editor|writer|reporter|journalist|md|phd|dr)\b|^(?:dr|mr|mrs|ms|prof)\.?\s/i.test(name)) add(name, 'the name holds more than a name', r.url);
       else if (/\s(?:and|&)\s/.test(name) && !typesOf(x).some(t => t !== 'person')) add(name, 'two people in one name: list each one', r.url);
       else if (/^(?:admin|administrator|editor|webmaster|user|staff|guest)$/i.test(name)) add(name, 'not a real name', r.url);

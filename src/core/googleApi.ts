@@ -43,7 +43,7 @@ export function googleFromEnv(env: NodeJS.ProcessEnv = process.env): Google | nu
         try { return (await c.request({ url, method: o.method ?? 'GET', ...(o.body === undefined ? {} : { data: o.body }), timeout: 60000 })).data; } catch (e) {
           const err = googleError(e);
           // Only reads are tried again: a write may have worked before the answer was lost.
-          const read = (o.method ?? 'GET') === 'GET' || /:search$/.test(url);
+          const read = (o.method ?? 'GET') === 'GET' || /:search$|\/searchAnalytics\/query$/.test(url);
           if (!read || attempt >= 2 || !(err.status === 429 || (err.status ?? 0) >= 500)) throw err;
           await new Promise(r => setTimeout(r, 2000 * 2 ** attempt));
         }

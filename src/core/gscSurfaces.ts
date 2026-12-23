@@ -11,7 +11,7 @@ import { PAGE_ROWS, pageTotalsRange } from './gscPageTotals.js';
 
 /**
  * Google's other search surfaces, by date and page: its AI features (AI Overviews and AI Mode), Lens
- * and image search, and Discover. Search Console serves them from the same endpoint as web search, but
+ * and image search, Discover, Google News, and the Images, Videos and News tabs. Search Console serves them from the same endpoint as web search, but
  * without queries or an average position, so they have a table of their own.
  *
  * The AI figures are the part of web search that came from AI features: they are INSIDE the web totals
@@ -20,13 +20,17 @@ import { PAGE_ROWS, pageTotalsRange } from './gscPageTotals.js';
 export const SURFACE_TABLE = 'gsc_surface_totals';
 /** Google's AI data starts here (Search Analytics API reference, checked 22 Dec 2026). */
 export const AI_DATA_START = '2026-05-18';
-export type SurfaceId = 'ai_web' | 'ai_visual' | 'ai_discover' | 'visual' | 'discover';
+export type SurfaceId = 'ai_web' | 'ai_visual' | 'ai_discover' | 'visual' | 'discover' | 'image' | 'video' | 'news' | 'google_news';
 export const SURFACES: { id: SurfaceId; type: string; scope?: 'generativeAi' }[] = [
   { id: 'ai_web', type: 'web', scope: 'generativeAi' },
   { id: 'ai_visual', type: 'webMultimodal', scope: 'generativeAi' },
   { id: 'ai_discover', type: 'discover', scope: 'generativeAi' },
   { id: 'visual', type: 'webMultimodal' },
   { id: 'discover', type: 'discover' },
+  { id: 'image', type: 'image' },
+  { id: 'video', type: 'video' },
+  { id: 'news', type: 'news' },
+  { id: 'google_news', type: 'googleNews' },
 ];
 /** Days re-pulled before the last stored one: Google restates the most recent days. */
 const LAG_DAYS = 4;
@@ -43,8 +47,14 @@ export function ensureSurfaceSchema(db: Database.Database): void {
       impressions INTEGER NOT NULL DEFAULT 0,
       PRIMARY KEY (surface, date, page)
     ) WITHOUT ROWID;
+    CREATE TABLE IF NOT EXISTS gsc_surface_state (surface TEXT PRIMARY KEY, synced_at TEXT NOT NULL);
     CREATE INDEX IF NOT EXISTS idx_gst_key ON ${SURFACE_TABLE}(surface, page_key, date, clicks, impressions);
   `);
+}
+
+/** The surfaces Google has answered for. One with no rows had no visitors; one missing here is not known. */
+export function surfacesSynced(db: Database.Database): Set<SurfaceId> {
+  try { return new Set((db.prepare(`SELECT surface s FROM gsc_surface_state UNION SELECT DISTINCT surface FROM ${SURFACE_TABLE}`).all() as { s: SurfaceId }[]).map(r => r.s)); } catch { return new Set(); }
 }
 
 export interface SurfaceSyncResult { rows: Partial<Record<SurfaceId, number>>; errors: Partial<Record<SurfaceId, string>> }
@@ -86,6 +96,7 @@ export async function syncSurfaces(
         // An empty reply never clears stored days.
         if (n > 0 && max) db.prepare(`DELETE FROM ${SURFACE_TABLE} WHERE surface = ? AND date >= ? AND date <= ?`).run(s.id, from, o.endDate);
         db.prepare(`INSERT OR REPLACE INTO ${SURFACE_TABLE} (surface, date, page, page_key, clicks, impressions) SELECT ?, date, page, page_key, clicks, impressions FROM gst_stage`).run(s.id);
+        db.prepare(`INSERT OR REPLACE INTO gsc_surface_state VALUES (?, datetime('now'))`).run(s.id);
       })();
       out.rows[s.id] = n;
     } catch (e) {
