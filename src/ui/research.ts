@@ -6,7 +6,7 @@
 // Research: any keyword or site, whether or not it is yours. A landing page, one form per view with its
 // price before it runs, the saved result, and keyword lists grouped with a page for each group.
 import { esc, fmtDate, fmtNum } from './lib/index.js';
-import { toast } from './lib/host-io.js';
+import { copyText, toast } from './lib/host-io.js';
 import { askChip, askClaudePrompt } from './askClaude.js';
 import { cellText, drawTable } from './result-table.js';
 import type { Payload, ResultTable } from '../core/research/types.js';
@@ -260,8 +260,8 @@ export async function showResearch(ctx: ResearchCtx): Promise<void> {
     const has = c.points.filter((p): p is { x: string; y: number } => p.y != null), gaps = c.points.length - has.length, week = c.points[0].x.length > 7;
     const max = Math.max(...has.map(p => p.y), 1), a = c.points[0], b = c.points[c.points.length - 1], top = has.reduce((x, p) => (p.y > x.y ? p : x));
     const figure = (y: number | null): string => (y == null ? 'too few searches to measure' : fmtNum(y));
-    const day = (x: string): string => (x.length === 7 ? fmtDate(`${x}-01`).replace(/^\d+ /, '') : fmtDate(x));
-    return `<div class="chart-card r-chart"><h2>${esc(c.label)}</h2><div class="hint">Highest: ${fmtNum(top.y)}, ${top.x.length === 7 ? 'in' : c.daily ? 'on' : 'in the week of'} ${esc(day(top.x))}.${gaps ? ` A gap means too few searches to measure: ${fmtNum(gaps)} of ${fmtNum(c.points.length)} ${week ? 'weeks' : 'months'}.` : ''}</div><div class="r-bars${c.points.length > 150 ? ' r-many' : ''}" role="img" aria-label="${esc(`${c.label}: from ${figure(a.y)} in ${day(a.x)} to ${figure(b.y)} in ${day(b.x)}, highest ${fmtNum(top.y)} in ${day(top.x)}`)}">${c.points.map(p => `<i title="${esc(day(p.x))}: ${figure(p.y)}">${p.y == null ? '' : `<span style="height:${Math.max(1, (p.y / max) * 100).toFixed(1)}%"></span>`}</i>`).join('')}</div><div class="r-axis"><span>${esc(day(a.x))}</span><span>${esc(day(b.x))}</span></div></div>`;
+    const hour = c.points[0].x.length === 13, day = (x: string): string => (hour ? `${fmtDate(x.slice(0, 10))}, ${x.slice(11)}:00` : x.length === 7 ? fmtDate(`${x}-01`).replace(/^\d+ /, '') : fmtDate(x));
+    return `<div class="chart-card r-chart"><h2>${esc(c.label)}</h2><div class="hint">Highest: ${fmtNum(top.y)}, ${hour ? 'at' : top.x.length === 7 ? 'in' : c.daily ? 'on' : 'in the week of'} ${esc(day(top.x))}.${gaps ? ` A gap means too few searches to measure: ${fmtNum(gaps)} of ${fmtNum(c.points.length)} ${week ? 'weeks' : 'months'}.` : ''}</div><div class="r-bars${c.points.length > 150 ? ' r-many' : ''}" role="img" aria-label="${esc(`${c.label}: from ${figure(a.y)} in ${day(a.x)} to ${figure(b.y)} in ${day(b.x)}, highest ${fmtNum(top.y)} in ${day(top.x)}`)}">${c.points.map(p => `<i title="${esc(day(p.x))}: ${figure(p.y)}">${p.y == null ? '' : `<span style="height:${Math.max(1, (p.y / max) * 100).toFixed(1)}%"></span>`}</i>`).join('')}</div><div class="r-axis"><span>${esc(day(a.x))}</span><span>${esc(day(b.x))}</span></div></div>`;
   };
   /** Each question under the one that opened it. */
   const tree = (list: NonNullable<Payload['tree']>): string => {
@@ -288,13 +288,27 @@ export async function showResearch(ctx: ResearchCtx): Promise<void> {
       ${p.outline?.length ? `<div class="chart-card"><h2>Your site now, and as proposed</h2><div class="hint">Open a group to see its pages. Each has the mark that says what to do with it.</div><div class="r-outline">${p.outline.map(outline).join('')}</div></div>` : ''}
       ${p.tree?.length ? `<div class="chart-card"><h2>People also ask</h2><div class="hint">Each question is under the one Google showed it after.</div><div class="r-tree">${tree(p.tree)}</div></div>` : ''}
       ${p.tables.length ? `<div class="chart-card">${p.tables.length > 1 ? `<div class="r-tabs" role="tablist">${p.tables.map(t => `<button type="button" role="tab" class="r-tab" data-t="${t.id}">${esc(t.label)} <span class="r-tabn">${fmtNum(t.rows.length)}</span></button>`).join('')}</div>` : `<h2>${esc(p.tables[0].label)}</h2>`}<div id="rTable" role="tabpanel"></div></div>` : ''}
-      ${p.register ? '<div id="rRegister"></div>' : ''}${v.id === 'stories' ? '<div id="rAlert"></div>' : ''}${p.notes.length ? `<div class="r-notes">${p.notes.map(n => `<p>${esc(n)}</p>`).join('')}</div>` : ''}`;
+      ${p.copy ? `<div class="chart-card"><h2>${esc(p.copy.label)}</h2><div class="hint">${esc(p.copy.about)}</div><pre class="r-copy" tabindex="0">${esc(p.copy.text)}</pre><div class="sp-foot"><button type="button" class="btn" data-copy>Copy</button></div></div>` : ''}${p.register ? '<div id="rRegister"></div>' : ''}${p.notify ? '<div id="rNotify"></div>' : ''}${v.id === 'stories' ? '<div id="rAlert"></div>' : ''}${p.notes.length ? `<div class="r-notes">${p.notes.map(n => `<p>${esc(n)}</p>`).join('')}</div>` : ''}`;
     const reg = out.querySelector<HTMLElement>('#rRegister');
     if (reg) {
       reg.innerHTML = `<form class="chart-card sp-form"><h2>Register the project with Google</h2><div class="hint">This sends the address below to Google as the contact for account ${esc(p.register!.account)}. It changes nothing in your feed.</div><div class="sp-field"><label for="rRegE">Address of an Admin of this Merchant Center</label><input class="field-in" id="rRegE" type="email" required autocomplete="off"></div><div class="sp-foot"><button class="btn-primary">Send it to Google</button></div><p class="set-error" role="alert" hidden></p></form>`;
       reg.querySelector('form')!.onsubmit = async e => {
         e.preventDefault(); const b = reg.querySelector('button')!, err = reg.querySelector<HTMLElement>('.set-error')!; b.disabled = true; err.hidden = true;
         try { await call('merchant_register', { account: p.register!.account, email: reg.querySelector('input')!.value }); reg.innerHTML = '<p class="r-verdict">Registered. Wait five minutes, then press "Build it again".</p>'; } catch (x) { err.textContent = errText(x); err.hidden = false; b.disabled = false; }
+      };
+    }
+    out.querySelector<HTMLButtonElement>('[data-copy]')?.addEventListener('click', async e => { const b = e.currentTarget as HTMLButtonElement, done = await copyText(p.copy!.text); b.textContent = done ? 'Copied' : 'Select the text and copy it'; });
+    const tell = out.querySelector<HTMLElement>('#rNotify');
+    if (tell) {
+      const w = p.notify!, n = Math.min(w.waiting, w.press, w.left);
+      tell.innerHTML = n ? `<form class="chart-card sp-form"><h2>Tell Google about ${n === 1 ? 'this job page' : n < w.waiting ? `the first ${fmtNum(n)} of ${fmtNum(w.waiting)} job pages` : `${fmtNum(n)} job pages`}</h2><div class="hint">This sends the addresses under "To tell Google" to Google's Indexing API, which is only for job pages. Each is read again first, and any that has changed is skipped. Google takes 200 a day; you have ${fmtNum(w.left)} left. Your service account must be an Owner of the site in Search Console.</div><label class="r-tick"><input type="checkbox" required> These are pages about one job each, and I want Google told</label><div class="sp-foot"><button class="btn-primary">Send ${fmtNum(n)} to Google</button></div><p class="set-error" role="alert" hidden></p></form>` : '<p class="r-verdict">You have told Google about 200 pages today, which is its limit. Come back tomorrow.</p>';
+      const f = tell.querySelector('form');
+      if (f) f.onsubmit = async e => {
+        e.preventDefault(); const b = f.querySelector('button')!, err = f.querySelector<HTMLElement>('.set-error')!; b.disabled = true; b.textContent = 'Checking and sending'; err.hidden = true;
+        try {
+          const d = await call('jobs_notify', { resultId: r.id, confirm: f.querySelector('input')!.checked }) as { sent: number; waiting: number; skipped: { url: string; why: string }[]; stopped: string | null };
+          tell.innerHTML = `<div class="chart-card"><h2>${d.sent ? `Google was told about ${fmtNum(d.sent)} ${d.sent === 1 ? 'page' : 'pages'}` : 'Nothing was sent'}</h2>${d.stopped ? `<p class="set-error" role="alert">${esc(d.stopped)}</p>` : ''}${d.skipped.length ? `<div class="hint">Skipped:</div><ul>${d.skipped.map(s => `<li>${esc(s.url)}: ${esc(s.why)}</li>`).join('')}</ul>` : ''}<div class="hint">${d.waiting ? `${fmtNum(d.waiting)} still to send. Press "Build it again" to go on.` : 'That was all of them.'} Google decides when to look, and whether to show the page.</div></div>`;
+        } catch (x) { err.textContent = errText(x); err.hidden = false; b.disabled = false; b.textContent = `Send ${fmtNum(n)} to Google`; }
       };
     }
     const show = (id: string, facetValue?: string): void => {

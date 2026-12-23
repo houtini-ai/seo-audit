@@ -56,6 +56,7 @@ const SCHEMA = `
     UNIQUE (list_id, key)
   );
   CREATE TABLE IF NOT EXISTS outreach_never (key TEXT PRIMARY KEY, name TEXT NOT NULL, added_at TEXT NOT NULL);  -- people who must not be contacted, whatever list they turn up in
+  CREATE TABLE IF NOT EXISTS indexing_sent (url TEXT NOT NULL, type TEXT NOT NULL, sent_at TEXT NOT NULL, day TEXT NOT NULL);  -- job pages Google was told about; day is California's, which is how Google counts
   CREATE TABLE IF NOT EXISTS story_alert (
     id INTEGER PRIMARY KEY, title TEXT NOT NULL, ask TEXT NOT NULL, every TEXT NOT NULL, webhook TEXT NOT NULL,
     next_at TEXT NOT NULL, last_at TEXT, last_result TEXT, seen TEXT NOT NULL DEFAULT '[]'
