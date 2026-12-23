@@ -23,6 +23,8 @@ import { optionalSecret } from '../secrets.js';
 import { decidePaid, readBudget, withLedger, type Budget } from '../paidGate.js';
 import { DEFAULT_LOCATION_CODE, LOCATION_LABEL, PortfolioStore } from '../PortfolioStore.js';
 import { addNote, deleteNote } from './history.js';
+import { saveSections, siteSections } from '../siteSections.js';
+import { botList, fetchOwn } from '../ownFetch.js';
 import { dropUpload, uploadPath } from '../uploads.js';
 import { targetForProperty } from '../portfolioTarget.js';
 import { getSiteProfile } from '../siteProfile.js';
@@ -47,7 +49,7 @@ export const SERP_DAYS = 20;
 interface Quote { usd: number; lines: PlanLine[]; note: string; expires: number; work: (ctx: RunCtx) => Promise<{ resultId?: number; listId?: number; lines?: string[]; note?: string }>; fresh: boolean; files?: string[]; after?: (id: number, spent: number) => void }
 interface Run { state: 'running' | 'done' | 'failed'; step: string; startedAt: string; spentUsd: number; resultId?: number; listId?: number; lines?: string[]; note?: string; error?: string }
 
-export interface ResearchDeps { dataDir: () => string; dfs?: () => DataForSeoClient | null; /** Stand-ins for tests. */ google?: () => Google | null; reader?: () => Reader | null; score?: RunCtx['score']; embed?: RunCtx['embed']; readPage?: RunCtx['readPage']; visit?: RunCtx['visit']; sources?: () => RunCtx['sources']; post?: typeof send; probe?: typeof probeUrls }
+export interface ResearchDeps { dataDir: () => string; dfs?: () => DataForSeoClient | null; /** Stand-ins for tests. */ fetchOwn?: RunCtx['fetchOwn']; botList?: RunCtx['botList']; google?: () => Google | null; reader?: () => Reader | null; score?: RunCtx['score']; embed?: RunCtx['embed']; readPage?: RunCtx['readPage']; visit?: RunCtx['visit']; sources?: () => RunCtx['sources']; post?: typeof send; probe?: typeof probeUrls }
 
 export function researchHandlers(deps: ResearchDeps): WebCallHandlers {
   const { dataDir } = deps;
@@ -102,7 +104,7 @@ export function researchHandlers(deps: ResearchDeps): WebCallHandlers {
       const ctx: RunCtx = {
         dataDir: dataDir(), store: db(), maxSerpAgeDays: q.fresh ? 0 : SERP_DAYS, say: step => { run.step = step; },
         reader: deps.reader ? deps.reader() : key ? geminiReader(key) : null, readPage: deps.readPage ?? fetchPlainPage, score: deps.score ?? localScorer, embed: deps.embed ?? embed,
-        visit: deps.visit ?? politeReader(), sources: deps.sources?.() ?? sourcesFor(dataDir()), google: deps.google ? deps.google() : googleFromEnv(),
+        visit: deps.visit ?? politeReader(), visitOwn: deps.visit ?? politeReader({ gapMs: 300 }), fetchOwn: deps.fetchOwn ?? fetchOwn, botList: deps.botList ?? botList, sources: deps.sources?.() ?? sourcesFor(dataDir()), google: deps.google ? deps.google() : googleFromEnv(),
         paid: async (step, call) => {
           // A lookup that wasn't in the quote is a fault in the view, never a silent charge.
           if (!dfs) throw new Error('This needed a paid lookup that was not in the quote, so it was stopped.');
@@ -172,6 +174,9 @@ export function researchHandlers(deps: ResearchDeps): WebCallHandlers {
     outreach_edit: async (a) => { editOutreach(db(), id(a.id), (a.edit ?? {}) as ContactEdit); return reply(outreachList(db(), id(a.id))); },
     outreach_delete: async (a) => reply({ deleted: deleteOutreach(db(), id(a.id)) }),
 
+    // ── The site's sections ──
+    sections_save: async (a) => { const s = site(a.siteUrl); if (!s) throw new Error('Choose one of your sites first.'); return reply({ saved: withSite(dataDir(), s, adb => saveSections(adb.db, String(a.text ?? ''))) }); },
+
     // ── Notes on the timeline ──
     note_add: async (a) => { const s = site(a.siteUrl); if (!s) throw new Error('Choose one of your sites first.'); addNote(db(), s, a.date, a.text); return reply({ added: true }); },
     note_delete: async (a) => reply({ deleted: deleteNote(db(), site(a.siteUrl) ?? '', id(a.id)) }),
@@ -218,7 +223,7 @@ export function researchHandlers(deps: ResearchDeps): WebCallHandlers {
       return reply({ runId });
     },
     research_progress: async (a) => { const r = runs.get(String(a.runId ?? '')); if (!r) throw new Error('That run is no longer known. If it finished, it is under Recent research.'); return reply({ ...r }); },
-    research_result: async (a) => { const r = db().result(id(a.id)); if (!r) throw new Error('That result no longer exists.'); return reply(r); },
+    research_result: async (a) => { const r = db().result(id(a.id)); if (!r) throw new Error('That result no longer exists.'); const s = site((r.input as Ask).siteUrl); return reply({ ...r, siteSections: (s && withSite(dataDir(), s, adb => siteSections(adb.db).sections)) || [] }); },
     research_delete: async (a) => reply({ deleted: db().deleteResult(id(a.id)) }),
 
     // ── Lists ──

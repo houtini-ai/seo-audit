@@ -18,6 +18,8 @@ import { renderSummary, aiSignalsHtml, repaintAges, type SummaryCtx } from './su
 import { renderFieldCwv } from './cwv.js';
 import { setupCrawl, openCrawlFromAddress } from './crawl.js';
 import { renderJobs } from './issues.js';
+import { rememberSection, sectionPicker } from './sectionPicker.js';
+import type { SectionIssues } from '../core/findingsQuery.js';
 import { buildDomainPicker, showDomainsView, showWatchedDomain, showSettingsView, showResearchView, setupAppNav, setupOverviewTabs, setupActions, repaintDomainViews, type WebBoot } from './shell.js';
 import { clickCta, askChip, askText, askButton, askClaudePrompt, promptTarget, actionTo, actionPhrase, setCtaContext, getCtaMode } from './askClaude.js';
 import { diagnosePrompt, lostLinksPrompt, aiPagePrompt } from '../core/prompts.js';
@@ -420,11 +422,40 @@ function renderIssueJobs(data: DashboardData): void {
     ? `<div class="sum-banner">${clickCta('audit', `The site was crawled ${fmtDate(crawled)}, after this audit (${fmtDate(audited)}). Audit again to bring these up to date, free.`)}</div>` : '';
   openCheck = null;
   if (!fc?.byCheck.length) { el.innerHTML = `<p class="muted">${fc ? 'The latest audit found nothing to fix.' : clickCta('audit', 'No audit yet.')}</p>`; return; }
-  const maxPrio = Math.max(...fc.top.map(f => f.priority), 0.0001);
-  openCheck = renderJobs(el, fc, {
-    siteUrl: data.siteUrl, live: !(window as any).__DASH_FIXTURE__ && !__isExport, call: callServer, downloadCsv,
+  const maxPrio = Math.max(...fc.top.map(f => f.priority), 0.0001), live = !(window as any).__DASH_FIXTURE__ && !__isExport;
+  const draw = (shown: typeof fc, section?: string): void => { openCheck = renderJobs(el, shown, {
+    siteUrl: data.siteUrl, live, section, call: callServer, downloadCsv,
     table: rows => findingsTableHtml(rows, maxPrio, false), wireTable: wireFindingRows, csvHead: FINDING_CSV_HEAD, csvRow: findingCsvRow,
-  });
+  }); };
+  draw(fc);
+  if (live) void issueSections(data.siteUrl, fc, draw, el);
+}
+/** The issues of one section of the site. Drawn once the server has named the sections. */
+async function issueSections(siteUrl: string, fc: NonNullable<DashboardData['findings']>, draw: (f: NonNullable<DashboardData['findings']>, section?: string) => void, el: HTMLElement): Promise<void> {
+  const box = $('issuesSection'), ask = async (section: string): Promise<SectionIssues> => (await callServer('section_issues', { siteUrl, section })).structuredContent as SectionIssues;
+  box.innerHTML = '';
+  let names: string[]; try { names = (await ask('')).sections; } catch { return; } // an older server has no sections
+  if (!names.length || currentData?.siteUrl !== siteUrl) return;
+  box.innerHTML = sectionPicker(names, siteUrl);
+  const pick = box.querySelector('select')!;
+  const show = async (name: string): Promise<void> => {
+    if (!name) { draw(fc); return; }
+    try {
+      const mine = new Map((await ask(name)).checks.map(c => [c.check_id, c]));
+      if (pick.value !== name) return;
+      const byCheck = fc.byCheck.flatMap(c => { const m = mine.get(c.check_id); return m ? [{ ...c, ...m, clicksAtRisk: null, coveragePct: null }] : []; });
+      draw({ ...fc, byCheck, recommendations: fc.recommendations.map(r => ({ ...r, checks: r.checks.map(c => ({ ...c, examples: [] })) })) }, name);
+      if (!byCheck.length) el.innerHTML = '<p class="muted">The latest audit found nothing to fix in this section.</p>';
+    } catch (e) { toast(`Couldn't narrow the list: ${e instanceof Error ? e.message : String(e)}`, 'warn'); }
+  };
+  pick.onchange = (): void => { rememberSection(siteUrl, pick.value); void show(pick.value); };
+  if (pick.value) await show(pick.value);
+}
+/** Opens a check from the Summary. When the chosen section has none of it, the whole site is shown again. */
+function openIssue(id: string): void {
+  const pick = document.querySelector<HTMLSelectElement>('#issuesSection select');
+  if (pick?.value && !document.querySelector(`#jobs details[data-check="${CSS.escape(id)}"]`)) { pick.value = ''; pick.dispatchEvent(new Event('change')); }
+  openCheck?.(id);
 }
 /** Show the jobs or the flat list. */
 function showIssuesView(view: 'grouped' | 'list'): void {
@@ -1422,7 +1453,7 @@ function summaryCtx(col: ReturnType<typeof palette>): SummaryCtx {
     redacted: document.documentElement.classList.contains('redacted'),
     gotoIssues: (f): void => {
       (document.querySelector('.tab-btn[data-panel="issues"]') as HTMLButtonElement | null)?.click();
-      if (f.check && openCheck) { showIssuesView('grouped'); openCheck(f.check); return; }
+      if (f.check && openCheck) { showIssuesView('grouped'); openIssue(f.check); return; }
       showIssuesView('list');
       issuesFilter?.(f);
       document.getElementById('findingsCard')?.scrollIntoView({ block: 'start' });

@@ -14,6 +14,7 @@ import { existsSync } from 'node:fs';
 import type Database from 'better-sqlite3';
 import { AuditDatabase } from './AuditDatabase.js';
 import { dbPathFor } from './paths.js';
+import { siteSections, useSection } from './siteSections.js';
 import { HTML_CT } from './sql.js';
 import { TITLE_MAX_CHARS, TITLE_MIN_CHARS, META_DESC_MAX_CHARS, META_DESC_MIN_CHARS, HEAVY_IMAGE_BYTES } from './onPageLimits.js';
 import { gscFreshness } from './gscFreshness.js';
@@ -29,6 +30,8 @@ export interface ExplorerColumn { key: string; label: string; kind: 'url' | 'tex
 export interface ExplorerOverview {
   crawledAt: string | null;
   pages: number;
+  /** The names the list can be narrowed to. */
+  sections: string[];
   /** Clicks window end, or null without Search Console data. */
   clicksTo: string | null;
   groups: { id: string; label: string; about: string; views: { id: string; label: string; tone: ViewTone; count: number | null; note?: string }[] }[];
@@ -142,13 +145,14 @@ const COLS: Record<string, { label: string; sql: string; kind: ExplorerColumn['k
 };
 
 /** FROM clause, default order and GROUP BY of each source. t = 28-day clicks per page. */
-const SOURCES: Record<Source, { from: string; order: string; group?: string }> = {
-  pages: { from: 'pages p LEFT JOIN t ON t.page_key = p.url_key', order: 'COALESCE(t.clicks, 0) DESC, COALESCE(p.inlink_count, 0) DESC, p.url_key' },
-  images: { from: 'page_images i LEFT JOIN image_assets a ON a.url = i.url LEFT JOIN t ON t.page_key = i.page_key', order: 'COUNT(DISTINCT i.page_key) DESC, i.url', group: 'i.url' },
-  links: { from: 'links l LEFT JOIN pages p ON p.url_key = l.target_key LEFT JOIN t ON t.page_key = l.source_key', order: 'COALESCE(t.clicks, 0) DESC, l.id' },
-  redirects: { from: 'redirect_sources r LEFT JOIN t ON t.page_key = r.url_key', order: '(SELECT COUNT(*) FROM links l WHERE l.target_key = r.url_key) DESC, COALESCE(t.clicks, 0) DESC, r.url' },
-  files: { from: 'page_resources f', order: 'COUNT(DISTINCT f.page_key) DESC, f.resource_url', group: 'f.resource_url, f.type' },
-  sitemap: { from: 'sitemap_urls s LEFT JOIN pages p ON p.url_key = s.url_key LEFT JOIN redirect_sources r ON r.url_key = s.url_key LEFT JOIN t ON t.page_key = s.url_key', order: 'COALESCE(t.clicks, 0) DESC, s.url' },
+/** `page`: whose section a row belongs to. For a link, the page it is on. */
+const SOURCES: Record<Source, { from: string; order: string; group?: string; page: string }> = {
+  pages: { page: 'p.url_key', from: 'pages p LEFT JOIN t ON t.page_key = p.url_key', order: 'COALESCE(t.clicks, 0) DESC, COALESCE(p.inlink_count, 0) DESC, p.url_key' },
+  images: { page: 'i.page_key', from: 'page_images i LEFT JOIN image_assets a ON a.url = i.url LEFT JOIN t ON t.page_key = i.page_key', order: 'COUNT(DISTINCT i.page_key) DESC, i.url', group: 'i.url' },
+  links: { page: 'l.source_key', from: 'links l LEFT JOIN pages p ON p.url_key = l.target_key LEFT JOIN t ON t.page_key = l.source_key', order: 'COALESCE(t.clicks, 0) DESC, l.id' },
+  redirects: { page: 'r.url_key', from: 'redirect_sources r LEFT JOIN t ON t.page_key = r.url_key', order: '(SELECT COUNT(*) FROM links l WHERE l.target_key = r.url_key) DESC, COALESCE(t.clicks, 0) DESC, r.url' },
+  files: { page: 'f.page_key', from: 'page_resources f', order: 'COUNT(DISTINCT f.page_key) DESC, f.resource_url', group: 'f.resource_url, f.type' },
+  sitemap: { page: 's.url_key', from: 'sitemap_urls s LEFT JOIN pages p ON p.url_key = s.url_key LEFT JOIN redirect_sources r ON r.url_key = s.url_key LEFT JOIN t ON t.page_key = s.url_key', order: 'COALESCE(t.clicks, 0) DESC, s.url' },
 };
 
 const INTERNAL = 'l.is_internal = 1 AND l.source_key <> l.target_key';
@@ -323,23 +327,27 @@ function clicksCte(db: Database.Database): { sql: string; to: string | null } {
 const sourceOf = (g: GroupDef, w: ViewDef): Source => w.from ?? g.from ?? 'pages';
 const usesNewFields = (g: GroupDef, w: ViewDef): boolean => sourceOf(g, w) === 'images' || NEW_FIELDS.test(w.where);
 
-function countOf(db: Database.Database, g: GroupDef, w: ViewDef): number {
+/** The view's own condition, and the section's when one is chosen (useSection registers in_section). */
+const within = (w: ViewDef, s: { page: string }, section: boolean): string => (section ? `(${w.where}) AND in_section(${s.page})` : w.where);
+
+function countOf(db: Database.Database, g: GroupDef, w: ViewDef, section = false): number {
   const s = SOURCES[sourceOf(g, w)];
   // Counting never needs the clicks join; an image or a file counts once however many pages use it.
   const from = s.from.replace(/ LEFT JOIN t ON t\.page_key = [a-z]\.\w+/, '');
-  const what = s.group ? `SELECT 1 FROM ${from} WHERE ${w.where} GROUP BY ${s.group}` : `SELECT 1 FROM ${from} WHERE ${w.where}`;
+  const what = s.group ? `SELECT 1 FROM ${from} WHERE ${within(w, s, section)} GROUP BY ${s.group}` : `SELECT 1 FROM ${from} WHERE ${within(w, s, section)}`;
   return (db.prepare(`SELECT COUNT(*) n FROM (${what})`).get() as { n: number }).n;
 }
 
 /** Every group and view with its count: the dashboard's Crawl tab. */
-export function explorerOverview(db: Database.Database): ExplorerOverview {
+export function explorerOverview(db: Database.Database, section?: string | null): ExplorerOverview {
+  const cut = useSection(db, section);
   const has = measured(db);
   const groups = EXPLORER_GROUPS.map(g => ({
     id: g.id, label: g.label, about: g.about,
-    views: g.views.map(w => ({ id: `${g.id}.${w.id}`, label: w.label, tone: w.tone, ...(w.note ? { note: w.note } : {}), count: !has && usesNewFields(g, w) ? null : countOf(db, g, w) })),
+    views: g.views.map(w => ({ id: `${g.id}.${w.id}`, label: w.label, tone: w.tone, ...(w.note ? { note: w.note } : {}), count: !has && usesNewFields(g, w) ? null : countOf(db, g, w, cut) })),
   }));
-  const crawl = db.prepare(`SELECT MAX(crawled_at) at, COUNT(*) n FROM pages`).get() as { at: string | null; n: number };
-  return { crawledAt: crawl.at, pages: crawl.n, clicksTo: clicksCte(db).to, groups };
+  const crawl = db.prepare(`SELECT MAX(crawled_at) at, COUNT(*) n FROM pages p${cut ? ' WHERE in_section(p.url_key)' : ''}`).get() as { at: string | null; n: number };
+  return { crawledAt: crawl.at, pages: crawl.n, clicksTo: clicksCte(db).to, groups, sections: siteSections(db).sections.map(s => s.name) };
 }
 
 export function findView(id: string): { group: GroupDef; view: ViewDef } | null {
@@ -352,24 +360,24 @@ export function findView(id: string): { group: GroupDef; view: ViewDef } | null 
 /** A column's key, as in ExplorerRows.columns. An unknown key keeps the usual order. */
 export interface ExplorerSort { column: string; desc: boolean }
 
-function rowsSql(db: Database.Database, group: GroupDef, view: ViewDef, keys: string[] = view.cols ?? group.cols, sort?: ExplorerSort): { sql: string; columns: ExplorerColumn[] } {
+function rowsSql(db: Database.Database, group: GroupDef, view: ViewDef, keys: string[] = view.cols ?? group.cols, sort?: ExplorerSort, section = false): { sql: string; columns: ExplorerColumn[] } {
   const src = SOURCES[sourceOf(group, view)];
   const by = sort ? keys.indexOf(sort.column) : -1;
   const columns = keys.map(k => ({ key: k, label: COLS[k].label, kind: COLS[k].kind }));
-  const sql = `WITH ${clicksCte(db).sql} SELECT ${keys.map((k, i) => `${COLS[k].sql} c${i}`).join(', ')} FROM ${src.from} WHERE ${view.where}${src.group ? ` GROUP BY ${src.group}` : ''} ORDER BY ${by >= 0 ? `(c${by} IS NULL OR c${by} = ''), c${by} COLLATE NOCASE ${sort!.desc ? 'DESC' : 'ASC'}, ` : ''}${src.order}`;
+  const sql = `WITH ${clicksCte(db).sql} SELECT ${keys.map((k, i) => `${COLS[k].sql} c${i}`).join(', ')} FROM ${src.from} WHERE ${within(view, src, section)}${src.group ? ` GROUP BY ${src.group}` : ''} ORDER BY ${by >= 0 ? `(c${by} IS NULL OR c${by} = ''), c${by} COLLATE NOCASE ${sort!.desc ? 'DESC' : 'ASC'}, ` : ''}${src.order}`;
   return { sql, columns };
 }
 
 /** One page of a view's rows: most-clicked first, or by any of its columns with blanks last. */
-export function explorerRows(db: Database.Database, id: string, o: { offset?: number; limit?: number; sort?: ExplorerSort } = {}): ExplorerRows {
+export function explorerRows(db: Database.Database, id: string, o: { offset?: number; limit?: number; sort?: ExplorerSort; section?: string | null } = {}): ExplorerRows {
   const found = findView(id);
   if (!found) throw new Error(`unknown crawl view ${id}`);
-  const { group, view } = found;
+  const { group, view } = found, cut = useSection(db, o.section);
   const offset = Math.max(0, Math.floor(Number(o.offset) || 0));
   const limit = Math.min(1000, Math.max(1, Math.floor(Number(o.limit) || 100)));
-  const { sql, columns } = rowsSql(db, group, view, undefined, o.sort);
+  const { sql, columns } = rowsSql(db, group, view, undefined, o.sort, cut);
   const rows = db.prepare(`${sql} LIMIT ? OFFSET ?`).raw().all(limit, offset) as ExplorerRows['rows'];
-  return { view: id, label: view.label, group: group.label, total: countOf(db, group, view), offset, columns, rows };
+  return { view: id, label: view.label, group: group.label, total: countOf(db, group, view, cut), offset, columns, rows };
 }
 
 /** Every column any page view shows, in tab order: the export's page table. */
@@ -385,9 +393,9 @@ export function explorerStream(db: Database.Database, id: string, cols?: string[
 }
 
 /** The dashboard's call: the overview without a view, else a page of that view's rows. */
-export function crawlExplorer(dataDir: string, siteUrl: string, a: { view?: string; offset?: number; limit?: number; sort?: ExplorerSort }): ExplorerOverview | ExplorerRows {
+export function crawlExplorer(dataDir: string, siteUrl: string, a: { view?: string; offset?: number; limit?: number; sort?: ExplorerSort; section?: string | null }): ExplorerOverview | ExplorerRows {
   const file = dbPathFor(dataDir, siteUrl);
   if (!existsSync(file)) throw new Error('No data for this property yet.'); // opening it would create it
   const db = new AuditDatabase(file);
-  try { return a.view ? explorerRows(db.db, a.view, a) : explorerOverview(db.db); } finally { db.close(); }
+  try { return a.view ? explorerRows(db.db, a.view, a) : explorerOverview(db.db, a.section); } finally { db.close(); }
 }
