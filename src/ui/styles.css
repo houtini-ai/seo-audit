@@ -1256,7 +1256,7 @@ textarea.field-in { resize: vertical; line-height: 1.5; }
 .verdict-text b { font-weight: 700; }
 #sumFresh:empty { display: none; } #sumFresh:not(:empty) { margin-bottom: 16px; }
 .do-first { list-style: none; margin: 4px 0 0; padding: 0; }
-.df-row { display: grid; grid-template-columns: 24px minmax(0, 1fr) 72px 168px; align-items: center; gap: 12px; padding: 10px 4px; border-top: 1px solid var(--border-standard); cursor: pointer; }
+.df-row { display: grid; grid-template-columns: 24px minmax(0, 1fr) 72px 210px; align-items: center; gap: 12px; padding: 10px 4px; border-top: 1px solid var(--border-standard); cursor: pointer; }
 .df-row:hover { background: var(--bg-surface-hover); }
 .df-row:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
 .df-n { font-family: var(--font-mono); font-size: 14px; color: var(--text-muted); }

@@ -11,6 +11,8 @@ test('Summary: the answer, and what to do first, are on the first screen', async
 test('Summary: said once, in words', async ({ page }) => {
   await page.goto(address('/dashboard', { siteUrl })); await settled(page);
   await expect(page.locator('#sideFresh')).toHaveText(/^Search data to \d+ \w+\. Crawled .+ ago\. Audited .+\.$/); await expect(page.getByText(/^Crawled .+ ago/)).toHaveCount(1); await expect(page.locator('.vchip, .fc-chip')).toHaveCount(0);
+  // The sentence and the tile agree on what is flat, and nothing is "Good" while a critical issue is open.
+  await expect(page.locator('#sumVerdict')).toContainText('flat'); await expect(page.locator('#sumTiles .chg').first()).toHaveClass(/\bflat\b/); await expect(page.locator('#sumTiles')).not.toContainText(/Good|Excellent/);
   const words = await page.locator('section[data-panel="summary"]').innerText();
   for (const code of [/\bXL\b/, /\bD·G\b/, /includeJudgement/, /\bPos \d/, /\bCrit\./, /\bCWV\b/, /\bCrUX\b/]) expect(words).not.toMatch(code);
 });

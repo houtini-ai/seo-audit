@@ -15,7 +15,7 @@
 //     numeric axes and tooltips when redacted.
 import { pagesText } from '../core/issueText.js';
 import { esc, fmtNum, fmtCompact, countDelta, axisDefaults, tooltipDefaults, monoFont, type ChartPalette, type EChartWrapper } from './lib/index.js';
-import { shareText, capHealth, runLabels, categoryLabel, shortDay } from '../core/displayRules.js';
+import { shareText, capHealth, criticalOpen, healthWord, runLabels, categoryLabel, shortDay } from '../core/displayRules.js';
 import { buildVerdict, direction } from '../core/summaryVerdict.js';
 import { ago, SEV_LABEL } from './panels.js';
 import { speedTile, cwvCoverage } from './cwv.js';
@@ -108,7 +108,7 @@ function verdict(d: any): string {
   const v = buildVerdict({
     clicks: sum ? clicks28(d) : null,
     nonBrand: sum && bs ? { current: bs.nonBranded.clicks, prior: bs.priorNonBrandedClicks, brand: bs.brand } : null,
-    criticalOpen: fc ? (fc.byCheck ?? []).filter((b: any) => b.severity === 'crit').reduce((s: number, b: any) => s + b.count, 0) : null,
+    criticalOpen: fc ? criticalOpen(fc) : null,
     resolvedSinceLastAudit: lastDelta && !lastDelta.skipped ? lastDelta.resolved : null,
     resolvedNote: lastDelta && !lastDelta.skipped ? lastDelta.excluded?.note ?? null : null,
     pagesChanged: dr?.counts && !dr.staleness ? dr.counts.pagesChanged : null,
@@ -143,12 +143,12 @@ function clicksTile(d: any): string {
 function healthTile(d: any): string {
   const hs = d.healthScore, hist = (d.healthHistory ?? []).filter((h: any) => h.score != null).map((h: any) => capHealth(h.score, h.errorPages));
   if (!hs) return tile({ label: 'Site health', value: NONE, line: (d.coverage?.crawlPages ?? 0) > 0 ? esc(actionPhrase('audit')) : getCtaMode() === 'actions' ? 'Crawl, then Run audit, in Actions' : `${esc(actionPhrase('crawl'))}, then an audit` });
-  const tone = hs.band === 'Excellent' || hs.band === 'Good' ? 'var(--intent-success)' : hs.band === 'Fair' ? 'var(--intent-warning)' : 'var(--intent-danger)';
+  const say = healthWord(hs.band, criticalOpen(d.findings)), tone = { good: 'var(--intent-success)', warn: 'var(--intent-warning)', bad: 'var(--intent-danger)', plain: 'var(--text-primary)' }[say.tone];
   const capNote = hs.errorPages > 0 ? ` Never shown as 100 while any page carries a critical or high issue: ${hs.errorPages} of ${hs.totalPages} ${hs.errorPages === 1 ? 'page does' : 'pages do'}${(1 - hs.errorPages / hs.totalPages) * 100 >= 99.5 ? ', so the score is capped at 99 rather than rounded up to 100' : ''}.` : '';
   return tile({
     label: 'Site health', value: `<span class="n" style="color:${tone}">${capHealth(hs.score, hs.errorPages)}</span> <span class="kpi-of">out of 100</span>`,
-    line: `${esc(hs.band)}. ${hs.errorPages ? `<span class="n">${fmt(hs.errorPages)}</span> ${hs.errorPages === 1 ? 'page has' : 'pages have'} a critical or high issue` : 'No page has a critical or high issue'}${hist.length >= 2 && new Set(hist).size === 1 ? `; unchanged over ${hist.length} audits` : ''}`,
-    title: `${hs.definition} ${hs.totalPages - hs.errorPages} of ${hs.totalPages} pages.${capNote} Bands (Weak under 31, Fair, Good from 71, Excellent from 91) are a product convention, not an industry benchmark.`,
+    line: `${say.word ? `${esc(say.word)}. ` : ''}${hs.errorPages ? `<span class="n">${fmt(hs.errorPages)}</span> ${hs.errorPages === 1 ? 'page has' : 'pages have'} a critical or high issue` : 'No page has a critical or high issue'}${hist.length >= 2 && new Set(hist).size === 1 ? `; unchanged over ${hist.length} audits` : ''}`,
+    title: `${hs.definition} ${hs.totalPages - hs.errorPages} of ${hs.totalPages} pages.${capNote} Bands (Weak under 31, Fair, Good from 71, Excellent from 91) are a product convention, not an industry benchmark.${say.tone === 'plain' ? ' No band is shown while a critical issue is open.' : ''}`,
   });
 }
 function tiles(d: any): string {
@@ -391,15 +391,15 @@ function actions(d: any, ctx: SummaryCtx): string {
     const own = ctx.safeJson(f.recommendation).title || f.check_id, b: any = byCheck.get(f.check_id) ?? {};
     const labels: string[] = (() => { try { return JSON.parse(f.labels || '[]'); } catch { return []; } })();
     const job = WORKSTREAMS.find(w => w.id === workstreamOf(f.check_id, f.category))?.label;
-    const where = b.urls ? pagesText(b, n => `<span class="n">${fmt(n)}</span>`) : 'The whole site';
+    const where = [b.urls ? pagesText(b, n => `<span class="n">${fmt(n)}</span>`) : '', job ? `${b.urls ? 'part' : 'Part'} of "${esc(job)}"` : ''].filter(Boolean).join(', ');
     return `<li><div class="df-row" data-check="${esc(f.check_id)}" tabindex="0" role="button" title="${esc(`${own}. Show the pages and the fix.`)}">` +
       `<span class="df-n">${i + 1}</span><div class="df-main"><div class="df-title">${esc(PLAIN_TITLES[f.check_id] ?? own)}</div>` +
-      `<div class="df-sub">${where}${job ? `, part of "${esc(job)}"` : ''}${labels.includes('N') ? '. A judgement: check it before acting' : ''}</div></div>` +
+      `<div class="df-sub">${where}${labels.includes('N') ? '. A judgement: check it before acting' : ''}</div></div>` +
       `<span class="df-sev s-${esc(f.severity)}">${esc(SEV_LABEL[f.severity] ?? f.severity)}</span>` +
-      `<span class="df-stake">${b.clicksAtRisk != null && d.summary ? `<b class="n">${fmt(b.clicksAtRisk)}</b> clicks at stake` : ''}</span></div></li>`;
+      `<span class="df-stake">${b.clicksAtRisk != null && d.summary ? `<b class="n">${fmt(b.clicksAtRisk)}</b> clicks on these pages` : b.urls ? '' : 'Whole site'}</span></div></li>`;
   }).join('')}</ol>` +
     `<div class="df-foot"><button class="link-btn" type="button" data-goto="issues">${jobs > 1 ? `See all ${jobs} jobs` : 'See every issue'}</button>` +
-    `<span>Most to gain for the effort first. Clicks at stake are what these pages earned in 28 days, not a forecast.</span></div>`;
+    `<span>Most to gain for the effort first. Clicks are for 28 days.</span></div>`;
 }
 
 // ── Panel 6: changed since last crawl ─────────────────────────────────────────────────────────
