@@ -8,6 +8,7 @@
 
 [![npm version](https://img.shields.io/npm/v/@houtini/seo-audit-console.svg?style=flat-square)](https://www.npmjs.com/package/@houtini/seo-audit-console)
 [![Licence: Houtini Single User](https://img.shields.io/badge/Licence-Houtini_Single_User-blue.svg?style=flat-square)](./LICENSE)
+[![Claude plugin](https://img.shields.io/badge/Claude-plugin-6D4AFF?style=flat-square)](https://github.com/houtini-ai/houtini-plugins/tree/main/plugins/houtini-seo)
 [![MCP](https://img.shields.io/badge/Model_Context_Protocol-server-purple?style=flat-square)](https://modelcontextprotocol.io)
 [![Node](https://img.shields.io/badge/node-%E2%89%A522-339933?style=flat-square&logo=node.js&logoColor=white)](https://nodejs.org)
 [![Socket Badge](https://socket.dev/api/badge/npm/package/@houtini/seo-audit-console)](https://socket.dev/npm/package/@houtini/seo-audit-console)
