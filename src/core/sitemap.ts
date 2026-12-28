@@ -6,8 +6,7 @@
 import { gunzipSync } from 'node:zlib';
 import { readCapped, MAX_SITEMAP_BYTES } from './cappedBody.js';
 import { urlKey, type UrlKeyOptions } from './url-key.js';
-import { isInternalHost } from './extract.js';
-import { publicOnlyAgent } from './netGuard.js';
+import { agentFor, hopFetch } from './guardedFetch.js';
 import { CHROME_HEADERS, looksBotBlocked } from './userAgents.js';
 
 /**
@@ -41,7 +40,6 @@ type Fetched = { text: string; finalUrl: string; oversized?: boolean };
 // dev or intranet property is legitimate), so it's fetched as before; every other host goes through
 // publicOnlyAgent, which refuses private, loopback and metadata addresses at connect time. Redirects
 // are followed by hand so each hop is judged on its own host.
-let guardAgent: ReturnType<typeof publicOnlyAgent> | null = null;
 const MAX_HOPS = 5;
 // `failedStatus` carries the HTTP status of a failed fetch (0 = no response) for the per-file record.
 // `chromeFallback`: a bot block (403, 999, a WAF challenge) under the crawler's UA is retried once
@@ -52,13 +50,12 @@ async function fetchText(url: string, ua: string, ownHost: string, failedStatus?
     let res: Response | null = null;
     let asChrome = false;
     for (let hop = 0; hop <= MAX_HOPS; hop++) {
-      const own = isInternalHost(new URL(current).hostname, ownHost);
       const timeout = AbortSignal.timeout(15000);
-      res = await fetch(current, {
-        headers: asChrome ? CHROME_HEADERS : { 'user-agent': ua }, redirect: 'manual',
+      res = await hopFetch(current, {
+        headers: asChrome ? CHROME_HEADERS : { 'user-agent': ua },
         signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
-        ...(own ? {} : { dispatcher: (guardAgent ??= publicOnlyAgent()) }),
-      } as RequestInit);
+        dispatcher: agentFor(new URL(current).hostname, ownHost),
+      });
       if (chromeFallback && !asChrome && looksBotBlocked(res.status, n => res!.headers.get(n))) {
         try { await res.body?.cancel(); } catch { /* no body */ }
         asChrome = true;

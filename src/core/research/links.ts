@@ -3,7 +3,7 @@
  *  SPDX-License-Identifier: LicenseRef-Houtini-SUL-1.0
  */
 
-import * as cheerio from 'cheerio';
+import { loadHtml } from '../safeHtml.js';
 import type { DfsResponse } from '../DataForSeoClient.js';
 import { baseDomain } from '../article.js';
 import { itemsOf } from '../dfsTypes.js';
@@ -30,7 +30,7 @@ const SITE: Column = { key: 'site', label: 'Site', kind: 'domain' }, RANK: Colum
 // ── Links won and lost ───────────────────────────────────────────────────────────────────────
 /** What another site's page says today: whether it links to the domain, and whether it names it. */
 export function readMention(html: string, base: string, domain: string, name?: string, also?: string): { links: boolean; follow: boolean; names: boolean; also: boolean; quote: string | null } {
-  const $ = cheerio.load(html); let links = false, follow = false;
+  const $ = loadHtml(html); let links = false, follow = false;
   $('a[href]').each((_, a) => { let h = ''; try { h = new URL($(a).attr('href')!, base).hostname; } catch { return; } if (!hostMatchesDomain(h, domain)) return; links = true; if (!/\b(?:nofollow|sponsored|ugc)\b/i.test($(a).attr('rel') ?? '')) follow = true; });
   $('script,style,noscript,template').remove(); $('p,li,td,h1,h2,h3,h4,div,br,section').append(' ');
   const text = $('body').text().replace(/\s+/g, ' '), at = name ? wordAt(text, name) : -1;

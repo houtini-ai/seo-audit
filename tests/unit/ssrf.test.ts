@@ -1,7 +1,7 @@
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
-import { isPublicAddress } from '../../src/core/netGuard.js';
+import { allowPrivateAddressesForTests, isPublicAddress } from '../../src/core/netGuard.js';
 
 describe('which addresses a third party may send us to', () => {
   it('none on this computer or a private network', () => { for (const a of ['127.0.0.1', '10.1.2.3', '172.16.0.1', '192.168.1.1', '169.254.169.254', '100.64.0.1', '0.0.0.0', '224.0.0.1', '::1', '::', 'fe80::1', 'fd00::1', '[::1]', '2001:db8::1']) expect(isPublicAddress(a), a).toBe(false); });
@@ -30,5 +30,10 @@ describe('sitemaps that point inside the network', () => {
     expect(reached).toEqual([]); expect(r.urls.map(u => u.url)).toEqual([`http://127.0.0.1:${port}/page`]);
     expect(r.files.filter(f => f.outcome === 'no-response').map(f => new URL(f.url).pathname).sort()).toEqual(['/child.xml', '/direct.xml', '/latest/meta-data/', '/mapped.xml', '/moved.xml']);
     await fetch(`http://127.0.0.1:${(inside.address() as AddressInfo).port}/control`); expect(reached).toEqual(['/control']); // it was there to be reached
+  });
+  it('while a sitemap on somebody else\'s public host is read', async () => {
+    const { fetchSitemapUrls } = await import('../../src/core/sitemap.js'); reached.length = 0; allowPrivateAddressesForTests(true);
+    try { await fetchSitemapUrls(`http://127.0.0.1:${(site.address() as AddressInfo).port}`, 'test', {}); } finally { allowPrivateAddressesForTests(false); }
+    expect(reached.sort()).toEqual(['/child.xml', '/direct.xml', '/redirected.xml']); // the mapped one has no server here
   });
 });

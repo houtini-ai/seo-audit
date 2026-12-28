@@ -6,6 +6,7 @@
 import { AuditDatabase } from './AuditDatabase.js';
 import { DataForSeoClient } from './DataForSeoClient.js';
 import { MajesticClient } from './MajesticClient.js';
+import { guardedFetch } from './guardedFetch.js';
 import { dbPathFor } from './paths.js';
 import { urlKey, hostFormForProperty } from './url-key.js';
 import { brandTokens, classifyAnchor } from './backlinkProfile.js';
@@ -16,10 +17,10 @@ const domainFromProperty = (siteUrl: string): string =>
   siteUrl.replace(/^sc-domain:/, '').replace(/^https?:\/\//, '').replace(/\/+$/, '');
 
 /** Live HTTP status of a backlinked URL (follow redirects → final status; null on error). */
-async function statusOf(url: string, ua: string): Promise<number | null> {
+async function statusOf(url: string, ua: string, ownHost: string): Promise<number | null> {
   try {
-    const res = await fetch(url, {
-      method: 'GET', redirect: 'follow',
+    const { res } = await guardedFetch(url, {
+      ownHost,
       headers: { 'user-agent': ua, 'cache-control': 'no-cache' },
       signal: AbortSignal.timeout(10000),
     });
@@ -61,7 +62,7 @@ export class Backlinks {
   ): Promise<BacklinksResult> {
     const target = domainFromProperty(siteUrl);
     const hostForm = hostFormForProperty(siteUrl);
-    const ua = opts.userAgent ?? 'seo-audit-console';
+    const ua = opts.userAgent ?? 'seo-audit-console', ownHost = target.replace(/[:/].*$/, '');
     const db = new AuditDatabase(dbPathFor(this.dataDir, siteUrl));
     try {
       db.upsertProperty(siteUrl, hostForm ?? 'asis');
@@ -123,7 +124,7 @@ export class Backlinks {
       await Promise.all(Array.from({ length: 8 }, async () => {
         while (i < toFetch.length && !signal.aborted) {
           const r = toFetch[i++];
-          fetched.set(r.url_key, await statusOf(r.url, ua));
+          fetched.set(r.url_key, await statusOf(r.url, ua, ownHost));
           update({ phase: 'status', checked: fetched.size, total: toFetch.length });
         }
       }));

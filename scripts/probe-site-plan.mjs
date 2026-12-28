@@ -1,5 +1,6 @@
 // Site plan: sections and marks, links to add, what a subject is made of, seasons, lost pages, filter pages
 // and the brand check. A made-up site and made-up services: no network, no key, no cost.
+import { setHopFetchForTests } from '../dist/core/guardedFetch.js';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { createServer } from 'node:http';
 import os from 'node:os';
@@ -83,6 +84,7 @@ const VOCAB = ['trail', 'shoe', 'sock', 'nutrition', 'gel', 'race', 'training', 
 // 7. The views, end to end, on a site served from this computer.
 const live = createServer((q, r) => { const u = q.url; if (u === '/old-shoes' || u === '/jobs/ended') { r.writeHead(404).end(); } else if (u === '/moved') { r.writeHead(301, { location: '/shoes/trail-shoes' }).end(); } else if (u === '/dropped') { r.writeHead(301, { location: '/' }).end(); } else r.writeHead(200, { 'content-type': 'text/html' }).end('<title>x</title>'); });
 await new Promise(r => live.listen(0, '127.0.0.1', r));
+setHopFetchForTests((u, o) => globalThis.fetch(u, { ...o, redirect: 'manual' }));
 globalThis.fetch = (u, o) => { const x = new URL(typeof u === 'string' ? u : u.url ?? u); if (x.hostname !== 'runs.test') return Promise.reject(new Error(`network: ${x.href}`)); return realFetch(`http://127.0.0.1:${live.address().port}${x.pathname}`, { ...o, dispatcher: undefined }); };
 const site = 'sc-domain:runs.test', B = 'https://runs.test', end = Date.now() - 3 * DAY;
 { const adb = new AuditDatabase(dbPathFor(dir, site)), db = adb.db; adb.upsertProperty(site, 'apex'); db.prepare("UPDATE property_meta SET last_synced_at = '2026-12-01'").run();

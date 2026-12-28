@@ -10,6 +10,7 @@
 // JSON-RPC) — any diagnostics go to stderr.
 
 import { writeFileSync } from 'node:fs';
+import { startRenderProxy } from './renderProxy.js';
 import { stampPdfInfo, type PdfInfo } from './pdfInfo.js';
 
 let browserP: Promise<any> | null = null;
@@ -40,7 +41,9 @@ async function launchChromium(): Promise<any> {
     throw new RendererUnavailableError('Rendering needs the optional "playwright" package: run `npm i playwright && npx playwright install chromium`. The rest of the audit works without it (the crawler is HTTP-only by design).');
   }
   try {
-    return await pw.chromium.launch({ headless: true, args: ['--no-sandbox', '--disable-dev-shm-usage'] });
+    const how = { headless: true, args: ['--no-sandbox', '--disable-dev-shm-usage', '--force-webrtc-ip-handling-policy=disable_non_proxied_udp'] };
+    // The small headless browser, or the full one where only that is installed.
+    return await pw.chromium.launch(how).catch((e: unknown) => pw.chromium.launch({ ...how, channel: 'chromium' }).catch(() => { throw e; }));
   } catch (e) {
     throw new RendererUnavailableError(`Playwright is installed but Chromium would not launch — run \`npx playwright install chromium\`. (${e instanceof Error ? e.message.slice(0, 140) : String(e)})`);
   }
@@ -60,14 +63,18 @@ async function getBrowser(): Promise<any> {
  * across calls (close it with closeRenderer at the end of a batch). Bounded by `timeoutMs`. */
 export async function renderHtml(url: string, ua: string, timeoutMs = 20000): Promise<string> {
   const browser = await getBrowser();
-  const ctx = await browser.newContext({ userAgent: ua });
-  const page = await ctx.newPage();
+  // The page's only way out, for everything it asks for. '<-loopback>': addresses on this computer go through it too.
+  const proxy = await startRenderProxy(new URL(url).hostname);
+  let ctx: any;
   try {
+    ctx = await browser.newContext({ userAgent: ua, serviceWorkers: 'block', proxy: { server: proxy.server, bypass: '<-loopback>' } });
+    const page = await ctx.newPage();
     // networkidle waits for XHR/fetch-driven content to settle — that's the whole point of rendering.
     await page.goto(url, { waitUntil: 'networkidle', timeout: timeoutMs });
     return await page.content();
   } finally {
-    await ctx.close().catch(() => { /* already gone */ });
+    await ctx?.close().catch(() => { /* already gone */ });
+    await proxy.close();
   }
 }
 
@@ -80,7 +87,8 @@ export async function renderHtml(url: string, ua: string, timeoutMs = 20000): Pr
  */
 export async function pdfFromHtml(html: string, outPath: string, footerLabel: string, info: PdfInfo = {}): Promise<void> {
   const browser = await launchChromium();
-  const ctx = await browser.newContext();
+  const proxy = await startRenderProxy(null); // it loads its fonts, and has no business on this network
+  const ctx = await browser.newContext({ proxy: { server: proxy.server, bypass: '<-loopback>' } });
   const page = await ctx.newPage();
   try {
     await page.setContent(html, { waitUntil: 'networkidle', timeout: 30000 });
@@ -98,6 +106,7 @@ export async function pdfFromHtml(html: string, outPath: string, footerLabel: st
   } finally {
     await ctx.close().catch(() => { /* already gone */ });
     await browser.close().catch(() => { /* already gone */ });
+    await proxy.close();
   }
 }
 

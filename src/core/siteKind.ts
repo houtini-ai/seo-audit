@@ -3,7 +3,7 @@
  *  SPDX-License-Identifier: LicenseRef-Houtini-SUL-1.0
  */
 
-import * as cheerio from 'cheerio';
+import { loadHtml } from './safeHtml.js';
 
 /** What a site's home page says about it: the kind of site, and its public pages for getting in touch. */
 export type SiteKind = 'Publication' | 'Shop' | 'Community' | 'Official' | 'Reference' | 'Organisation' | 'Unknown';
@@ -22,7 +22,7 @@ export function kindByName(host: string): SiteKind | null {
 
 /** Addresses on a front page that look like single stories, in page order. */
 export function storyLinks(html: string, url: string): string[] {
-  const $ = cheerio.load(html), host = new URL(url).hostname.replace(/^www\./, ''), out = new Set<string>();
+  const $ = loadHtml(html), host = new URL(url).hostname.replace(/^www\./, ''), out = new Set<string>();
   $('a[href]').each((_, a) => {
     let u: URL; try { u = new URL($(a).attr('href')!, url); } catch { return; }
     const p = u.pathname, last = p.split('/').filter(Boolean).pop() ?? '';
@@ -35,7 +35,7 @@ export function storyLinks(html: string, url: string): string[] {
 const NEWS_TYPE = /"@type"\s*:\s*(\[[^\]]*)?"(NewsMediaOrganization|Newspaper|Periodical|Blog|NewsArticle|BlogPosting)"/;
 const SHOP_TYPE = /"@type"\s*:\s*(\[[^\]]*)?"(OnlineStore|Store|ComputerStore|ElectronicsStore|SportingGoodsStore|ClothingStore|HobbyShop|AutoPartsStore|Product)"/;
 export function readSite(html: string, url: string): SiteFacts {
-  const $ = cheerio.load(html), host = new URL(url).hostname.replace(/^www\./, '');
+  const $ = loadHtml(html), host = new URL(url).hostname.replace(/^www\./, '');
   const links: { href: string; text: string }[] = [];
   $('a[href]').each((_, a) => {
     try { const u = new URL($(a).attr('href')!, url); if (/^https?:$/.test(u.protocol)) links.push({ href: u.href.split('#')[0], text: $(a).text().replace(/\s+/g, ' ').trim().toLowerCase() }); } catch { /* not a link */ }
