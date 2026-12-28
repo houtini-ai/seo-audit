@@ -1,6 +1,6 @@
 {
   "name": "@houtini/seo-audit-console",
-  "version": "1.6.2",
+  "version": "1.6.3",
   "mcpName": "io.github.houtini-ai/seo-audit-console",
   "description": "SEO console for Claude: audits with 196 checks, content planning, keyword and link research, AI visibility.",
   "type": "module",

@@ -19,7 +19,7 @@ import { researchHandlers } from './core/research/service.js';
 import { researchChat } from './core/research/chat.js';
 import { auditCardText, type AuditCard } from './core/auditCard.js';
 import { propertyFor } from './core/propertyFor.js';
-import { latestRunId, saveCommentary, WRITE_UP } from './core/auditCommentary.js';
+import { KEEP_GOING, latestRunId, nextStep, saveCommentary, WRITE_UP } from './core/auditCommentary.js';
 import { DATAFORSEO_SIGNUP_HINT } from './core/partners.js';
 import { getDashboardDataAsync } from './core/dashboardAsync.js';
 import { listFindings } from './core/findingsQuery.js';
@@ -170,6 +170,7 @@ function isoDaysAgo(days: number): string {
 const serverInstructions = (setupLine: string): string => `SEO Audit Console fuses four data sources into one SQLite database per property: Google Search Console history, a first-party site crawl, GSC URL Inspection, and on-demand DataForSEO (SERP/Labs/Backlinks). Its real power is COMPOSITION — joining sources to answer questions no single tool answers.
 
 START HERE:
+- "Audit my site", "run an SEO audit" or a bare domain = refresh_property, ONE call: it syncs, crawls, inspects, audits and updates the dashboard, then says what to do next. Don't start with run_audit, sync_gsc or start_crawl: run_audit only re-scores data already held.
 - ${setupLine}
 - On first use, or after any "not set" / credentials / permission error, call seo_audit_help (free, local): it says what is configured on this machine and how to fix the rest. list_properties (free) confirms Search Console access.
 - siteUrl is a property exactly as list_properties returns it: sc-domain:example.com or https://example.com/.
@@ -876,7 +877,7 @@ Ask the user in chat whether to ${action} ${prune.siteUrl}, and only if they say
   // #56: with SAC_JOB_RUNNER=external the job is only queued here - say so, and whether a runner is there to take it.
   const jobStarted = (sc: Record<string, unknown>, hint: string) => {
     if (typeof sc.jobId === 'string' && jobs.get(sc.jobId)?.state === 'queued') { sc = { ...sc, status: 'queued' }; hint = `${hint} ${jobs.queuedHint()}`; }
-    return { content: [{ type: 'text' as const, text: `${JSON.stringify(sc)}\n${hint}` }], structuredContent: sc };
+    return { content: [{ type: 'text' as const, text: `${JSON.stringify(sc)}\n${hint}` }], structuredContent: { ...sc, next: hint } };
   };
   // One status handler, registered as both check_sync_status and check_crawl_status (#19). The
   // text carries the failure reason and latest progress, not just the state (#33): many clients
@@ -966,7 +967,7 @@ Ask the user in chat whether to ${action} ${prune.siteUrl}, and only if they say
     if (jobId) {
       const job = jobs.get(jobId);
       if (!job) return { content: [{ type: 'text' as const, text: `No job ${jobId}. It is not in this process or in the job registry (${jobs.durable ? 'the id may be wrong, or it was pruned' : "the registry could not be opened, so only this process's jobs are known"}). If this server runs under a per-call container setup (the Docker MCP gateway without longLived: true, or a data directory that is not a persistent volume), jobs can't be tracked between calls; see README, Docker.` }], structuredContent: { error: 'not_found', jobId } };
-      return { content: [{ type: 'text' as const, text: oneLineJob(job, true) }], structuredContent: job as unknown as Record<string, unknown> };
+      return { content: [{ type: 'text' as const, text: oneLineJob(job, true) }], structuredContent: { ...(nextStep(job) ? { next: nextStep(job) } : {}), ...job } as Record<string, unknown> };
     }
     const all = jobs.list();
     const lines = all.slice(0, 20).map(j => oneLineJob(j));
@@ -1205,7 +1206,7 @@ Ask the user in chat whether to ${action} ${prune.siteUrl}, and only if they say
       // Property is now populated: the shared helper starts the browser dashboard and puts its link
       // on the finished job (polled via check_sync_status), and skips that if the job was cancelled.
       const jobId = startFor(siteUrl, 'refresh', { siteUrl, gsc: doGsc, crawl, inspect, ranks, crux, segments, full, location, startDate, endDate, maxPages, inspectLimit });
-      return jobStarted({ jobId, status: 'running', siteUrl }, `Audit started for ${siteUrl} (job ${jobId}). Poll check_sync_status. When it completes it gives you the dashboard address to open and the facts to write the audit from.`);
+      return jobStarted({ jobId, status: 'running', siteUrl }, `Audit started for ${siteUrl} (job ${jobId}). ${KEEP_GOING}`);
     },
   );
 

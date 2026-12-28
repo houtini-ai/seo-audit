@@ -1,6 +1,6 @@
 import Database from 'better-sqlite3';
 import { describe, expect, it } from 'vitest';
-import { auditBrief, contentFacts, readCommentary, saveCommentary } from '../../src/core/auditCommentary.js';
+import { auditBrief, contentFacts, nextStep, readCommentary, saveCommentary } from '../../src/core/auditCommentary.js';
 import { buildPrintReport } from '../../src/core/printReport.js';
 
 const page = (o: object) => buildPrintReport({ data: { siteUrl: 'sc-domain:a.test' } as never, portfolio: null, domain: 'a.test', version: '1', ...o });
@@ -36,6 +36,12 @@ describe('audit commentary', () => {
     expect(c.missing.map(g => g.topic)).toEqual(['seo server', 'blue widgets']);
     expect(c.competing.map(x => x.query)).toEqual(['widget size']);
     expect(auditBrief(data)).toContain('they are not brand clicks');
+  });
+  it('puts the next step in the data of a finished audit, and nowhere else', () => {
+    const done = { state: 'completed', result: { dashboard: 'http://127.0.0.1:1/dashboard', audit: { brief: 'FACTS' } } };
+    expect(nextStep(done)).toMatch(/preview_start.*result\.audit\.brief.*Would you like this as a PDF\?/s);
+    expect(nextStep({ ...done, state: 'running' })).toBeNull();
+    expect(nextStep({ state: 'completed', result: { crawl: {} } })).toBeNull();
   });
   it('says so when there is nothing to judge content by', () => {
     expect(auditBrief({ siteUrl: 'sc-domain:a.test' } as never)).toContain('Nothing stood out');
