@@ -21,7 +21,7 @@ const DEVICE_ORDER: string[] = process.env.SAC_RERANK_DEVICE
   ? [process.env.SAC_RERANK_DEVICE]
   : ['dml', 'cpu'];
 
-/** Lazy singleton — first call downloads (~25MB) + warms the model on the best device; later calls reuse it. */
+/** Lazy singleton — first call downloads (~88 MB) + warms the model on the best device; later calls reuse it. */
 function load(): Promise<Loaded> {
   if (!loading) {
     loading = (async () => {

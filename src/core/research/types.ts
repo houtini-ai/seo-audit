@@ -59,8 +59,8 @@ export interface Payload {
   copy?: { label: string; about: string; text: string };
   notes: string[];
 }
-/** Calls that can spend money, or tell someone outside something: refused unless the browser proves the request came from this dashboard's own page. */
-export const PAID_CALLS: ReadonlySet<string> = new Set(['research_run', 'alert_save', 'alert_test', 'schedule_save', 'schedule_test', 'merchant_register', 'jobs_notify', 'indexnow_send', 'key_check']);
+/** Calls that can spend money, fetch something large, or tell someone outside something: refused unless the browser proves the request came from this dashboard's own page. */
+export const PAID_CALLS: ReadonlySet<string> = new Set(['research_run', 'alert_save', 'alert_test', 'schedule_save', 'schedule_test', 'merchant_register', 'jobs_notify', 'indexnow_send', 'key_check', 'model_test']);
 /** Why a page was given a group of keywords. */
 export const BASIS_LABEL: Record<string, string> = { ranking: 'Google shows it for these searches', closest: 'Its title or heading matches', new: 'No page fits yet', yours: 'Your choice' };
 export const DASH_NOTE = 'A dash means not measured, never zero.';

@@ -17,6 +17,7 @@ Each release is tagged `vX.Y.Z` on the release commit (tagging lapsed between 0.
 - **An "i" beside an estimate says how it was worked out**, with your own figures.
 
 ### Added
+- **The text models are in Settings.** Whether they are there, the command that adds them, and a button that tests them on your computer. It also says that the models themselves are a second download, about 175 MB, the first time they are used.
 - **Claude can run the Research reports.** One new tool, `research`, lists them, says what each needs, gives the price of a paid one and runs it once you agree. Results are saved under Recent research too. Reports that read a file, and anything that tells Google or Bing something, stay on the dashboard.
 - **A check for pages longer than Google reads:** it stops at 2 MB of HTML.
 - **Wikipedia clicks**, a free report in Research: how many people reach the articles on your subjects from a search engine, what they click next, and what you are shown for. The last results are on Opportunities.
