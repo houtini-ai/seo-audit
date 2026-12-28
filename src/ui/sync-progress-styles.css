@@ -13,18 +13,16 @@ body {
   color: var(--text);
   font-size: 14px;
   line-height: 1.5;
-  padding: 20px;
+  padding: 12px 14px;
   transition: background .2s, color .2s;
 }
 
-.sync-container { max-width: 560px; margin: 0 auto; }
+.sync-container { max-width: 760px; }
 
-.header { display: flex; align-items: baseline; justify-content: space-between; margin-bottom: 12px; }
-.header h1 { font-size: 18px; font-weight: 600; letter-spacing: -0.01em; }
-.job-id { font-size: 13px; color: var(--text-secondary); font-family: var(--font-mono); }
+.header { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 10px; margin-bottom: 10px; }
+.header h1 { font-size: 15px; font-weight: 600; letter-spacing: -0.01em; }
 
-.status-badge-row { display: flex; align-items: center; gap: 12px; margin-bottom: 22px; }
-.status-badge { display: inline-block; padding: 3px 10px; border-radius: 12px; font-size: 13px; font-weight: 600; text-transform: uppercase; letter-spacing: .5px; }
+.status-badge { display: inline-block; padding: 1px 8px; border-radius: 12px; font-size: 13px; font-weight: 600; text-transform: uppercase; letter-spacing: .5px; }
 .status-badge.running, .status-badge.queued { background: var(--accent-glow); color: var(--accent); }
 .status-badge.completed { background: rgba(22,163,74,.12); color: var(--success); }
 .status-badge.failed { background: rgba(220,38,38,.12); color: var(--error); }
@@ -33,42 +31,32 @@ body {
 .site { font-size: 14px; font-weight: 500; }
 .elapsed { font-size: 13px; color: var(--text-secondary); margin-left: auto; font-variant-numeric: tabular-nums; }
 
-/* Phase stepper */
-.phases { display: flex; gap: 8px; margin-bottom: 20px; }
-.phase { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 6px; position: relative; }
-.phase:not(:last-child)::after { content: ''; position: absolute; top: 5px; left: 50%; width: 100%; height: 2px; background: var(--border); z-index: 0; }
-.phase.done:not(:last-child)::after { background: var(--success); }
-.phase .dot { width: 12px; height: 12px; border-radius: 50%; background: var(--border-subtle); border: 1px solid var(--border); z-index: 1; }
-.phase.active .dot { background: var(--accent); border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-glow); animation: pulse 1.5s ease-in-out infinite; }
-.phase.done .dot { background: var(--success); border-color: var(--success); }
-.phase .plabel { font-size: 11px; color: var(--text-secondary); text-align: center; }
+/* One bar in six steps: a finished step is solid, the running one fills. */
+.phases { display: flex; gap: 4px; }
+.phase { flex: 1; min-width: 0; }
+.seg { display: block; height: 6px; border-radius: 3px; background: var(--border); overflow: hidden; }
+.seg i { display: block; height: 100%; border-radius: 3px; background: var(--accent); transition: width .4s ease; }
+.phase.done .seg { background: var(--success); }
+.phase .plabel { display: block; margin-top: 4px; font-size: 13px; color: var(--text-secondary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .phase.active .plabel { color: var(--text); font-weight: 600; }
 .phase.done .plabel { color: var(--text); }
-/* A phase that did not run (no credentials, switched off) or failed: never drawn as done. */
-.phase.skipped .dot { background: var(--bg); border-style: dashed; border-color: var(--text-secondary); }
+/* A step that did not run (no credentials, switched off) or failed: never drawn as done. */
+.phase.skipped .seg { background: none; border: 1px dashed var(--text-secondary); }
 .phase.skipped .plabel { text-decoration: line-through; }
-.phase.failed .dot { background: var(--error); border-color: var(--error); }
+.phase.failed .seg { background: var(--error); }
 .phase.failed .plabel { color: var(--error); font-weight: 600; }
 
-/* Active phase detail */
-.current { margin-bottom: 18px; }
-.progress-label { display: flex; justify-content: space-between; font-size: 14px; margin-bottom: 6px; color: var(--text-secondary); }
-.progress-track { height: 8px; background: var(--border-subtle); border-radius: 4px; overflow: hidden; border: 1px solid var(--border); }
-.progress-fill { height: 100%; background: var(--success); border-radius: 4px; transition: width .4s ease; }
-.progress-fill--active { background: var(--accent); }
-.meta-row { font-size: 13px; color: var(--text-secondary); margin-top: 4px; }
-
-@keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: .65; } }
-/* indeterminate: a sliding sheen for phases with no known total (GSC/inspect/ranks) */
-.progress-fill.indeterminate {
-  background: linear-gradient(90deg, var(--accent-glow) 0%, var(--accent) 50%, var(--accent-glow) 100%);
-  background-size: 200% 100%;
-  animation: slide 1.2s linear infinite;
-}
+/* What the running step is doing */
+.current { margin-top: 8px; }
+.progress-label { display: flex; justify-content: space-between; gap: 12px; font-size: 13px; color: var(--text-secondary); }
+.meta-row { font-size: 13px; color: var(--text-secondary); }
+/* A sliding sheen for steps with no known size */
+.seg i.indeterminate { width: 100%; background: linear-gradient(90deg, var(--accent-glow) 0%, var(--accent) 50%, var(--accent-glow) 100%); background-size: 200% 100%; animation: slide 1.2s linear infinite; }
 @keyframes slide { 0% { background-position: 200% 0; } 100% { background-position: -200% 0; } }
+@media (prefers-reduced-motion: reduce) { .seg i.indeterminate { animation: none; } }
 
 /* Completion summary */
-.summary { margin-top: 8px; }
+.summary { margin-top: 10px; }
 .summary-done { font-size: 14px; font-weight: 600; color: var(--success); margin-bottom: 10px; }
 .summary-error { font-size: 14px; font-weight: 600; color: var(--error); margin-bottom: 10px; }
 .summary-warn { font-size: 14px; font-weight: 600; color: var(--warning); margin-bottom: 10px; }
@@ -78,3 +66,19 @@ body {
 .summary-row span:first-child { color: var(--text-secondary); }
 .summary-row span:last-child { font-variant-numeric: tabular-nums; }
 .summary-row code, .summary-done code { font-family: var(--font-mono); font-size: 13px; background: var(--bg-input); padding: 1px 5px; border-radius: 4px; }
+
+/* The results card: what the audit found, once every step is done. */
+.has-card .phases { display: none; }
+.ac-tiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.ac-tile { padding: 12px 14px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); }
+.ac-label, .ac-note { font-size: 13px; color: var(--text-secondary); }
+.ac-value { font-size: 24px; font-weight: 600; }
+.ac-move { font-size: 13px; font-weight: 600; } .ac-move.up { color: var(--success); } .ac-move.down { color: var(--error); }
+.ac-h { margin: 18px 0 6px; font-size: 15px; font-weight: 600; }
+.ac-tiles + .summary-note { margin-top: 10px; }
+.ac-list { list-style-position: inside; font-variant-numeric: normal; } .ac-list + .summary-note { margin-top: 12px; } .ac-list li { padding: 8px 0; border-bottom: 1px solid var(--border-subtle); } .ac-list li .ac-note { display: block; margin-left: 20px; }
+.ac-do { display: flex; flex-wrap: wrap; gap: 10px; margin: 16px 0 6px; }
+.ac-do button { min-height: 40px; padding: 8px 16px; border: 1px solid var(--accent); border-radius: 8px; background: var(--accent); color: #fff; font: inherit; font-weight: 600; cursor: pointer; }
+.dark .ac-do button:not(.quiet) { color: #14101f; }
+.ac-do button.quiet { background: none; color: var(--accent); }
+@media (max-width: 480px) { .ac-tiles { grid-template-columns: 1fr; } .phase .plabel { display: none; } }

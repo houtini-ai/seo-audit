@@ -20,6 +20,8 @@ export interface RefreshOptions {
   location?: string | number; // DataForSEO target location (name or code)
   startDate?: string;
   endDate?: string;
+  /** Audit what was collected as the last step (default true; jobKinds.ts runs it). */
+  audit?: boolean;
   maxPages?: number;
   inspectLimit?: number;
 }

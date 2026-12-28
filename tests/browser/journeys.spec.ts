@@ -81,6 +81,18 @@ test('a report that needs the add-on gives its command to copy, with nothing aft
   await page.goto(at('/research', { siteUrl, view: 'site-plan' })); await expect(page.locator('.key-code pre')).toHaveText(command, { timeout: 30_000 }); await expect(page.getByText('Nothing was spent.')).toHaveCount(1);
   await page.locator('.key-code button').click(); expect(await page.evaluate(() => (window as unknown as { took: string }).took)).toBe(command);
 });
+test('Settings: the text model says how to add it, then that it works', async ({ page }) => {
+  const command = 'npm install --prefix "C:\\Users\\you\\.seo-audit-console\\model" @huggingface/transformers@4.3.1'; let there = false;
+  await page.route('**/api/call', async r => {
+    const name = r.request().postDataJSON()?.name;
+    if (name === 'model_test') return r.fulfill({ json: { structuredContent: there ? { installed: true, works: true, ms: 2300 } : { installed: false, works: false, error: `It is missing: ${command}` } } });
+    if (name !== 'settings') return r.fallback();
+    const x = await r.fetch(), j = await x.json(); j.structuredContent.model = { installed: false, command }; return r.fulfill({ response: x, json: j });
+  });
+  await page.goto(at('/settings', { siteUrl })); const card = page.locator('#setModel'); await expect(card).toContainText('Not installed'); await expect(card.locator('pre')).toHaveText(command);
+  await card.getByRole('button', { name: 'Test' }).click(); await expect(card).toContainText('Has the command finished?'); await expect(card.locator('pre')).toHaveText(command);
+  there = true; await card.getByRole('button', { name: 'Test again' }).click(); await expect(card).toContainText('Working'); await expect(card).toContainText('2.3 seconds'); await expect(card.locator('pre')).toHaveCount(0);
+});
 test('the Copy buttons on Settings copy', async ({ page }) => {
   await page.addInitScript(() => { Object.defineProperty(navigator, 'clipboard', { value: { writeText: async (t: string) => { (window as unknown as { took: string }).took = t; } } }); });
   await page.goto(at('/settings', { siteUrl })); await settled(page); const b = page.locator('[data-ask-copy]:visible').first(), text = await b.getAttribute('data-ask-copy');

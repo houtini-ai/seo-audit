@@ -15,7 +15,8 @@ Lists the Search Console properties the service account can see. Your connectivi
 > List my Search Console properties
 
 ### `refresh_property`
-The "sync everything" verb: GSC sync → site crawl → URL inspection → rank history → CrUX field data (when `CRUX_API_KEY` is set), one background job with a live progress panel. GSC sync is **incremental** - the first run pulls the window (default last 90 days; pass `startDate` to go deeper), later runs fetch only the new days; `endDate` stops the window early. Set `segments:true` to also pull device/country breakdowns (heavier on large sites), `full:true` to force a complete re-pull, or turn individual phases off (`gsc`, `crawl`, `inspect`, `ranks`, `crux` - e.g. `crawl:false`). `maxPages` caps the crawl, `inspectLimit` the URL Inspection sample, and `location` sets the rank-history market.
+The whole audit in one go: GSC sync → site crawl → URL inspection → rank history → CrUX field data (when `CRUX_API_KEY` is set) → audit → dashboard, as one background job. In a chat that draws apps, a card follows each step and then shows the results: site health, Google clicks, serious findings and the first three things to fix. A plain domain is enough: it finds the matching Search Console property. The rank history step is the one paid part (about $0.21, cached for 20 days); `ranks:false` leaves it out. GSC sync is **incremental** - the first run pulls the window (default last 90 days; pass `startDate` to go deeper), later runs fetch only the new days; `endDate` stops the window early. Set `segments:true` to also pull device/country breakdowns (heavier on large sites), `full:true` to force a complete re-pull, or turn individual phases off (`gsc`, `crawl`, `inspect`, `ranks`, `crux` - e.g. `crawl:false`). `maxPages` caps the crawl, `inspectLimit` the URL Inspection sample, and `location` sets the rank-history market.
+> Audit my site, mysite.com
 > Refresh sc-domain:mysite.com
 > Refresh mysite.com but skip the crawl
 
@@ -330,6 +331,9 @@ The same dashboard as one self-contained HTML file, written to your reports fold
 
 With `format: "a4"` it writes a printable report instead: the Summary (the verdict, headline numbers, clicks by month, page movers, the ten highest-priority fixes and findings by area) and this domain in its market. It covers that one domain only: no other property or watched domain is named, so it is safe to send to a client, laid out for A4. You get the HTML, and a PDF when the optional Playwright browser is installed (`npm i playwright && npx playwright install chromium`, the same one `render_pages` uses). Without it, open the HTML and use Print > Save as PDF.
 > Export an A4 report for mysite.com
+
+With `commentary` (parts, each with a heading and text) the PDF opens with a written SEO and content audit. You don't fill this in yourself: after "Audit my site", Claude writes the audit from the figures and asks if you want the PDF. It is kept with that audit, so the dashboard's own Download PDF has it too; a later audit starts without one.
+> Yes, make the PDF
 
 ## Utilities
 

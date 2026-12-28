@@ -31,6 +31,9 @@ import { probeUrls } from './probeUrls.js';
 import type { DataForSeoClient } from './DataForSeoClient.js';
 import { researchHandlers } from './research/service.js';
 import { keepLookup } from './resultHistory.js';
+import { modelInstall, modelInstalled } from './localModel.js';
+import { scorePassages } from './reranker.js';
+import { embed } from './embeddings.js';
 
 /**
  * The web UI's server-side call handlers (POST /api/call allowlist), factored out so BOTH
@@ -52,6 +55,8 @@ export interface WebHandlerDeps {
    */
   /** Stand-in services for tests of the key checks. */
   keyCheck?: CheckDeps;
+  /** And of the text models. */
+  model?: { score: typeof scorePassages; embed: typeof embed };
   jobs?: { pick: () => JobManager; all?: () => JobManager[]; deps: JobDeps; gsc: () => boolean };
 }
 
@@ -256,7 +261,18 @@ export function buildWebCallHandlers(deps: WebHandlerDeps): WebCallHandlers {
       sources: sourcesFor(dataDir()).list(),
       keys: keyRows(dataDir()),
       config: configFiles(),
+      model: { installed: modelInstalled(), command: modelInstall() },
     }) as unknown as Record<string, unknown>,
+    /** Reads one sentence with each text model, on this computer. The first time, it fetches them (about 175 MB). */
+    model_test: async () => {
+      const t = Date.now();
+      try {
+        const [near, far] = await (deps.model?.score ?? scorePassages)('how do I clean walking boots', ['Brush the mud off your walking boots, then wash them with warm water.', 'The museum opens at nine and closes at five.']);
+        const [v] = await (deps.model?.embed ?? embed)(['walking boots']);
+        if (!(near > far) || !v?.length) throw new Error('It ran, but its answer made no sense. Install it again.');
+        return { installed: true, works: true, ms: Date.now() - t };
+      } catch (e) { return { installed: modelInstalled(), works: false, error: e instanceof Error ? e.message : String(e) }; }
+    },
     /** One free call to one service, only when its button is pressed. */
     key_check: async (a) => ({ keys: await checkKey(dataDir(), String(a.id ?? '') as KeyId, deps.keyCheck) }) as unknown as Record<string, unknown>,
     site_profile: async (a) => ({

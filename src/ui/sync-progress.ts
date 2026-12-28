@@ -4,6 +4,7 @@
  */
 
 import { App, applyDocumentTheme, applyHostStyleVariables, type McpUiStyles } from '@modelcontextprotocol/ext-apps';
+import type { AuditCard } from '../core/auditCard.js';
 
 // seo-audit-console refresh is phase-based: gsc → crawl → inspect → ranks → done.
 // check_sync_status returns { id, state, startedAt, progress:{phase, rowsFetched, crawled,
@@ -14,12 +15,12 @@ import { App, applyDocumentTheme, applyHostStyleVariables, type McpUiStyles } fr
 interface JobProgress {
   phase?: string; siteUrl?: string; rowsFetched?: number;
   crawled?: number; discovered?: number; failed?: number; skipped?: number;
-  inspected?: number; periods?: number;
+  inspected?: number; toInspect?: number; periods?: number;
   done?: number; total?: number; // CrUX phase (CruxSync emits these)
 }
 interface Job {
   id?: string; jobId?: string; state?: string; status?: string;
-  startedAt?: string; siteUrl?: string; progress?: JobProgress; result?: any;
+  startedAt?: string; updatedAt?: string; siteUrl?: string; progress?: JobProgress; result?: any;
   /** A failed job's reason; on a status reply with no job at all, a code such as 'not_found'. */
   error?: string;
   /** A queued job's status line: waiting for the job runner, or that none seems to be running. */
@@ -28,11 +29,12 @@ interface Job {
 
 const $ = (id: string): HTMLElement => document.getElementById(id)!;
 const PHASES = [
-  { key: 'gsc', label: 'Search Console' },
+  { key: 'gsc', label: 'Search data' },
   { key: 'crawl', label: 'Crawl' },
-  { key: 'inspect', label: 'URL inspection' },
-  { key: 'ranks', label: 'Rank history' },
-  { key: 'crux', label: 'CrUX field data' },
+  { key: 'inspect', label: 'Indexing' },
+  { key: 'ranks', label: 'Rankings' },
+  { key: 'crux', label: 'Real-user speed' },
+  { key: 'audit', label: 'Audit' },
 ];
 
 const TERMINAL = new Set(['completed', 'failed', 'cancelled', 'interrupted']);
@@ -113,8 +115,8 @@ function renderStopped(badgeText: string, message: string, isError: boolean): vo
   const badge = $('status-badge');
   badge.textContent = badgeText;
   badge.className = `status-badge ${isError ? 'interrupted' : 'idle'}`;
-  $('job-id').textContent = currentJobId ? `Job ${currentJobId}` : '';
-  $('phases').innerHTML = PHASES.map(ph => `<div class="phase pending"><span class="dot"></span><span class="plabel">${ph.label}</span></div>`).join('');
+  badge.title = currentJobId ? `Job ${currentJobId}` : '';
+  $('phases').innerHTML = PHASES.map(ph => segment(ph.label, 'pending')).join('');
   $('current').style.display = 'none';
   const sum = $('summary');
   sum.style.display = 'block';
@@ -140,6 +142,12 @@ function phaseOutcomes(job: Job, state: string): { cls: string; note: string }[]
   });
 }
 
+/** One step of the bar. The running one fills as it goes, or slides when its size isn't known. */
+function segment(label: string, cls: string, note = '', pct?: number | null): string {
+  const fill = pct === undefined ? '' : pct === null ? '<i class="indeterminate"></i>' : `<i style="width:${pct.toFixed(1)}%"></i>`;
+  return `<div class="phase ${cls}"${note ? ` title="${escapeHtml(note)}"` : ''}><span class="seg">${fill}</span><span class="plabel">${label}</span></div>`;
+}
+
 function render(job: Job): void {
   const state = stateOf(job);
   // A state this widget doesn't know can't be waited on: show it and stop.
@@ -151,22 +159,30 @@ function render(job: Job): void {
   if (job.startedAt && startedAt === null) startedAt = Date.parse(job.startedAt);
   if (job.siteUrl) $('site').textContent = extractDomain(job.siteUrl);
   else if (p.siteUrl) $('site').textContent = extractDomain(p.siteUrl);
-  $('job-id').textContent = currentJobId ? `Job ${currentJobId}` : '';
 
   const badge = $('status-badge');
-  badge.textContent = state;
+  badge.title = currentJobId ? `Job ${currentJobId}` : '';
+  badge.textContent = state === 'completed' ? 'done' : state;
   badge.className = `status-badge ${state}`;
-  if (startedAt) $('elapsed').textContent = formatDuration(Date.now() - startedAt);
+  // A finished job took what it took: the card may be looked at again hours later.
+  const end = TERMINAL.has(state) ? Date.parse(job.updatedAt ?? '') : Date.now();
+  $('elapsed').textContent = startedAt && Number.isFinite(end) ? formatDuration(end - startedAt) : '';
 
   const done = TERMINAL.has(state);
   const outcomes = done ? phaseOutcomes(job, state) : [];
   const curIdx = done ? PHASES.length : state === 'queued' ? -1 : Math.max(0, PHASES.findIndex(ph => ph.key === p.phase));
 
-  // Phase stepper
+  // How far the running step is, in percent; null when its size isn't known.
+  const [part, whole] = p.phase === 'crawl' ? [p.crawled, p.discovered] : p.phase === 'inspect' ? [p.inspected, p.toInspect] : p.phase === 'crux' ? [p.done, p.total] : [];
+  const pct = whole ? Math.min(100, ((part ?? 0) / whole) * 100) : null;
   $('phases').innerHTML = PHASES.map((ph, i) => {
     const cls = done ? outcomes[i].cls : i < curIdx ? 'done' : i === curIdx ? 'active' : 'pending';
-    return `<div class="phase ${cls}"${done && outcomes[i].note ? ` title="${escapeHtml(outcomes[i].note)}"` : ''}><span class="dot"></span><span class="plabel">${ph.label}</span></div>`;
+    return segment(ph.label, cls, done ? outcomes[i].note : '', cls === 'active' ? pct : undefined);
   }).join('');
+
+  // Once there are results they are the card: the steps shrink to one line above them.
+  const found: AuditCard | null = done && state === 'completed' ? job.result?.audit?.card ?? null : null;
+  document.body.classList.toggle('has-card', !!found);
 
   // Active phase detail
   const cur = $('current');
@@ -176,25 +192,20 @@ function render(job: Job): void {
     $('cur-count').textContent = '';
     // The default note just repeats the label; anything longer is the "no runner" advice.
     $('cur-meta').textContent = job.note && job.note !== 'waiting for the job runner' ? job.note : '';
-    const fill = $('cur-fill');
-    fill.classList.add('indeterminate'); fill.style.width = '100%';
   } else if (!done && p.phase) {
     cur.style.display = 'block';
-    let label = '', count = '', meta = '', pct = -1;
+    let label = '', count = '', meta = '';
     if (p.phase === 'gsc') { label = 'Fetching Search Console history'; count = `${formatNumber(p.rowsFetched ?? 0)} rows`; }
     else if (p.phase === 'crawl') {
       label = 'Crawling pages'; count = `${p.crawled ?? 0} / ${p.discovered ?? 0}`;
-      pct = p.discovered ? Math.min(100, ((p.crawled ?? 0) / p.discovered) * 100) : -1;
       if (p.failed) meta = `${p.failed} failed`;
-    } else if (p.phase === 'inspect') { label = 'Inspecting top URLs (GSC, rate-limited)'; count = `${p.inspected ?? 0} inspected`; }
+    } else if (p.phase === 'inspect') { label = 'Asking Google how it sees your top pages'; count = p.toInspect ? `${p.inspected ?? 0} / ${p.toInspect}` : `${p.inspected ?? 0} done`; }
+    else if (p.phase === 'audit') { label = 'Checking everything that was collected'; }
     else if (p.phase === 'ranks') { label = 'Fetching DataForSEO rank history'; count = p.periods ? `${p.periods} periods` : 'fetching…'; }
-    else if (p.phase === 'crux') { label = 'Fetching CrUX field data (Core Web Vitals)'; count = p.total ? `${p.done ?? 0} / ${p.total}` : 'starting…'; pct = p.total ? Math.min(100, ((p.done ?? 0) / p.total) * 100) : -1; }
+    else if (p.phase === 'crux') { label = 'Reading how fast pages are for real visitors'; count = p.total ? `${p.done ?? 0} / ${p.total}` : 'starting…'; }
     $('cur-label').textContent = label;
     $('cur-count').textContent = count;
     $('cur-meta').textContent = meta;
-    const fill = $('cur-fill');
-    if (pct >= 0) { fill.classList.remove('indeterminate'); fill.style.width = `${pct}%`; }
-    else { fill.classList.add('indeterminate'); fill.style.width = '100%'; }
   } else {
     cur.style.display = 'none';
   }
@@ -217,6 +228,7 @@ function render(job: Job): void {
       .filter(Boolean) as [string, string][];
     const rowsHtml = rows.map(([k, v]) => `<div class="summary-row"><span>${k}</span><span>${escapeHtml(v)}</span></div>`).join('') +
       problems.map(([k, v]) => `<div class="summary-row summary-row--warn"><span>${k}</span><span>${escapeHtml(v)}</span></div>`).join('');
+    if (found) { showCard(sum, found, problems, typeof r.dashboard === 'string' ? r.dashboard : null); return; }
     if (state === 'failed' || state === 'interrupted') {
       sum.innerHTML = `<div class="summary-error">Refresh ${state}${job.error ? `: ${escapeHtml(job.error)}` : ''}</div>` + rowsHtml;
     } else if (state === 'cancelled') {
@@ -229,6 +241,28 @@ function render(job: Job): void {
   } else {
     sum.style.display = 'none';
   }
+}
+
+const SEVERITY: Record<string, string> = { crit: 'Critical', high: 'High', med: 'Medium', low: 'Low' };
+/** The results: three figures, the first three jobs, two buttons. The dashboard holds the rest. */
+function showCard(at: HTMLElement, c: AuditCard, problems: [string, string][], dashboard: string | null): void {
+  const n = (x: number): string => x.toLocaleString('en-GB'), by = c.clicks?.was ? Math.round(((c.clicks.now - c.clicks.was) / c.clicks.was) * 100) : null;
+  const move = by == null || Math.abs(by) < 5 ? '' : `<span class="ac-move ${by > 0 ? 'up' : 'down'}">${by > 0 ? '▲' : '▼'} ${Math.abs(by)}%</span>`;
+  const tile = (label: string, value: string, note: string): string => `<div class="ac-tile"><div class="ac-label">${label}</div><div class="ac-value">${value}</div><div class="ac-note">${note}</div></div>`;
+  at.innerHTML = `<div class="ac-tiles">${tile('Site health', c.health == null ? '-' : n(c.health), c.health == null ? 'Not scored' : 'out of 100')}
+    ${c.clicks ? tile('Google clicks, 28 days', `${n(c.clicks.now)} ${move}`, c.clicks.was == null ? 'No earlier period held' : `${n(c.clicks.was)} in the 28 before`) : tile('Google clicks', '-', 'Search Console is not connected')}
+    ${tile('Critical or high', n(c.findings.serious), `of ${n(c.findings.all)} findings`)}</div>
+    ${c.since ? `<p class="summary-note">Since the last audit: ${n(c.since.opened)} new ${c.since.opened === 1 ? 'finding' : 'findings'}, ${n(c.since.resolved)} gone.</p>` : ''}
+    ${c.first.length ? `<h2 class="ac-h">Fix these first</h2><ol class="ac-list">${c.first.map(x => `<li><span>${escapeHtml(x.title)}</span><span class="ac-note">${SEVERITY[x.severity] ?? ''}${x.pages ? `, ${n(x.pages)} ${x.pages === 1 ? 'page' : 'pages'}` : ''}</span></li>`).join('')}</ol>` : '<p class="summary-note">Nothing was found to fix.</p>'}
+    ${problems.length ? `<p class="summary-note">Not everything ran: ${problems.map(([k, v]) => `${escapeHtml(k)} (${escapeHtml(v)})`).join(', ')}.</p>` : ''}
+    <div class="ac-do">${c.first.length ? '<button type="button" id="acFix">Fix the first one with Claude</button>' : ''}${dashboard ? '<button type="button" class="quiet" id="acOpen">Open the dashboard</button>' : ''}</div><p class="summary-note" role="status" id="acSay"></p>`;
+  const say = (t: string): void => { $('acSay').textContent = t; };
+  document.getElementById('acFix')?.addEventListener('click', () => {
+    const x = c.first[0];
+    app.sendMessage({ role: 'user', content: [{ type: 'text', text: `Let's fix the first thing from the audit of ${extractDomain(c.siteUrl)}: "${x.title}" (check ${x.check}). Show me the pages and what to change.` }] })
+      .then(r => { if (r?.isError) say('Claude did not take that. Ask for it in the chat.'); }).catch(() => say('Claude did not take that. Ask for it in the chat.'));
+  });
+  document.getElementById('acOpen')?.addEventListener('click', () => { app.openLink({ url: dashboard! }).then(r => { if (r?.isError) say(`Open this address: ${dashboard}`); }).catch(() => say(`Open this address: ${dashboard}`)); });
 }
 
 function formatDuration(ms: number): string {

@@ -55,6 +55,8 @@ function logChange(db: Database.Database, key: string, url: string, now: Look, k
   for (const c of changesBetween(was ?? null, now, keyOf)) put.run(key, url, c.kind, c.was, c.now);
 }
 
+/** Google allows 600 a minute for a site. Five at a time is about 45. */
+const INSPECT_AT_ONCE = 5;
 const sleep = (ms: number): Promise<void> => new Promise(r => setTimeout(r, ms));
 
 /**
@@ -112,10 +114,16 @@ export class UrlInspector {
       let refusals = 0, authErrors = 0;
       let lastError = '';
       let stopped: string | undefined;
-      for (const url of urls) {
+      // Google takes about 7 seconds an address, so the next few are asked for while one is waited on. The
+      // answers are still taken in order, so the rules for stopping below see what they always saw. Nothing is
+      // asked ahead until one has worked: a site with no access is refused once at a time.
+      const asked = new Map<number, Promise<any>>();
+      const ask = (i: number): Promise<any> => { let p = asked.get(i); if (!p) { p = this.gsc.inspectUrl(siteUrl, urls[i]); p.catch(() => { /* handled in its turn */ }); asked.set(i, p); } return p; };
+      for (const [i, url] of urls.entries()) {
         if (signal.aborted) break;
         try {
-          const r = await this.gsc.inspectUrl(siteUrl, url);
+          if (inspected > 0 && refusals === 0) for (let n = i; n < Math.min(urls.length, i + INSPECT_AT_ONCE); n++) void ask(n);
+          const r = await ask(i); asked.delete(i);
           const idx = r.indexStatusResult ?? {};
           const key = urlKey(url, { hostForm });
           logChange(db.db, key, url, { verdict: idx.verdict ?? null, state: idx.coverageState ?? null, canonical: idx.googleCanonical ?? null }, u => urlKey(u, { hostForm }));
@@ -155,7 +163,7 @@ export class UrlInspector {
             break;
           }
         }
-        if (inspected % 10 === 0) update({ siteUrl, inspected, failed });
+        update({ siteUrl, inspected, failed, toInspect: urls.length });
         if (delayMs) await sleep(delayMs);
       }
       update({ siteUrl, inspected, failed, ...(stopped ? { stopped } : {}) });

@@ -19,10 +19,13 @@ import type { PortfolioPayload } from './portfolioData.js';
 import { criticalOpen, healthWord, wholePct } from './displayRules.js';
 import { buildVerdict } from './summaryVerdict.js';
 import { CHECKS } from '../audit/checks.js';
-import { WORKSTREAMS, workstreamOf } from '../audit/workstreams.js';
+import { firstFindings, WORKSTREAMS, workstreamOf } from '../audit/workstreams.js';
 import type { ResultTable } from './research/types.js';
 import { generatorString } from './provenance.js';
+import { shortAddress } from './issueText.js';
+import { PLAIN_TITLES } from '../audit/plainTitles.js';
 import { licenceHtml } from './licenceLine.js';
+import { contentFacts, type Commentary } from './auditCommentary.js';
 
 const esc = (s: unknown): string => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!));
 // House rule: no en or em dashes in anything we render, including stored text.
@@ -69,6 +72,8 @@ export interface PrintReportInput {
   domain: string;
   /** The site by section, as the Research page shows it; null when it can't be split. */
   sections?: ResultTable | null;
+  /** What Claude wrote about this audit; null when nothing was written. */
+  commentary?: Commentary | null;
   version: string;
   now?: Date;
 }
@@ -97,6 +102,7 @@ h3 { font-size: 10.5pt; margin: 16px 0 6px; }
 .tile .v { font: 600 19pt 'JetBrains Mono', ui-monospace, monospace; line-height: 1.1; }
 .tile .l { font: 7.5pt 'JetBrains Mono', ui-monospace, monospace; color: var(--muted); margin-top: 4px; }
 .job { margin-bottom: 16px; } .job thead { display: table-header-group; } .why { margin: 0 0 6px; color: var(--muted); font-size: 9.5pt; break-after: avoid; } .fix { color: var(--muted); } .path { overflow-wrap: anywhere; font-size: 8.5pt; }
+.commentary h3 { font-size: 12pt; margin: 16px 0 4px; } .commentary p { margin: 0 0 8px; max-width: 165mm; } .commentary ul { margin: 0 0 8px; padding-left: 18px; } .commentary li { margin: 0 0 4px; break-inside: avoid; }
 .bars { display: flex; align-items: flex-end; gap: 6px; height: 36mm; border-bottom: 1px solid var(--ink); margin: 18px 0 0; }
 .bars div { flex: 1; background: var(--main); position: relative; min-height: 1px; } .bars div.part { background: var(--wash); border: 1px solid var(--main); border-bottom: 0; }
 .bars span { position: absolute; bottom: 100%; left: -6px; right: -6px; text-align: center; font: 7.5pt 'JetBrains Mono', ui-monospace, monospace; padding-bottom: 2px; }
@@ -110,7 +116,7 @@ h2, h3 { break-after: avoid; }
 table { width: 100%; border-collapse: collapse; font-size: 9pt; }
 th { text-align: left; font: 600 7pt 'JetBrains Mono', ui-monospace, monospace; letter-spacing: .06em; text-transform: uppercase; border-top: 1.5px solid var(--ink); border-bottom: 1px solid var(--ink); padding: 5px 6px 5px 0; }
 td { border-bottom: 1px solid var(--hair); padding: 5px 6px 5px 0; vertical-align: top; }
-tr { break-inside: avoid; }
+tr { break-inside: avoid; } td.n + td:not(.n), th.n + th:not(.n) { padding-left: 16px; }
 td.n, th.n { text-align: right; font-family: 'JetBrains Mono', ui-monospace, monospace; white-space: nowrap; }
 .src { font: 7pt 'JetBrains Mono', ui-monospace, monospace; color: var(--muted); margin-top: 4px; }
 .sev { font: 600 7pt 'JetBrains Mono', ui-monospace, monospace; text-transform: uppercase; }
@@ -208,19 +214,61 @@ function fixes(d: DashboardData): string {
   if (!f) return '';
   const byCat = f.byCategory ?? [];
   const parts: string[] = [];
-  const jobs = jobsOf(f);
+  const jobs = jobsOf(f), by = new Map(f.byCheck.map(c => [c.check_id, c])), first = firstFindings(f.top ?? [], 5);
+  if (first.length) {
+    parts.push(`<div class="block"><h3>Do this first</h3><table><thead><tr><th>What to do</th><th>Most affected page</th><th>Severity</th><th class="n">Pages</th></tr></thead><tbody>${first.map(x => `<tr><td><b>${clean(PLAIN_TITLES[x.check_id] ?? checkTitle(x.check_id))}</b></td><td class="path">${clean(pathOf(x.url_key))}</td><td><span class="sev ${esc(x.severity)}">${esc(SEV[x.severity] ?? x.severity)}</span></td><td class="n">${by.get(x.check_id)?.urls ? num(by.get(x.check_id)!.urls) : '-'}</td></tr>`).join('')}</tbody></table><div class="src">The single fixes with most to gain for the effort. Below, all the work grouped into jobs, biggest job first.</div></div>`);
+  }
   if (jobs.length) {
     parts.push(jobs.slice(0, TOP_JOBS).map((j, i) => `<div class="job"><h3><span class="mono">${i + 1}</span> ${clean(j.label)}</h3><p class="why">${clean(j.why)}</p><table><thead><tr><th style="width:44%">Issue and what to do</th><th>Pages it matters most on</th><th style="width:13%">Severity</th><th class="n" style="width:9%">Pages</th></tr></thead><tbody>${
       j.checks.slice(0, TOP_ISSUES).map(c => `<tr><td><b>${clean(c.title)}</b>${c.fix ? `<br><span class="fix">${clean(brief(c.fix))}</span>` : ''}</td><td class="path">${c.pages.length ? c.pages.map(p => clean(pathOf(p))).join('<br>') : c.urls ? '-' : 'Not tied to one page'}</td><td><span class="sev ${esc(c.severity)}">${esc(SEV[c.severity] ?? c.severity)}</span></td><td class="n">${c.urls ? `${num(c.urls)}${c.least ? '+' : ''}` : '-'}</td></tr>`).join('')
     }</tbody></table>${j.checks.length > TOP_ISSUES ? `<div class="src">and ${num(j.checks.length - TOP_ISSUES)} smaller ${j.checks.length - TOP_ISSUES === 1 ? 'issue' : 'issues'} in this job.</div>` : ''}</div>`).join(''));
-    parts.push(`<div class="src">Jobs in the order of clicks they could win back for the hours they take. ${jobs.length > TOP_JOBS ? `Left out: ${clean(jobs.slice(TOP_JOBS).map(j => j.label.toLowerCase()).join('; '))}. ` : ''}${num(f.total)} findings in total, audit of ${dateLabel(f.finishedAt)}.</div>`);
+    parts.push(`<div class="src">A job's place counts every issue in it, so many small ones can outrank one large one. ${jobs.length > TOP_JOBS ? `Left out: ${clean(jobs.slice(TOP_JOBS).map(j => j.label.toLowerCase()).join('; '))}. ` : ''}${num(f.total)} findings in total, audit of ${dateLabel(f.finishedAt)}.</div>`);
   }
+  parts.push(speedBlock(d));
   if (byCat.length) {
     parts.push(`<div class="block"><h3>Findings by area</h3><table><thead><tr><th>Area</th><th class="n">Critical</th><th class="n">High</th><th class="n">Medium</th><th class="n">Low</th><th class="n">New</th><th class="n">Resolved</th></tr></thead><tbody>${
       byCat.map(c => `<tr><td>${clean(AREA[c.category] ?? c.category)}${c.capped ? ' <span class="src">(at least)</span>' : ''}</td><td class="n">${num(c.crit)}</td><td class="n">${num(c.high)}</td><td class="n">${num(c.med)}</td><td class="n">${num(c.low)}</td><td class="n">${c.opened == null ? '-' : num(c.opened)}</td><td class="n">${c.resolved == null ? '-' : num(c.resolved)}</td></tr>`).join('')
     }</tbody></table><div class="src">Counts are affected pages per severity. New and resolved compare with the previous comparable audit; a dash means there isn't one.</div></div>`);
   }
   return parts.length ? `<section class="page first"><h2>02. What to fix first</h2>${parts.join('')}</section>` : '';
+}
+
+/** The parts of a page that slow it, by name, and what the busiest pages load. */
+function speedBlock(d: DashboardData): string {
+  const s = d.speedCauses; if (!s?.parts.length) return '';
+  const own = (l: string): string => clean(shortAddress(l, d.siteUrl));
+  const kb = (x: number | null): string => (x == null ? '-' : x >= 1000 ? `${(x / 1000).toFixed(1)} MB` : `${num(x)} KB`);
+  return `<h3>What slows the pages down</h3><table><thead><tr><th style="width:44%">Part and what to do</th><th>Look at</th><th class="n" style="width:9%">Pages</th></tr></thead><tbody>${s.parts.map(p => `<tr><td><b>${clean(p.part)}</b><br>${clean(p.found)}<br><span class="fix">${clean(p.fix)}</span></td><td class="path">${p.look.slice(0, 4).map(own).join('<br>') || '-'}</td><td class="n">${num(p.pages)}</td></tr>`).join('')}</tbody></table>
+    <div class="block"><h3>What your busiest pages load</h3><table><thead><tr><th>Page</th><th class="n">Answer</th><th class="n">HTML</th><th class="n">Images at once</th><th class="n">Files before paint</th><th class="n">Heaviest image</th></tr></thead><tbody>${s.pages.slice(0, 6).map(p => `<tr><td class="path">${clean(pathOf(p.page))}</td><td class="n">${p.answerMs == null ? '-' : `${num(p.answerMs)} ms`}</td><td class="n">${kb(p.htmlKb)}</td><td class="n">${kb(p.imageKb)}</td><td class="n">${num(p.blocking)}</td><td class="n">${kb(p.heaviest?.kb ?? null)}</td></tr>`).join('')}</tbody></table><div class="src">From the crawl: it lists and weighs the parts, it does not time them. Images at once are those not left until the visitor scrolls. A dash means not measured. A phone may be sent smaller images.</div></div>`;
+}
+
+/** Which content to refresh, retitle, merge or write. */
+function contentSection(d: DashboardData): string {
+  const c = contentFacts(d), parts: string[] = [], place = (p: number | null | undefined): string => (p ? p.toFixed(1) : '-');
+  const table = (title: string, head: string, rows: string[], note: string): void => { if (rows.length) parts.push(`<div class="block"><h3>${title}</h3><table><thead><tr>${head}</tr></thead><tbody>${rows.join('')}</tbody></table><div class="src">${note}</div></div>`); };
+  table('Pages to refresh', '<th>Page</th><th class="n">Clicks before</th><th class="n">Clicks now</th><th class="n">Position before</th><th class="n">Position now</th>',
+    c.losing.map(p => `<tr><td class="path">${clean(pathOf(p.urlKey))}</td><td class="n">${num(p.prevClicks)}</td><td class="n bad">${num(p.clicks)}</td><td class="n">${place(p.prevPosition)}</td><td class="n">${place(p.position)}</td></tr>`), 'Pages that lost a fifth of their clicks or more, last 28 days against the 28 before.');
+  table('Searches worth more clicks', '<th>Search</th><th class="n">Position</th><th class="n">Times shown</th><th class="n">Clicks to gain</th><th>What to do</th>',
+    c.wins.map(q => `<tr><td>${clean(q.query)}</td><td class="n">${place(q.position)}</td><td class="n">${num(q.impressions)}</td><td class="n">${num(q.potential)}</td><td>${q.type === 'striking' ? 'Improve the page that ranks' : q.type === 'serp' ? 'Look at the results page first' : 'Rewrite the title and description'}</td></tr>`), 'Clicks to gain are an estimate for 28 days, not a promise.');
+  table('Pages competing with each other', '<th>Search</th><th>Your pages shown for it</th><th class="n">Times shown</th>',
+    c.competing.map(x => `<tr><td>${clean(x.query)}</td><td class="path">${x.urls.slice(0, 4).map(u => clean(pathOf(u.url))).join('<br>')}</td><td class="n">${num(x.totalImpressions)}</td></tr>`), 'Last 90 days. Google moves between these pages: give each its own job, or merge them.');
+  table('Subjects with no page in the top ten', '<th>Subject</th><th>Nearest page</th><th class="n">Times shown</th>',
+    c.missing.map(g => `<tr><td>${clean(g.topic)}</td><td class="path">${g.nearestPage ? clean(pathOf(g.nearestPage)) : 'None'}</td><td class="n">${num(g.impressions)}</td></tr>`), 'Google shows the site for these, but no page of it on the first page of results.');
+  return parts.length ? `<section class="page first"><h2>03. Content</h2>${parts.join('')}</section>` : '';
+}
+/** Claude's own words, said to be so. A line that starts with "- " is a bullet; an empty line starts a paragraph. */
+function commentarySection(c: Commentary | null | undefined): string {
+  if (!c?.parts.length) return '';
+  const words = (t: string): string => t.split(/\n\s*\n/).map(block => {
+    const lines = block.split('\n').map(l => l.trim()).filter(Boolean), out: string[] = [];
+    for (let i = 0; i < lines.length;) {
+      if (/^[-*•]\s+/.test(lines[i])) { const l: string[] = []; while (i < lines.length && /^[-*•]\s+/.test(lines[i])) l.push(lines[i++].replace(/^[-*•]\s+/, '')); out.push(`<ul>${l.map(x => `<li>${strong(x)}</li>`).join('')}</ul>`); }
+      else { const l: string[] = []; while (i < lines.length && !/^[-*•]\s+/.test(lines[i])) l.push(lines[i++]); out.push(`<p>${strong(l.join(' '))}</p>`); }
+    }
+    return out.join('');
+  }).join('');
+  const strong = (t: string): string => clean(t).replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>').replace(/^#+\s*/, '');
+  return `<section class="page first commentary"><h2>Commentary</h2>${c.parts.map(p => `<div class="part"><h3>${strong(p.heading)}</h3>${words(p.text)}</div>`).join('')}<div class="src">Written by Claude on ${dateLabel(c.writtenAt)} from this audit's figures, which follow. Judgements are Claude's own: check them before acting.</div></section>`;
 }
 
 /**
@@ -241,7 +289,6 @@ function marketSection(p: PortfolioPayload | null, domain: string): string {
     const worry = mine.attention.filter(a => !a.startsWith('Search Console clicks')); // the cover has said that one
     const att = worry.length ? `<div class="note"><b>Needs attention</b><ul class="att">${worry.map(a => `<li>${clean(a)}</li>`).join('')}</ul></div>` : '';
     parts.push(`<div class="block"><h3>${clean(mine.domain)} in its market (${clean(mine.countryName)})</h3><table><thead><tr><th>Measure</th><th class="n">Latest</th><th>Source</th></tr></thead><tbody>
-      ${mine.clicks28 ? `<tr><td>Clicks, last 28 days</td><td class="n">${num(mine.clicks28.value)}</td><td>Search Console (measured)</td></tr>` : ''}
       <tr><td>Organic traffic</td><td class="n">${num(mine.organicTraffic.value)}${chg(mine.organicTraffic)}</td><td>DataForSEO Labs (estimated)</td></tr>
       <tr><td>Organic keywords</td><td class="n">${num(mine.organicKeywords.value)}${chg(mine.organicKeywords)}</td><td>DataForSEO Labs</td></tr>
       <tr><td>Referring domains</td><td class="n">${num(mine.referringDomains.value)}${chg(mine.referringDomains)}</td><td>DataForSEO Backlinks</td></tr>
@@ -249,7 +296,7 @@ function marketSection(p: PortfolioPayload | null, domain: string): string {
       <tr><td>AI mentions</td><td class="n">${num(mine.aiMentions.value)}${chg(mine.aiMentions)}</td><td>DataForSEO LLM Mentions (AI Overviews and ChatGPT)</td></tr>
     </tbody></table><div class="src">Latest is the most recent value held; the change beside it compares the two months named, each series' own latest complete month with the one before. A dash means not fetched.</div></div>${att}`);
   }
-  return `<section class="page first"><h2>03. In its market</h2>${parts.join('')}</section>`;
+  return `<section class="page first"><h2>04. In its market</h2>${parts.join('')}</section>`;
 }
 
 // On the cover, under the headline numbers: provenance belongs with the numbers, and a footer at the
@@ -273,7 +320,7 @@ export function buildPrintReport(input: PrintReportInput): string {
     <div class="meta">${clean(d.siteUrl)}${d.dateRange ? `, Search Console to ${dateLabel(d.dateRange.maxDate)}` : ''}</div>
     ${tiles(d, row)}
     ${colophon(d, version, now)}`;
-  const body = [performance(d, input.sections), fixes(d), marketSection(portfolio, domain)].filter(Boolean).join('');
+  const body = [commentarySection(input.commentary), performance(d, input.sections), fixes(d), contentSection(d), marketSection(portfolio, domain)].filter(Boolean).join('');
   const empty = body ? '' : '<p class="note">No Search Console, audit or portfolio data yet for this property. Sync it, crawl it and run an audit, then export again.</p>';
   return `<!DOCTYPE html><html lang="en-GB"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="generator" content="${esc(generatorString(version))}">

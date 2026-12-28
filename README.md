@@ -89,7 +89,7 @@ Once a property has been refreshed or audited, there are three ways to see it:
 |---|---|---|
 | A quick look in the chat | *"show me the dashboard for mysite.com"* | The dashboard drawn inside the conversation (`get_dashboard`) |
 | The full dashboard in your browser | *"open the dashboard for mysite.com"* | A link such as `http://127.0.0.1:53817/dashboard?siteUrl=…` (`open_dashboard`). Click it. It reads the local database live, so reload after each refresh |
-| Something to send a client | *"export the report for mysite.com"*, or *"export an A4 report for mysite.com"* | One self-contained HTML file, or a printable A4 PDF (`export_report`) |
+| Something to send a client | *"export the report for mysite.com"*, or *"export an A4 report for mysite.com"* | One self-contained HTML file, or a printable A4 PDF with a written SEO and content audit (`export_report`) |
 
 You often don't need to ask: when a refresh, crawl, sync or audit finishes, the reply says the dashboard is updated and includes the browser link. The link is local to your machine (it only answers on `127.0.0.1`), and the port changes each time the server starts, so use the link from the latest reply. Want one stable address? Run `seo-audit-dashboard` with `SAC_DASHBOARD_PORT=8788` as a standing process and give the MCP the same port and data dir: it then hands out that dashboard's link (it checks the process on that port really is this dashboard, serving the same data, before it does). Add `&theme=dark` for dark mode, or `&redact=1` to blur the numbers for a screenshot.
 
@@ -107,6 +107,7 @@ This README is the story and the quick start. The detail lives in the manual:
 
 | Page | What's in it |
 |---|---|
+| [Features](FEATURES.md) | Everything it does and what each part is for, in plain words |
 | [Getting started](manual/getting-started.md) | Install, the GSC service-account setup (and the step everyone misses), Claude Desktop and Claude Code config, your first audit, troubleshooting |
 | [Tool reference](manual/tools.md) | Every tool: what it does, inputs, joins, an example prompt |
 | [The check registry](manual/checks.md) | All 196 checks with what each catches, its D/N label, and the fix |
@@ -392,7 +393,7 @@ The one-line version - full descriptions, inputs and example prompts for every t
 
 | Tool | What it does |
 |---|---|
-| `refresh_property` | Sync GSC + crawl + inspect + rank history + CrUX field data, one job |
+| `refresh_property` | "Audit my site": sync GSC + crawl + inspect + rank history + CrUX field data + audit + dashboard, one job |
 | `sync_gsc` · `start_crawl` · `inspect_urls` · `track_ranks` · `sync_crux` | Run a single part on its own (`sync_crux`: real-user Core Web Vitals from the Chrome UX Report, free with a `CRUX_API_KEY`) |
 | `check_sync_status` · `check_crawl_status` | Watch a long job's progress |
 | `run_audit` · `query_audit` · `list_checks` | The scored audit · one check with evidence · the catalogue |

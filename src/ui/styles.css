@@ -1319,3 +1319,14 @@ textarea.field-in { resize: vertical; line-height: 1.5; }
 .xp-box { position: fixed; z-index: 1000; width: max-content; max-width: min(360px, calc(100vw - 16px)); padding: 10px 12px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); color: var(--text); box-shadow: 0 6px 24px rgb(0 0 0 / .16); font-size: 14px; line-height: 1.5; text-align: left; white-space: normal; }
 td .chg { margin-left: 2px; }
 @media print { .xp { display: none; } }
+
+/* A search stays readable beside its figures in a narrow pane. */
+.qw-table td:first-child { min-width: 140px; }
+
+/* What slows the pages down, at the top of that job */
+.speed-h { margin: 0 0 6px; font-size: 14px; font-weight: 600; }
+.speed-parts td { vertical-align: top; }
+.speed-parts td p { margin: 4px 0 0; }
+.speed-look { overflow-wrap: anywhere; min-width: 200px; }
+.speed-look div + div { margin-top: 6px; }
+.speed-parts, .speed-pages { overflow-x: auto; margin-bottom: 14px; }

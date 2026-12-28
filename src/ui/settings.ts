@@ -8,6 +8,7 @@
 import { esc, fmtDate, fmtNum } from './lib/index.js';
 import { keysCard, whereCard, wireKeys } from './settingsKeys.js';
 import { showSiteProfile } from './siteProfile.js';
+import { modelCard, wireModel, type ModelState } from './settingsModel.js';
 import { wireSchedules } from './schedules.js';
 import type { Schedule } from '../core/research/types.js';
 import type { KeyRow } from '../core/keys.js';
@@ -15,7 +16,7 @@ import type { ConfigFile } from '../core/configFiles.js';
 import type { SourceStatus } from '../core/sources/SourceClient.js';
 
 type Call = (name: string, args: Record<string, unknown>) => Promise<any>;
-interface SettingsData { schedules: Schedule[] | null; sources: SourceStatus[]; keys: KeyRow[]; config: { container: boolean; files: ConfigFile[] } }
+interface SettingsData { schedules: Schedule[] | null; sources: SourceStatus[]; keys: KeyRow[]; config: { container: boolean; files: ConfigFile[] }; model: ModelState }
 
 const badge = (tone: 'ok' | 'off' | 'warn', text: string): string => `<span class="set-state ${tone}">${esc(text)}</span>`;
 
@@ -39,6 +40,7 @@ export async function showSettings(page: HTMLElement, call: Call, properties: st
     root.innerHTML = `
       ${keysCard(d.keys)}
       ${whereCard(d.keys, d.config)}
+      ${modelCard(d.model, d.config.container)}
       <div class="chart-card"><h2>Free data sources</h2><div class="hint">Public services the console can read at no cost. It asks them slowly, one request at a time, and keeps the answers. Switch off any you would rather not use.</div>
         ${error ? `<div class="set-error" role="alert">${esc(error)}</div>` : ''}
         <div class="findings-table"><table class="data-grid"><thead><tr><th>Source</th><th>Status</th><th>Used for</th><th>Last used</th><th class="num">Stored answers</th><th>Licence</th><th data-nosort>Switch</th></tr></thead><tbody>
@@ -53,6 +55,7 @@ export async function showSettings(page: HTMLElement, call: Call, properties: st
         </tbody></table></div>
         ${d.sources.some(s => s.state === 'needs-key') ? '<p class="muted">A source that needs a key takes it from the table above.</p>' : ''}
       </div>`;
+    wireModel(root, call, m => { d = { ...d, model: m }; }, d.config.container);
     wireKeys(root, call, d.keys, keys => { d = { ...d, keys }; });
     root.querySelectorAll<HTMLButtonElement>('[data-source]').forEach(b => {
       b.onclick = (): void => {

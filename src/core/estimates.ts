@@ -11,9 +11,9 @@ const day = (d: string | null): string => (d ? new Date(`${d}T00:00:00Z`).toLoca
 
 /** How the usual click rate was found on this site, with its own first-place figures as the example. */
 export function usualRateText(r?: Rates | null): string {
-  if (!r || r.source !== 'own') return 'An estimate: the share of people who usually click a result in this place, from published studies. This site has too little search data of its own yet: it takes about 100 clicks over 90 days. Published figures are often too high, because Google\'s own answers take many of the clicks.';
+  if (!r || r.source !== 'own') return 'An estimate: the share of people who usually click a result in this place, from older published studies. This site has too little search data of its own yet: it takes about 100 clicks over 90 days. Those figures are now often several times too high, because Google\'s own answers take many of the clicks.';
   const first = r.points[0], split = r.byAi.length > 1 ? [...r.byAi].filter(g => g.points[0].measured).sort((a, b) => a.group - b.group) : [];
-  return `An estimate from your own results: the share of people who clicked in this place over 90 days (${day(r.from)} to ${day(r.to)}), without searches for your name. Your first place gets ${pct(first.rate)}. Published studies say ${pct(first.published)}.`
+  return `An estimate from your own results: the share of people who clicked in this place over 90 days (${day(r.from)} to ${day(r.to)}), without searches for your name. Your first place gets ${pct(first.rate)}. The older published figure, used for sites with too little data, is ${pct(first.published)}.`
     + (split.length > 1 ? ` Google's AI answers are taken into account. First place gets ${pct(split[0].points[0].rate)} on pages its AI rarely shows, and ${pct(split[split.length - 1].points[0].rate)} on pages it shows most.` : r.byAi.length ? ' Google\'s AI answers are taken into account: pages its AI shows often are held to a lower rate.' : ' Google\'s AI answers are in that figure, but there is too little data to split them out.');
 }
 export const gainText = (days: number): string => `An estimate, not a promise. Times shown, multiplied by the usual click rate, less the clicks you had. A search on page two is judged as if it reached 8th place. It covers the last ${days} days.`;

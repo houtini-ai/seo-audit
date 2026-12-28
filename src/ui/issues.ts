@@ -6,7 +6,7 @@
 // Issues & fixes, grouped: jobs (Fix broken pages, Win more clicks...) holding issues, each opening to its
 // fix and its pages. An audit of thousands of findings reads as about ten decisions; the flat list of
 // every finding is one click away.
-import { evidenceText, pagesText } from '../core/issueText.js';
+import { evidenceText, pagesText, shortAddress } from '../core/issueText.js';
 import { showSort, type SortChange, type SortDir } from './lib/data-grid.js';
 import type { DashboardData } from '../core/dashboardData.js';
 import { WORKSTREAMS, workstreamOf } from '../audit/workstreams.js';
@@ -30,9 +30,18 @@ export interface IssuesCtx {
   downloadCsv: (filename: string, rows: unknown[][]) => Promise<void>;
   /** The findings table, with rows that open to the evidence and fix. */
   table: (rows: FindingRow[]) => string;
+  /** What slows the pages down; absent before a crawl that listed their files. */
+  speed?: DashboardData['speedCauses'];
   wireTable: (el: HTMLElement) => void;
   csvRow: (f: FindingRow) => unknown[];
   csvHead: { label: string; kind: string }[];
+}
+/** The parts by name, then what the busiest pages load. */
+function speedHtml(s: DashboardData['speedCauses'], siteUrl: string): string {
+  if (!s?.parts.length) return '';
+  const kb = (x: number | null): string => (x == null ? '-' : x >= 1000 ? `${(x / 1000).toFixed(1)} MB` : `${fmtNum(x)} KB`), path = (u: string): string => { try { const x = new URL(u); return x.pathname + x.search; } catch { return u; } };
+  return `<div class="findings-table speed-parts"><table><thead><tr><th>What slows the pages down</th><th>Look at</th><th class="num">Pages</th></tr></thead><tbody>${s.parts.map(p => `<tr><td><b>${esc(p.part)}</b><p>${esc(p.found)}</p><p class="muted">${esc(p.fix)}</p></td><td class="speed-look">${p.look.map(l => `<div title="${esc(l)}">${esc(shortAddress(l, siteUrl))}</div>`).join('') || '-'}</td><td class="num">${fmtNum(p.pages)}</td></tr>`).join('')}</tbody></table></div>` +
+    `<h4 class="speed-h">What your busiest pages load</h4><div class="findings-table speed-pages"><table><thead><tr><th>Page</th><th class="num">Answer</th><th class="num">HTML</th><th class="num">Images at once</th><th class="num">Files before paint</th><th class="num">Other hosts</th><th class="num">Heaviest image</th></tr></thead><tbody>${s.pages.map(p => `<tr><td class="speed-look">${esc(path(p.page))}</td><td class="num">${p.answerMs == null ? '-' : `${fmtNum(p.answerMs)} ms`}</td><td class="num">${kb(p.htmlKb)}</td><td class="num">${kb(p.imageKb)}</td><td class="num">${p.blocking}</td><td class="num">${p.otherHosts}</td><td class="num">${kb(p.heaviest?.kb ?? null)}</td></tr>`).join('')}</tbody></table></div><p class="muted">From the crawl: it lists and weighs the parts, it does not time them. Images at once are those not left until the visitor scrolls. A phone may be sent smaller images.</p>`;
 }
 const PAGE = 25;
 const CSV_PAGE = 500;
@@ -59,7 +68,7 @@ export function renderJobs(el: HTMLElement, fc: Findings, ctx: IssuesCtx): (chec
     return `<details class="job" data-job="${j.id}"><summary><span class="job-n">${i + 1}</span><span class="job-main"><span class="job-title">${esc(j.label)}</span><span class="job-why">${esc(j.why)}</span></span>` +
       `<span class="job-meta"><span>${mix}</span><span class="n muted">${j.checks.length} issue${j.checks.length === 1 ? '' : 's'}</span><span class="n muted">${fmtNum(j.findings)} finding${j.findings === 1 ? '' : 's'}</span></span>` +
       `<span class="stat-track job-bar b-${worst}" title="Value for the effort, against the biggest job"><span style="width:${Math.max(2, (j.value / max) * 100).toFixed(0)}%"></span></span>` +
-      `<span class="rec-chev" aria-hidden="true">${icons.chevron}</span></summary><div class="job-body">${issues}</div></details>`;
+      `<span class="rec-chev" aria-hidden="true">${icons.chevron}</span></summary><div class="job-body">${j.id === 'speed' && !ctx.section ? speedHtml(ctx.speed, ctx.siteUrl) : ''}${issues}</div></details>`;
   }).join('');
 
   const fill = (d: HTMLDetailsElement): void => {

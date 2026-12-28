@@ -431,7 +431,7 @@ function renderIssueJobs(data: DashboardData): void {
   if (!fc?.byCheck.length) { el.innerHTML = `<p class="muted">${fc ? 'The latest audit found nothing to fix.' : clickCta('audit', 'No audit yet.')}</p>`; return; }
   const maxPrio = Math.max(...fc.top.map(f => f.priority), 0.0001), live = !(window as any).__DASH_FIXTURE__ && !__isExport;
   const draw = (shown: typeof fc, section?: string): void => { openCheck = renderJobs(el, shown, {
-    siteUrl: data.siteUrl, live, section, call: callServer, downloadCsv,
+    siteUrl: data.siteUrl, live, section, speed: data.speedCauses, call: callServer, downloadCsv,
     table: rows => findingsTableHtml(rows, maxPrio, false), wireTable: wireFindingRows, csvHead: FINDING_CSV_HEAD, csvRow: findingCsvRow,
   }); };
   draw(fc);
@@ -1241,7 +1241,7 @@ function render(data: DashboardData): void {
   const hasAi = qwTop.some(q => q.aiShare != null || q.aiSeen != null);
   const qwTable = (type: string, title: string): string => {
     const l = qwTop.filter(q => q.type === type);
-    return l.length ? `<h3 class="tbl-title">${esc(title)} <span class="muted">${l.length}</span></h3><table><thead><tr><th>Search</th><th class="num">Position</th><th class="num">Impressions</th><th class="num">Click rate (CTR)</th>${hasAi ? `<th class="num">In Google's AI answers${explain('the AI share', AI_TEXT)}</th>` : ''}<th class="num">Usual click rate${explain('the usual click rate', usualRateText(data.clickRates))}</th><th class="num">Clicks to gain${explain('clicks to gain', gainText(winDays))}</th></tr></thead><tbody>${l.map(q => `<tr><td>${esc(q.query)}</td><td class="num" data-sort="${q.position}">${placeMoved(q.position, q.prevPosition)}</td><td class="num">${fmt(q.impressions)}</td><td class="num">${q.ctr.toFixed(1)}%</td>${hasAi ? `<td class="num" data-sort="${q.aiShare ?? ''}">${q.aiShare == null ? '-' : `${q.aiShare}%`}${q.aiSeen ? ' <span class="muted">seen</span>' : ''}</td>` : ''}<td class="num">${q.expectedCtr.toFixed(1)}%</td><td class="num">${fmt(q.potential)}</td></tr>`).join('')}</tbody></table>` : '';
+    return l.length ? `<h3 class="tbl-title">${esc(title)} <span class="muted">${l.length}</span></h3><table class="qw-table"><thead><tr><th>Search</th><th class="num">Clicks to gain${explain('clicks to gain', gainText(winDays))}</th><th class="num">Position</th><th class="num">Impressions</th><th class="num">Click rate (CTR)</th>${hasAi ? `<th class="num">In Google's AI answers${explain('the AI share', AI_TEXT)}</th>` : ''}<th class="num">Usual click rate${explain('the usual click rate', usualRateText(data.clickRates))}</th></tr></thead><tbody>${l.map(q => `<tr><td>${esc(q.query)}</td><td class="num">${fmt(q.potential)}</td><td class="num" data-sort="${q.position}">${placeMoved(q.position, q.prevPosition)}</td><td class="num">${fmt(q.impressions)}</td><td class="num">${q.ctr.toFixed(1)}%</td>${hasAi ? `<td class="num" data-sort="${q.aiShare ?? ''}">${q.aiShare == null ? '-' : `${q.aiShare}%`}${q.aiSeen ? ' <span class="muted">seen</span>' : ''}</td>` : ''}<td class="num">${q.expectedCtr.toFixed(1)}%</td></tr>`).join('')}</tbody></table>` : '';
   };
   // With nothing plotted the matrix's empty state already gives the reason: don't repeat it here.
   $('quickWinsTableCard').style.display = qw.length ? '' : 'none';

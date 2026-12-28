@@ -17,6 +17,12 @@ Each release is tagged `vX.Y.Z` on the release commit (tagging lapsed between 0.
 - **An "i" beside an estimate says how it was worked out**, with your own figures.
 
 ### Added
+- **"Audit my site" is one command.** `refresh_property` now audits what it collected and updates the dashboard, and takes a plain domain. In chat, its progress card turns into the results: site health, Google clicks, serious findings and the first three things to fix, with a button to start on the first one.
+- **A written SEO and content audit.** When the audit finishes, Claude gets the facts and writes both: what is happening, why it matters and what to do in what order. It then asks whether you want the PDF. The PDF opens with that commentary, marked as Claude's, and has a new Content section: pages to refresh, searches worth more clicks, pages competing with each other and subjects with no page in the top ten. The commentary is kept with its audit and is in the Excel download.
+- **What slows the pages down, by name.** The speed job now opens with the parts to deal with: heavy images, the stylesheets and scripts a page waits for, code from other hosts, slow server answers and large HTML, each with the files or hosts to look at. Below it, what your busiest pages load. It is in the PDF too.
+- **[FEATURES.md](FEATURES.md)** lists everything the console does and what each part is for.
+- **The PDF opens its fixes with the same first five as the dashboard.**
+- **The text models are in Settings.** Whether they are there, the command that adds them, and a button that tests them on your computer. It also says that the models themselves are a second download, about 175 MB, the first time they are used.
 - **Claude can run the Research reports.** One new tool, `research`, lists them, says what each needs, gives the price of a paid one and runs it once you agree. Results are saved under Recent research too. Reports that read a file, and anything that tells Google or Bing something, stay on the dashboard.
 - **A check for pages longer than Google reads:** it stops at 2 MB of HTML.
 - **Wikipedia clicks**, a free report in Research: how many people reach the articles on your subjects from a search engine, what they click next, and what you are shown for. The last results are on Opportunities.

@@ -32,6 +32,7 @@ import {
 } from './summaryData.js';
 import { buildAiSearch, type AiSearch } from './gscSurfaces.js';
 import { monthlyFromHistory, type HistoryRow, type MonthRow } from './backlinkProfile.js';
+import { speedCauses, type SpeedCauses } from './speedCauses.js';
 import { cwvFieldPayload, type CwvField } from './CruxSync.js';
 
 /** DataForSEO spam score (0-100) from which a referring domain is counted as high-spam. */
@@ -211,6 +212,8 @@ export interface DashboardData {
   // Redirect chains (V2): multi-hop redirects captured during the crawl.
   redirectChains?: { total: number; chains: { from: string; to: string; status: number; hops: number }[] } | null;
   // Content architecture (topic clusters): pillar + supporting demand with coverage/gap/funnel.
+  /** What each page makes a browser fetch: the parts to look at when pages are slow. */
+  speedCauses?: SpeedCauses | null;
   topicClusters?: { clusters: TopicCluster[]; totalClusters: number } | null;
   // Core Web Vitals (V2): lab CWV from page_lighthouse, pass rates + worst offenders.
   cwvCoverage?: { pages: number; passLcp: number; passCls: number; passTbt: number; worst: { url: string; perf: number; lcpMs: number; cls: number; tbtMs: number }[] } | null;
@@ -264,7 +267,7 @@ interface Totals { clicks: number; impressions: number; position: number }
 // 31: auditDeltas[].excluded and findings.byCategory[].regrouped (regrouped checks left out of the counts).
 // 32: segmentsLastDate + breakdownWindowStart (the device / country panels' empty state, the coverage chip).
 // 33: page/site totals read GSC page totals (date × page, #118); pageTotalsSource names the source.
-const PAYLOAD_VERSION = '47'; // 47: click rates from the site's own results. 46: 46: thresholds decided on the printed number. 45: which of Google's surfaces were measured. 44: a page is falling from 15% down. 43: the kind of evidence behind each check. 42: agent advice as written now. 41: pages found beyond the 500 kept. 40: full link lists. 39: drift size jump. 38: why clicks moved, comparable crawls, cluster positions. 37: jump links left out. 36: aiSearch. 34: link quality, gained and lost domain lists
+const PAYLOAD_VERSION = '48'; // 48: speedCauses. 47: click rates from the site's own results. 46: 46: thresholds decided on the printed number. 45: which of Google's surfaces were measured. 44: a page is falling from 15% down. 43: the kind of evidence behind each check. 42: agent advice as written now. 41: pages found beyond the 500 kept. 40: full link lists. 39: drift size jump. 38: why clicks moved, comparable crawls, cluster positions. 37: jump links left out. 36: aiSearch. 34: link quality, gained and lost domain lists
 
 /** Build the dashboard payload for a property from its synced GSC history. */
 /** The Search Console window lengths the dashboard offers; 28 is the default and the only one cached. */
@@ -628,6 +631,8 @@ export function getDashboardData(dataDir: string, siteUrl: string, opts: { days?
     }
 
     // Content architecture (topic clusters) - the full topical picture from GSC demand + crawl.
+    let speed: SpeedCauses | null = null;
+    try { speed = speedCauses(db.db, maxDate || null); } catch (e) { console.error('speedCauses failed:', (e as Error).message); }
     let topicClusters: DashboardData['topicClusters'] = null;
     try { const ca = contentArchitecture(db.db, { maxDate: maxDate || undefined }); if (ca.clusters.length) topicClusters = ca; }
     catch (e) { console.error('contentArchitecture failed:', (e as Error).message); }
@@ -1084,6 +1089,7 @@ export function getDashboardData(dataDir: string, siteUrl: string, opts: { days?
       ...side,
       securityCoverage,
       schemaCoverage,
+      speedCauses: speed,
       redirectChains,
       cwvCoverage,
       hreflangCoverage,
