@@ -8,6 +8,8 @@
 @import './portfolio-table.css';
 
 * { margin: 0; padding: 0; box-sizing: border-box; }
+/* A control has the system's font unless it is told otherwise. */
+button, input, select, textarea { font: inherit; }
 
 body {
   background: var(--bg-canvas);
@@ -439,7 +441,7 @@ table.first-25 tbody tr:nth-child(n+26) { display: none; }
 .fi-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 14px; margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--border-subtle); font-size: 14px; color: var(--text-secondary); }
 .fi-meta .fi-m b { color: var(--text-primary); font-variant-numeric: tabular-nums; }
 .fi-mlbl { color: var(--text-faint); font-size: 13px; margin-left: 2px; }
-.fi-link { color: var(--intent-info); font-family: var(--font-mono); font-size: 13px; text-decoration: none; word-break: break-all; }
+.fi-link { color: var(--accent); font-family: var(--font-mono); font-size: 13px; text-decoration: none; word-break: break-all; }
 .fi-link:hover { text-decoration: underline; }
 .fi-check { font-family: var(--font-mono); font-size: 13px; color: var(--text-muted); background: var(--bg-inset); padding: 2px 7px; border-radius: 3px; }
 
@@ -488,7 +490,7 @@ table.first-25 tbody tr:nth-child(n+26) { display: none; }
 .rec-ex { font-size: 14px; padding: 6px 0; border-top: 1px solid var(--border-subtle); display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px; }
 .rec-ex:first-of-type { border-top: none; }
 .cann-type { font-size: 13px; font-weight: 500; color: var(--text-muted); background: var(--bg-inset); border-radius: 4px; padding: 1px 7px; text-transform: lowercase; }
-.rec-url, .rec-q { font-family: var(--font-mono); font-size: 13px; color: var(--intent-info); text-decoration: none; }
+.rec-url, .rec-q { font-family: var(--font-mono); font-size: 13px; color: var(--accent); text-decoration: none; }
 .rec-url:hover { text-decoration: underline; }
 .rec-ex-detail { color: var(--text-muted); font-size: 14px; }
 .rec-ex-traf { font-variant-numeric: tabular-nums; font-size: 13px; color: var(--text-muted); margin-left: auto; }
@@ -762,7 +764,7 @@ select, select.sel, #cannSelect {
 .bots li:first-child { border-top: 0; }
 .bots .bot { font-family: var(--font-mono); font-size: 13px; color: var(--text-primary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 .bp { font-family: var(--font-mono); font-size: 13px; white-space: nowrap; color: var(--text-muted); }
-.bp-ok { color: var(--intent-success); }
+.bp-ok { color: var(--text-primary); }
 .bp-bad { color: var(--intent-danger); }
 .bp-muted { color: var(--text-secondary); }
 .ai-line { font-size: 14px; line-height: 1.5; color: var(--text-primary); margin-bottom: 6px; }

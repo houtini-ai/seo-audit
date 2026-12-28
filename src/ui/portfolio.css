@@ -22,7 +22,7 @@ body {
   display: flex;
 }
 
-button, select { font: inherit; }
+button, input, select, textarea { font: inherit; }
 button { cursor: pointer; }
 
 .sidebar {
