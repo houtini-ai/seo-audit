@@ -379,7 +379,7 @@ function areas(d: any, ctx: SummaryCtx): string {
 }
 
 // ── Panel 2: do this first ────────────────────────────────────────────────────────────────────
-// Five lines anyone can read. The score, its size band and the kind of evidence are in Issues & fixes, one click away.
+// Five lines anyone can read. The score is in Issues & fixes, with the kind of evidence in words, one click away.
 function actions(d: any, ctx: SummaryCtx): string {
   const fc = d.findings;
   if (!fc?.top?.length) return empty(fc ? 'The latest audit found nothing to fix.' : clickCta('audit', 'No audit yet.'));
