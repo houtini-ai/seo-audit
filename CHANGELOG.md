@@ -10,6 +10,9 @@ Each release is tagged `vX.Y.Z` on the release commit (tagging lapsed between 0.
 
 ## [Unreleased]
 
+### Fixed
+- **A long report no longer stops the dashboard.** On a site with a lot of search data, "What to do next" kept every other page waiting for a minute or more. Reports now run on their own thread, and this one no longer works out the same date 150 times.
+
 ## [1.4.0] — 2026-12-23
 
 There was no 1.3.0 release: this follows 1.2.1. The largest part is **Research**, a new section of the dashboard. Paid lookups there show their price first and wait for your click.
