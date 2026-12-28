@@ -8,6 +8,7 @@
 // ways: one line in the server instructions (the only text a model sees before its first call), and
 // a block at the top of seo_audit_help, which every credentials error points to. Before this, a
 // missing or placeholder key surfaced only on stderr or as the error of whichever tool hit it first.
+import { modelInstall, modelInstalled } from './localModel.js';
 import { existsSync, readFileSync } from 'node:fs';
 import { isSet, keyDef, type KeyId } from './keys.js';
 import { placeholderReason } from './secrets.js';
@@ -89,6 +90,7 @@ export function setupStatusText(s: SetupStatus): string {
     row('Majestic', s.majestic),
     row('CrUX', s.crux),
     row('Gemini', s.gemini),
+    `- **Text reading on this computer:** ${modelInstalled() ? 'on.' : `off. Without it, score_passages, find_duplicates, draft_content and the Research reports that compare what pages say cannot run; everything else can. To add it (free, about 470 MB): \`${modelInstall()}\``}`,
     `- **Merchant Center:** ${s.gsc.ok ? `uses the same service account. The dashboard's Merchant Center page (Research, By industry) finds the first missing step and says how to fix it. It needs: "Merchant API" turned on in the Google Cloud project; ${s.gsc.clientEmail} added in Merchant Center under Settings, Access and services; and a one-time registration there` : 'off: it needs the Search Console service account first'}. Read only.`,
     `- **Data:** ${s.properties} Search Console propert${s.properties === 1 ? 'y' : 'ies'} with local data in ${s.dataDir}${s.otherDomains ? `, plus ${s.otherDomains} other domain${s.otherDomains === 1 ? '' : 's'} (crawls or backlink lookups of sites that are not your properties)` : ''}.${s.properties ? '' : ' Run refresh_property for a property list_properties shows.'}`,
     `- **Jobs:** ${s.runner === 'external' ? 'queued for a separate seo-audit-runner process (SAC_JOB_RUNNER=external)' : 'run inside this server'}.`,

@@ -5,6 +5,7 @@
 
 import { createHash } from 'node:crypto';
 import type { AuditDatabase } from '../AuditDatabase.js';
+import { ModelMissingError } from '../localModel.js';
 import { scorePassages } from '../reranker.js';
 import { ownPages, words } from './lists.js';
 
@@ -36,7 +37,7 @@ interface Page { page: string; title: string | null; passages: Passage[]; said: 
 
 /** Loads the scoring model before anything is paid for: without it, a paid answer could not be compared with the site. */
 export async function modelReady(score: Scorer): Promise<void> {
-  try { await score('is it ready', ['Yes, it is ready.']); } catch (e) { console.error('[research] scoring model:', e); throw new Error('The small model that reads your pages could not be loaded. It is downloaded once, so check the internet connection and try again. Nothing was spent.'); }
+  try { await score('is it ready', ['Yes, it is ready.']); } catch (e) { if (e instanceof ModelMissingError) throw new Error(`${e.message}. Nothing was spent.`); console.error('[research] scoring model:', e); throw new Error('The small model that reads your pages could not be loaded. It is downloaded once, so check the internet connection and try again. Nothing was spent.'); }
 }
 
 export class OwnPassages {
