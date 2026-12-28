@@ -24,6 +24,13 @@ export function issueLink(repo: string, title: string, text: string, most = 6000
   while (lines.length > 1 && url.length > most) { lines = lines.slice(0, -1); url = make(`${lines.join('\n')}\n\nThe rest of the list did not fit.`); }
   return { url, cut: true };
 }
+/** What stands behind an issue, in words. Labels: D a fact from the crawl or a stored row, N a judgement, G uses Search Console. */
+export function evidenceText(labels: string | null | undefined): string {
+  let l: string[] = []; try { l = JSON.parse(labels || '[]') as string[]; } catch { /* none noted */ }
+  if (!l.length) return '';
+  const gsc = l.includes('G');
+  return l.includes('N') ? `A judgement${gsc ? ', made from Search Console data' : ''}: check it before acting.` : `A measured fact, from ${gsc ? (l.includes('D') ? 'your crawl and Search Console' : 'Google\'s own data') : 'your crawl'}.`;
+}
 /** "3 pages", and the real number where only the first 500 are kept. */
 export function pagesText(c: { urls?: number; capped?: { found: number | null } }, num: (n: number) => string): string {
   const n = c.capped?.found ?? c.urls ?? 0;

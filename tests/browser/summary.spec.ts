@@ -17,4 +17,5 @@ test('Summary: said once, in words', async ({ page }) => {
 test('Summary: a row opens its issue', async ({ page }) => {
   await page.goto(address('/dashboard', { siteUrl })); await settled(page); await page.locator('#sumDoCard .df-row').first().click();
   await expect(page.locator('section[data-panel="issues"]')).toBeVisible(); await expect(page.locator('section[data-panel="issues"] details[open]').first()).toBeVisible();
+  await expect(page.getByText(/^A (measured fact, from|judgement)/).first()).toBeVisible(); // what the letters D, N and G used to say
 });
