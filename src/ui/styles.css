@@ -1308,3 +1308,5 @@ textarea.field-in { resize: vertical; line-height: 1.5; }
   .dashboard { padding: 14px 16px 16px; }
 }
 @media (max-width: 900px) and (min-width: 561px) { .brand { flex: 0 0 auto; margin-right: 12px; } .side-actions .sa-toggle { margin-right: 170px; } }
+/* The sort arrow stands in the margin, so a right-hand heading lines up with its figures. */
+.sortable-th.num::after, .sortable-th.n::after { margin-right: -18px; }

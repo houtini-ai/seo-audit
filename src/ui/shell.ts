@@ -8,7 +8,7 @@
 // sidebar actions start free jobs (crawl, Search Console sync, URL inspection, audit, agent
 // readiness) and show their progress. Paid DataForSEO work starts in one place only, Research, after
 // its price is shown; everything else paid runs from chat, where it is quoted first.
-import { esc } from './lib/h.js';
+import { esc, showInMenu } from './lib/h.js';
 import { domainPickerOptions, pickerHref, type DomainPickerLists } from '../core/domainPicker.js';
 import { mountPortfolio, refreshPortfolioView } from './portfolio-view.js';
 import { renderDomainOverview } from './portfolio-domain.js';
@@ -141,9 +141,10 @@ export function setupAppNav(boot: WebBoot): void {
   // Both open on the property the reader came from.
   const site = boot.siteUrl || boot.forSite;
   if (site) nav.querySelectorAll<HTMLAnchorElement>('[data-view]').forEach(a => { a.href = `/${a.dataset.view}?siteUrl=${encodeURIComponent(site)}`; });
-  const here = boot.view ? nav.querySelector(`[data-view="${boot.view}"]`) : null;
+  const here = boot.view ? nav.querySelector<HTMLElement>(`[data-view="${boot.view}"]`) : null;
   here?.classList.add('active');
   here?.setAttribute('aria-current', 'page');
+  if (here) requestAnimationFrame(() => showInMenu(here));
 }
 
 export function showSettingsView(boot: WebBoot, callServer: CallServer): void {
