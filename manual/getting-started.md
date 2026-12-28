@@ -38,7 +38,7 @@ npx downloads and runs the published build on first launch, and you pick up new 
 
 There's also a packaged Claude Desktop extension - a `.mcpb` bundle you double-click (or drag into Claude Desktop's Settings → Extensions) and it installs itself, dependencies included (Claude Desktop supplies the Node runtime). Claude Desktop then prompts you for the settings instead of you editing JSON: a file picker for the Google service-account key, an optional data directory, and then the optional keys - DataForSEO and Majestic (the Trust Flow tier for `link_intersect`) - each safe to leave blank, because a blank one simply leaves its tier switched off.
 
-The current bundle is published and in step with npm: **v1.0.0** is on the [latest release](https://github.com/houtini-ai/seo-audit/releases/latest) page. You still need the Search Console service account from step 2 below - the extension only removes the JSON-editing steps. One caveat: the bundle carries native modules (SQLite, ONNX) compiled for a single platform, and this build is for **Windows** Claude Desktop; on macOS or Linux use the npx route above, which fetches the binaries your system needs. (A listing in the Claude extension directory is still pending; the download works today regardless.)
+**The bundle is behind npm.** The newest one is **v1.1.0**, on [its release page](https://github.com/houtini-ai/seo-audit/releases/tag/v1.1.0); later releases have none, so use the npx route above for the current version. You still need the Search Console service account from step 2 below - the extension only removes the JSON-editing steps. One caveat: the bundle carries native modules (SQLite, ONNX) compiled for a single platform, and this build is for **Windows** Claude Desktop; on macOS or Linux use the npx route above, which fetches the binaries your system needs. (A listing in the Claude extension directory is still pending; the download works today regardless.)
 
 ## 0. Install Node.js (and Git, for the source route)
 
@@ -302,13 +302,13 @@ In a new chat:
 
 You should see your Search Console properties. If yours is in the list, you're connected. Then:
 
-> Refresh sc-domain:yoursite.com
+> Audit my site, yoursite.com
 
-This runs up to five things in order: syncs your Search Console history, crawls your site (politely - it respects robots.txt and never downloads image bytes) and computes the internal link graph, checks how Google has indexed your top pages, pulls your rank history only if DataForSEO is configured (a small paid call; `ranks:false` skips it), and pulls real-user Core Web Vitals from CrUX only if `CRUX_API_KEY` is set (free). The first sync pulls the last 90 days (ask for an earlier start date to go deeper) so it's the slow one; every refresh after that fetches only the new days, usually seconds. On a large site the crawl is the slow part - it runs as a background job, so you don't have to watch it. Ask *"check the crawl status"* if you're curious.
+This is one background job. It syncs your Search Console history, crawls your site (politely - it respects robots.txt and never downloads image bytes) and works out the internal link graph, checks how Google has indexed your top pages, then audits all of it and updates the dashboard. Two steps depend on your keys: ranking history needs DataForSEO (a small paid call, about $0.21, which Claude asks about first), and real-user Core Web Vitals need `CRUX_API_KEY` (free). The first sync pulls the last 90 days (ask for an earlier start date to go deeper); every one after that fetches only the new days. You don't have to watch it: ask *"check the sync status"* if you're curious.
 
-When the refresh finishes, its status reply gives you a link to the updated dashboard in your browser (*"open the dashboard"* gets it any time - see [dashboard.md](dashboard.md)). Jobs are recorded in `_jobs.db` in the data directory, so a finished job's result survives a restart; one whose server process exited part-way reads as `interrupted`. Running the server in Docker or behind the Docker MCP gateway? Read the README's [Docker section](../README.md#docker-and-the-docker-mcp-gateway) first - the gateway's default per-call containers would kill a background job.
+When it finishes, Claude has the link to your dashboard (*"open the dashboard"* gets it any time - see [dashboard.md](dashboard.md)) and the facts to write an SEO audit and a content audit from. It then asks if you'd like them as a PDF. Jobs are recorded in `_jobs.db` in the data directory, so a finished job's result survives a restart; one whose server process exited part-way reads as `interrupted`. Running the server in Docker or behind the Docker MCP gateway? Read the README's [Docker section](../README.md#docker-and-the-docker-mcp-gateway) first - the gateway's default per-call containers would kill a background job.
 
-Once it's done:
+To check the same data again without collecting it, ask:
 
 > Run an SEO audit on yoursite.com
 

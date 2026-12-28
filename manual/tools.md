@@ -124,7 +124,7 @@ Maps each top page's primary topic (from its H1, falling back to the title) to a
 ## AI-search readiness
 
 ### `score_passages`
-The flagship AI-search check. A small local relevance model (a cross-encoder reranker, ~25MB one-time download, no Python, runs on your machine) reads each ranking page's sections against its top query and scores whether any single passage densely answers it. It's a classifier, not a generator - it scores relevance and cannot hallucinate. Pages that rank on demand they never answer become `weak-passage-answer` findings in the next audit. About 0.6s per page; `limit` and `minImpressions` bound the run. Re-run after a re-crawl. It needs the [add-on that runs small text models on your computer](getting-started.md#the-text-model-add-on).
+The flagship AI-search check. A small local relevance model (a cross-encoder reranker, ~90 MB one-time download, no Python, runs on your machine) reads each ranking page's sections against its top query and scores whether any single passage densely answers it. It's a classifier, not a generator - it scores relevance and cannot hallucinate. Pages that rank on demand they never answer become `weak-passage-answer` findings in the next audit. About 0.6s per page; `limit` and `minImpressions` bound the run. Re-run after a re-crawl. It needs the [add-on that runs small text models on your computer](getting-started.md#the-text-model-add-on).
 > Score the passages on mysite.com
 
 ### `draft_content`
@@ -132,7 +132,7 @@ The follow-through. Builds a grounded writing brief for a weak page: the query g
 > Draft the missing content for /best-running-shoes
 
 ### `find_duplicates`
-Semantic near-duplicate detection, run locally. A small sentence-embedding model (all-MiniLM-L6-v2, ~25MB one-time download, no Python, no API cost) maps each indexable page's title+body to a vector, and cosine similarity flags pairs that say the same thing above a threshold (default 0.9). Catches templated/boilerplate variants and thin pages that merely reword each other. `limit` caps the pages compared (default 500, highest word-count first) and `threshold` (0.5 to 1) sets the bar. Pairs persist to `near_duplicates`; the next audit reports `near-duplicate-content` (judgement - ask for the judgement findings). Async job - poll `check_crawl_status`. The model reads ~the first 200 words, so verify a pair before consolidating. Re-run after a re-crawl. It needs the [add-on that runs small text models on your computer](getting-started.md#the-text-model-add-on).
+Semantic near-duplicate detection, run locally. A small sentence-embedding model (all-MiniLM-L6-v2, ~90 MB one-time download, no Python, no API cost) maps each indexable page's title+body to a vector, and cosine similarity flags pairs that say the same thing above a threshold (default 0.9). Catches templated/boilerplate variants and thin pages that merely reword each other. `limit` caps the pages compared (default 500, highest word-count first) and `threshold` (0.5 to 1) sets the bar. Pairs persist to `near_duplicates`; the next audit reports `near-duplicate-content` (judgement - ask for the judgement findings). Async job - poll `check_crawl_status`. The model reads ~the first 200 words, so verify a pair before consolidating. Re-run after a re-crawl. It needs the [add-on that runs small text models on your computer](getting-started.md#the-text-model-add-on).
 > Find near-duplicate pages on mysite.com
 
 ### `render_pages`
@@ -329,7 +329,7 @@ Internal - the widget fetches its own dataset through this (and pages the Issues
 The same dashboard as one self-contained HTML file, written to your reports folder. Open it in any browser, email it to a client - nothing to install at their end.
 > Export the report for mysite.com
 
-With `format: "a4"` it writes a printable report instead: the Summary (the verdict, headline numbers, clicks by month, page movers, the ten highest-priority fixes and findings by area) and this domain in its market. It covers that one domain only: no other property or watched domain is named, so it is safe to send to a client, laid out for A4. You get the HTML, and a PDF when the optional Playwright browser is installed (`npm i playwright && npx playwright install chromium`, the same one `render_pages` uses). Without it, open the HTML and use Print > Save as PDF.
+With `format: "a4"` it writes a printable report instead: the verdict and headline numbers, search performance, what to fix first, what slows the pages down, content (pages to refresh, searches worth more clicks, competing pages, subjects with no page) and this domain in its market. It covers that one domain only: no other property or watched domain is named, so it is safe to send to a client, laid out for A4. You get the HTML, and a PDF when the optional Playwright browser is installed (`npm i playwright && npx playwright install chromium`, the same one `render_pages` uses). Without it, open the HTML and use Print > Save as PDF.
 > Export an A4 report for mysite.com
 
 With `commentary` (parts, each with a heading and text) the PDF opens with a written SEO and content audit. You don't fill this in yourself: after "Audit my site", Claude writes the audit from the figures and asks if you want the PDF. It is kept with that audit, so the dashboard's own Download PDF has it too; a later audit starts without one.

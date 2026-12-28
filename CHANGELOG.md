@@ -10,6 +10,8 @@ Each release is tagged `vX.Y.Z` on the release commit (tagging lapsed between 0.
 
 ## [Unreleased]
 
+## [1.6.0] — 2026-12-28
+
 ### Click rates from your own results
 - **Clicks to gain now use your site's own click rates.** They came from a published curve that gives first place 28%. On the sites we measured, first place really gets 1% to 5%, so the old figures were several times too high. Sites with too little data keep the published curve, and say so.
 - **Google's AI answers are part of the sum.** Where Search Console reports enough of them, pages Google's AI shows often are held to a lower rate than pages it rarely shows. The quick wins table shows each search's share. A search whose results page was read here with an AI Overview on it counts as one AI shows often.

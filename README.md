@@ -47,7 +47,7 @@ you  › generate the fix for #1 ▍
 
 It's on npm, so there's nothing to clone or build. You need Node.js 22 or newer (Node 20 is end-of-life) and a Search Console property you own.
 
-**The quickest start, on Windows, is one-click.** Download `seo-audit-console.mcpb` from the [latest release](https://github.com/houtini-ai/seo-audit/releases/latest) and open it in Claude Desktop (Settings → Extensions). It installs itself, dependencies and runtime included, and asks for your Google key in a form instead of any JSON editing. The bundle carries native modules built for Windows; on macOS or Linux (or if you'd rather wire it up yourself, or you're on Claude Code) use the config routes below, which fetch the right binaries for your system. Either way you still need the Search Console service account - see [getting started](manual/getting-started.md).
+**There is a one-click install for Windows, but it is an older version (1.1.0).** For the current one, use the config routes below. For the older one, download `seo-audit-console.mcpb` from [release 1.1.0](https://github.com/houtini-ai/seo-audit/releases/tag/v1.1.0) and open it in Claude Desktop (Settings → Extensions). It installs itself, dependencies and runtime included, and asks for your Google key in a form instead of any JSON editing. The bundle carries native modules built for Windows; on macOS or Linux (or if you'd rather wire it up yourself, or you're on Claude Code) use the config routes below, which fetch the right binaries for your system. Either way you still need the Search Console service account - see [getting started](manual/getting-started.md).
 
 **Claude Desktop** - add this to `claude_desktop_config.json`, then restart Claude:
 
@@ -79,7 +79,7 @@ claude mcp add seo-audit-console --env GOOGLE_APPLICATION_CREDENTIALS=C:/path/to
 
 `GOOGLE_APPLICATION_CREDENTIALS` alone is the whole core audit. The step everyone misses: the JSON key belongs to a Google Cloud service account, and that account's email has to be **added as a user on your property** in Search Console, or the tool can't see any of your data. [Getting started](manual/getting-started.md) walks through it with screenshots, plus the one-click Claude Desktop extension and the build-from-source route.
 
-Then ask Claude: *"list properties"*, *"refresh mysite.com"*, *"run an SEO audit"*.
+Then ask Claude: *"list properties"*, *"audit my site, mysite.com"*.
 
 ## Opening the dashboard
 
@@ -198,7 +198,7 @@ After the crawl it computes a real link graph: internal PageRank with nav and fo
 
 Each of these is a real procedure I use, and each is one prompt. The expanded versions, with what happens underneath, live in the manual pages linked.
 
-1. **Your first audit.** *"Refresh sc-domain:mysite.com"*, then *"Run an SEO audit on mysite.com"*. Twenty minutes on a mid-size site, and the top five findings are usually worth more than the other eighty-five combined. Then *"generate the fix for #1"*. → [getting-started.md](manual/getting-started.md)
+1. **Your first audit.** *"Audit my site, mysite.com"*. It collects everything, checks it, and Claude writes it up. A few minutes on a small site, longer on a large one, and the top five findings are usually worth more than the other eighty-five combined. Then *"generate the fix for #1"*. → [getting-started.md](manual/getting-started.md)
 2. **Sitewide keyword optimisation.** The question isn't "what keywords should I target?" - it's "where does my copy fail to say what I already rank for?" *"Score the passages on mysite.com"* runs a small local relevance model over every ranking page; *"draft the missing content for /page"* writes the fix in your site's own voice, grounded so it invents nothing. → [tools.md](manual/tools.md#ai-search-readiness)
 3. **Cannibalisation.** *"Show me the cannibalisation findings with evidence"* - thresholds tuned so incidental long-tail overlap doesn't count, so the consolidate-or-differentiate call is made on numbers. → [checks.md](manual/checks.md#the-merged-checks-24)
 4. **The content plan.** *"Suggest new pages for mysite.com"* mines demand Google already shows you; *"what topics should mysite.com cover?"* maps the demand it doesn't. Together: a quarter's plan. → [competitive.md](manual/competitive.md)
@@ -309,7 +309,7 @@ npm install --prefix ~/.seo-audit-console/model @huggingface/transformers@4.3.1
 
 On Windows, use `"%USERPROFILE%\.seo-audit-console\model"` (Command Prompt) or `"$HOME\.seo-audit-console\model"` (PowerShell) for the folder. It stays there when the console updates.
 
-Then: *"list properties"* to check it's connected, *"refresh"*, *"run an SEO audit"*.
+Then: *"list properties"* to check it's connected, then *"audit my site, mysite.com"*.
 
 ### Upgrading to 0.16.0
 

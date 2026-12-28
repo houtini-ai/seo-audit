@@ -373,7 +373,7 @@ A technical-SEO audit that fuses **Search Console + a site crawl + DataForSEO**,
 - **data_location** — where DBs are stored (set with a path). · **normalize_url** — the join key for a URL. · **composition_cookbook** — the data-surface map and multi-source recipes. · **seo_audit_help** — this page.
 - **data_storage** — per-property disk usage + row counts; prune (vacuum / clear-crawl-history / delete-property / repair; destructive ones are the user's call: ask first, then \`confirm\`, and the server asks the user directly too); \`check:true\` runs an integrity check. _"How much disk is my audit data using?"_
 
-_Tip: first time on a property → \`refresh_property\` then \`run_audit\`._
+_Tip: first time on a property → \`refresh_property\`: it collects, audits and updates the dashboard._
 _Composing your own analysis? Call \`composition_cookbook\` first — the data-surface map (grain + join keys per source) and worked multi-source recipes._`;
 
 export function createServer(): { server: McpServer; run: () => Promise<void> } {
@@ -839,7 +839,7 @@ Ask the user in chat whether to ${action} ${prune.siteUrl}, and only if they say
     'score_passages',
     {
       title: 'Score passage relevance (AI-search readiness)',
-      description: 'Run a local cross-encoder reranker (ms-marco-MiniLM-L-6-v2, downloaded once to a cache, no Python) over each ranking page\'s heading chunks against its top Search Console query, and persist the single best-passage relevance score. It SCORES relevance (a classifier — it cannot hallucinate). Powers the `weak-passage-answer` check: does any one passage clearly answer the query? Returns the score for EVERY page it scored (not just the failures) with the flag threshold, the band convention and the run\'s own distribution, so a passing page\'s score is readable without a second query_data hop. On-demand + ML-heavy (~0.6s/page), bounded to pages that already rank. `limit` caps pages (highest-impression first); `minImpressions` sets the floor (default 50). First run downloads ~25MB. Re-run after a re-crawl.',
+      description: 'Run a local cross-encoder reranker (ms-marco-MiniLM-L-6-v2, downloaded once to a cache, no Python) over each ranking page\'s heading chunks against its top Search Console query, and persist the single best-passage relevance score. It SCORES relevance (a classifier — it cannot hallucinate). Powers the `weak-passage-answer` check: does any one passage clearly answer the query? Returns the score for EVERY page it scored (not just the failures) with the flag threshold, the band convention and the run\'s own distribution, so a passing page\'s score is readable without a second query_data hop. On-demand + ML-heavy (~0.6s/page), bounded to pages that already rank. `limit` caps pages (highest-impression first); `minImpressions` sets the floor (default 50). First run downloads ~90 MB. Re-run after a re-crawl.',
       inputSchema: { siteUrl: z.string(), limit: z.number().int().min(1).max(2000).optional(), minImpressions: z.number().int().min(0).optional(), urls: z.array(z.string()).optional().describe('Only report these pages (they are still scored site-wide; this filters the returned list)') },
     },
     async ({ siteUrl, limit, minImpressions, urls }) => {
@@ -1000,7 +1000,7 @@ Ask the user in chat whether to ${action} ${prune.siteUrl}, and only if they say
     'find_duplicates',
     {
       title: 'Find near-duplicate content (semantic embeddings)',
-      description: 'Embed each indexable HTML page\'s title+body with a local sentence model (all-MiniLM-L6-v2, downloaded once to a cache, no Python, no API cost) and flag pairs whose cosine similarity clears a threshold — the semantic near-duplicate / cannibalisation signal. Persists pairs to near_duplicates; run_audit then reports them as `near-duplicate-content` (judgement — needs includeJudgement:true). On-demand + ML-ish; `limit` caps pages compared (default 500, highest word-count first), `threshold` the cosine bar (default 0.9). The model reads ~the first 200 words, so it catches templated/boilerplate duplicates and thin variants — verify a pair before consolidating. First run downloads ~25MB. Re-run after a re-crawl.',
+      description: 'Embed each indexable HTML page\'s title+body with a local sentence model (all-MiniLM-L6-v2, downloaded once to a cache, no Python, no API cost) and flag pairs whose cosine similarity clears a threshold — the semantic near-duplicate / cannibalisation signal. Persists pairs to near_duplicates; run_audit then reports them as `near-duplicate-content` (judgement — needs includeJudgement:true). On-demand + ML-ish; `limit` caps pages compared (default 500, highest word-count first), `threshold` the cosine bar (default 0.9). The model reads ~the first 200 words, so it catches templated/boilerplate duplicates and thin variants — verify a pair before consolidating. First run downloads ~90 MB. Re-run after a re-crawl.',
       inputSchema: { siteUrl: z.string(), threshold: z.number().min(0.5).max(1).optional(), limit: z.number().int().min(2).max(2000).optional() },
     },
     async ({ siteUrl, threshold, limit }) => {
@@ -1008,7 +1008,7 @@ Ask the user in chat whether to ${action} ${prune.siteUrl}, and only if they say
       // Async job: the first run downloads the model and embedding up to `limit` pages (CPU, cold
       // cache, large sites) can exceed the ~60s tool ceiling — return a jobId and poll.
       const jobId = startFor(siteUrl, 'duplicates', { siteUrl, threshold, limit });
-      return jobStarted({ jobId, status: 'running', siteUrl }, `Near-duplicate scan started for ${siteUrl} (job ${jobId}). Embedding runs locally (first run downloads ~25MB); poll check_crawl_status with jobId "${jobId}". The finished job lists the near-duplicate pairs; run_audit includeJudgement:true then surfaces them as near-duplicate-content.`);
+      return jobStarted({ jobId, status: 'running', siteUrl }, `Near-duplicate scan started for ${siteUrl} (job ${jobId}). Embedding runs locally (first run downloads ~90 MB); poll check_crawl_status with jobId "${jobId}". The finished job lists the near-duplicate pairs; run_audit includeJudgement:true then surfaces them as near-duplicate-content.`);
     },
   );
 
