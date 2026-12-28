@@ -61,3 +61,12 @@ export const fmtAxis = (n: number): string => {
 /** Null-vs-zero discipline (brief pattern #2): 0 renders as 0; missing as a dash. */
 export const fmtCell = (v: number | null | undefined, fmt: (n: number) => string = fmtNum): string =>
   v == null || Number.isNaN(v) ? '<span class="cell-null">–</span>' : fmt(v);
+
+/** On a phone the whole menu is one sideways strip: bring this item into it, without moving the page. */
+export function showInMenu(item: HTMLElement): void {
+  const strip = document.getElementById('navWrap');
+  const show = (): void => { if (strip && strip.scrollWidth > strip.clientWidth) strip.scrollLeft += item.getBoundingClientRect().left - strip.getBoundingClientRect().left - 16; };
+  show();
+  // The font arrives later and widens the menu. A newer choice wins.
+  void document.fonts.ready.then(() => { if (item.classList.contains('active')) show(); });
+}

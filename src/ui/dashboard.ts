@@ -3,6 +3,7 @@
  *  SPDX-License-Identifier: LicenseRef-Houtini-SUL-1.0
  */
 
+import { showInMenu } from './lib/h.js';
 import { App, applyDocumentTheme, applyHostStyleVariables, type McpUiStyles } from '@modelcontextprotocol/ext-apps';
 import {
   esc, fmtNum, fmtCompact, fmtDate, fmtMonth, fmtWeek, icons, sevBadge, statusBadge, badge, kpiGrid, filterGroup,
@@ -1604,8 +1605,7 @@ function setupTabs(): void {
       const panel = btn.dataset.panel;
       document.querySelectorAll('.tab-btn').forEach(b => { b.classList.toggle('active', b === btn); if (b === btn) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
       // On a phone the tabs are one sideways strip: bring the open one into it (without moving the page).
-      const strip = btn.parentElement;
-      if (strip && strip.scrollWidth > strip.clientWidth) strip.scrollLeft = btn.offsetLeft - strip.offsetLeft - 16;
+      showInMenu(btn);
       document.querySelectorAll<HTMLElement>('.tab-panel').forEach(p => p.classList.toggle('active', p.dataset.panel === panel));
       const title = document.getElementById('pageTitle');
       // The label span only: the button also holds the menu count badge.
