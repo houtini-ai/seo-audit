@@ -3,6 +3,7 @@
  *  SPDX-License-Identifier: LicenseRef-Houtini-SUL-1.0
  */
 
+import { gzipSync, gunzipSync } from 'node:zlib';
 import Database from 'better-sqlite3';
 import { createHash } from 'node:crypto';
 import { mkdirSync } from 'node:fs';
@@ -62,9 +63,14 @@ export function historicalDateFrom(months: number, now: Date = new Date()): stri
 /** Per-call options. `maxAgeDays` narrows the cache age for one call (the portfolio's weekly tier
  * wants last week's numbers, not the 20-day shared default). It may be longer or shorter than the
  * client TTL: it only decides whether THIS call reuses a cached response. */
-/** Cache rows older than this (and than the client TTL) are deleted when the client opens. Keep it
+/** Cache rows older than this (and than the client TTL) are archived when the client opens. Keep it
  * above every per-call maxAgeDays. */
 const CACHE_PRUNE_MIN_DAYS = 30;
+
+const ARCHIVE_PER_OPEN = 40;
+const ARCHIVE_TABLE = `CREATE TABLE IF NOT EXISTS dataforseo_archive (
+  cache_key TEXT NOT NULL, fetched_at TEXT NOT NULL, endpoint TEXT NOT NULL, request_json TEXT,
+  response_gz BLOB NOT NULL, cost REAL DEFAULT 0, PRIMARY KEY (cache_key, fetched_at))`;
 
 export interface DfsCallOptions { timeoutMs?: number; maxAgeDays?: number }
 
@@ -103,12 +109,28 @@ export class DataForSeoClient {
       );
       CREATE INDEX IF NOT EXISTS idx_dfs_endpoint ON dataforseo_cache(endpoint);
     `);
-    // Nothing else ever deletes from this table, so drop entries no call can reuse: older than the
-    // client TTL and than the longest per-call maxAgeDays (the portfolio's 25-day monthly tier).
+    this.cache.exec(ARCHIVE_TABLE);
+    // Entries no call can reuse (older than the client TTL and than the longest per-call maxAgeDays, the
+    // portfolio's 25-day monthly tier) move to the archive, compressed: they were paid for, so they are
+    // never thrown away. A few at a time, so opening stays quick.
     try {
-      this.cache.prepare(`DELETE FROM dataforseo_cache WHERE fetched_at < datetime('now', ?)`)
-        .run(`-${Math.ceil(Math.max(ttlDays, CACHE_PRUNE_MIN_DAYS))} days`);
+      const old = this.cache.prepare(`SELECT cache_key FROM dataforseo_cache WHERE fetched_at < datetime('now', ?) ORDER BY fetched_at LIMIT ${ARCHIVE_PER_OPEN}`)
+        .pluck().all(`-${Math.ceil(Math.max(ttlDays, CACHE_PRUNE_MIN_DAYS))} days`) as string[];
+      const drop = this.cache.prepare('DELETE FROM dataforseo_cache WHERE cache_key = ?');
+      for (const key of old) this.cache.transaction(() => { this.archive(key); drop.run(key); })();
     } catch { /* a locked or read-only cache must not stop the client starting */ }
+  }
+
+  /** Keep the answer now held for this request before something newer replaces it. */
+  private archive(key: string): void {
+    const r = this.cache.prepare('SELECT endpoint, request_json, response_json, cost, fetched_at FROM dataforseo_cache WHERE cache_key = ?').get(key) as { endpoint: string; request_json: string | null; response_json: string; cost: number; fetched_at: string } | undefined;
+    if (r) this.cache.prepare('INSERT OR IGNORE INTO dataforseo_archive (cache_key, fetched_at, endpoint, request_json, response_gz, cost) VALUES (?, ?, ?, ?, ?, ?)').run(key, r.fetched_at, r.endpoint, r.request_json, gzipSync(r.response_json), r.cost);
+  }
+
+  /** Every earlier answer to one request, newest first. Free: nothing is asked again. */
+  earlier(endpoint: string, body: unknown[]): { tasks: any[]; fetchedAt: string }[] {
+    return (this.cache.prepare('SELECT response_gz, fetched_at FROM dataforseo_archive WHERE cache_key = ? ORDER BY fetched_at DESC').all(this.keyFor(endpoint, body)) as { response_gz: Buffer; fetched_at: string }[])
+      .map(r => ({ tasks: JSON.parse(gunzipSync(r.response_gz).toString('utf8')), fetchedAt: r.fetched_at }));
   }
 
   /** Serialise live work — only one request in flight at any time (singular worker). */
@@ -179,6 +201,8 @@ export class DataForSeoClient {
         // The answer is already paid for: a cache that can't be written (locked by another process, a
         // full disk) must not lose it, or the retry pays a second time.
         try {
+          this.cache.transaction(() => {
+          this.archive(key);
           this.cache
             .prepare(
               `INSERT INTO dataforseo_cache (cache_key, endpoint, request_json, response_json, cost, fetched_at)
@@ -187,6 +211,7 @@ export class DataForSeoClient {
                  cost=excluded.cost, fetched_at=datetime('now')`,
             )
             .run(key, endpoint, JSON.stringify(body), JSON.stringify(tasks), cost);
+          })();
         } catch (e) {
           console.error(`[dataforseo] ${endpoint}: paid response returned but not cached: ${e instanceof Error ? e.message : String(e)}`);
         }

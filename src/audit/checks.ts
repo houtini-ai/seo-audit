@@ -14,6 +14,7 @@ import { validateJsonLdColumn, type SchemaIssueKind } from './schema-validate.js
 import { parseJsonLdNodes, nodeType } from './templates.js';
 import { collectTypedNodes, typesOf, hasSchemaType, orgOrWebSitePresence, ownOrganizationNodes, BREADCRUMB_TYPES } from './schemaTypes.js';
 import { expectedCtr } from '../core/ctrModel.js';
+import { PUBLISHED, type ClickRates } from '../core/clickRates.js';
 import { latestTwoCrawls } from './drift.js';
 import { HTML_CT } from '../core/sql.js';
 import { loadBrandQueries, brandPredicate } from '../core/brand.js';
@@ -46,6 +47,7 @@ export interface CheckContext {
   db: Database.Database;
   gscMaxDate: string | null; // null = no GSC data; G-checks skip
   brand?: string | null;     // registrable brand label (alnum), for excluding branded queries; null = unknown
+  rates?: ClickRates;        // this site's own click rates by place; absent = the published curve
   siteUrl?: string;          // the property: branded queries are detected from its domain stem (core/brand.ts)
 }
 export interface RawFinding {
@@ -231,6 +233,8 @@ const NEEDS_BACKLINKS = needsRows('page_backlinks', 'no backlink data. Run pull_
 // Position→expected-CTR curve lives in core/ctrModel (shared with the dashboard). Re-export it so
 // existing `import { expectedCtr } from './checks.js'` call sites keep working.
 export { expectedCtr };
+/** A page or search that should have had fewer clicks than this can't be judged on its click rate. */
+const MIN_EXPECTED_CLICKS = 5;
 
 // ── Fix generators (fixes.ts) for the checks below ──────────────────────────
 /**
@@ -768,11 +772,12 @@ export const CHECKS: CheckDef[] = [
     // worth flagging where the snippet earns enough visibility for a CTR lift to pay back — a
     // 100-impression page at 1% vs 3% expected is a 2-clicks gap, not a HIGH issue.
     run: (c) => { let ai: ReturnType<typeof aiByPage> | undefined; return c.gscMaxDate ? rows(c, `SELECT page_key urlKey, SUM(position*impressions)*1.0/NULLIF(SUM(impressions),0) position, SUM(clicks) clicks, SUM(impressions) impressions FROM ${PT(c, 28)} WHERE page_key IS NOT NULL AND ${win(c.gscMaxDate)} GROUP BY page_key HAVING SUM(position*impressions)*1.0/NULLIF(SUM(impressions),0) <= 10 AND SUM(impressions) >= 500`)
-      .map(r => { const ctr = r.clicks / r.impressions; const exp = expectedCtr(r.position); return { urlKey: r.urlKey, ctr, exp, position: r.position, impressions: r.impressions, clicks: r.clicks }; })
-      .filter(x => x.ctr < x.exp * 0.5)
+      .map(r => { const ctr = r.clicks / r.impressions; const rates = c.rates ?? PUBLISHED, exp = rates.at(r.position, rates.groupOf(r.urlKey)); return { urlKey: r.urlKey, ctr, exp, position: r.position, impressions: r.impressions, clicks: r.clicks }; })
+      // Fewer than five clicks expected: a shortfall there is chance.
+      .filter(x => x.ctr < x.exp * 0.5 && x.impressions * x.exp >= MIN_EXPECTED_CLICKS)
       .map((x, _i, all) => {
         if (ai === undefined) ai = all.length ? aiByPage(c.db, c.gscMaxDate!, 28) : null;
-        const ev: Record<string, unknown> = { position: Math.round(x.position * 10) / 10, ctr: Math.round(x.ctr * 1000) / 10 + '%', expectedCtr: Math.round(x.exp * 1000) / 10 + '%', impressions: x.impressions };
+        const ev: Record<string, unknown> = { position: Math.round(x.position * 10) / 10, ctr: Math.round(x.ctr * 1000) / 10 + '%', expectedCtr: Math.round(x.exp * 1000) / 10 + '%', impressions: x.impressions, ...(c.rates?.source === 'own' ? { usualFrom: `your own results in this place, last 90 days${c.rates.groupOf(x.urlKey) == null ? '' : ", on pages Google's AI shows about as often"}` } : {}) };
         // Google's AI features show a page without sending many clicks. Say how much of this gap they are,
         // so a page that loses its clicks there isn't handed a title rewrite as the whole answer.
         const g = ai?.get(x.urlKey);

@@ -219,8 +219,13 @@
       <section class="tab-panel" data-panel="opportunities">
         <div class="chart-card" id="quickWinsTableCard">
           <h2>Biggest quick wins - ranked by clicks to gain</h2>
-          <div class="hint">The highest-opportunity queries, by the clicks to gain if the page did as well as is usual for its place, or reached page one. From your own Search Console.</div>
+          <div class="hint">The highest-opportunity queries, by the clicks to gain if the page did as well as is usual for its place, or reached page one. From your own Search Console, with the effect of Google's AI answers allowed for. Arrows show the move since the period before.</div>
           <div id="quickWinsTable" class="findings-table"></div>
+        </div>
+        <div class="chart-card" id="wikiCard" hidden>
+          <h2>Wikipedia clicks - who else is reading about your subjects</h2>
+          <div class="hint">How many people reach each subject's Wikipedia article from a search engine, and which link they click next. A next click you have no page for is an idea worth checking.</div>
+          <div id="wikiTable" class="findings-table"></div>
         </div>
         <div class="chart-card">
           <h2>Content decay - pages to refresh</h2>
@@ -243,7 +248,7 @@
         </div>
         <div class="chart-card">
           <h2>Quick-wins matrix - clicks vs potential</h2>
-          <div class="hint">Every query plotted by average position (across) and click rate (CTR, up), against the usual click rate for that position (dashed). <span style="color:var(--intent-warning)">Amber</span> = striking distance (page 2, push to page 1); <span style="color:var(--intent-info)">blue</span> = ranks page 1 but under-clicked (rewrite the snippet). Bubble size = impressions.</div>
+          <div class="hint">Every query plotted by average position (across) and click rate (CTR, up), against the usual click rate for that position (dashed), worked out from your own results where there are enough. Dotted lines, where shown, are pages Google's AI rarely shows and pages it shows most. <span style="color:var(--intent-warning)">Amber</span> = striking distance (page 2, push to page 1); <span style="color:var(--intent-info)">blue</span> = ranks page 1 but under-clicked (rewrite the snippet). Bubble size = impressions.</div>
           <div class="chart" id="quickWinsChart" role="img" aria-label="Quick-wins matrix: click rate against position"></div>
         </div>
         <div class="chart-card">

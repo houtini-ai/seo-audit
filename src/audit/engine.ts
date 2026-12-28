@@ -11,8 +11,9 @@ import { finalizeLinkGraph } from '../core/linkGraph.js';
 import { gscFreshness } from '../core/gscFreshness.js';
 import { brandToken } from '../core/url-key.js';
 import { snapshotCrawl } from './drift.js';
+import { clickRates } from '../core/clickRates.js';
 import { checkIdsWithGrain, computeHealth, runScope, serverVersion } from './history.js';
-import { CHECKS, expectedCtr, type CheckContext, type CheckDef, type RawFinding } from './checks.js';
+import { CHECKS, type CheckContext, type CheckDef, type RawFinding } from './checks.js';
 import { PAGE_EXPERIENCE_STAKE_SHARE } from './stakes.js';
 import { chosenSiteType } from '../core/siteProfileStore.js';
 import { replyFor, guidanceReply, type FixData, type FixFinding, type FixOptions, type FixReply } from './fixes.js';
@@ -188,7 +189,8 @@ export function runAudit(dataDir: string, siteUrl: string, opts: AuditOptions = 
         if (cm?.status === 'completed') snapshotCrawl(db.db, cr.crawl_id, cm.at ?? new Date().toISOString());
       }
     }
-    const ctx: CheckContext = { db: db.db, gscMaxDate: maxDate, brand: brandToken(siteUrl), siteUrl };
+    const rates = clickRates(db.db, siteUrl);
+    const ctx: CheckContext = { db: db.db, gscMaxDate: maxDate, brand: brandToken(siteUrl), siteUrl, rates };
     const runId = randomUUID().slice(0, 8);
     // A categories list naming every category is the full audit, not a drill-down.
     const coversEveryCategory = (cats: string[] | undefined): boolean => !!cats?.length && [...new Set(CHECKS.map(c => c.category))].every(c => cats.includes(c));
@@ -311,7 +313,7 @@ export function runAudit(dataDir: string, siteUrl: string, opts: AuditOptions = 
           } else if (traf.impressions > 0 || traf.clicks > 0) {
             if (chk.stakeModel === 'ctr-gap' || chk.stakeModel === 'rank-gap') {
               const target = chk.stakeModel === 'rank-gap' ? STRIKING_TARGET_POSITION : (traf.position || 10);
-              const potential = traf.impressions > 0 ? traf.impressions * expectedCtr(target) : 0;
+              const potential = traf.impressions > 0 ? traf.impressions * rates.at(target, rates.groupOf(f.urlKey)) : 0;
               T = Math.max(0, potential - traf.clicks); // recoverable clicks, not the page's whole traffic
             } else {
               T = traf.clicks; // the page/query's real clicks are what the fix puts at stake
@@ -413,7 +415,7 @@ export function runSingleCheck(dataDir: string, siteUrl: string, checkId: string
   const db = new AuditDatabase(requireStoredProperty(dataDir, siteUrl));
   try {
     const maxDate = gscFreshness(db.db).effectiveMax;
-    const ctx = { db: db.db, gscMaxDate: maxDate, brand: brandToken(siteUrl), siteUrl };
+    const ctx = { db: db.db, gscMaxDate: maxDate, brand: brandToken(siteUrl), siteUrl, rates: clickRates(db.db, siteUrl) };
     const notCollected = chk.collected?.(ctx) ?? null;
     const all = chk.run(ctx);
     return { check: checkId, findings: all.slice(offset, offset + limit), total: all.length, ...(notCollected ? { notCollected } : {}) };

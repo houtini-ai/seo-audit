@@ -71,22 +71,27 @@ export const latestTwoCrawls = (db: Database.Database): { crawl_id: string; at: 
 export function snapshotCrawl(db: Database.Database, crawlId: string, capturedAt: string): void {
   capturedAt = normaliseAt(capturedAt);
   const already = db.prepare('SELECT 1 FROM page_snapshots WHERE crawl_id=? LIMIT 1').get(crawlId);
-  if (already) return;
+  if (already) {
+    // Taken before the link columns existed: this crawl's pages are still held, so fill them in.
+    db.prepare(`UPDATE page_snapshots SET (ipr, click_depth, inlink_count) = (SELECT p.ipr, p.click_depth, p.inlink_count FROM pages p WHERE p.url_key = page_snapshots.url_key AND p.crawl_id = page_snapshots.crawl_id)
+      WHERE crawl_id = ? AND inlink_count IS NULL AND EXISTS (SELECT 1 FROM pages p WHERE p.crawl_id = page_snapshots.crawl_id)`).run(crawlId);
+    return;
+  }
   const pages = db.prepare(
-    `SELECT url_key, status_code, indexable, indexable_reason, title, meta_description, h1, canonical_key, robots, x_robots_tag, word_count, json_ld
+    `SELECT url_key, status_code, indexable, indexable_reason, title, meta_description, h1, canonical_key, robots, x_robots_tag, word_count, json_ld, ipr, click_depth, inlink_count
      FROM pages WHERE crawl_id=?`,
   ).all(crawlId) as any[];
   if (!pages.length) return;
   const ins = db.prepare(
-    `INSERT OR IGNORE INTO page_snapshots (crawl_id,url_key,captured_at,status_code,indexable,indexable_reason,title,meta_description,h1,canonical_key,robots,x_robots_tag,word_count,schema_types)
-     VALUES (@crawl_id,@url_key,@captured_at,@status_code,@indexable,@indexable_reason,@title,@meta_description,@h1,@canonical_key,@robots,@x_robots_tag,@word_count,@schema_types)`,
+    `INSERT OR IGNORE INTO page_snapshots (crawl_id,url_key,captured_at,status_code,indexable,indexable_reason,title,meta_description,h1,canonical_key,robots,x_robots_tag,word_count,schema_types,ipr,click_depth,inlink_count)
+     VALUES (@crawl_id,@url_key,@captured_at,@status_code,@indexable,@indexable_reason,@title,@meta_description,@h1,@canonical_key,@robots,@x_robots_tag,@word_count,@schema_types,@ipr,@click_depth,@inlink_count)`,
   );
   db.transaction(() => {
     for (const p of pages) ins.run({
       crawl_id: crawlId, captured_at: capturedAt, url_key: p.url_key, status_code: p.status_code,
       indexable: p.indexable, indexable_reason: p.indexable_reason, title: p.title, meta_description: p.meta_description,
       h1: p.h1, canonical_key: p.canonical_key, robots: p.robots, x_robots_tag: p.x_robots_tag,
-      word_count: p.word_count, schema_types: schemaTypes(p.json_ld),
+      word_count: p.word_count, schema_types: schemaTypes(p.json_ld), ipr: p.ipr, click_depth: p.click_depth, inlink_count: p.inlink_count,
     });
   })();
 }

@@ -3,6 +3,7 @@
  *  SPDX-License-Identifier: LicenseRef-Houtini-SUL-1.0
  */
 
+import { clickRates } from './core/clickRates.js';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import { registerAppTool, registerAppResource, RESOURCE_MIME_TYPE } from '@modelcontextprotocol/ext-apps/server';
@@ -1704,14 +1705,15 @@ Ask the user in chat whether to ${action} ${prune.siteUrl}, and only if they say
       const db = new AuditDatabase(requireStoredProperty(dataDir(), siteUrl));
       try {
         const key = urlKey(rawUrl, { hostForm: hostFormForProperty(siteUrl) ?? 'asis' });
-        const page = db.db.prepare(`SELECT query, organic_rank, aio_cites_us, gsc_position, gsc_impressions, verdict FROM recon_page WHERE url_key=?`).get(key) as
-          { query: string; organic_rank: number | null; aio_cites_us: number | null; gsc_position: number; gsc_impressions: number; verdict: string } | undefined;
+        const page = db.db.prepare(`SELECT query, organic_rank, aio_present, aio_cites_us, gsc_position, gsc_impressions, verdict FROM recon_page WHERE url_key=?`).get(key) as
+          { query: string; organic_rank: number | null; aio_present: number | null; aio_cites_us: number | null; gsc_position: number; gsc_impressions: number; verdict: string } | undefined;
         // aio_cites_us is NULL when the AI Overview never resolved — keep that as unknown rather
         // than coercing it to false, or the outcome diff reads "no → yes" off a missing fetch.
         const baseline = page ? { organicRank: page.organic_rank, aioCitesUs: page.aio_cites_us == null ? null : !!page.aio_cites_us, gscPosition: page.gsc_position, at: new Date().toISOString().slice(0, 10) } : {};
         // Default priority to the PAGE's opportunity so research to-dos sort on the same scale as
         // the deterministic ones (a default of 0 buried every judgement finding at the bottom).
-        const basis = page ? opportunityBasis(page.gsc_impressions ?? 0, page.organic_rank, page.gsc_position ?? 20, page.verdict) : null;
+        const rates = clickRates(db.db, siteUrl);
+        const basis = page ? opportunityBasis(page.gsc_impressions ?? 0, page.organic_rank, page.gsc_position ?? 20, page.verdict, rates, rates.groupOf(key, page.aio_present == null ? null : !!page.aio_present)) : null;
         const fallbackPriority = basis ? Math.max(1, Math.round(basis.opportunityClicks * basis.verdictFactor)) : 0;
         const drafts = todos.map(t => ({ action: t.action, type: t.type ?? 'content-gap', rationale: t.rationale ?? '', evidence: t.evidence ?? {}, priority: t.priority ?? fallbackPriority }));
         const n = insertTodos(db.db, key, page?.query ?? '', drafts, baseline, 'research');

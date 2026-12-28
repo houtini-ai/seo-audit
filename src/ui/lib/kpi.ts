@@ -63,6 +63,21 @@ export function rankDelta(current: number, prior: number | null, opts: { short?:
   return `<span class="chg ${r.better ? 'up' : 'down'}" title="${title}">${r.better ? icons.triangleUp : icons.triangleDown} ${r.positions.toFixed(1)}${unit}</span>`;
 }
 
+/** A position with how far it moved beside it: green up, red down. Nothing is added when there is no earlier figure or it held still. */
+export function placeMoved(current: number, prior: number | null | undefined): string {
+  const now = Number(current).toFixed(1);
+  if (prior == null) return now;
+  const r = rankChange(current, prior);
+  return r.flat || r.positions < RANK_STEADY ? now : `${now} ${rankDelta(current, prior, { short: true })}`;
+}
+/** A count or a rate with its change beside it, when the change is big enough to call. */
+export function countMoved(current: number, prior: number | null | undefined, unit = 'click'): string {
+  const now = fmtNum(current);
+  if (prior == null) return now;
+  const c = countChange(current, prior);
+  return c.mode === 'pct' ? (isSmallPct(c.value) ? now : `${now} ${countDelta(current, prior, unit)}`) : c.diff ? `${now} ${countDelta(current, prior, unit)}` : now;
+}
+
 /** Signed delta with triangle glyph; colour reflects better/worse, not up/down. A change the Summary calls flat is grey here too. */
 export function delta(change: number, lowerIsBetter = false): string {
   if (!change) return `<span class="chg flat">flat</span>`;

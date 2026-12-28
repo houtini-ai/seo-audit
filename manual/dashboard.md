@@ -213,6 +213,7 @@ In the browser dashboard only, under **Research** in the menu. It works for any 
 | Site plan | How should my pages be organised, and which should stay? | Your crawl and Search Console: your pages in sections, now and as proposed, each marked keep, improve, merge, split or decide, with new pages marked create. Free |
 | Links to add | Which of my pages should link to each other, and in which sentence? | Your crawl, free |
 | Topic coverage | What is there to say about a subject, and what have I left out? | Wikidata, Wikipedia headings and your pages. Search volumes are paid and optional |
+| Wikipedia clicks | How many people read about my subjects on Wikipedia, and what do they click next? | Wikipedia's own published reader clicks, one month at a time, and your Search Console. Free. The first run downloads up to 450 MB. |
 | Seasons | When does interest in my subjects rise each year? | Five years of Wikipedia article views, free |
 | Lost pages | Which old pages of mine had value and now fail? | Internet Archive, Search Console and stored backlinks, then your site is asked for each. Free |
 | Filter pages | Which filters of my shop deserve a page of their own? | Product markup, category links, Search Console, and paid search volumes if ticked |

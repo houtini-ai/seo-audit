@@ -10,6 +10,21 @@ Each release is tagged `vX.Y.Z` on the release commit (tagging lapsed between 0.
 
 ## [Unreleased]
 
+### Click rates from your own results
+- **Clicks to gain now use your site's own click rates.** They came from a published curve that gives first place 28%. On the sites we measured, first place really gets 1% to 5%, so the old figures were several times too high. Sites with too little data keep the published curve, and say so.
+- **Google's AI answers are part of the sum.** Where Search Console reports enough of them, pages Google's AI shows often are held to a lower rate than pages it rarely shows. The quick wins table shows each search's share. A search whose results page was read here with an AI Overview on it counts as one AI shows often.
+- The same rates now price the audit's order of work, What to do next and the content to-dos. A search or page that should have had fewer than five clicks is no longer called under-clicked. The first audit after updating leaves this check out of the opened and resolved counts.
+- **An "i" beside an estimate says how it was worked out**, with your own figures.
+
+### Added
+- **Wikipedia clicks**, a free report in Research: how many people reach the articles on your subjects from a search engine, what they click next, and what you are shown for. The last results are on Opportunities.
+- **Arrows beside positions.** Green for up, red for down, in quick wins, pages, queries, devices and content decay. Small moves get none.
+
+### Nothing you measured is thrown away
+- **Every reading is kept** for AI readiness, speed tests, links to a page, link prospects, similar pages, pages after scripts run and content studied. Each kept only the newest before. News lookups and live address checks are saved too. All are in the Excel download, under Earlier results.
+- **Each crawl keeps how well every page was linked**, in Page history.
+- **Paid DataForSEO answers are archived, compressed.** They were deleted after 30 days.
+
 ## [1.5.0] — 2026-12-28
 
 A new look, a much smaller install, and one thing to do if you use the text models.

@@ -24,6 +24,7 @@ import { refreshAgentFixes } from './agentFixes.js';
 import { ensureRobotsTxtSchema } from './robotsStore.js';
 import Database from 'better-sqlite3';
 import { mkdirSync } from 'node:fs';
+import { ensureResultHistory } from './resultHistory.js';
 import { dirname } from 'node:path';
 
 export type FindingLabel = 'D' | 'N' | 'L' | 'G' | 'S';
@@ -722,6 +723,7 @@ export class AuditDatabase {
     // two row shapes is counted once (#61). Recomputes the per-day choice only when the data moved.
     ensureGscRows(this.db);
     ensureSurfaceSchema(this.db); // Google's AI features, Lens / image and Discover, by date and page
+    ensureResultHistory(this.db); // every reading of the results whose own table holds only the newest
     ensurePageTotalsSchema(this.db); // date × page totals: every page/site total reads these (#118)
     ensureCruxSchema(this.db);      // CrUX field data (#55): crux_metrics / crux_fractions / crux_targets
     ensureRobotsTxtSchema(this.db); // robots.txt bytes per origin, written by the crawl (#55)
@@ -845,6 +847,10 @@ export class AuditDatabase {
     ensure('page_backlinks', 'majestic_at', 'majestic_at TEXT');
     // property-level backlink profile summary (from DataForSEO backlinks/summary)
     ensure('property_meta', 'total_backlinks', 'total_backlinks INTEGER');
+    // How well each page was linked, as each crawl found it (NULL = crawled before 1.6.0).
+    ensure('page_snapshots', 'ipr', 'ipr REAL');
+    ensure('page_snapshots', 'click_depth', 'click_depth INTEGER');
+    ensure('page_snapshots', 'inlink_count', 'inlink_count INTEGER');
     ensure('property_meta', 'referring_domains', 'referring_domains INTEGER');
     ensure('property_meta', 'backlinks_spam_score', 'backlinks_spam_score REAL');
     ensure('property_meta', 'backlinks_fetched_at', 'backlinks_fetched_at TEXT');
