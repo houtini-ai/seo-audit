@@ -95,7 +95,7 @@ check('a path merely containing "npx" does not warn', npxInContainerWarning('/sr
     check('a missing key file reads as off, with the path', /does not exist/.test(setupStatus(dataDir, { GOOGLE_APPLICATION_CREDENTIALS: '/nope/sa.json' }).gsc.detail), '');
   } catch (e) {
     fail++; console.log(`FAIL  context session threw :: ${e?.stack ?? e}`);
-  } finally { rmSync(dataDir, { recursive: true, force: true }); }
+  } finally { rmSync(dataDir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }); }
 }
 
 console.log(`\n${pass} passed, ${fail} failed`);
