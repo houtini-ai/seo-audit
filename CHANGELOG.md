@@ -10,6 +10,8 @@ Each release is tagged `vX.Y.Z` on the release commit (tagging lapsed between 0.
 
 ## [Unreleased]
 
+## [1.6.2] — 2026-12-28
+
 - **The whole manual is revised:** checked against the code page by page, in plainer words, with new pictures. The README is half its old length.
 - **The one-click install for Windows is current again**, attached to the release.
 - **Several Claude sessions can start at once on a new computer.** Two of them opening a new database at the same moment could stop one with "database is locked".

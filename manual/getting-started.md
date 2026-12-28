@@ -30,7 +30,7 @@ Steps 3a and 3b use **npx**, a tool that comes with Node.js. It downloads the co
 
 The bundle is one file that holds the console and everything it needs. It's for Windows only, because parts of it are built for one system. Do [step 2](#2-connect-google-search-console) first, so that you have your Google key file ready.
 
-1. Open the [v1.6.1 release page](https://github.com/houtini-ai/seo-audit/releases/tag/v1.6.1). Under **Assets**, click `seo-audit-console.mcpb` to download it.
+1. Open the [latest release page](https://github.com/houtini-ai/seo-audit/releases/latest). Under **Assets**, click `seo-audit-console.mcpb` to download it.
 2. In Claude Desktop, open **Settings > Desktop app** and click **Manage** next to **Extensions**. In older versions, open **Settings > Extensions**.
 3. Click **Advanced settings**, then **Install Extension...**, and choose the file you downloaded.
 4. Follow the prompts. Claude shows a form. In **Google service-account JSON key**, choose the key file from step 2. That is the only box you must fill in.
@@ -352,15 +352,15 @@ The gateway causes two problems, and each has its own fix.
 - **Slow start.** The gateway runs the server in a worker container: a new one for every tool call, or one per client connection with `longLived: true` on the catalog entry. Started with `npx` on `node:22-slim`, each new worker installs the package first, which takes 60-90 seconds. Claude Code gives up at about 60, so every call times out. **Fix: an image with the package preinstalled, plus `longLived: true`.** First call about 2 seconds, later calls instant.
 - **Jobs dying.** The gateway replaces workers whenever it likes (a disconnect, a router recreate, an idle reap), and a crawl running inside a worker dies with it. **Fix: the job runner**, one long-running container, `seo-audit-runner`, from the same package. The server only queues each job in `_jobs.db` in the data directory, and the runner picks it up from there.
 
-**1. Build the image** from this Dockerfile. Put the current release in place of `1.6.1` here and below:
+**1. Build the image** from this Dockerfile. Put the current release in place of `1.6.2` here and below:
 
 ```dockerfile
 FROM node:22-slim
-RUN npm install -g @houtini/seo-audit-console@1.6.1
+RUN npm install -g @houtini/seo-audit-console@1.6.2
 ENTRYPOINT ["seo-audit-console"]
 ```
 
-`docker build -t seo-audit-console:1.6.1 .`, then in the server's catalog entry set `image: seo-audit-console:1.6.1`, delete the `command:` line, and add `longLived: true`.
+`docker build -t seo-audit-console:1.6.2 .`, then in the server's catalog entry set `image: seo-audit-console:1.6.2`, delete the `command:` line, and add `longLived: true`.
 
 **2. Start the runner** once, from the same image, on the same data volume and credentials the gateway uses:
 
@@ -369,7 +369,7 @@ docker run -d --init --name seo-audit-runner --restart unless-stopped \
   -v mcp-sac-data:/data -v mcp-sac-creds:/creds:ro \
   -e SAC_DATA_DIR=/data -e GOOGLE_APPLICATION_CREDENTIALS=/creds/gsc.json \
   -e DATAFORSEO_USERNAME -e DATAFORSEO_PASSWORD -e MAJESTIC_API_KEY -e CRUX_API_KEY \
-  --entrypoint seo-audit-runner seo-audit-console:1.6.1
+  --entrypoint seo-audit-runner seo-audit-console:1.6.2
 ```
 
 - The `-e NAME` flags with no value copy those keys from your shell; drop any you don't use. The runner needs the same keys as the server, because it is the one that calls the APIs.
