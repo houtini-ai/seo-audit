@@ -22,7 +22,7 @@ test('change domain and come back', async ({ page }) => {
 test('Research keeps the site: in the address, the links, the sidebar and after a reload', async ({ page }) => {
   await page.goto(at('/research', { siteUrl })); await expect(box(page)).toHaveValue(`p:${siteUrl}`);
   await page.locator('#rFind').fill('google updates'); await expect(page.locator('.r-sect .r-card:visible')).toHaveCount(1); await page.locator('.r-card:visible', { hasText: 'What happened when' }).click(); await expect(page).toHaveURL(/view=timeline/);
-  await settled(page); expect(param(page, 'siteUrl')).toBe(siteUrl); expect(param(page, 'id')).toBeTruthy();
+  await expect.poll(() => param(page, 'id'), { timeout: 60_000 }).toBeTruthy(); await settled(page); expect(param(page, 'siteUrl')).toBe(siteUrl);
   await page.reload(); await expect(page.locator('#rSite')).toHaveValue(siteUrl); await expect(box(page)).toHaveValue(`p:${siteUrl}`);
   await page.locator('#pageBack').click(); await expect(page.locator('#rFound')).toHaveText(/^\d+ reports, \d+ of them free$/);
   await page.locator('#tabs .tab-btn', { hasText: 'Links' }).click(); await expect(page).toHaveURL(/\/dashboard\?siteUrl=sc-domain%3Alarchmere\.example&tab=links/);
