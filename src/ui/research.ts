@@ -187,7 +187,7 @@ export async function showResearch(ctx: ResearchCtx): Promise<void> {
     };
     form.innerHTML = `<h2>${esc(v.question)}</h2><form class="sp-form"><div class="sp-grid r-form">${v.fields.map(field).join('')}${siteField(v.needsSite, start.siteUrl ?? '')}${v.free && !v.country ? '' : countryField(start.locationCode)}</div>
       <datalist id="rDomains">${[...new Set([...home.sites.flatMap(x => [x.domain, ...x.competitors]), ...home.watched])].map(d => `<option value="${esc(d)}">`).join('')}</datalist>
-      <div class="sp-foot"><button class="btn-primary">${v.free ? 'Build it' : 'Check the price'}</button><span class="muted">${v.free ? 'Free.' : 'Nothing is spent until you agree to the price.'}</span></div></form><div class="r-quote" aria-live="polite"></div>`;
+      <div class="sp-foot"><button class="btn-primary">${v.free ? 'Build it' : 'Check the price'}</button><span class="muted">${v.free ? 'Free.' : 'It buys data from DataForSEO. Nothing is spent until you agree to the price.'}</span></div></form><div class="r-quote" aria-live="polite"></div>`;
     const quoteEl = form.querySelector<HTMLElement>('.r-quote')!;
     /** Files go up first, by themselves: the form then carries only the name each was given. */
     const upload = async (i: Input): Promise<Input> => {
@@ -256,7 +256,7 @@ export async function showResearch(ctx: ResearchCtx): Promise<void> {
   /** The price, what it is for, and the one button that spends it. */
   function showQuote(el: HTMLElement, q: Quote, done: (r: any) => Promise<void>, here: () => boolean, over = false): void {
     const b = q.budget, left = b.cap != null ? `$${b.spent.toFixed(2)} of this month's $${b.cap.toFixed(2)} budget is spent.` : '';
-    el.innerHTML = `<div class="r-price"><div><b>${q.usd ? `This costs up to ${upTo(q.usd)}.` : 'This is free.'}</b> ${q.seconds && q.seconds > 60 ? `It takes about ${Math.ceil(q.seconds / 60)} minutes. ` : ''}${q.usd ? esc(left) : ''}
+    el.innerHTML = `<div class="r-price"><div><b>${q.usd ? `This costs up to ${upTo(q.usd)}.` : 'This is free.'}</b> ${q.usd ? 'DataForSEO charges it to your account there. The answer is saved, so opening it again is free. ' : ''}${q.seconds && q.seconds > 60 ? `It takes about ${Math.ceil(q.seconds / 60)} minutes. ` : ''}${q.usd ? esc(left) : ''}
       <ul>${q.lines.map(l => `<li>${esc(l.label)}${q.usd ? ` <span class="r-usd">$${l.usd.toFixed(4)}</span>` : ''}</li>`).join('')}</ul></div>
       ${over ? `<p class="set-error">That would go over the monthly budget.</p>` : ''}
       ${q.connected || !q.usd ? `<div class="r-go"><button type="button" class="btn-primary" data-run>${over ? 'Go over the budget'  : q.usd ? `Run it for up to ${upTo(q.usd)}` : 'Start'}</button><button type="button" class="btn" data-no>Cancel</button></div>` : `<p class="muted">DataForSEO is not connected, so this can't run yet. <a class="r-link" href="/settings">Open Settings</a></p>`}</div>`;

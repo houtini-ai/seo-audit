@@ -10,6 +10,9 @@ Each release is tagged `vX.Y.Z` on the release commit (tagging lapsed between 0.
 
 ## [Unreleased]
 
+## [1.6.1] — 2026-12-28
+
+- **Prices say who is paid.** A Research report's price now says that DataForSEO charges it to your account, and that the answer is saved, so opening it again is free.
 - The repo is tidier: setup pictures live with the other pictures, and test data names no real shops or firms.
 
 ## [1.6.0] — 2026-12-28

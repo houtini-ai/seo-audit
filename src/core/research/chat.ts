@@ -101,7 +101,7 @@ export async function researchChat(h: WebCallHandlers, a: ResearchArgs, o: { wai
     };
   }
   if (a.action === 'list') return {
-    text: `# ${v.label}\n${v.question}\n\n${v.free ? 'Free.' : `Paid. The price comes first, and nothing is spent until the user agrees.${home.connected ? '' : ' DataForSEO is not connected, so it cannot run yet.'}`}\n${v.needsSite ? 'Needs siteUrl.' : 'siteUrl is optional.'}${v.free && !v.country ? '' : ' country is a location code, 2840 (United States) unless given.'}${v.fields.length ? `\n\ninput:\n${v.fields.map(fieldLine).join('\n')}` : '\n\nNo input needed.'}`,
+    text: `# ${v.label}\n${v.question}\n\n${v.free ? 'Free.' : `Paid: it buys data from DataForSEO. The price comes first, and nothing is spent until the user agrees.${home.connected ? '' : ' DataForSEO is not connected, so it cannot run yet.'}`}\n${v.needsSite ? 'Needs siteUrl.' : 'siteUrl is optional.'}${v.free && !v.country ? '' : ' country is a location code, 2840 (United States) unless given.'}${v.fields.length ? `\n\ninput:\n${v.fields.map(fieldLine).join('\n')}` : '\n\nNo input needed.'}`,
     data: { report: v.id, free: !!v.free, needsSite: !!v.needsSite, fields: v.fields },
   };
 
