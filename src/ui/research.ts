@@ -98,7 +98,7 @@ export async function showResearch(ctx: ResearchCtx): Promise<void> {
       for (const x of cards) { const all = `${x.textContent} ${x.closest('.r-sect')!.querySelector('h2')!.textContent}`.toLowerCase(); x.hidden = !w.every(y => all.includes(y)); }
       root.querySelectorAll<HTMLElement>('.r-sect').forEach(x => { x.hidden = !x.querySelector('.r-card:not([hidden])'); });
       const n = cards.filter(x => !x.hidden).length;
-      found.textContent = w.length ? (n ? `${n} of ${cards.length} reports` : 'No report by that name. Try another word.') : `${cards.length} reports, ${cards.filter(x => /Free$/.test(x.textContent!)).length} of them free`;
+      found.textContent = w.length ? (n ? `${n} found` : 'No report by that name. Try another word.') : `${home.views.length} reports, ${home.views.filter(v => v.free).length} of them free`;
     };
     find.oninput(new Event('input'));
     root.querySelector('form')!.onsubmit = e => {
