@@ -1,0 +1,72 @@
+import { readFileSync } from 'node:fs';
+import type { Download, Page } from '@playwright/test';
+import { rowsByTab } from '../shared/unzip.mjs';
+import { serve, type Served } from './serve.js';
+import { expect, settled, test } from './test.js';
+
+// What people do, step by step, on a dashboard of its own: these change things.
+let s: Served;
+test.beforeAll(async () => { s = await serve(); }); test.afterAll(() => s?.stop());
+test.describe.configure({ mode: 'default' });
+const at = (p: string, q: Record<string, string> = {}): string => `${s.url}${p}?${new URLSearchParams(q)}`, siteUrl = 'sc-domain:larchmere.example';
+const asked = async (): Promise<number> => (await fetch(s.asked)).json() as Promise<number>;
+const box = (page: Page) => page.getByLabel('Choose a domain'), param = (page: Page, k: string): string | null => new URL(page.url()).searchParams.get(k);
+const rows = async (d: Download): Promise<Record<string, number>> => rowsByTab(readFileSync(await d.path()));
+test.afterEach(({ faults }) => { expect(faults).toEqual([]); });
+
+test('change domain and come back', async ({ page }) => {
+  await page.goto(at('/dashboard', { siteUrl })); await settled(page);
+  await box(page).selectOption({ label: 'fellgear.example' }); await expect(page).toHaveURL(/domain=fellgear\.example/); await expect(page.locator('#pageTitle')).toHaveText('fellgear.example');
+  await box(page).selectOption({ label: 'larchmere.example' }); await expect(page).toHaveURL(/siteUrl=sc-domain/); await expect(page.locator('#pageTitle')).toHaveText('Summary');
+});
+test('Research keeps the site: in the address, the links, the sidebar and after a reload', async ({ page }) => {
+  await page.goto(at('/research', { siteUrl })); await expect(box(page)).toHaveValue(`p:${siteUrl}`);
+  await page.locator('#researchNav a', { hasText: 'What happened when' }).click(); await expect(page).toHaveURL(/view=timeline/);
+  await settled(page); expect(param(page, 'siteUrl')).toBe(siteUrl); expect(param(page, 'id')).toBeTruthy();
+  await page.reload(); await expect(page.locator('#rSite')).toHaveValue(siteUrl); await expect(box(page)).toHaveValue(`p:${siteUrl}`);
+  await page.locator('#backToReports').click(); await expect(page).toHaveURL(/\/dashboard\?siteUrl=sc-domain%3Alarchmere/);
+});
+test('Settings names the site it is open for', async ({ page }) => { await page.goto(at('/settings', { siteUrl })); await expect(box(page)).toHaveValue(`p:${siteUrl}`); });
+
+test('filter and sort a table of findings', async ({ page }) => {
+  await page.goto(at('/dashboard', { siteUrl, tab: 'health' })); await settled(page);
+  await page.locator('#cxMain [data-view]:not([disabled])').first().click(); await settled(page);
+  const table = page.locator('#cxMain table').first();
+  // A column of figures that differ: sorting one that is all the same shows nothing.
+  const n = await table.evaluate(x => [...x.querySelectorAll('thead th')].findIndex((h, i) => h.classList.contains('num') && new Set([...x.querySelectorAll('tbody tr')].map(r => r.children[i]?.textContent)).size > 5)); expect(n).toBeGreaterThan(-1);
+  const head = table.locator('thead th').nth(n);
+  const col = (): Promise<number[]> => table.locator('tbody tr').evaluateAll((l, i) => l.map(r => Number((r.children[i] as HTMLElement).innerText.replace(/[^\d.-]/g, ''))).filter(x => !Number.isNaN(x)), n);
+  await head.click(); await settled(page); const a = await col(); await head.click(); await settled(page); const b = await col();
+  const up = (l: number[]): boolean => l.every((x, i) => !i || l[i - 1] <= x), down = (l: number[]): boolean => l.every((x, i) => !i || l[i - 1] >= x);
+  expect(a.length).toBeGreaterThan(3); expect([up(a) && down(b), down(a) && up(b)]).toContain(true); expect(a).not.toEqual(b);
+});
+test('run a free report, narrow it, and take it away in Excel', async ({ page }) => {
+  await page.goto(at('/research', { siteUrl, view: 'topics' })); await settled(page);
+  const find = page.locator('.rt-find').first(), card = find.locator('xpath=ancestor::*[.//*[contains(@class,"fi-count")]][1]'), said = card.locator('.fi-count'), total = Number(/of ([\d,]+)/.exec(await said.innerText())![1].replace(/,/g, ''));
+  const word = (await card.locator('tbody tr').nth(3).locator('td:not(.rt-c)').first().innerText()).trim(); await find.fill(word);
+  await expect(said).toContainText('filtered from'); const left = Number(/of ([\d,]+)/.exec(await said.innerText())![1].replace(/,/g, '')); expect(left).toBeGreaterThan(0); expect(left).toBeLessThan(total);
+  for (const [button, want] of [[/^Excel: [\d,]+ filtered/, left], [/^Excel: all/, total]] as const) { const [d] = await Promise.all([page.waitForEvent('download'), card.getByRole('button', { name: button }).click()]); expect(Object.values(await rows(d))).toContain(want + 1); }
+});
+test('download everything held for a site', async ({ page }) => {
+  await page.goto(at('/dashboard', { siteUrl })); await settled(page); await page.locator('#dlMenu summary').click();
+  const [d] = await Promise.all([page.waitForEvent('download', { timeout: 60_000 }), page.locator('[data-dl="xlsx"]').click()]), t = await rows(d);
+  expect(Object.keys(t).length).toBeGreaterThan(15); expect(Object.values(t).filter(n => n > 100).length).toBeGreaterThan(5);
+});
+test('a paid report shows its price, and spends nothing before the click', async ({ page }) => {
+  await page.goto(at('/research', { siteUrl, view: 'keyword' })); await page.getByRole('textbox', { name: 'Keyword' }).fill('walking boots'); const before = await asked();
+  await page.getByRole('button', { name: 'Check the price' }).click(); const go = page.locator('[data-run]'); await expect(go).toHaveText(/Run it for up to \$0\.\d+/); await expect(page.locator('.r-price li').first()).toContainText('$');
+  await page.locator('[data-no]').click(); await expect(go).toHaveCount(0); expect(await asked()).toBe(before);
+  await page.getByRole('button', { name: 'Check the price' }).click(); await go.click(); await expect(page.locator('#rOut .metric-card').first()).toBeVisible({ timeout: 20_000 }); expect(await asked()).toBeGreaterThan(before);
+  const paid = await asked(); await page.reload(); await expect(page.locator('#rOut .metric-card').first()).toBeVisible(); expect(await asked()).toBe(paid); // a saved answer is free
+});
+test('the theme is kept', async ({ page }) => {
+  await page.goto(at('/settings', { siteUrl })); const html = page.locator('html'), was = await html.getAttribute('data-theme');
+  await page.locator('#themeToggle').click(); await expect(html).not.toHaveAttribute('data-theme', was ?? ''); const now = await html.getAttribute('data-theme');
+  await page.goto(at('/dashboard', { siteUrl })); await expect(html).toHaveAttribute('data-theme', now!);
+});
+test('Settings are saved', async ({ page }) => {
+  await page.goto(at('/settings', { siteUrl })); const type = page.locator('#spType'); await expect(type).toBeVisible();
+  const other = await type.locator('option').evaluateAll((l, v) => (l as HTMLOptionElement[]).map(o => o.value).find(x => x && x !== v)!, await type.inputValue());
+  await type.selectOption(other); await page.locator('#setProfile').getByRole('button', { name: /^Save/ }).click(); await settled(page);
+  await page.reload(); await expect(type).toHaveValue(other);
+});
