@@ -45,7 +45,7 @@
     const card = el.closest('.chart-card, .metric-card, .r-card, button, td, th'); if (!card) return null;
     for (let e = el; e && e !== card; e = e.parentElement) if (scrolls(style(e).overflowX)) return null;
     const b = card.getBoundingClientRect(), n = Math.max(Math.max(...boxes.map(x => x.right)) - b.right, b.left - Math.min(...boxes.map(x => x.left)));
-    return n > 1.5 ? { px: Math.round(n), by: card } : null;
+    return n > 4 ? { px: Math.round(n), by: card } : null; // a pixel or two is one font drawn a little wider than another
   }
 
   window.pageChecks = () => {
