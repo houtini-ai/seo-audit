@@ -10,6 +10,8 @@ Each release is tagged `vX.Y.Z` on the release commit (tagging lapsed between 0.
 
 ## [Unreleased]
 
+## [1.6.3] — 2026-12-28
+
 - **"Audit my site" now runs to the end in Claude Code.** Claude picks the one-command audit, waits for it, opens the dashboard in its browser, writes both audits and offers the PDF. Part of our answers never reached it before, so it often stopped early or used separate tools.
 - **The finished card shows its buttons without "Show more".**
 

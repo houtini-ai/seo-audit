@@ -352,15 +352,15 @@ The gateway causes two problems, and each has its own fix.
 - **Slow start.** The gateway runs the server in a worker container: a new one for every tool call, or one per client connection with `longLived: true` on the catalog entry. Started with `npx` on `node:22-slim`, each new worker installs the package first, which takes 60-90 seconds. Claude Code gives up at about 60, so every call times out. **Fix: an image with the package preinstalled, plus `longLived: true`.** First call about 2 seconds, later calls instant.
 - **Jobs dying.** The gateway replaces workers whenever it likes (a disconnect, a router recreate, an idle reap), and a crawl running inside a worker dies with it. **Fix: the job runner**, one long-running container, `seo-audit-runner`, from the same package. The server only queues each job in `_jobs.db` in the data directory, and the runner picks it up from there.
 
-**1. Build the image** from this Dockerfile. Put the current release in place of `1.6.2` here and below:
+**1. Build the image** from this Dockerfile. Put the current release in place of `1.6.3` here and below:
 
 ```dockerfile
 FROM node:22-slim
-RUN npm install -g @houtini/seo-audit-console@1.6.2
+RUN npm install -g @houtini/seo-audit-console@1.6.3
 ENTRYPOINT ["seo-audit-console"]
 ```
 
-`docker build -t seo-audit-console:1.6.2 .`, then in the server's catalog entry set `image: seo-audit-console:1.6.2`, delete the `command:` line, and add `longLived: true`.
+`docker build -t seo-audit-console:1.6.3 .`, then in the server's catalog entry set `image: seo-audit-console:1.6.3`, delete the `command:` line, and add `longLived: true`.
 
 **2. Start the runner** once, from the same image, on the same data volume and credentials the gateway uses:
 
@@ -369,7 +369,7 @@ docker run -d --init --name seo-audit-runner --restart unless-stopped \
   -v mcp-sac-data:/data -v mcp-sac-creds:/creds:ro \
   -e SAC_DATA_DIR=/data -e GOOGLE_APPLICATION_CREDENTIALS=/creds/gsc.json \
   -e DATAFORSEO_USERNAME -e DATAFORSEO_PASSWORD -e MAJESTIC_API_KEY -e CRUX_API_KEY \
-  --entrypoint seo-audit-runner seo-audit-console:1.6.2
+  --entrypoint seo-audit-runner seo-audit-console:1.6.3
 ```
 
 - The `-e NAME` flags with no value copy those keys from your shell; drop any you don't use. The runner needs the same keys as the server, because it is the one that calls the APIs.
