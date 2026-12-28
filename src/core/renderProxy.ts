@@ -26,16 +26,18 @@ export async function startRenderProxy(ownHost: string | null): Promise<RenderPr
     if (u.protocol !== 'http:') { res.writeHead(400).end(); return; }
     const no = refusal(host, whose(host)); if (no) { fail(no); return; }
     const headers = { ...req.headers }; delete headers['proxy-connection']; delete headers['proxy-authorization'];
-    const out = http.request({ host, port: u.port || 80, path: u.pathname + u.search, method: req.method, headers, agent: false, lookup: guardedLookup(whose(host)) as net.LookupFunction }, r => {
-      res.writeHead(r.statusCode ?? 502, r.rawHeaders); r.pipe(res); r.on('error', () => res.destroy());
-    });
+    // A reply is whatever the site chose to send. Anything thrown in here would end the whole server, so each step answers 502 instead.
+    let out: http.ClientRequest; try { out = http.request({ host, port: u.port || 80, path: u.pathname + u.search, method: req.method, headers, agent: false, lookup: guardedLookup(whose(host)) as net.LookupFunction }, r => {
+      try { res.writeHead(r.statusCode ?? 502, r.rawHeaders); } catch (e) { r.destroy(); fail(e); return; } // a status such as 099
+      r.pipe(res); r.on('error', () => res.destroy());
+    }); } catch (e) { fail(e); return; }
     out.on('socket', keep); out.on('error', fail); res.on('close', () => out.destroy()); req.pipe(out);
   });
   // https and every WebSocket: a tunnel to the address judged, and the browser speaks to the site through it.
   server.on('connect', (req, client: Duplex, head: Buffer) => {
     keep(client);
     const m = /^(.+):(\d+)$/.exec(req.url ?? ''), host = m?.[1].replace(/^\[|\]$/g, '') ?? '', fail = (e: unknown): void => { note(host, e); client.end('HTTP/1.1 502 Bad Gateway\r\n\r\n'); };
-    if (!m) { fail({}); return; }
+    if (!m || Number(m[2]) < 1 || Number(m[2]) > 65535) { fail({}); return; }
     const no = refusal(host, whose(host)); if (no) { fail(no); return; }
     const far = net.connect({ host, port: Number(m[2]), lookup: guardedLookup(whose(host)) as net.LookupFunction });
     let up = false; keep(far);
