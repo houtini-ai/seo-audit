@@ -22,6 +22,15 @@ export interface GscFreshness {
  * busy sites without over-trimming a genuinely low-traffic site whose every day is small.
  */
 export function gscFreshness(db: Database.Database): GscFreshness {
+  // Asked by nearly every reader, and by some once per search: 150 times in one report, a quarter of a
+  // second each. The answer holds until something is written, here or by another program, or the day ends.
+  const { version } = held.get(db) ?? {}, now = `${db.pragma('data_version', { simple: true })}|${(db.prepare('SELECT total_changes() n').get() as { n: number }).n}|${new Date().toISOString().slice(0, 10)}`;
+  if (version !== now) held.set(db, { version: now, value: work(db) });
+  return { ...held.get(db)!.value };
+}
+const held = new WeakMap<Database.Database, { version: string; value: GscFreshness }>();
+
+function work(db: Database.Database): GscFreshness {
   // Newest days only: the rules below look back about 30, and summing every day held took 3 seconds
   // on a 16-million-row property, on every dashboard load and audit.
   const rows = (db
