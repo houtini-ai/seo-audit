@@ -14,6 +14,7 @@ Each release is tagged `vX.Y.Z` on the release commit (tagging lapsed between 0.
 - **No known advisories in the install.** The part that reads HTML (cheerio) now comes inside the program, with fixed versions of the packages it uses, so a fresh install has nothing for `npm audit` to report. Pages with very deep nesting are read faster too.
 
 ### Changed
+- **One purple.** Purple now means Houtini, or something you can click: buttons, links, what is selected, and the main line of a chart. Green only ever means good. The dark theme and the A4 report match.
 - **A much smaller install: about 70 MB, down from 526.** The package that runs the text models on your computer is now an add-on. Anything that needs it says so, with the one command that adds it. Before, if that package failed to load, the whole server failed to start.
 - **Reports that compare what your pages say are much faster after the first time.** What the small model made of each passage is kept, so only new or changed text is read again. On a site with 19,000 passages, AI winners and losers went from 59 to 14 seconds, and Site plan from 44 to 16.
 

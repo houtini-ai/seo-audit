@@ -90,9 +90,9 @@ function trendMultiples(d: Dash, ctx: OverviewCtx): void {
   if (!t.length) { ctx.wrap('spTrendChart').setEmpty(clickText('sync', 'No Search Console data yet.'), col); return; }
   const dates = t.map((x: any) => x.date);
   const series = [
-    { name: 'Clicks', data: t.map((x: any) => x.clicks), color: col.accent, inverse: false, fmtV: (v: number) => fmtCompact(v) },
-    { name: 'Impressions', data: t.map((x: any) => x.impressions), color: col.categorical[0], inverse: false, fmtV: (v: number) => fmtCompact(v) },
-    { name: 'Avg position', data: t.map((x: any) => (x.position > 0 ? Math.round(x.position * 10) / 10 : null)), color: col.categorical[1], inverse: true, fmtV: (v: number) => v.toFixed(1) },
+    { name: 'Clicks', data: t.map((x: any) => x.clicks), color: col.main, inverse: false, fmtV: (v: number) => fmtCompact(v) },
+    { name: 'Impressions', data: t.map((x: any) => x.impressions), color: col.categorical[1], inverse: false, fmtV: (v: number) => fmtCompact(v) },
+    { name: 'Avg position', data: t.map((x: any) => (x.position > 0 ? Math.round(x.position * 10) / 10 : null)), color: col.categorical[2], inverse: true, fmtV: (v: number) => v.toFixed(1) },
   ];
   const H = 23, GAP = 9, TOP = 7;
   const ax = axisDefaults(col, { numeric: true });
@@ -149,7 +149,7 @@ function crawlCard(d: Dash): string {
   const f = (re: RegExp): number => flow.filter(r => re.test(r.label)).reduce((s, r) => s + r.count, 0);
   const rows = [
     { label: 'Indexable', n: idx, c: 'var(--intent-success)' },
-    { label: 'Canonicalised elsewhere', n: f(/Canonicalised/), c: 'var(--chart-categorical-1)' },
+    { label: 'Canonicalised elsewhere', n: f(/Canonicalised/), c: 'var(--chart-categorical-5)' },
     { label: 'Redirected (3xx)', n: f(/redirect/i), c: 'var(--chart-context)' },
     { label: 'Not found (404 / 410)', n: f(/404|410/), c: 'var(--intent-danger)' },
   ];
@@ -197,7 +197,7 @@ export function drawNetwork(d: Dash, ctx: OverviewCtx, id: string, opts: { compa
       links: sg.edges.filter((e: any) => keep.has(e.source) && keep.has(e.target)).map((e: any) => ({ source: e.source, target: e.target })),
       lineStyle: { color: edgeColor, width: 0.7, opacity: 1, curveness: 0.06 },
       itemStyle: { borderColor: col.surface, borderWidth: 1.5 },
-      emphasis: { focus: 'adjacency', lineStyle: { color: col.accent, width: 1.4, opacity: 1 }, label: { show: !ctx.redacted } },
+      emphasis: { focus: 'adjacency', lineStyle: { color: col.main, width: 1.4, opacity: 1 }, label: { show: !ctx.redacted } },
       label: { position: 'right' },
       labelLayout: { hideOverlap: true },
       top: 12, bottom: 12, left: 12, right: 12,

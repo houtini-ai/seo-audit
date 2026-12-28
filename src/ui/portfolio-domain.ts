@@ -79,7 +79,7 @@ function ensureStyles(): void {
     .pf-domain .pf-title-row{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:8px;}
     .pf-domain .pf-title{font-family:var(--font-mono);font-size:22px;line-height:1.2;margin:0;color:var(--text-primary);word-break:break-word;}
     .pf-domain .pf-badge{display:inline-flex;align-items:center;border-radius:var(--radius-pill);padding:2px 8px;font-size:13px;font-weight:500;font-family:var(--font-mono);}
-    .pf-domain .pf-badge-owned{color:var(--intent-success);background:color-mix(in srgb, var(--intent-success) 12%, transparent);}
+    .pf-domain .pf-badge-owned{color:var(--text-secondary);background:var(--bg-inset);}
     .pf-domain .pf-badge-watched{color:var(--text-secondary);background:var(--bg-inset);}
     .pf-domain .pf-country{font-family:var(--font-mono);font-size:13px;color:var(--text-secondary);background:var(--bg-inset);border-radius:var(--radius-sm);padding:2px 8px;}
     .pf-domain .pf-group{color:var(--text-muted);font-size:13px;}
@@ -115,7 +115,7 @@ function ensureStyles(): void {
     .pf-domain .pf-dot{width:8px;height:8px;border-radius:50%;display:inline-block;}
     .pf-domain .pf-segmented{display:inline-flex;background:var(--bg-inset);border:1px solid var(--border-subtle);border-radius:var(--radius-pill);padding:2px;gap:2px;}
     .pf-domain .pf-seg-btn{appearance:none;border:0;background:transparent;color:var(--text-secondary);padding:5px 10px;border-radius:var(--radius-pill);font-size:13px;cursor:pointer;white-space:nowrap;}
-    .pf-domain .pf-seg-btn.is-active{background:var(--bg-surface);color:var(--text-primary);box-shadow:0 0 0 1px var(--border-standard);}
+    .pf-domain .pf-seg-btn.is-active{background:var(--accent-bg);color:var(--accent);box-shadow:inset 0 -2px 0 var(--accent);}
     .pf-domain .pf-ai-kpis{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-bottom:16px;}
     .pf-domain .pf-chart{height:260px;width:100%;}
     .pf-domain .pf-chart-sm{height:280px;width:100%;}
@@ -141,7 +141,7 @@ function ensureStyles(): void {
     .pf-domain .pf-url{display:inline-block;max-width:240px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;vertical-align:middle;color:var(--accent);text-decoration:none;font-family:var(--font-mono);font-size:13px;}
     .pf-domain .pf-url:hover{text-decoration:underline;}
     .pf-domain .pf-inline-bar{height:6px;background:var(--bg-inset);border-radius:var(--radius-pill);overflow:hidden;min-width:70px;}
-    .pf-domain .pf-inline-fill{height:100%;background:var(--accent);}
+    .pf-domain .pf-inline-fill{height:100%;background:var(--chart-categorical-1);}
     .pf-domain .pf-sources{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px;}
     .pf-domain .pf-sources li{display:flex;flex-direction:column;gap:4px;border:1px solid var(--border-subtle);border-radius:var(--radius-sm);padding:7px 10px;}
     .pf-domain .pf-src-top{display:flex;justify-content:space-between;gap:10px;font-size:13px;}
@@ -152,7 +152,7 @@ function ensureStyles(): void {
     .pf-domain .pf-muted-inline{color:var(--text-secondary);font-size:13px;word-break:break-word;}
     .pf-domain .pf-tabs{display:flex;gap:6px;border-bottom:1px solid var(--border-subtle);width:100%;flex-wrap:wrap;margin-bottom:12px;}
     .pf-domain .pf-tab{appearance:none;background:transparent;border:0;color:var(--text-secondary);padding:8px 10px;border-bottom:2px solid transparent;cursor:pointer;font-size:13px;}
-    .pf-domain .pf-tab.is-active{color:var(--text-primary);border-color:var(--accent);}
+    .pf-domain .pf-tab.is-active{color:var(--accent);background:var(--accent-bg);border-color:var(--accent);}
     @media(max-width:1100px){
       .pf-domain .pf-search-grid,.pf-domain .pf-two-col,.pf-domain .pf-ai-grid-two,.pf-domain .pf-donut-wrap{grid-template-columns:1fr;}
       .pf-domain .pf-kpis,.pf-domain .pf-ai-kpis{grid-template-columns:repeat(2,1fr);}
@@ -175,8 +175,9 @@ function deltaChip(c: Change | null): string {
 }
 
 // Unknown is its own state: a citation we couldn't resolve is never reported as "no".
-function yesNoUnknownPill(value: boolean | null): string {
-  if (value === true) return '<span class="pf-pill pf-yes">yes</span>';
+/** `good`: a yes here is a result to be glad of. Otherwise it is only a fact. */
+function yesNoUnknownPill(value: boolean | null, good = false): string {
+  if (value === true) return `<span class="pf-pill ${good ? 'pf-yes' : 'pf-no'}">yes</span>`;
   if (value === false) return '<span class="pf-pill pf-no">no</span>';
   return '<span class="pf-pill pf-unknown" title="Not resolved: the AI Overview or its citations did not load">unknown</span>';
 }
@@ -440,7 +441,7 @@ export function renderDomainOverview(root: HTMLElement, o: any, opts: { onBack: 
     const rankHtml = !isOwned || !rc.length
       ? '<div class="pf-muted">Content recon data appears for owned sites once Claude runs content recon.</div>'
       : `<table class="pf-table"><thead><tr><th>Keyword</th><th>AI Overview shown</th><th>Our page cited</th><th class="n">Organic rank</th><th class="n">Impressions, 28 days</th></tr></thead>
-        <tbody>${rc.slice(0, 12).map(r => `<tr><td>${esc(r.keyword)}</td><td>${yesNoUnknownPill(r.aioPresent)}</td><td>${yesNoUnknownPill(r.aioCitesUs)}</td>
+        <tbody>${rc.slice(0, 12).map(r => `<tr><td>${esc(r.keyword)}</td><td>${yesNoUnknownPill(r.aioPresent)}</td><td>${yesNoUnknownPill(r.aioCitesUs, true)}</td>
           <td class="n">${r.organicRank === null ? '<span class="pf-null">not in top results</span>' : fmtNum(r.organicRank)}</td><td class="n">${n(r.impressions)}</td></tr>`).join('')}</tbody></table>`;
     const maxSrc = Math.max(...data.citedSources.map(s => s.mentions ?? 0), 1);
     const sourcesHtml = !data.citedSources.length ? '<div class="pf-muted">No co-cited sources yet.</div>'
@@ -486,11 +487,11 @@ export function renderDomainOverview(root: HTMLElement, o: any, opts: { onBack: 
           ],
           series: [
             {
-              name: 'Mentions', type: 'bar', barMaxWidth: 22, itemStyle: { color: pal.accent },
+              name: 'Mentions', type: 'bar', barMaxWidth: 22, itemStyle: { color: pal.main },
               data: data.series.map(s => {
                 const v = getM(s);
                 if (v === null) return null;
-                return s.partial ? { value: v, itemStyle: { color: 'transparent', borderColor: pal.accent, borderType: 'dashed', borderWidth: 1 } } : v;
+                return s.partial ? { value: v, itemStyle: { color: 'transparent', borderColor: pal.main, borderType: 'dashed', borderWidth: 1 } } : v;
               }),
             },
             {
@@ -516,7 +517,7 @@ export function renderDomainOverview(root: HTMLElement, o: any, opts: { onBack: 
           yAxis: { type: 'value', min: -0.2, max: 1.2, interval: 0.5, ...(axisDefaults(pal) as any),
             axisLabel: { color: pal.axisText, fontFamily: monoFont(), fontSize: 13, formatter: (v: number) => (v === 0 ? 'not cited' : v === 0.5 ? 'unknown' : v === 1 ? 'cited' : '') } },
           series: [{
-            type: 'scatter', itemStyle: { color: pal.accent, opacity: 0.75 },
+            type: 'scatter', itemStyle: { color: pal.main, opacity: 0.75 },
             data: rows.map((r, i) => {
               const base = r.aioCitesUs === true ? 1 : r.aioCitesUs === false ? 0 : 0.5;
               return {
@@ -545,7 +546,7 @@ export function renderDomainOverview(root: HTMLElement, o: any, opts: { onBack: 
     if (!rows.some(s => s.organicEtv !== null || s.paidEtv !== null || s.gscClicks !== null)) { chart.setEmpty(askText(askClaudePrompt.portfolioRefresh(), 'No traffic history yet.'), pal); return; }
     const pts = (get: (s: DomainSeries) => number | null) => rows.map(s => { const v = get(s); return v === null ? null : s.partial ? { value: v, symbol: 'emptyCircle', symbolSize: 7 } : v; });
     const series: any[] = [
-      { name: 'Organic traffic (estimated)', type: 'line', showSymbol: false, data: pts(s => s.organicEtv), lineStyle: { color: pal.accent, width: 2 }, itemStyle: { color: pal.accent } },
+      { name: 'Organic traffic (estimated)', type: 'line', showSymbol: false, data: pts(s => s.organicEtv), lineStyle: { color: pal.main, width: 2 }, itemStyle: { color: pal.main } },
       { name: 'Paid traffic (estimated)', type: 'line', showSymbol: false, data: pts(s => s.paidEtv), lineStyle: { color: pal.categorical[3], width: 1.25 }, itemStyle: { color: pal.categorical[3] } },
     ];
     const hasGsc = rows.some(s => s.gscClicks !== null);
@@ -631,7 +632,7 @@ export function renderDomainOverview(root: HTMLElement, o: any, opts: { onBack: 
       series: [
         { name: 'New referring domains', type: 'bar', stack: 'nl', barMaxWidth: 18, data: rows.map(s => s.newReferringMainDomains), itemStyle: { color: pal.success } },
         { name: 'Lost referring domains', type: 'bar', stack: 'nl', barMaxWidth: 18, data: rows.map(s => (s.lostReferringMainDomains === null ? null : -s.lostReferringMainDomains)), itemStyle: { color: pal.danger } },
-        { name: 'Referring domains (total)', type: 'line', yAxisIndex: 1, showSymbol: false, data: rows.map(s => s.referringMainDomains), lineStyle: { color: pal.categorical[2], width: 2 }, itemStyle: { color: pal.categorical[2] } },
+        { name: 'Referring domains (total)', type: 'line', yAxisIndex: 1, showSymbol: false, data: rows.map(s => s.referringMainDomains), lineStyle: { color: pal.main, width: 2 }, itemStyle: { color: pal.main } },
       ],
     } as any);
   };

@@ -22,7 +22,7 @@ body {
   display: flex;
 }
 
-button, select { font: inherit; }
+button, input, select, textarea { font: inherit; }
 button { cursor: pointer; }
 
 .sidebar {
@@ -38,14 +38,14 @@ button { cursor: pointer; }
   font-family: var(--font-mono); text-transform: uppercase; letter-spacing: 0.08em;
   font-size: 14px; color: var(--text-primary);
 }
-.wordmark-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--accent); display: inline-block; flex: 0 0 8px; }
+.wordmark-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--brand); display: inline-block; flex: 0 0 8px; }
 .nav { display: flex; flex-direction: column; gap: 4px; margin-top: 28px; }
 .nav-item {
   width: 100%; text-align: left; padding: 8px 10px;
   border-radius: var(--radius-sm); border: 1px solid transparent;
   background: transparent; color: var(--text-secondary); font-size: 14px;
 }
-.nav-item.active { background: var(--bg-surface); color: var(--text-primary); border-color: var(--border-subtle); }
+.nav-item.active { background: var(--accent-bg); color: var(--accent); border-color: transparent; box-shadow: inset 2px 0 0 var(--accent); }
 .sidebar-bottom {
   margin-top: auto; border: 1px solid var(--border-subtle); background: var(--bg-surface);
   border-radius: var(--radius-sm); padding: 10px; color: var(--text-muted); font-size: 13px; line-height: 1.45;
