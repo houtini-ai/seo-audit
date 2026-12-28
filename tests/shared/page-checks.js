@@ -65,6 +65,17 @@
       const v = el.getAttribute(a); if (!v || !el.checkVisibility()) continue;
       const bad = /\bundefined\b|\bNaN\b|\[object \w+\]/.exec(v); if (bad) add(`${a} says ${bad[0]}`, el, v); if (v.includes('\u2014')) add(`em dash in ${a}`, el, v);
     }
+    // A chart drawn over a table's words.
+    const seenPart = (el, b) => { let r = { left: b.left, right: b.right, top: b.top, bottom: b.bottom }; for (let e = el; e && e !== document.body; e = e.parentElement) if (style(e).overflowX !== 'visible') { const c = e.getBoundingClientRect(); r = { left: Math.max(r.left, c.left), right: Math.min(r.right, c.right), top: Math.max(r.top, c.top), bottom: Math.min(r.bottom, c.bottom) }; } return r; };
+    const charts = [...document.querySelectorAll('canvas, svg[role="img"], [data-chart]')].filter(e => !unseen(e)).map(e => [e, e.getBoundingClientRect()]).filter(([, b]) => b.width > 40);
+    for (const t of all) if (t.el.closest('td, th')) for (const [c, b] of charts) { if (c.contains(t.el) || t.el.closest('table').contains(c)) continue; if (t.boxes.some(x => { const v = seenPart(t.el, x); return Math.min(v.right, b.right) - Math.max(v.left, b.left) > 2 && Math.min(v.bottom, b.bottom) - Math.max(v.top, b.top) > 2; })) { add('a chart is drawn over it', t.el, t.text); break; } }
+    // Words over other words. Each text is compared with those that start above its foot.
+    const lines = all.filter(t => !t.el.closest('svg')).flatMap(t => t.boxes.map(b => ({ t, v: seenPart(t.el, b) }))).filter(l => l.v.right - l.v.left > 3 && l.v.bottom - l.v.top > 3).sort((a, b) => a.v.top - b.v.top);
+    for (let i = 0; i < lines.length; i++) for (let j = i + 1; j < lines.length && lines[j].v.top < lines[i].v.bottom; j++) {
+      const a = lines[i], b = lines[j]; if (a.t.el === b.t.el) continue;
+      const w = Math.min(a.v.right, b.v.right) - Math.max(a.v.left, b.v.left), h = Math.min(a.v.bottom, b.v.bottom) - Math.max(a.v.top, b.v.top);
+      if (w > 6 && h > 7 && style(a.t.el).position !== 'fixed' && style(b.t.el).position !== 'fixed') add('words over other words', b.t.el, `${b.t.text} / ${a.t.text}`);
+    }
     const page = document.documentElement, wide = Math.max(page.scrollWidth, document.body.scrollWidth) - page.clientWidth;
     if (wide > 1) { const far = [...document.body.querySelectorAll('*')].filter(e => e.getBoundingClientRect().right > page.clientWidth + 1 && !unseen(e)).pop(); add(`page scrolls sideways by ${wide}px`, far ?? document.body, ''); }
     if (!all.length) add('nothing on the page', document.body, '');

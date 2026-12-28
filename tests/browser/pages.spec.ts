@@ -30,10 +30,15 @@ const colours = async (page: Page): Promise<void> => {
     const as = (v: string): string => { probe.style.color = `var(${v})`; return getComputedStyle(probe).color; }, green = [as('--intent-success'), as('--intent-success-bg')], purple = as('--accent'), wash = as('--accent-bg');
     const bad: string[] = [], name = (e: Element): string => `${e.tagName.toLowerCase()}.${[...e.classList].join('.')} "${(e.textContent ?? '').trim().slice(0, 40)}"`, shown = (e: Element): boolean => e.checkVisibility();
     for (const e of [...document.querySelectorAll('button, a, input, select, summary, [role="tab"], .nav-item')].filter(shown)) { const s = getComputedStyle(e); if ([s.color, s.backgroundColor, s.borderTopWidth === '0px' ? '' : s.borderTopColor].some(c => green.includes(c))) bad.push(`green on ${name(e)}`); }
-    for (const e of [...document.querySelectorAll('button.active, a.active, .is-active, [aria-selected="true"], [aria-pressed="true"]')].filter(shown)) { if (e.matches('.app-nav:has(.nav-sub.active) > .nav-item')) continue; const s = getComputedStyle(e); if (s.color !== purple || s.backgroundColor !== wash) bad.push(`selected ${name(e)}: ${s.color} on ${s.backgroundColor}, not ${purple} on ${wash}`); }
+    for (const e of [...document.querySelectorAll('button.active, a.active, .is-active, [aria-selected="true"], [aria-pressed="true"]')].filter(shown)) { const s = getComputedStyle(e); if (s.color !== purple || s.backgroundColor !== wash) bad.push(`selected ${name(e)}: ${s.color} on ${s.backgroundColor}, not ${purple} on ${wash}`); }
     const text = getComputedStyle(document.body).fontFamily.split(',')[0], mono = getComputedStyle(document.documentElement).getPropertyValue('--font-mono').split(',')[0].trim();
     for (const e of [...document.querySelectorAll('button, input, select, textarea')].filter(shown)) { const f = getComputedStyle(e).fontFamily.split(',')[0]; if (f !== text && f !== mono) bad.push(`${f} on ${name(e)}`); }
     const blue = as('--intent-info'); for (const e of [...document.querySelectorAll('a[href]')].filter(shown)) if (getComputedStyle(e).color === blue) bad.push(`a blue link, ${name(e)}`);
+    // A button that is off says why, beside it or on pointing.
+    for (const e of [...document.querySelectorAll<HTMLButtonElement>('button:disabled')].filter(shown)) if (!e.title && ![...(e.parentElement?.children ?? [])].some(x => x !== e && x.tagName !== 'BUTTON' && x.checkVisibility() && (x.textContent ?? '').trim())) bad.push(`no reason beside ${name(e)}`);
+    for (const e of [...document.querySelectorAll('body *')].filter(shown)) if (getComputedStyle(e).textTransform === 'uppercase') bad.push(`capitals on ${name(e)}`);
+    const said = /[^.]*\bin Actions\b[^.]*|[^.]*Actions panel[^.]*/.exec(document.body.innerText); if (said) bad.push(`points to a button elsewhere: ${said[0].trim()}`);
+    const codes = [...document.querySelectorAll('th')].filter(shown).map(e => (e.textContent ?? '').trim()).filter(t => /^(Pos|Impr|CTR|Vol|KD|DR|TF)\b\.?/.test(t)); if (codes.length) bad.push(`headings in code: ${codes.join(', ')}`);
     probe.remove(); return [...new Set(bad)];
   })).toEqual([]);
 };

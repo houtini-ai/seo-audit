@@ -5,8 +5,8 @@
 /* The domains table: shared by the in-chat portfolio widget and the browser dashboard's
  * "All domains" view. Every rule is scoped under .pf-root so it can't leak into the dashboard. */
 .pf-root .page-header { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; }
-.pf-root .heading h1 { margin: 0; font-family: var(--font-display); font-size: 24px; color: var(--text-primary); line-height: 1.2; }
-.pf-root .subline { font-family: var(--font-mono); font-size: 13px; color: var(--text-muted); margin-top: 4px; }
+.pf-root .heading h1, .pf-root .heading .pf-h { margin: 0; font-family: var(--font-display); font-size: 24px; color: var(--text-primary); line-height: 1.2; }
+.pf-root .subline { font-size: 13px; color: var(--text-muted); margin-top: 4px; }
 .pf-root .caption { color: var(--text-secondary); font-size: 14px; margin-top: 8px; }
 .pf-root .controls { display: flex; align-items: center; justify-content: flex-end; gap: 12px; flex-wrap: wrap; }
 
@@ -55,6 +55,9 @@
 
 .pf-root .table-card { margin-top: 16px; border: 1px solid var(--border-standard); background: var(--bg-card); border-radius: var(--radius); overflow: hidden; }
 .pf-root .table-scroll { overflow-x: auto; }
+/* The table runs on past the edge: a shade over its last visible column says so, until the end is reached. */
+.pf-root .table-card { position: relative; }
+.pf-root .table-card.runs-on::after { content: ''; position: absolute; top: 0; right: 0; bottom: 0; width: 36px; pointer-events: none; z-index: 7; background: linear-gradient(to left, color-mix(in srgb, var(--text-primary) 16%, transparent), transparent); }
 .pf-root table { width: 100%; min-width: 960px; border-collapse: separate; border-spacing: 0; }
 
 .pf-root thead th {
@@ -62,10 +65,10 @@
   color: var(--text-secondary); font-size: 13px; font-weight: 500; text-align: left;
   padding: 8px 10px; white-space: nowrap; position: sticky; z-index: 5;
 }
-.pf-root thead th.num { text-align: right; }
+.pf-root thead th.num { text-align: right; font-family: var(--font); }
 .pf-root thead tr.band th {
   top: 0; z-index: 6; background: var(--bg-inset); color: var(--text-muted); font-size: 13px;
-  text-transform: uppercase; letter-spacing: 0.04em; text-align: center; border-bottom: 1px solid var(--border-standard);
+  text-align: center; border-bottom: 1px solid var(--border-standard);
 }
 .pf-root thead tr.band th.band-domain { text-align: left; text-transform: none; letter-spacing: 0; font-size: 13px; color: var(--text-secondary); vertical-align: bottom; }
 .pf-root thead tr.headers th { top: 31px; z-index: 5; }

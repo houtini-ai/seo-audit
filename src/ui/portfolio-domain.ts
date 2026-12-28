@@ -8,7 +8,7 @@
 // "no"; no AI visibility score.
 import { esc, fmtNum, fmtCompact, fmtDate, fmtMonth } from './lib/h.js';
 import { EChartWrapper, chartPalette, axisDefaults, tooltipDefaults, monoFont } from './lib/echart.js';
-import { askText, askChip, askClaudePrompt } from './askClaude.js';
+import { askButton, askChip, askClaudePrompt } from './askClaude.js';
 
 type Change = { from: string; to: string; mode: 'pct' | 'abs'; value: number; diff: number };
 type Metric = { value: number | null; source: 'snapshot' | 'history' | null; asOf: string | null; month: Change | null; year: Change | null; spark: (number | null)[]; partial: number | null; empty?: string };
@@ -71,14 +71,14 @@ function ensureStyles(): void {
     .pf-domain .pf-card{background:var(--bg-card);border:1px solid var(--border-standard);border-radius:var(--radius);padding:16px 18px;min-width:0;}
     .pf-domain .pf-card{overflow-x:auto;}
     .pf-domain .pf-search-grid>*,.pf-domain .pf-two-col>*,.pf-domain .pf-ai-grid-two>*,.pf-domain .pf-donut-wrap>*{min-width:0;}
-    .pf-domain .pf-section-label{font-family:var(--font-mono);font-size:13px;text-transform:uppercase;letter-spacing:.08em;color:var(--text-muted);margin:0 0 12px;}
+    .pf-domain .pf-section-label{font-family:var(--font-display);font-size:17px;font-weight:600;line-height:24px;color:var(--text-primary);margin:0 0 10px;} .pf-domain .pf-card-head .pf-section-label{margin:0;} .pf-domain .pf-scroll{overflow-x:auto;}
     .pf-domain .pf-card-head{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:14px;}
     .pf-domain .pf-topline{display:flex;align-items:center;gap:10px;flex-wrap:wrap;font-size:13px;}
     .pf-domain .pf-back{background:none;border:0;padding:0;color:var(--accent);cursor:pointer;font-size:13px;text-decoration:underline;text-underline-offset:2px;}
     .pf-domain .pf-breadcrumb{color:var(--text-muted);}
     .pf-domain .pf-title-row{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:8px;}
     .pf-domain .pf-title{font-family:var(--font-mono);font-size:22px;line-height:1.2;margin:0;color:var(--text-primary);word-break:break-word;}
-    .pf-domain .pf-badge{display:inline-flex;align-items:center;border-radius:var(--radius-pill);padding:2px 8px;font-size:13px;font-weight:500;font-family:var(--font-mono);}
+    .pf-domain .pf-badge{display:inline-flex;align-items:center;border-radius:var(--radius-pill);padding:2px 8px;font-size:13px;font-weight:500;}
     .pf-domain .pf-badge-owned{color:var(--text-secondary);background:var(--bg-inset);}
     .pf-domain .pf-badge-watched{color:var(--text-secondary);background:var(--bg-inset);}
     .pf-domain .pf-country{font-family:var(--font-mono);font-size:13px;color:var(--text-secondary);background:var(--bg-inset);border-radius:var(--radius-sm);padding:2px 8px;}
@@ -92,13 +92,13 @@ function ensureStyles(): void {
     .pf-domain .pf-attention li{display:flex;align-items:center;gap:8px;color:var(--text-secondary);font-size:13px;padding:2px 0;}
     .pf-domain .pf-attention li::before{content:"";width:6px;height:6px;border-radius:50%;background:var(--intent-danger);flex:0 0 auto;}
     .pf-domain .pf-search-grid{display:grid;grid-template-columns:2fr 1fr;gap:16px;}
-    .pf-domain .pf-kpis{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;}
+    .pf-domain .pf-kpis{display:grid;grid-template-columns:repeat(3,1fr);gap:18px 24px;}
     .pf-domain .pf-kpis.pf-gsc{grid-template-columns:1fr;}
-    .pf-domain .pf-kpi-tile{background:var(--bg-inset);border:1px solid var(--border-subtle);border-radius:var(--radius-sm);padding:10px 12px;min-width:0;}
+    .pf-domain .pf-kpi-tile{min-width:0;}
     .pf-domain .pf-kpi-label{font-size:13px;color:var(--text-secondary);margin-bottom:6px;}
-    .pf-domain .pf-kpi-value{font-family:var(--font-mono);font-size:18px;line-height:1.15;color:var(--text-primary);font-variant-numeric:tabular-nums;display:flex;align-items:center;gap:8px;flex-wrap:wrap;}
+    .pf-domain .pf-kpi-value{font-family:var(--font-display);font-weight:600;font-size:22px;line-height:28px;color:var(--text-primary);font-variant-numeric:tabular-nums;display:flex;align-items:center;gap:8px;flex-wrap:wrap;}
+    .pf-domain .pf-kpi-value *{font-family:inherit;} .pf-domain .pf-chip{font-size:13px;}
     .pf-domain .pf-kpi-caption{display:block;font-size:13px;color:var(--text-muted);margin-top:4px;}
-    .pf-domain .pf-kpi-caption.pf-empty{font-style:italic;}
     .pf-domain .pf-null{color:var(--text-muted);}
     .pf-domain .pf-chip{display:inline-flex;align-items:center;padding:1px 7px;border-radius:var(--radius-pill);font-family:var(--font-mono);font-size:13px;font-weight:500;white-space:nowrap;}
     .pf-domain .pf-up{color:var(--intent-success);background:color-mix(in srgb, var(--intent-success) 12%, transparent);}
@@ -111,25 +111,25 @@ function ensureStyles(): void {
     .pf-domain .pf-share-seg{height:100%;min-width:2px;}
     .pf-domain .pf-share-seg.pf-own{outline:2px solid var(--text-primary);outline-offset:-2px;}
     .pf-domain .pf-share-legend{display:flex;flex-wrap:wrap;gap:12px;margin-top:8px;font-size:13px;color:var(--text-secondary);}
-    .pf-domain .pf-share-legend-item{display:inline-flex;align-items:center;gap:6px;font-family:var(--font-mono);}
+    .pf-domain .pf-share-legend-item{display:inline-flex;align-items:center;gap:6px;}
     .pf-domain .pf-dot{width:8px;height:8px;border-radius:50%;display:inline-block;}
     .pf-domain .pf-segmented{display:inline-flex;background:var(--bg-inset);border:1px solid var(--border-subtle);border-radius:var(--radius-pill);padding:2px;gap:2px;}
     .pf-domain .pf-seg-btn{appearance:none;border:0;background:transparent;color:var(--text-secondary);padding:5px 10px;border-radius:var(--radius-pill);font-size:13px;cursor:pointer;white-space:nowrap;}
     .pf-domain .pf-seg-btn.is-active{background:var(--accent-bg);color:var(--accent);box-shadow:inset 0 -2px 0 var(--accent);}
-    .pf-domain .pf-ai-kpis{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-bottom:16px;}
+    .pf-domain .pf-ai-kpis{display:grid;grid-template-columns:repeat(3,1fr);gap:18px 24px;margin-bottom:16px;}
     .pf-domain .pf-chart{height:260px;width:100%;}
     .pf-domain .pf-chart-sm{height:280px;width:100%;}
-    .pf-domain .pf-chart-tall{height:300px;width:100%;}
+    .pf-domain .pf-chart-tall{height:400px;width:100%;}
     .pf-domain .pf-chart-pie{height:260px;width:100%;}
     .pf-domain .pf-ai-note{color:var(--text-muted);font-size:13px;margin-top:10px;line-height:1.5;}
     .pf-domain .pf-two-col{display:grid;grid-template-columns:1fr 1fr;gap:16px;}
     .pf-domain .pf-ai-grid-two{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-top:18px;}
     .pf-domain .pf-donut-wrap{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(200px,1fr);gap:16px;align-items:center;}
     .pf-domain .pf-table{width:100%;border-collapse:collapse;border-spacing:0;font-variant-numeric:tabular-nums;}
-    .pf-domain .pf-table th{font-size:13px;color:var(--text-muted);font-weight:500;text-align:left;white-space:nowrap;padding:7px 10px;border-bottom:1px solid var(--border-subtle);}
+    .pf-domain .pf-table th{font-size:13px;color:var(--text-muted);font-weight:500;text-align:left;white-space:nowrap;font-variant-numeric:normal;padding:7px 10px;border-bottom:1px solid var(--border-subtle);}
     .pf-domain .pf-table td{padding:7px 10px;font-size:13px;color:var(--text-primary);border-bottom:1px solid var(--border-subtle);vertical-align:top;}
     .pf-domain .pf-table tr:last-child td{border-bottom:0;}
-    .pf-domain .pf-table td.n,.pf-domain .pf-table th.n{text-align:right;font-family:var(--font-mono);}
+    .pf-domain .pf-table td.n,.pf-domain .pf-table th.n{text-align:right;} .pf-domain .pf-table td.n{font-family:var(--font-mono);}
     .pf-domain .pf-pill{display:inline-flex;align-items:center;border-radius:var(--radius-pill);padding:1px 8px;font-size:13px;white-space:nowrap;}
     .pf-domain .pf-pill.pf-yes{color:var(--intent-success);background:color-mix(in srgb, var(--intent-success) 12%, transparent);}
     .pf-domain .pf-pill.pf-no{color:var(--text-secondary);background:var(--bg-inset);}
@@ -143,12 +143,12 @@ function ensureStyles(): void {
     .pf-domain .pf-inline-bar{height:6px;background:var(--bg-inset);border-radius:var(--radius-pill);overflow:hidden;min-width:70px;}
     .pf-domain .pf-inline-fill{height:100%;background:var(--chart-categorical-1);}
     .pf-domain .pf-sources{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px;}
-    .pf-domain .pf-sources li{display:flex;flex-direction:column;gap:4px;border:1px solid var(--border-subtle);border-radius:var(--radius-sm);padding:7px 10px;}
+    .pf-domain .pf-sources li{display:flex;flex-direction:column;gap:4px;padding:3px 0;}
     .pf-domain .pf-src-top{display:flex;justify-content:space-between;gap:10px;font-size:13px;}
     .pf-domain .pf-src-d{font-family:var(--font-mono);color:var(--text-primary);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0;}
     .pf-domain .pf-src-n{font-family:var(--font-mono);color:var(--text-secondary);white-space:nowrap;}
     .pf-domain .pf-caption{color:var(--text-muted);font-size:13px;margin-top:8px;}
-    .pf-domain .pf-ai-panel{margin-top:18px;}
+    .pf-domain .pf-ai-panel,.pf-domain .pf-ai-part{margin-top:24px;}
     .pf-domain .pf-muted-inline{color:var(--text-secondary);font-size:13px;word-break:break-word;}
     .pf-domain .pf-tabs{display:flex;gap:6px;border-bottom:1px solid var(--border-subtle);width:100%;flex-wrap:wrap;margin-bottom:12px;}
     .pf-domain .pf-tab{appearance:none;background:transparent;border:0;color:var(--text-secondary);padding:8px 10px;border-bottom:2px solid transparent;cursor:pointer;font-size:13px;}
@@ -192,7 +192,7 @@ function crawlPillHtml(crawl: CrawlState | null, isOwned: boolean): string {
 
 /** `embedded`: shown as a tab inside the domain's own property dashboard, so no back link and no
  * link to the dashboard it is already in. `backLabel` names where Back goes. */
-export function renderDomainOverview(root: HTMLElement, o: any, opts: { onBack: () => void; onRefresh?: () => void; embedded?: boolean; backLabel?: string; section?: 'all' | 'market' | 'ai' }): void {
+export function renderDomainOverview(root: HTMLElement, o: any, opts: { onBack: () => void; onRefresh?: () => void; embedded?: boolean; /** The page's own title names the domain. */ named?: boolean; backLabel?: string; section?: 'all' | 'market' | 'ai' }): void {
   const st = chartState.get(root) ?? { charts: [], ai: [] };
   chartState.set(root, st);
   st.charts.forEach(c => c.dispose()); st.charts = [];
@@ -267,28 +267,28 @@ export function renderDomainOverview(root: HTMLElement, o: any, opts: { onBack: 
 
   root.innerHTML = `
     <div class="pf-domain"><div class="pf-wrap">
-      <header class="pf-card">
+      ${opts.embedded ? `${section === 'ai' ? '' : attentionHtml}<p class="pf-caption">${esc(data.row.countryName)}. ${capturedStr === 'never' ? 'No DataForSEO data captured yet.' : `DataForSEO data captured ${esc(capturedStr)}.`}</p>` : `<header class="pf-card">
         ${opts.embedded ? '' : `<div class="pf-topline"><button class="pf-back" type="button" id="pf-back">${esc(opts.backLabel ?? 'Back to domains')}</button><span class="pf-breadcrumb">Domains / ${esc(data.row.domain)}</span>${opts.onRefresh ? '<span class="pf-header-spacer"></span><button class="pf-back" type="button" id="pf-refresh" title="Re-read the stored data (free)">Refresh</button>' : ''}</div>`}
         <div class="pf-title-row">
-          <h1 class="pf-title">${esc(data.row.domain)}</h1>
+          ${opts.embedded || opts.named ? '' : `<h1 class="pf-title">${esc(data.row.domain)}</h1>`}
           <span class="pf-country" title="${esc(data.row.countryName)}">${esc(data.row.country)}</span>
-          ${isOwned ? '<span class="pf-badge pf-badge-owned">GSC</span>' : '<span class="pf-badge pf-badge-watched">Watched</span>'}
+          ${isOwned ? '<span class="pf-badge pf-badge-owned">Yours</span>' : '<span class="pf-badge pf-badge-watched">Watched</span>'}
           ${data.row.group ? `<span class="pf-group">${esc(data.row.group)}</span>` : ''}
           <span class="pf-header-spacer"></span>
           <div class="pf-meta"><span>${capturedStr === 'never' ? 'No data captured yet' : `Data captured ${esc(capturedStr)}`}</span>${dashLink}</div>
         </div>
         ${attentionHtml}
-      </header>
+      </header>`}
       ${showMarket ? `<section class="pf-card">
         <div class="pf-search-grid">
-          <div><div class="pf-section-label">Search (estimated, ${esc(data.row.countryName)})</div><div class="pf-kpis">${searchKpis}</div></div>
-          <div><div class="pf-section-label">Search Console (measured)</div>${gscHtml}</div>
+          <div><h2 class="pf-section-label">Search (estimated, ${esc(data.row.countryName)})</h2><div class="pf-kpis">${searchKpis}</div></div>
+          <div><h2 class="pf-section-label">Search Console (measured)</h2>${gscHtml}</div>
         </div>
         ${shareHtml}
       </section>` : ''}
       ${showAi ? `<section class="pf-card">
         <div class="pf-card-head">
-          <div class="pf-section-label" style="margin:0">AI search</div>
+          <h2 class="pf-section-label">AI search</h2>
           <div class="pf-segmented" id="pf-seg-ai" role="group" aria-label="AI platform">
             <button class="pf-seg-btn is-active" type="button" data-ai="google">AI Overviews</button>
             <button class="pf-seg-btn" type="button" data-ai="chatgpt">${esc(chatLabel)}</button>
@@ -296,16 +296,16 @@ export function renderDomainOverview(root: HTMLElement, o: any, opts: { onBack: 
         </div>
         <div id="pf-ai-body"></div>
       </section>` : ''}
-      ${showMarket ? `<section class="pf-card"><div class="pf-section-label">Traffic trend</div><div id="pf-traffic-trend" class="pf-chart-tall"></div></section>
+      ${showMarket ? `<section class="pf-card"><h2 class="pf-section-label">Traffic trend</h2><div id="pf-traffic-trend" class="pf-chart-tall"></div></section>
       <section class="pf-card"><div class="pf-two-col">
-        <div><div class="pf-section-label">Keyword positions (estimated)</div><div id="pf-positions-chart" class="pf-chart"></div></div>
-        <div><div class="pf-section-label">Search results mix</div>
+        <div><h2 class="pf-section-label">Keyword positions (estimated)</h2><div id="pf-positions-chart" class="pf-chart"></div></div>
+        <div><h2 class="pf-section-label">Search results mix</h2>
           <div class="pf-donut-wrap"><div id="pf-serpmix-chart" class="pf-chart-pie"></div><div id="pf-serpmix-legend"></div></div>
           <div class="pf-caption">${data.serpMix ? `Keywords by result type, captured ${esc(fmtDate(data.serpMix.capturedAt))}` : ''}</div>
         </div>
       </div></section>
-      <section class="pf-card"><div class="pf-section-label">Countries</div><div id="pf-countries-body"></div></section>
-      <section class="pf-card"><div class="pf-section-label">Backlinks</div><div id="pf-backlinks-chart" class="pf-chart"></div><div class="pf-caption">Monthly, from DataForSEO backlinks history</div></section>
+      <section class="pf-card"><h2 class="pf-section-label">Countries</h2><div id="pf-countries-body"></div></section>
+      <section class="pf-card"><h2 class="pf-section-label">Backlinks</h2><div id="pf-backlinks-chart" class="pf-chart"></div><div class="pf-caption">Monthly, from DataForSEO backlinks history</div></section>
       <section class="pf-card">
         <div class="pf-tabs" id="pf-top-tabs" role="tablist">
           <button class="pf-tab is-active" type="button" data-tab="traffic">By traffic (estimated)</button>
@@ -314,7 +314,7 @@ export function renderDomainOverview(root: HTMLElement, o: any, opts: { onBack: 
         </div>
         <div id="pf-top-pages-body"></div>
       </section>
-      <section class="pf-card"><div class="pf-section-label">Tracked keywords (live Google results, ${esc(data.row.countryName)})</div><div id="pf-tracked-body"></div></section>` : ''}
+      <section class="pf-card"><h2 class="pf-section-label">Tracked keywords (live Google results, ${esc(data.row.countryName)})</h2><div id="pf-tracked-body"></div></section>` : ''}
     </div></div>`;
 
   const rootEl = root.querySelector<HTMLElement>('.pf-domain');
@@ -336,8 +336,22 @@ export function renderDomainOverview(root: HTMLElement, o: any, opts: { onBack: 
     (half ?? el?.closest<HTMLElement>('.pf-card'))?.setAttribute('hidden', '');
     if (half && !half.parentElement!.querySelector(':scope > div:not([hidden])')) half.closest('.pf-card')?.setAttribute('hidden', '');
   }
-  if (missing.length) rootEl.querySelector('.pf-wrap')!.insertAdjacentHTML('beforeend', `<section class="pf-card"><div class="pf-section-label">Not collected yet</div>
+  if (missing.length) rootEl.querySelector('.pf-wrap')!.insertAdjacentHTML('beforeend', `<section class="pf-card"><h2 class="pf-section-label">Not collected yet</h2>
     <p class="pf-muted">${esc(missing.map(m => m.what).join(', ').replace(/^./, c => c.toUpperCase()))}. These come from DataForSEO, which charges per request. Claude quotes the price before anything is spent.</p>${askChip(askClaudePrompt.portfolioRefresh())}</section>`);
+
+  /** Measures with different scales, one chart under another on the same months. */
+  function stacked(x: string[], parts: { title: string; series: any[] }[]): object {
+    const each = 100 / parts.length, at = (i: number, extra: number): string => `${(i * each + extra).toFixed(1)}%`, many = parts.flatMap(p => (p.series.length > 1 ? p.series.map(s => s.name as string) : [])), li = parts.findIndex(p => p.series.length > 1);
+    return {
+      tooltip: tooltipDefaults(pal, 'axis'), axisPointer: { link: [{ xAxisIndex: 'all' }] },
+      title: parts.map((p, i) => ({ text: p.title, left: 0, top: at(i, 0), textStyle: { color: pal.text, fontSize: 13, fontWeight: 600 } })),
+      ...(many.length ? { legend: { data: many, right: 0, top: at(li, 0), textStyle: { color: pal.text, fontSize: 13 } } } : {}),
+      grid: parts.map((_, i) => ({ left: 56, right: 24, top: at(i, each * 0.18), height: `${(each * 0.62).toFixed(1)}%` })),
+      xAxis: parts.map((_, i) => ({ type: 'category', gridIndex: i, data: x, ...(axisDefaults(pal) as any) })),
+      yAxis: parts.map((_, i) => ({ type: 'value', gridIndex: i, splitNumber: 3, ...(axisDefaults(pal, { numeric: true }) as any) })),
+      series: parts.flatMap((p, i) => p.series.map(s => ({ ...s, xAxisIndex: i, yAxisIndex: i }))),
+    };
+  }
 
   const clicksCell = (clicks: number | null): string =>
     !isOwned ? '<td class="n" title="watched domain: no Search Console">-</td>' : `<td class="n">${clicks === null ? '-' : fmtNum(clicks)}</td>`;
@@ -458,49 +472,26 @@ export function renderDomainOverview(root: HTMLElement, o: any, opts: { onBack: 
         ${tile('AI search volume', getV)}
         ${simpleKpi('Cited pages', data.topPages.cited.length, '', 'AI Overviews, own pages')}
       </div>
-      <div id="pf-ai-combo" class="pf-chart"></div>
+      <div id="pf-ai-combo" class="pf-chart-tall"></div>
       <div class="pf-ai-note">${data.notes.map(x => esc(x)).join(' ')}</div>
+      <div class="pf-ai-part"><h2 class="pf-section-label">Rank and citation, by search</h2><div class="pf-scroll">${rankHtml}</div></div>
+      <div class="pf-ai-part"><h2 class="pf-section-label">Ranked against cited</h2><div id="pf-ai-scatter" class="pf-chart-sm"></div></div>
       <div class="pf-ai-grid-two">
-        <div><div class="pf-section-label">Keywords: rank and citation</div>${rankHtml}</div>
-        <div><div class="pf-section-label">Rank and citation</div><div id="pf-ai-scatter" class="pf-chart-sm"></div></div>
+        <div><h2 class="pf-section-label">Top cited pages</h2><div class="pf-scroll">${citedHtml}</div></div>
+        <div><h2 class="pf-section-label">Sources cited alongside</h2>${sourcesHtml}<div class="pf-caption">Sources, not competitors.</div></div>
       </div>
-      <div class="pf-ai-grid-two">
-        <div><div class="pf-section-label">Top cited pages</div>${citedHtml}</div>
-        <div><div class="pf-section-label">Sources cited alongside</div>${sourcesHtml}<div class="pf-caption">Sources, not competitors.</div></div>
-      </div>
-      <div class="pf-ai-panel"><div class="pf-section-label">AI prompt panel: ChatGPT, Claude, Gemini, Perplexity and Google AI Mode</div>${promptPanelHtml()}</div>`;
+      <div class="pf-ai-panel"><h2 class="pf-section-label">AI prompt panel: ChatGPT, Claude, Gemini, Perplexity and Google AI Mode</h2>${promptPanelHtml()}</div>`;
 
     const combo = addChart(body.querySelector<HTMLElement>('#pf-ai-combo'), st.ai);
     if (combo) {
       if (!data.series.some(s => getM(s) !== null || getV(s) !== null)) {
-        combo.setEmpty(askText(askClaudePrompt.portfolioRefresh(), 'No AI mention history yet.'), pal);
+        combo.setEmpty('No AI mention history yet.', pal, askButton(askClaudePrompt.portfolioRefresh(), 'Copy the request for Claude'));
       } else {
         const months = data.series.map(s => (s.partial ? `${fmtMonth(s.month)} (to date)` : fmtMonth(s.month)));
-        combo.setOption({
-          tooltip: tooltipDefaults(pal, 'axis'),
-          legend: { type: 'scroll', top: 0, left: 0, itemGap: 14, textStyle: { color: pal.text, fontFamily: monoFont(), fontSize: 13 } },
-          grid: { left: 52, right: 60, top: 58, bottom: 28 },
-          xAxis: { type: 'category', data: months, ...(axisDefaults(pal) as any) },
-          yAxis: [
-            { type: 'value', name: 'mentions', ...(axisDefaults(pal, { numeric: true }) as any) },
-            { type: 'value', name: 'AI search volume', ...(axisDefaults(pal, { numeric: true }) as any), splitLine: { show: false } },
-          ],
-          series: [
-            {
-              name: 'Mentions', type: 'bar', barMaxWidth: 22, itemStyle: { color: pal.main },
-              data: data.series.map(s => {
-                const v = getM(s);
-                if (v === null) return null;
-                return s.partial ? { value: v, itemStyle: { color: 'transparent', borderColor: pal.main, borderType: 'dashed', borderWidth: 1 } } : v;
-              }),
-            },
-            {
-              name: 'AI search volume', type: 'line', yAxisIndex: 1, connectNulls: false,
-              lineStyle: { color: pal.categorical[1], width: 2 }, itemStyle: { color: pal.categorical[1] },
-              data: data.series.map(s => { const v = getV(s); return v === null ? null : s.partial ? { value: v, symbol: 'emptyCircle', symbolSize: 7 } : v; }),
-            },
-          ],
-        } as any);
+        combo.setOption(stacked(months, [
+          { title: 'Mentions', series: [{ name: 'Mentions', type: 'bar', barMaxWidth: 22, itemStyle: { color: pal.main }, data: data.series.map(s => { const v = getM(s); return v !== null && s.partial ? { value: v, itemStyle: { color: 'transparent', borderColor: pal.main, borderType: 'dashed', borderWidth: 1 } } : v; }) }] },
+          { title: 'Searches a month behind those answers', series: [{ name: 'AI search volume', type: 'line', connectNulls: false, lineStyle: { color: pal.categorical[1], width: 2 }, itemStyle: { color: pal.categorical[1] }, data: data.series.map(s => { const v = getV(s); return v !== null && s.partial ? { value: v, symbol: 'emptyCircle', symbolSize: 7 } : v; }) }] },
+        ]) as any);
       }
     }
 
@@ -531,8 +522,8 @@ export function renderDomainOverview(root: HTMLElement, o: any, opts: { onBack: 
           graphic: [
             { type: 'text', left: 70, top: 6, style: { text: 'Cited, not ranking', fill: pal.muted, fontFamily: monoFont(), fontSize: 13 } },
             { type: 'text', right: 26, top: 6, style: { text: 'Ranks and cited', fill: pal.muted, fontFamily: monoFont(), fontSize: 13 } },
-            { type: 'text', left: 70, bottom: 40, style: { text: 'Neither', fill: pal.muted, fontFamily: monoFont(), fontSize: 13 } },
-            { type: 'text', right: 26, bottom: 40, style: { text: 'Ranks, not cited', fill: pal.muted, fontFamily: monoFont(), fontSize: 13 } },
+            { type: 'text', left: 70, bottom: 64, style: { text: 'Neither', fill: pal.muted, fontFamily: monoFont(), fontSize: 13 } },
+            { type: 'text', right: 26, bottom: 64, style: { text: 'Ranks, not cited', fill: pal.muted, fontFamily: monoFont(), fontSize: 13 } },
           ],
         } as any);
       }
@@ -540,28 +531,18 @@ export function renderDomainOverview(root: HTMLElement, o: any, opts: { onBack: 
   };
 
   const trafficTrend = (): void => {
-    const chart = addChart(rootEl.querySelector<HTMLElement>('#pf-traffic-trend'), st.charts);
+    const two = data.series.some(s => s.gscClicks !== null) && data.series.some(s => s.organicEtv !== null || s.paidEtv !== null), box = rootEl.querySelector<HTMLElement>('#pf-traffic-trend');
+    if (box) box.style.height = two ? '420px' : '250px';
+    const chart = addChart(box, st.charts);
     if (!chart) return;
     const rows = data.series;
-    if (!rows.some(s => s.organicEtv !== null || s.paidEtv !== null || s.gscClicks !== null)) { chart.setEmpty(askText(askClaudePrompt.portfolioRefresh(), 'No traffic history yet.'), pal); return; }
+    if (!rows.some(s => s.organicEtv !== null || s.paidEtv !== null || s.gscClicks !== null)) { chart.setEmpty('No traffic history yet.', pal, askButton(askClaudePrompt.portfolioRefresh(), 'Copy the request for Claude')); return; }
     const pts = (get: (s: DomainSeries) => number | null) => rows.map(s => { const v = get(s); return v === null ? null : s.partial ? { value: v, symbol: 'emptyCircle', symbolSize: 7 } : v; });
-    const series: any[] = [
-      { name: 'Organic traffic (estimated)', type: 'line', showSymbol: false, data: pts(s => s.organicEtv), lineStyle: { color: pal.main, width: 2 }, itemStyle: { color: pal.main } },
-      { name: 'Paid traffic (estimated)', type: 'line', showSymbol: false, data: pts(s => s.paidEtv), lineStyle: { color: pal.categorical[3], width: 1.25 }, itemStyle: { color: pal.categorical[3] } },
-    ];
-    const hasGsc = rows.some(s => s.gscClicks !== null);
-    if (hasGsc) series.push({ name: 'Search Console clicks (measured)', type: 'line', yAxisIndex: 1, showSymbol: false, data: pts(s => s.gscClicks), lineStyle: { color: pal.categorical[1], width: 1.5, type: 'dashed' }, itemStyle: { color: pal.categorical[1] } });
-    chart.setOption({
-      tooltip: tooltipDefaults(pal, 'axis'),
-      legend: { type: 'scroll', top: 0, left: 0, itemGap: 14, textStyle: { color: pal.text, fontFamily: monoFont(), fontSize: 13 } },
-      grid: { left: 56, right: hasGsc ? 64 : 24, top: 62, bottom: 28 },
-      xAxis: { type: 'category', data: rows.map(s => (s.partial ? `${fmtMonth(s.month)} (to date)` : fmtMonth(s.month))), ...(axisDefaults(pal) as any) },
-      yAxis: [
-        { type: 'value', name: 'visits (estimated)', ...(axisDefaults(pal, { numeric: true }) as any) },
-        ...(hasGsc ? [{ type: 'value', name: 'clicks (measured)', ...(axisDefaults(pal, { numeric: true }) as any), splitLine: { show: false } }] : []),
-      ],
-      series,
-    } as any);
+    const line = (name: string, get: (s: DomainSeries) => number | null, color: string): any => ({ name, type: 'line', showSymbol: false, data: pts(get), lineStyle: { color, width: 2 }, itemStyle: { color } });
+    chart.setOption(stacked(rows.map(s => (s.partial ? `${fmtMonth(s.month)} (to date)` : fmtMonth(s.month))), [
+      ...(rows.some(s => s.gscClicks !== null) ? [{ title: 'Search Console clicks, measured', series: [line('Search Console clicks', s => s.gscClicks, pal.main)] }] : []),
+      ...(rows.some(s => s.organicEtv !== null || s.paidEtv !== null) ? [{ title: 'Visits from search, estimated', series: [line('Organic, estimated', s => s.organicEtv, pal.categorical[1]), ...(rows.some(s => s.paidEtv) ? [line('Paid, estimated', s => s.paidEtv, pal.categorical[2])] : [])] }] : []),
+    ]) as any);
   };
 
   const positions = (): void => {
@@ -576,7 +557,7 @@ export function renderDomainOverview(root: HTMLElement, o: any, opts: { onBack: 
     chart.setOption({
       tooltip: tooltipDefaults(pal, 'axis'),
       // One row (scrolls when narrow): a wrapped second row landed on the y-axis name.
-      legend: { type: 'scroll', top: 0, left: 0, itemGap: 14, textStyle: { color: pal.text, fontFamily: monoFont(), fontSize: 13 } },
+      legend: { type: 'scroll', top: 0, left: 0, itemGap: 14, textStyle: { color: pal.text, fontSize: 13 } },
       grid: { left: 52, right: 20, top: 62, bottom: 28 },
       xAxis: { type: 'category', data: rows.map(r => fmtMonth(r.month)), ...(axisDefaults(pal) as any) },
       yAxis: { type: 'value', name: 'keywords', ...(axisDefaults(pal, { numeric: true }) as any) },
@@ -622,7 +603,7 @@ export function renderDomainOverview(root: HTMLElement, o: any, opts: { onBack: 
     if (!rows.length) { chart.setEmpty('No backlinks history yet.', pal); return; }
     chart.setOption({
       tooltip: { ...(tooltipDefaults(pal, 'axis') as any), valueFormatter: (v: number) => (v == null ? '-' : fmtNum(Math.abs(v))) },
-      legend: { type: 'scroll', top: 0, left: 0, itemGap: 14, textStyle: { color: pal.text, fontFamily: monoFont(), fontSize: 13 } },
+      legend: { type: 'scroll', top: 0, left: 0, itemGap: 14, textStyle: { color: pal.text, fontSize: 13 } },
       grid: { left: 52, right: 64, top: 62, bottom: 28 },
       xAxis: { type: 'category', data: rows.map(s => fmtMonth(s.month)), ...(axisDefaults(pal) as any) },
       yAxis: [

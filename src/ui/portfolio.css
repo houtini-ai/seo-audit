@@ -35,7 +35,7 @@ button { cursor: pointer; }
 }
 .sidebar-top {
   display: flex; align-items: center; gap: 10px;
-  font-family: var(--font-mono); text-transform: uppercase; letter-spacing: 0.08em;
+  font-family: var(--font); font-weight: 600;
   font-size: 14px; color: var(--text-primary);
 }
 .wordmark-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--brand); display: inline-block; flex: 0 0 8px; }
