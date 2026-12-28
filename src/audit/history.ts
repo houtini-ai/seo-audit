@@ -106,7 +106,12 @@ export function checkIdsJson(ids: string[]): string {
 // Jump links (1.2.0). Search Console repeats a page's impressions on a row per jump link shown under its
 // result, and every figure used to add them up. Leaving them out changes which findings the traffic
 // checks raise, so it is a new basis: grain 4 = page totals, grain 3 = query rows, both without them.
-export const REGROUPED_CHECKS: Record<string, { grain: number; since: string; area: string; basis?: 'page' | 'query' }> = {
+//
+// Query totals (1.6.4). A search's position and impressions were added up from the rows with a page, so a
+// search shown with several pages of ours counted several times, at an average place. The checks that
+// judge a whole search now read Google's own totals per search: grain 4, or 3 while a database has none.
+// striking-distance also went from one finding per search and page to one per search: 6, or 5 without totals.
+export const REGROUPED_CHECKS: Record<string, { grain: number; since: string; area: string; basis?: 'page' | 'query' | 'search' }> = {
   'a11y-link-name': { grain: 2, since: '0.16.1', area: 'accessibility' },
   'a11y-button-name': { grain: 2, since: '0.16.1', area: 'accessibility' },
   'a11y-duplicate-id': { grain: 2, since: '0.16.1', area: 'accessibility' },
@@ -117,10 +122,13 @@ export const REGROUPED_CHECKS: Record<string, { grain: number; since: string; ar
     'traffic-to-dead-url', 'underlinked-editorial', 'underlinked-high-demand', 'site-wide-indexing-alarm', 'ai-search-bot-blocked',
   ].map(id => [id, { grain: id === 'ctr-below-expected' ? 6 : 4, since: id === 'ctr-below-expected' ? '1.6.0' : '1.2.0', area: 'search-traffic', basis: 'page' as const }])),
   ...Object.fromEntries([
-    'striking-distance', 'keyword-cannibalisation', 'lost-queries', 'position-slipping', 'h1-missing-top-query',
+    'keyword-cannibalisation', 'h1-missing-top-query',
     'body-missing-top-query', 'rag-answer-gap', 'anchor-text-incoherent', 'weak-passage-answer', 'answer-not-front-loaded',
-    'title-missing-top-query', 'intent-vs-pagetype-mismatch', 'nonbrand-decline-masked',
+    'title-missing-top-query', 'intent-vs-pagetype-mismatch',
   ].map(id => [id, { grain: 3, since: '1.2.0', area: 'search-traffic', basis: 'query' as const }])),
+  ...Object.fromEntries([
+    'striking-distance', 'lost-queries', 'position-slipping', 'nonbrand-decline-masked',
+  ].map(id => [id, { grain: id === 'striking-distance' ? 6 : 4, since: '1.6.4', area: 'search-traffic', basis: 'search' as const }])),
 };
 const LEGACY_PAGE_NOTE = 'crawled before 0.16.1%';
 const GRAIN_RE = /^(.+)@(\d+)$/;
@@ -146,12 +154,14 @@ export function findingsGrain(db: Database.Database, runId: string, checkId: str
 }
 
 /** check_ids for a finished run: the check ids, with `@N` on a regrouped check stored at grain N > 1. */
-export function checkIdsWithGrain(db: Database.Database, runId: string, ids: string[], opts: { pageTotals?: boolean } = {}): string {
+export function checkIdsWithGrain(db: Database.Database, runId: string, ids: string[], opts: { pageTotals?: boolean; queryTotals?: boolean } = {}): string {
   return checkIdsJson(ids.map(id => {
     if (!REGROUPED_CHECKS[id]) return id;
     const basis = REGROUPED_CHECKS[id].basis;
-    // 1.6.0: the usual click rate comes from the site's own results, so this check raises other pages.
-    if (basis) return `${id}@${(basis === 'page' && opts.pageTotals ? 4 : 3) + (id === 'ctr-below-expected' ? 2 : 0)}`;
+    const totals = (basis === 'page' && opts.pageTotals) || (basis === 'search' && opts.queryTotals);
+    // +2 for a check that also changed what it raises: the usual click rate from the site's own results
+    // (1.6.0), one striking-distance finding per search (1.6.4).
+    if (basis) return `${id}@${(totals ? 4 : 3) + (id === 'ctr-below-expected' || id === 'striking-distance' ? 2 : 0)}`;
     const g = findingsGrain(db, runId, id);
     return g && g > 1 ? `${id}@${g}` : id;
   }));
@@ -180,7 +190,7 @@ export function regroupedBetween(db: Database.Database, prev: { run_id: string; 
 /** The note shown wherever a pair's counts leave regrouped checks out. */
 export function regroupedNote(checkIds: string[]): string {
   if (checkIds.length && checkIds.every(id => REGROUPED_CHECKS[id]?.basis)) {
-    return 'search-traffic findings re-measured: jump links no longer counted as impressions (1.2.0), or page totals adopted (1.0.7); not counted';
+    return 'search-traffic findings re-measured: searches by Google\'s own totals (1.6.4), jump links no longer counted as impressions (1.2.0), or page totals adopted (1.0.7); not counted';
   }
   const since = [...new Set(checkIds.map(id => REGROUPED_CHECKS[id]?.since).filter(Boolean))].join(', ');
   const areas = [...new Set(checkIds.map(id => REGROUPED_CHECKS[id]?.area).filter(Boolean))];

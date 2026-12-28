@@ -7,7 +7,7 @@ import type { AuditDatabase } from '../AuditDatabase.js';
 import { cosine } from '../embeddings.js';
 import { fetchGoogleNews } from '../googleNews.js';
 import { gscFreshness } from '../gscFreshness.js';
-import { GSC_ROWS, gscTotalsSource } from '../gscRows.js';
+import { queryRowsFor } from '../gscQueryTotals.js';
 import { LOCATION_ISO } from '../PortfolioStore.js';
 import { each } from '../politeReader.js';
 import { getSiteProfile } from '../siteProfile.js';
@@ -52,7 +52,7 @@ export function oneEach(items: NewsItem[], topics: string[] = []): (NewsItem & {
 /** Your own searches that grew by half or more, 28 days against the 28 before: an angle nobody else can see. */
 export function risingSearches(adb: AuditDatabase): { query: string; growth: number; shown: number }[] {
   const end = gscFreshness(adb.db).effectiveMax; if (!end) return [];
-  const src = gscTotalsSource(adb.db) === GSC_ROWS ? GSC_ROWS : 'search_analytics';
+  const src = queryRowsFor(adb.db, end, 56).table;
   if (!adb.db.prepare(`SELECT 1 FROM ${src} WHERE date <= date(?, '-55 days') LIMIT 1`).get(end)) return []; // two full spells, or no comparison
   return (adb.db.prepare(`SELECT query q, SUM(CASE WHEN date > date(@e, '-28 days') THEN impressions ELSE 0 END) now, SUM(CASE WHEN date <= date(@e, '-28 days') THEN impressions ELSE 0 END) was FROM ${src} WHERE query IS NOT NULL AND date > date(@e, '-56 days') AND date <= @e GROUP BY query HAVING now >= 50 AND was >= 20 AND now >= was * 1.5 ORDER BY now - was DESC LIMIT 200`).all({ e: end }) as { q: string; now: number; was: number }[]).map(r => ({ query: r.q, growth: Math.round((r.now / r.was - 1) * 100), shown: r.now }));
 }

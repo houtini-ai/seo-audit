@@ -5,6 +5,7 @@
 
 import type Database from 'better-sqlite3';
 import { gscFreshness } from '../core/gscFreshness.js';
+import { queryTotalsMap } from '../core/gscQueryTotals.js';
 import { tokenize, jaccard } from './lexical.js';
 
 /**
@@ -25,7 +26,7 @@ export interface PageProposal {
   queries: string[];
   totalImpressions: number;
   totalClicks: number;
-  bestPosition: number;       // best (lowest) impression-weighted position we currently hold
+  bestPosition: number;       // our average position for the search we rank best for
   intent: string | null;
   score: number;
   nearestExistingPage: string | null; // closest existing page (to link the new page from), if any
@@ -80,6 +81,10 @@ export function suggestPages(db: Database.Database, opts: Opts = {}): { proposal
     q.pages.push({ key: r.page_key, impr: r.impr, pos: r.pos });
   }
 
+  // Demand and our place for a search are Google's totals where held: the sum above counts one results page
+  // once for each page of ours on it, and the best page's place could rest on a single impression.
+  const totals = queryTotalsMap(db, maxDate, 28);
+
   // Existing-page vocabulary (title + h1 + url slug) → inverted index for the 70% dedup.
   const pages = db.prepare(`SELECT url_key, title, h1, url FROM pages WHERE status_code=200`).all() as { url_key: string; title: string | null; h1: string | null; url: string }[];
   const pageTokens: { key: string; toks: Set<string> }[] = pages.map(p => {
@@ -98,8 +103,9 @@ export function suggestPages(db: Database.Database, opts: Opts = {}): { proposal
   // Subtraction.
   const survivors: { query: string; toks: Set<string>; impr: number; clicks: number; best: number }[] = [];
   for (const [query, q] of byQuery) {
-    if (q.totalImpr < minImpr) continue;
-    if (q.best <= 10) continue;                                   // A: we already rank on page 1
+    const google = totals?.get(query), impr = google?.impressions ?? q.totalImpr, best = google?.position ?? q.best;
+    if (impr < minImpr) continue;
+    if (best <= 10) continue;                                   // A: we already rank on page 1
     // C: one URL owns >80% of impressions AND is a genuine contender (ranks ≤15) → optimise
     // that page, don't spawn a new one. (Gated on rank so an incidental single-page mention at
     // position 30 doesn't suppress a real gap — long-tail queries usually surface one page.)
@@ -113,7 +119,7 @@ export function suggestPages(db: Database.Database, opts: Opts = {}): { proposal
     let maxCover = 0;
     for (const [, n] of hits) { const cover = n / qt.length; if (cover > maxCover) maxCover = cover; }
     if (maxCover >= 0.7) continue;                                // page exists → optimisation, not a new page
-    survivors.push({ query, toks: new Set(qt), impr: q.totalImpr, clicks: q.totalClicks, best: q.best });
+    survivors.push({ query, toks: new Set(qt), impr, clicks: google?.clicks ?? q.totalClicks, best });
   }
 
   // Cluster survivors lexically (greedy Jaccard); head term = highest-impression query.

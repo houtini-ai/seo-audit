@@ -522,6 +522,10 @@ function coverageFooter(d: any): string {
     ...(d.pageTotalsSource === undefined || !cv.gsc ? [] : [d.pageTotalsSource === 'page-totals'
       ? chip(true, 'Page totals', 'every click', 'Page and site clicks come from Search Console page totals, so clicks from anonymised queries are counted.')
       : chip(false, 'Page totals', 'query clicks only', 'Page and site clicks here count only clicks Search Console ties to a query, often half or fewer of the real total. ' + actionTo('sync', 'to fetch page totals.'))]),
+    // A search's position and impressions: Google's totals per search, or the rows with a page added up.
+    ...(d.queryTotalsSource === undefined || !cv.gsc ? [] : [d.queryTotalsSource === 'query-totals'
+      ? chip(true, 'Search positions', "Google's own", 'A search that shows several of your pages counts once, at its best position, as in Search Console.')
+      : chip(false, 'Search positions', 'added up', 'A search that shows several of your pages is counted once for each, at their average position. ' + actionTo('sync', "to fetch Google's own totals."))]),
     chip(cv.crawlPages > 0, 'Crawl', cv.crawlPages ? `<span class="n">${fmt(cv.crawlPages)}</span> pages` : 'none'),
     chip(cv.inspected > 0, 'URL inspection', !cv.inspected ? 'none' : cv.inspectedIndexable == null ? `<span class="n">${fmt(cv.inspected)}</span> URLs (a sample)`
       : `<span class="n">${fmt(cv.inspectedIndexable)}</span> of <span class="n">${fmt(cv.indexablePages)}</span> indexable pages`,

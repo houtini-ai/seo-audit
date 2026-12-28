@@ -4,6 +4,7 @@
  */
 
 import { pageRowsFor } from '../core/gscPageTotals.js';
+import { QUERY_BASIS_DAYS, queryRowsFor } from '../core/gscQueryTotals.js';
 import { randomUUID } from 'node:crypto';
 import { AuditDatabase, type Severity } from '../core/AuditDatabase.js';
 import { requireStoredProperty, assertNoLiveCrawl, assertHasData } from '../core/auditGuard.js';
@@ -90,6 +91,8 @@ export interface AuditResult {
    * not synced since 1.0.7: run sync_gsc once to backfill).
    */
   pageTotalsSource?: 'page-totals' | 'query-attributed';
+  /** Where a search's position and impressions came from: Google's totals per search, or 'added-up' from the rows with a page (not synced since 1.6.4). */
+  queryTotalsSource?: 'query-totals' | 'added-up';
 }
 
 export interface AuditOptions {
@@ -214,6 +217,7 @@ export function runAudit(dataDir: string, siteUrl: string, opts: AuditOptions = 
     const trafficMap = new Map<string, Traffic>();
     // Page totals (#118): every click counted, not only the query-attributed ones.
     const pageSrc = pageRowsFor(db.db, maxDate, 28);
+    const querySrc = queryRowsFor(db.db, maxDate, QUERY_BASIS_DAYS);
     if (maxDate) {
       for (const row of db.db.prepare(
         `SELECT page_key, COALESCE(SUM(clicks),0) clicks, COALESCE(SUM(impressions),0) impressions,
@@ -352,7 +356,7 @@ export function runAudit(dataDir: string, siteUrl: string, opts: AuditOptions = 
          health_score=?, health_error_pages=?, health_total_pages=?, health_basis=?, check_ids=?, server_version=?, capped=?
        WHERE run_id=?`,
     ).run(total, crawlId, health?.score ?? null, health?.errorPages ?? null, health?.totalPages ?? null,
-      health ? 'audit' : 'none:no-pages', checkIdsWithGrain(db.db, runId, checks.map(c => c.id), { pageTotals: pageSrc.source === 'page-totals' }), serverVersion(), JSON.stringify(cappedPages), runId);
+      health ? 'audit' : 'none:no-pages', checkIdsWithGrain(db.db, runId, checks.map(c => c.id), { pageTotals: pageSrc.source === 'page-totals', queryTotals: querySrc.source === 'query-totals' }), serverVersion(), JSON.stringify(cappedPages), runId);
     startedRunId = null;
 
     // Stored counts, annotated with the true total wherever the per-check cap bit — a bare
@@ -397,7 +401,7 @@ export function runAudit(dataDir: string, siteUrl: string, opts: AuditOptions = 
       ...(notCollected.length ? { notCollected } : {}),
       ...(notForSite.length ? { notForThisSite: notForSite } : {}),
       elapsedMs: Date.now() - t0, indexability,
-      ...(maxDate ? { pageTotalsSource: pageSrc.source } : {}),
+      ...(maxDate ? { pageTotalsSource: pageSrc.source, queryTotalsSource: querySrc.source } : {}),
     };
   } catch (err) {
     // A run that threw must not read as 'running' forever on the dashboard: mark it failed.

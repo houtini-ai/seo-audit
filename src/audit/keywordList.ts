@@ -4,6 +4,8 @@
  */
 
 import type Database from 'better-sqlite3';
+import { gscFreshness } from '../core/gscFreshness.js';
+import { queryRowsFor, queryTotals } from '../core/gscQueryTotals.js';
 
 /**
  * Demand-first keyword clustering ("list mode") - group a keyword list into topics and
@@ -52,9 +54,13 @@ export function clusterKeywordList(db: Database.Database, keywordsIn: string[] |
   const derived = !keywordsIn?.length;
   const ub = opts?.maxDate ? `AND date <= '${opts.maxDate}'` : '';
 
+  // The window below: the 90 days to today, as far as the data goes.
+  const to = opts?.maxDate ?? gscFreshness(db).effectiveMax;
+  const days = to ? 90 - Math.floor((Date.now() - Date.parse(to)) / 86400000) : 0;
+
   // No list supplied → derive the demand list from the site's own GSC queries (top by impressions).
   const keywords: string[] = derived
-    ? (db.prepare(`SELECT query FROM gsc_rows WHERE query IS NOT NULL AND date > date('now', '-90 days') ${ub}
+    ? (db.prepare(`SELECT query FROM ${queryRowsFor(db, to, Math.max(1, days)).table} WHERE query IS NOT NULL AND date > date('now', '-90 days') ${ub}
                    GROUP BY query ORDER BY SUM(impressions) DESC LIMIT ?`).all(Math.min(cap, 500)) as { query: string }[]).map(r => r.query)
     : [...new Set(keywordsIn!.map(k => k.trim().toLowerCase()).filter(Boolean))].slice(0, cap);
 
@@ -66,11 +72,15 @@ export function clusterKeywordList(db: Database.Database, keywordsIn: string[] |
     WHERE query = ? AND page_key IS NOT NULL AND date > date('now', '-90 days') ${ub}
     GROUP BY page_key ORDER BY imp DESC LIMIT 1`);
 
+  // How often the search was shown, and at what place, are Google's totals where held; the page is from the rows.
+  const overall = days > 0 ? queryTotals(db, to, days) : null;
+
   interface Row { keyword: string; url: string | null; pos: number | null; imp: number; clk: number; inGsc: boolean }
   const rows: Row[] = keywords.map(k => {
     const r = stmt.get(k) as { url: string; imp: number; clk: number; pos: number | null } | undefined;
+    const all = r && r.imp > 0 ? overall?.(k) : null, pos = all?.position ?? r?.pos;
     return r && r.imp > 0
-      ? { keyword: k, url: r.url, pos: r.pos != null ? Math.round(r.pos * 10) / 10 : null, imp: r.imp, clk: r.clk, inGsc: true }
+      ? { keyword: k, url: r.url, pos: pos != null ? Math.round(pos * 10) / 10 : null, imp: all?.impressions ?? r.imp, clk: all?.clicks ?? r.clk, inGsc: true }
       : { keyword: k, url: null, pos: null, imp: 0, clk: 0, inGsc: false };
   });
 

@@ -16,7 +16,7 @@ import { PAGE_ROWS } from './gscPageTotals.js';
 import { ensureGscRows, hasGscRows, GSC_ROWS, GSC_COUNTRY_ROWS, GSC_DEVICE_ROWS } from './gscRows.js';
 
 export const QUERYABLE_TABLES = [
-  'pages', 'links', 'search_analytics', 'gsc_page_totals', 'gsc_surface_totals', 'url_inspection', 'sitemap_urls',
+  'pages', 'links', 'search_analytics', 'gsc_page_totals', 'gsc_query_totals', 'gsc_surface_totals', 'url_inspection', 'sitemap_urls',
   'findings', 'image_assets', 'page_images', 'page_backlinks', 'redirect_sources', 'probes', 'page_resources', 'resource_assets', 'external_link_status',
   'referring_domains', 'backlink_anchors', 'backlink_history',
 ] as const;
@@ -60,6 +60,7 @@ const DEFAULT_ROW_COLUMNS: Record<QueryTable, string[]> = {
   search_analytics: ['date', 'query', 'page_key', 'clicks', 'impressions', 'ctr', 'position'],
   gsc_surface_totals: ['surface', 'date', 'page_key', 'clicks', 'impressions'],
   gsc_page_totals: ['date', 'page_key', 'clicks', 'impressions', 'ctr', 'position'],
+  gsc_query_totals: ['date', 'query', 'clicks', 'impressions', 'position'],
   url_inspection: ['url_key', 'verdict', 'coverage_state', 'google_canonical', 'user_canonical', 'last_crawl_time'],
   sitemap_urls: ['url', 'lastmod'],
   findings: ['id', 'run_id', 'check_id', 'category', 'severity', 'url_key', 'priority'],
@@ -302,5 +303,7 @@ function gscSource(db: Database.Database, table: QueryTable, input: QueryDataInp
   const country = named.has('country'), device = named.has('device');
   if (country && !device) return { source: GSC_COUNTRY_ROWS, note: null };
   if (device) return { source: GSC_DEVICE_ROWS, note: null };
-  return { source: GSC_ROWS, note: null };
+  // Grouped by search without the page, these rows count one results page once for each page of ours on it.
+  const bySearch = input.mode !== 'rows' && named.has('query') && !named.has('page_key') && !named.has('page') && (input.metrics ?? []).some(m => m.column === 'impressions' || m.column === 'position');
+  return { source: GSC_ROWS, note: bySearch ? 'Note: a search shown with several of your pages is counted once per page here. For its own impressions and position use table gsc_query_totals.' : null };
 }

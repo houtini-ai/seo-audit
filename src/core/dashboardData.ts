@@ -6,6 +6,7 @@
 import { existsSync } from 'node:fs';
 import type Database from 'better-sqlite3';
 import { pageRowsFor } from './gscPageTotals.js';
+import { queryRowsFor, queryTotals } from './gscQueryTotals.js';
 import { AuditDatabase } from './AuditDatabase.js';
 import type { AiBotAccess } from './agentReadiness.js';
 import { getDataFreshness, type DataFreshness } from './dataFreshness.js';
@@ -100,6 +101,8 @@ export interface DashboardData {
   segmentsLastDate?: string | null;
   /** Where page and site totals came from (#118): GSC page totals, or the query rows (missing anonymised traffic) on a database not synced since. */
   pageTotalsSource?: 'page-totals' | 'query-attributed';
+  /** Where a search's position and impressions came from: Google's totals per search, or the rows with a page added up (a database not synced since). */
+  queryTotalsSource?: 'query-totals' | 'added-up';
   /** The first day of the 28-day window the breakdowns cover (the same window as the KPIs). */
   breakdownWindowStart?: string;
   pagePerformance?: { urlKey: string; clicks: number; prevClicks: number | null; clicksChangePct: number | null; impressions: number; position: number; prevPosition: number | null; category: string }[];
@@ -267,7 +270,7 @@ interface Totals { clicks: number; impressions: number; position: number }
 // 31: auditDeltas[].excluded and findings.byCategory[].regrouped (regrouped checks left out of the counts).
 // 32: segmentsLastDate + breakdownWindowStart (the device / country panels' empty state, the coverage chip).
 // 33: page/site totals read GSC page totals (date × page, #118); pageTotalsSource names the source.
-const PAYLOAD_VERSION = '48'; // 48: speedCauses. 47: click rates from the site's own results. 46: 46: thresholds decided on the printed number. 45: which of Google's surfaces were measured. 44: a page is falling from 15% down. 43: the kind of evidence behind each check. 42: agent advice as written now. 41: pages found beyond the 500 kept. 40: full link lists. 39: drift size jump. 38: why clicks moved, comparable crawls, cluster positions. 37: jump links left out. 36: aiSearch. 34: link quality, gained and lost domain lists
+const PAYLOAD_VERSION = '49'; // 49: each search's position and impressions are Google's own totals. 48: speedCauses. 47: click rates from the site's own results. 46: 46: thresholds decided on the printed number. 45: which of Google's surfaces were measured. 44: a page is falling from 15% down. 43: the kind of evidence behind each check. 42: agent advice as written now. 41: pages found beyond the 500 kept. 40: full link lists. 39: drift size jump. 38: why clicks moved, comparable crawls, cluster positions. 37: jump links left out. 36: aiSearch. 34: link quality, gained and lost domain lists
 
 /** Build the dashboard payload for a property from its synced GSC history. */
 /** The Search Console window lengths the dashboard offers; 28 is the default and the only one cached. */
@@ -297,7 +300,7 @@ export function getDashboardData(dataDir: string, siteUrl: string, opts: { days?
     // Lazy, one-time health backfill for past audit runs (a no-op probe once every run is visited).
     backfillAuditHealth(db.db);
     const ver = db.db.prepare(
-      `SELECT (SELECT MAX(date)||':'||COALESCE(MAX(rowid),0) FROM search_analytics)||':'||(SELECT COALESCE(MAX(rowid),0) FROM search_analytics_segments)||':'||(SELECT COALESCE(MAX(date),'')||':'||COALESCE(MAX(rowid),0) FROM gsc_page_totals)||':'||(SELECT COALESCE(MAX(date),'')||':'||COUNT(*) FROM gsc_surface_totals WHERE surface='ai_web') sa,
+      `SELECT (SELECT MAX(date)||':'||COALESCE(MAX(rowid),0) FROM search_analytics)||':'||(SELECT COALESCE(MAX(rowid),0) FROM search_analytics_segments)||':'||(SELECT COALESCE(MAX(date),'')||':'||COALESCE(MAX(rowid),0) FROM gsc_page_totals)||':'||(SELECT COALESCE((SELECT MIN(date) FROM gsc_query_totals),'')||':'||COALESCE((SELECT MAX(date) FROM gsc_query_totals),''))||':'||(SELECT COALESCE(MAX(date),'')||':'||COUNT(*) FROM gsc_surface_totals WHERE surface='ai_web') sa,
               (SELECT run_id FROM audit_runs ORDER BY started_at DESC LIMIT 1)||':'||(SELECT COUNT(*)||':'||COALESCE(MAX(finished_at),'')||':'||COUNT(health_basis) FROM audit_runs) run,
               (SELECT COALESCE(MAX(rowid),0) FROM pages) pg,
               (SELECT COALESCE(MAX(checked_at),'') FROM agent_readiness) ar,
@@ -350,6 +353,11 @@ export function getDashboardData(dataDir: string, siteUrl: string, opts: { days?
     // A prior window that isn't held is left out below (hasPrior).
     const PT = pageRowsFor(db.db, maxDate, days);
     const PTT = PT.table;
+    // Everything said about a search (top keywords, movement, striking distance, quick wins, the brand
+    // split) reads Google's totals per search: added up from the rows with a page, a search shown with
+    // three pages counted three times, at an average place. One source for both windows and the 90-day charts.
+    const QT = queryRowsFor(db.db, maxDate, Math.max(days * 2, 90));
+    const QTT = QT.table;
 
     const totals = (start: string, end?: string): Totals => {
       const where = end
@@ -390,11 +398,11 @@ export function getDashboardData(dataDir: string, siteUrl: string, opts: { days?
         `SELECT COALESCE(SUM(CASE WHEN ${isB} THEN clicks ELSE 0 END),0) bClk,
                 COALESCE(SUM(CASE WHEN ${isB} THEN impressions ELSE 0 END),0) bImp,
                 COALESCE(SUM(clicks),0) tClk, COALESCE(SUM(impressions),0) tImp
-         FROM gsc_rows WHERE query IS NOT NULL AND ${UB} AND date > date(?, '${W1}')`)
+         FROM ${QTT} WHERE query IS NOT NULL AND ${UB} AND date > date(?, '${W1}')`)
         .get(maxDate) as { bClk: number; bImp: number; tClk: number; tImp: number };
       const priorRow = db.db.prepare(
         `SELECT COALESCE(SUM(CASE WHEN ${isB} THEN clicks ELSE 0 END),0) bClk, COALESCE(SUM(clicks),0) tClk
-         FROM gsc_rows WHERE query IS NOT NULL AND date > date(?, '${W2}') AND date <= date(?, '${W1}')`)
+         FROM ${QTT} WHERE query IS NOT NULL AND date > date(?, '${W2}') AND date <= date(?, '${W1}')`)
         .get(maxDate, maxDate) as { bClk: number; tClk: number };
       brandedSplit = {
         brand: brand.token,
@@ -419,14 +427,14 @@ export function getDashboardData(dataDir: string, siteUrl: string, opts: { days?
     const curKw = db.db
       .prepare(
         `SELECT query, SUM(clicks) clicks, SUM(position*impressions)*1.0/NULLIF(SUM(impressions),0) position
-         FROM gsc_rows WHERE query IS NOT NULL AND ${UB} AND date > date(?, '${W1}')
+         FROM ${QTT} WHERE query IS NOT NULL AND ${UB} AND date > date(?, '${W1}')
          GROUP BY query ORDER BY clicks DESC LIMIT 15`,
       )
       .all(maxDate) as { query: string; clicks: number; position: number }[];
     const priorKw = db.db
       .prepare(
         `SELECT query, SUM(clicks) clicks, SUM(position*impressions)*1.0/NULLIF(SUM(impressions),0) position
-         FROM gsc_rows WHERE query IS NOT NULL AND date > date(?, '${W2}') AND date <= date(?, '${W1}')
+         FROM ${QTT} WHERE query IS NOT NULL AND date > date(?, '${W2}') AND date <= date(?, '${W1}')
          GROUP BY query`,
       )
       .all(maxDate, maxDate) as { query: string; clicks: number; position: number }[];
@@ -453,7 +461,7 @@ export function getDashboardData(dataDir: string, siteUrl: string, opts: { days?
            COALESCE(SUM(CASE WHEN position>3 AND position<=10 THEN impressions ELSE 0 END),0) b2,
            COALESCE(SUM(CASE WHEN position>10 AND position<=20 THEN impressions ELSE 0 END),0) b3,
            COALESCE(SUM(CASE WHEN position>20 THEN impressions ELSE 0 END),0) b4
-         FROM gsc_rows WHERE ${UB} AND date > date(?, '-90 days') GROUP BY date ORDER BY date`,
+         FROM ${QTT} WHERE ${UB} AND date > date(?, '-90 days') GROUP BY date ORDER BY date`,
       )
       .all(maxDate) as { date: string; b1: number; b2: number; b3: number; b4: number }[];
 
@@ -461,7 +469,7 @@ export function getDashboardData(dataDir: string, siteUrl: string, opts: { days?
     const strikingDistance = (db.db
       .prepare(
         `SELECT query, SUM(position*impressions)*1.0/NULLIF(SUM(impressions),0) position, SUM(impressions) impressions, SUM(clicks) clicks
-         FROM gsc_rows WHERE query IS NOT NULL AND ${UB} AND date > date(?, '${W1}')
+         FROM ${QTT} WHERE query IS NOT NULL AND ${UB} AND date > date(?, '${W1}')
          GROUP BY query HAVING position > 10 AND position <= 20 AND SUM(impressions) > 0
          ORDER BY SUM(impressions) DESC LIMIT 40`,
       )
@@ -473,12 +481,16 @@ export function getDashboardData(dataDir: string, siteUrl: string, opts: { days?
     // and 'snippet' (ranks page-1 but under-clicked vs expected). potential = recoverable clicks,
     // grounded in the same CTR model the audit uses. 'ok' queries are context dots.
     const rates = clickRates(db.db, siteUrl), seen = answersSeen(dataDir, getSiteProfile(db, siteUrl).markets);
-    const placeBefore = db.db.prepare(`SELECT SUM(position*impressions)*1.0/NULLIF(SUM(impressions),0) p FROM gsc_rows WHERE query = ? AND date > date('${maxDate}', '${W2}') AND date <= date('${maxDate}', '${W1}')`).pluck();
+    const placeBefore = db.db.prepare(`SELECT SUM(position*impressions)*1.0/NULLIF(SUM(impressions),0) p FROM ${QTT} WHERE query = ? AND date > date('${maxDate}', '${W2}') AND date <= date('${maxDate}', '${W1}')`).pluck();
     const quickWins = (db.db.prepare(
-      `SELECT query, SUM(impressions) impr, SUM(clicks) clicks, SUM(position*impressions)*1.0/NULLIF(SUM(impressions),0) pos, SUM(a.share*impressions)*1.0/NULLIF(SUM(CASE WHEN a.share IS NOT NULL THEN impressions END),0) share
-       FROM gsc_rows LEFT JOIN temp.ai_share a USING (page_key) WHERE query IS NOT NULL AND ${UB} AND date > date(?, '${W1}')
+      `WITH q AS MATERIALIZED (SELECT query, SUM(impressions) impr, SUM(clicks) clicks, SUM(position*impressions)*1.0/NULLIF(SUM(impressions),0) pos
+       FROM ${QTT} WHERE query IS NOT NULL AND ${UB} AND date > date(?, '${W1}')
        GROUP BY query HAVING SUM(impressions) >= ${QUICK_WIN_MIN_IMPRESSIONS} AND pos <= ${QUICK_WIN_MAX_POSITION}
-       ORDER BY SUM(impressions) DESC LIMIT 300`).all(maxDate) as { query: string; impr: number; clicks: number; pos: number; share: number | null }[])
+       ORDER BY SUM(impressions) DESC LIMIT 300)
+       -- How often Google's AI shows the pages that rank for it: the one part that needs the page.
+       SELECT q.*, (SELECT SUM(a.share*g.impressions)*1.0/NULLIF(SUM(g.impressions),0) FROM gsc_rows g JOIN temp.ai_share a ON a.page_key = g.page_key
+         WHERE g.query = q.query AND g.${UB} AND g.date > date(?, '${W1}')) share
+       FROM q ORDER BY q.impr DESC`).all(maxDate, maxDate) as { query: string; impr: number; clicks: number; pos: number; share: number | null }[])
       .map(r => {
         const ctr = r.impr ? r.clicks / r.impr : 0;
         const aiSeen = seen.get(r.query.toLowerCase()) ?? null, group = rates.groupFor(r.share, aiSeen);
@@ -548,10 +560,10 @@ export function getDashboardData(dataDir: string, siteUrl: string, opts: { days?
 
     // Keyword ranking movement (first-seen vs last-seen position over 90d)
     const keywordMovement = (db.db.prepare(
-      `WITH q AS (SELECT query, MIN(date) fd, MAX(date) ld FROM gsc_rows WHERE query IS NOT NULL AND ${UB} AND date > date(?, '-90 days') GROUP BY query HAVING SUM(impressions) >= 50 AND MIN(date) < MAX(date))
+      `WITH q AS (SELECT query, MIN(date) fd, MAX(date) ld FROM ${QTT} WHERE query IS NOT NULL AND ${UB} AND date > date(?, '-90 days') GROUP BY query HAVING SUM(impressions) >= 50 AND MIN(date) < MAX(date))
        SELECT q.query,
-         (SELECT SUM(s.position*s.impressions)*1.0/NULLIF(SUM(s.impressions),0) FROM gsc_rows s WHERE s.query=q.query AND s.date=q.fd AND s.impressions>0) firstPos,
-         (SELECT SUM(s.position*s.impressions)*1.0/NULLIF(SUM(s.impressions),0) FROM gsc_rows s WHERE s.query=q.query AND s.date=q.ld AND s.impressions>0) lastPos,
+         (SELECT SUM(s.position*s.impressions)*1.0/NULLIF(SUM(s.impressions),0) FROM ${QTT} s WHERE s.query=q.query AND s.date=q.fd AND s.impressions>0) firstPos,
+         (SELECT SUM(s.position*s.impressions)*1.0/NULLIF(SUM(s.impressions),0) FROM ${QTT} s WHERE s.query=q.query AND s.date=q.ld AND s.impressions>0) lastPos,
          q.fd firstDate, q.ld lastDate
        FROM q`,
     ).all(maxDate) as any[])
@@ -997,12 +1009,14 @@ export function getDashboardData(dataDir: string, siteUrl: string, opts: { days?
       arr.push({ url: r.page_key, impressions: r.imp, clicks: r.clk, position: Math.round(r.pos * 10) / 10, template: templateBucket(r.page_key) });
       cannMap.set(r.query, arr);
     }
+    // How often the search was shown is Google's figure: added up, each page's impression of one results page counted.
+    const overall = queryTotals(db.db, maxDate, 90);
     const cannibalisationTable = [...cannMap.entries()].map(([query, urls]) => {
-      const totalImpressions = urls.reduce((s, u) => s + u.impressions, 0);
+      const pageImpressions = urls.reduce((s, u) => s + u.impressions, 0), totalImpressions = overall?.(query)?.impressions ?? pageImpressions;
       const totalClicks = urls.reduce((s, u) => s + u.clicks, 0);
       // Impression share of the most-shown URL — robust to click noise (the old click-share verdict
       // could flip 'dominant' on a single click in the 5–10 total-clicks band).
-      const imprShare = totalImpressions > 0 ? Math.max(...urls.map(u => u.impressions)) / totalImpressions : 0;
+      const imprShare = pageImpressions > 0 ? Math.max(...urls.map(u => u.impressions)) / pageImpressions : 0;
       const verdict: 'split' | 'dominant' = imprShare >= 0.7 ? 'dominant' : 'split';
       // Cross-type = the competing URLs span 2+ page templates (e.g. a /category page vs an article).
       const crossType = new Set(urls.map(u => u.template)).size >= 2;
@@ -1114,6 +1128,7 @@ export function getDashboardData(dataDir: string, siteUrl: string, opts: { days?
       countryBreakdown,
       segmentsLastDate: segmentsMaxDate(db.db),
       pageTotalsSource: PT.source,
+      queryTotalsSource: QT.source,
       breakdownWindowStart: new Date(Date.parse(`${maxDate}T00:00:00Z`) - 27 * 86_400_000).toISOString().slice(0, 10),
       pagePerformance,
       keywordMovement,

@@ -4,6 +4,7 @@
  */
 import type Database from 'better-sqlite3';
 import { gscFreshness } from '../gscFreshness.js';
+import { queryRowsFor } from '../gscQueryTotals.js';
 import { hasGscRows } from '../gscRows.js';
 import { clickRates, RATE_DAYS } from '../clickRates.js';
 import { WIKI_TEXT } from '../estimates.js';
@@ -46,10 +47,13 @@ export function shownFor(db: Database.Database, phrases: string[]): Map<string, 
   const end = hasGscRows(db) ? gscFreshness(db).effectiveMax : null, out = new Map<string, Shown>();
   if (!end) return out;
   const asked = phrases.map(p => ({ p, w: [...words(p)] })).filter(x => x.w.length), sums = new Map(asked.map(x => [x.p, { i: 0, c: 0, pi: 0, si: 0, known: 0 }]));
-  for (const r of db.prepare(`SELECT query, SUM(impressions) i, SUM(clicks) c, SUM(position * impressions) pi, SUM(a.share * impressions) si, SUM(CASE WHEN a.share IS NOT NULL THEN impressions END) known
-      FROM gsc_rows LEFT JOIN temp.ai_share a USING (page_key) WHERE query IS NOT NULL AND date > date(@end, '-${RATE_DAYS} days') AND date <= @end GROUP BY query HAVING SUM(impressions) >= 3 ORDER BY 2 DESC LIMIT 50000`).iterate({ end }) as Iterable<{ query: string; i: number; c: number; pi: number; si: number | null; known: number | null }>) {
-    const w = words(r.query);
-    for (const x of asked) if (x.w.every(y => w.has(y))) { const s = sums.get(x.p)!; s.i += r.i; s.c += r.c; s.pi += r.pi; s.si += r.si ?? 0; s.known += r.known ?? 0; }
+  // How often Google's AI shows the pages that rank for a search: the one part that needs the page.
+  const ai = db.prepare(`SELECT SUM(a.share * g.impressions) si, SUM(g.impressions) known FROM gsc_rows g JOIN temp.ai_share a ON a.page_key = g.page_key WHERE g.query = @query AND g.date > date(@end, '-${RATE_DAYS} days') AND g.date <= @end`);
+  for (const r of db.prepare(`SELECT query, SUM(impressions) i, SUM(clicks) c, SUM(position * impressions) pi
+      FROM ${queryRowsFor(db, end, RATE_DAYS).table} WHERE query IS NOT NULL AND date > date(@end, '-${RATE_DAYS} days') AND date <= @end GROUP BY query HAVING SUM(impressions) >= 3 ORDER BY 2 DESC LIMIT 50000`).all({ end }) as { query: string; i: number; c: number; pi: number }[]) {
+    const w = words(r.query), of = asked.filter(x => x.w.every(y => w.has(y))); if (!of.length) continue;
+    const a = ai.get({ query: r.query, end }) as { si: number | null; known: number | null };
+    for (const x of of) { const s = sums.get(x.p)!; s.i += r.i; s.c += r.c; s.pi += r.pi; s.si += a.si ?? 0; s.known += a.known ?? 0; }
   }
   for (const [p, s] of sums) if (s.i) out.set(p, { impressions: s.i, clicks: s.c, position: s.pi / s.i, share: s.known ? s.si / s.known : null });
   return out;

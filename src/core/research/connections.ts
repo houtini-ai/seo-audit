@@ -10,6 +10,7 @@ import { diffLatest } from '../../audit/drift.js';
 import type { AuditDatabase } from '../AuditDatabase.js';
 import { GoogleError, type Google } from '../googleApi.js';
 import { pageRowsFor } from '../gscPageTotals.js';
+import { queryRowsFor } from '../gscQueryTotals.js';
 import type { ProbeResult } from '../probeUrls.js';
 import { optionalSecret } from '../secrets.js';
 import { fetchOwn } from '../ownFetch.js';
@@ -197,7 +198,7 @@ export const bing: View = {
       const g = googlePages(adb, 90);
       return { ...g, crawl: new Map((adb.db.prepare('SELECT url_key k, status_code s, indexable i FROM pages').all() as { k: string; s: number | null; i: number }[]).map(r => [r.k, r])) };
     });
-    const seen = pages ? null : withSite(ctx.dataDir, a.siteUrl, adb => { const end = held?.end; if (!end) return null; const q = adb.db.prepare("SELECT SUM(clicks) clicks, SUM(impressions) impressions, SUM(position * impressions) / NULLIF(SUM(impressions), 0) pos FROM gsc_rows WHERE query = ? AND date > date(?, '-90 days') AND date <= ?"); return new Map(f.rows.map(r => { const x = q.get(r.at.toLowerCase(), end, end) as { clicks: number | null; impressions: number | null; pos: number | null }; return [r.at, x?.impressions ? x : null] as const; })); });
+    const seen = pages ? null : withSite(ctx.dataDir, a.siteUrl, adb => { const end = held?.end; if (!end) return null; const q = adb.db.prepare(`SELECT SUM(clicks) clicks, SUM(impressions) impressions, SUM(position * impressions) / NULLIF(SUM(impressions), 0) pos FROM ${queryRowsFor(adb.db, end, 90).table} WHERE query = ? AND date > date(?, '-90 days') AND date <= ?`); return new Map(f.rows.map(r => { const x = q.get(r.at.toLowerCase(), end, end) as { clicks: number | null; impressions: number | null; pos: number | null }; return [r.at, x?.impressions ? x : null] as const; })); });
     const rows = f.rows.map(r => {
       if (pages) { const url = full(r.at), k = urlKey(url, { hostForm }), g = held?.pages.get(k), c = held?.crawl.get(k); return { r, name: url, clicks: held?.end ? g?.clicks ?? 0 : null, shown: held?.end ? g?.impressions ?? 0 : null, pos: null as number | null, state: !held?.crawl.size ? null : !c ? 'Not in your last crawl' : (c.s ?? 0) >= 400 ? `Broken (${c.s})` : (c.s ?? 0) >= 300 ? 'Redirects' : c.i ? 'Works' : 'Kept out of Google' }; }
       const g = seen?.get(r.at) ?? null; return { r, name: r.at, clicks: seen ? g?.clicks ?? 0 : null, shown: seen ? g?.impressions ?? 0 : null, pos: g?.pos == null ? null : Math.round(g.pos * 10) / 10, state: null as string | null };

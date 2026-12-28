@@ -10,6 +10,11 @@ Each release is tagged `vX.Y.Z` on the release commit (tagging lapsed between 0.
 
 ## [Unreleased]
 
+- **A search's position and impressions are now Google's own.** They were added up from rows that also name the page, so a search that showed three of your pages counted three times, at the average of their places. On four sites, 1% to 13% of searches were more than half a place out: one brand search read 3.0 when Google says 1.4. Every sync now also fetches Google's totals per search (`gsc_query_totals`), and top keywords, keyword movement, striking distance, quick wins, the brand split, topic clusters, page ideas, content recon, Research and the Excel file use them. Clicks were right and stay the same.
+- **Sync each property once to get them.** The first sync fetches the days you already hold, up to Google's 16 months. Until then the old figures stay, and the audit and the dashboard's data coverage say so.
+- A striking-distance finding is now one per search, on the page Google shows most for it. The first audit after the sync leaves the four checks this changes out of the opened and resolved counts.
+- `query_data` can read `gsc_query_totals`, and says so when you add up impressions or positions per search from the rows with a page.
+
 ## [1.6.3] — 2026-12-28
 
 - **"Audit my site" now runs to the end in Claude Code.** Claude picks the one-command audit, waits for it, opens the dashboard in its browser, writes both audits and offers the PDF. Part of our answers never reached it before, so it often stopped early or used separate tools.
