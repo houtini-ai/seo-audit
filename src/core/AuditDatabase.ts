@@ -18,6 +18,7 @@ import { ensureFtsSchema } from './fts.js';
 import { ensureExternalSchema } from './externalLinks.js';
 import { ensureGscRows } from './gscRows.js';
 import { ensurePageTotalsSchema } from './gscPageTotals.js';
+import { ensureQueryTotalsSchema } from './gscQueryTotals.js';
 import { ensureSurfaceSchema } from './gscSurfaces.js';
 import { ensureCruxSchema } from './cruxSchema.js';
 import { refreshAgentFixes } from './agentFixes.js';
@@ -726,6 +727,7 @@ export class AuditDatabase {
     ensureSurfaceSchema(this.db); // Google's AI features, Lens / image and Discover, by date and page
     ensureResultHistory(this.db); // every reading of the results whose own table holds only the newest
     ensurePageTotalsSchema(this.db); // date × page totals: every page/site total reads these (#118)
+    ensureQueryTotalsSchema(this.db); // date × query totals: every search's own position and impressions read these
     ensureCruxSchema(this.db);      // CrUX field data (#55): crux_metrics / crux_fractions / crux_targets
     ensureRobotsTxtSchema(this.db); // robots.txt bytes per origin, written by the crawl (#55)
   }

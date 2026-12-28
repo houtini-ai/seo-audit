@@ -6,6 +6,7 @@
 import type { AuditDatabase } from '../AuditDatabase.js';
 import { hasGscRows } from '../gscRows.js';
 import { gscFreshness } from '../gscFreshness.js';
+import { queryRowsFor } from '../gscQueryTotals.js';
 import { itemsOf } from '../dfsTypes.js';
 import { factKinds, isForum, wrongMoney, type AiAnswer } from '../aiAnswer.js';
 import { targetForProperty } from '../portfolioTarget.js';
@@ -33,7 +34,7 @@ const siteWork = async <T>(ctx: RunCtx, a: Ask, fn: (own: OwnPassages, first: (k
 export function ownSearches(adb: AuditDatabase): { query: string; w: Set<string>; n: number }[] {
   const end = hasGscRows(adb.db) ? gscFreshness(adb.db).effectiveMax : null;
   if (!end) return [];
-  return (adb.db.prepare(`SELECT query, SUM(impressions) n FROM gsc_rows WHERE query IS NOT NULL AND date > date(?, '-${OWN_DAYS} days') AND date <= ? GROUP BY query ORDER BY 2 DESC LIMIT 20000`).all(end, end) as { query: string; n: number }[]).map(r => ({ ...r, w: words(r.query) }));
+  return (adb.db.prepare(`SELECT query, SUM(impressions) n FROM ${queryRowsFor(adb.db, end, OWN_DAYS).table} WHERE query IS NOT NULL AND date > date(?, '-${OWN_DAYS} days') AND date <= ? GROUP BY query ORDER BY 2 DESC LIMIT 20000`).all(end, end) as { query: string; n: number }[]).map(r => ({ ...r, w: words(r.query) }));
 }
 const NO_CRAWL = 'The site has no crawled text, so whether your pages answer these is unknown. Crawl it, then run this again.';
 const keywordsArg = (a: Ask, max: number): string[] => {

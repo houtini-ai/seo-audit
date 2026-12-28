@@ -5,7 +5,7 @@
 
 import type { AuditDatabase } from '../AuditDatabase.js';
 import { brandPredicate, loadBrandQueries } from '../brand.js';
-import { gscTotalsSource } from '../gscRows.js';
+import { queryRowsFor } from '../gscQueryTotals.js';
 import type { SourceClient } from '../sources/SourceClient.js';
 import { words, wordOverlap } from './lists.js';
 
@@ -73,8 +73,8 @@ export function phrasesIn(texts: { t: string; from: string }[], max = 150): Said
 
 /** The site's own searches about a topic, most shown first and without its brand. An empty topic takes them all. */
 export function suggestFree(adb: AuditDatabase, siteUrl: string, topic: string, core: string[], max: number): string[] {
-  const db = adb.db, brand = loadBrandQueries(db, siteUrl);
-  const l = db.prepare(`SELECT query q, SUM(impressions) i FROM ${gscTotalsSource(db)} WHERE query IS NOT NULL AND date >= date((SELECT MAX(date) FROM search_analytics), '-90 days')${brand ? ` AND NOT (${brandPredicate()})` : ''} GROUP BY query HAVING i >= 5 ORDER BY i DESC LIMIT 5000`).all() as { q: string }[];
+  const db = adb.db, brand = loadBrandQueries(db, siteUrl), last = db.prepare('SELECT MAX(date) FROM search_analytics').pluck().get() as string | null;
+  const l = db.prepare(`SELECT query q, SUM(impressions) i FROM ${queryRowsFor(db, last, 91).table} WHERE query IS NOT NULL AND date >= date((SELECT MAX(date) FROM search_analytics), '-90 days')${brand ? ` AND NOT (${brandPredicate()})` : ''} GROUP BY query HAVING i >= 5 ORDER BY i DESC LIMIT 5000`).all() as { q: string }[];
   const near = [topic, ...core].filter(Boolean);
   return l.map(x => x.q).filter(q => !near.length || near.some(p => says(q, p))).slice(0, max);
 }

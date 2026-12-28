@@ -6,7 +6,7 @@
 import * as cheerio from '../../vendor/cheerio.js';
 import type { AuditDatabase } from '../AuditDatabase.js';
 import { gscFreshness } from '../gscFreshness.js';
-import { GSC_ROWS, gscTotalsSource } from '../gscRows.js';
+import { queryRowsFor } from '../gscQueryTotals.js';
 import { LOCATION_ISO } from '../PortfolioStore.js';
 import { getSiteProfile } from '../siteProfile.js';
 import { notes, short, type View } from './base.js';
@@ -46,7 +46,7 @@ export function shoppingDates(y: number, country: string): [Date, string][] {
 export function busyMonths(adb: AuditDatabase, limit = 40): { query: string; month: number; times: number; shown: number }[] {
   const end = gscFreshness(adb.db).effectiveMax; if (!end) return [];
   // Whole months only: a part-month reads as a quiet one.
-  const e = utc(Number(end.slice(0, 4)), Number(end.slice(5, 7)), 1), to = iso(e), from = iso(utc(e.getUTCFullYear() - 1, e.getUTCMonth() + 1, 1)), src = gscTotalsSource(adb.db) === GSC_ROWS ? GSC_ROWS : 'search_analytics';
+  const e = utc(Number(end.slice(0, 4)), Number(end.slice(5, 7)), 1), to = iso(e), from = iso(utc(e.getUTCFullYear() - 1, e.getUTCMonth() + 1, 1)), src = queryRowsFor(adb.db, iso(new Date(e.getTime() - DAY)), Math.round((e.getTime() - Date.parse(from)) / DAY)).table;
   const total = new Map((adb.db.prepare(`SELECT substr(date,1,7) m, SUM(impressions) n FROM ${src} WHERE date >= ? AND date < ? GROUP BY 1`).all(from, to) as { m: string; n: number }[]).map(r => [r.m, r.n]));
   if (total.size < 12) return [];
   const by = new Map<string, Map<string, number>>();

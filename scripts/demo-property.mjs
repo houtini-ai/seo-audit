@@ -605,6 +605,9 @@ const startMs = endMs - (DAYS - 1) * DAY;
   if (!QUICK) adb.db.exec(`INSERT OR REPLACE INTO gsc_page_totals (date, page, page_key, clicks, impressions, ctr, position)
     SELECT date, page, MIN(page_key), CAST(ROUND(SUM(clicks) * 1.3) AS INT), CAST(ROUND(SUM(impressions) * 1.25) AS INT), ROUND(SUM(clicks) * 1.3) / ROUND(SUM(impressions) * 1.25), SUM(position * impressions) / SUM(impressions)
     FROM search_analytics GROUP BY date, page`);
+  // Google's own count per search: one results page counts once however many of our pages are on it, at the best place.
+  if (!QUICK) adb.db.exec(`INSERT OR REPLACE INTO gsc_query_totals (date, query, clicks, impressions, position)
+    SELECT date, query, SUM(clicks), MAX(SUM(clicks), MAX(impressions)), MIN(position) FROM search_analytics WHERE query IS NOT NULL GROUP BY date, query`);
   adb.db.prepare('UPDATE property_meta SET last_synced_at=? WHERE site_url=?').run(sqlTs(nowMs - 26 * 3600_000), SITE);
   adb.close();
   log(`GSC: ${pairs.length} query/page pairs, ${rows.toLocaleString()} rows, ${totC.toLocaleString()} clicks / ${totI.toLocaleString()} impressions over ${DAYS} days to ${END}`);

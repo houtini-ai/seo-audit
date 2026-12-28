@@ -7,6 +7,7 @@ import type Database from 'better-sqlite3';
 import type { OwnPageView } from '../core/reconFetch.js';
 import type { SerpReconResult, ReconVerdict } from '../core/serpRecon.js';
 import { PUBLISHED, type ClickRates } from '../core/clickRates.js';
+import { queryRowsFor, queryTotals } from '../core/gscQueryTotals.js';
 
 /**
  * Content recon core: pick the pages worth a deep competitive look, and turn what we can
@@ -32,6 +33,9 @@ export function selectReconTargets(
   opts: { limit?: number; minImpressions?: number; maxDate: string },
 ): ReconTarget[] {
   const { limit = 5, minImpressions = 300, maxDate } = opts;
+  // The page's rows say which search it is shown for most. That search's impressions and positions are
+  // Google's totals where held (both windows from one source), else the page's own.
+  const src = queryRowsFor(db, maxDate, 56), held = src.source === 'query-totals';
   const rows = db.prepare(`
     WITH cur AS (
       SELECT page_key, query, SUM(impressions) imp, SUM(clicks) clk,
@@ -42,18 +46,25 @@ export function selectReconTargets(
       GROUP BY page_key, query
     ),
     ranked AS (SELECT *, ROW_NUMBER() OVER (PARTITION BY page_key ORDER BY imp DESC) rn FROM cur),
-    prior AS (
+    prior AS (${held ? `
+      SELECT query, SUM(position*impressions)*1.0/NULLIF(SUM(impressions),0) pos
+      FROM ${src.table} WHERE date > date(?, '-56 days') AND date <= date(?, '-28 days') GROUP BY query
+    ),
+    now AS (
+      SELECT query, SUM(impressions) imp, SUM(clicks) clk, SUM(position*impressions)*1.0/NULLIF(SUM(impressions),0) pos
+      FROM ${src.table} WHERE date > date('${maxDate}', '-28 days') AND date <= '${maxDate}' GROUP BY query` : `
       SELECT page_key, query, SUM(position*impressions)*1.0/NULLIF(SUM(impressions),0) pos
       FROM gsc_rows
       WHERE page_key IS NOT NULL AND query IS NOT NULL
         AND date > date(?, '-56 days') AND date <= date(?, '-28 days')
-      GROUP BY page_key, query
+      GROUP BY page_key, query`}
     )
-    SELECT r.page_key, r.query, r.imp, r.clk, r.pos, p.pos AS prior_pos
+    SELECT r.page_key, r.query, n.imp, n.clk, n.pos, p.pos AS prior_pos
     FROM ranked r
-    LEFT JOIN prior p ON p.page_key = r.page_key AND p.query = r.query
-    WHERE r.rn = 1 AND r.pos BETWEEN 3 AND 15 AND r.imp >= ?
-    ORDER BY r.imp DESC
+    JOIN ${held ? 'now n ON n.query = r.query' : 'ranked n ON n.page_key = r.page_key AND n.query = r.query'}
+    LEFT JOIN prior p ON ${held ? '' : 'p.page_key = r.page_key AND '}p.query = r.query
+    WHERE r.rn = 1 AND n.pos BETWEEN 3 AND 15 AND n.imp >= ?
+    ORDER BY n.imp DESC
     LIMIT ?`).all(maxDate, maxDate, maxDate, maxDate, minImpressions, limit) as
     { page_key: string; query: string; imp: number; clk: number; pos: number; prior_pos: number | null }[];
 
@@ -75,6 +86,16 @@ export function selectReconTargets(
       competingUrls: cann.n,
     };
   });
+}
+
+/** The target for a page the user named: the search it is shown for most, with that search's own figures (28 days). */
+export function targetFor(db: Database.Database, urlKey: string, maxDate: string): ReconTarget | null {
+  const row = db.prepare(`SELECT query, SUM(impressions) impressions, SUM(clicks) clicks, SUM(position*impressions)*1.0/NULLIF(SUM(impressions),0) position
+    FROM gsc_rows WHERE page_key=? AND query IS NOT NULL AND date > date(?, '-28 days') AND date <= ? GROUP BY query ORDER BY impressions DESC LIMIT 1`)
+    .get(urlKey, maxDate, maxDate) as { query: string; impressions: number; clicks: number; position: number } | undefined;
+  if (!row?.query) return null;
+  const f = queryTotals(db, maxDate, 28)?.(row.query) ?? row;
+  return { urlKey, query: row.query, impressions: f.impressions, clicks: f.clicks, position: Math.round((f.position ?? row.position) * 10) / 10, priorPosition: null, slipped: false, competingUrls: 0 };
 }
 
 /** What the CRAWL says about this URL — the reality check the SERP + GSC read has to survive.

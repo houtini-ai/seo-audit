@@ -137,6 +137,7 @@ scripts/*
 !scripts/probe-priority.mjs
 !scripts/probe-probeurls.mjs
 !scripts/probe-provenance.mjs
+!scripts/probe-query-totals.mjs
 !scripts/probe-quick-wins.mjs
 !scripts/probe-ratelimit.mjs
 !scripts/probe-redirects.mjs

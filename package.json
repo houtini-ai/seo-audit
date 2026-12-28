@@ -91,6 +91,7 @@
     "probe:plugin-options": "node scripts/probe-plugin-options.mjs",
     "probe:provenance": "node scripts/probe-provenance.mjs",
     "probe:page-totals": "node scripts/probe-page-totals.mjs",
+    "probe:query-totals": "node scripts/probe-query-totals.mjs",
     "probe:quick-wins": "node scripts/probe-quick-wins.mjs",
     "probe:signals": "node scripts/probe-signals.mjs",
     "probe:redirects": "node scripts/probe-redirects.mjs",

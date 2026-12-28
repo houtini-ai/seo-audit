@@ -13,7 +13,7 @@ import { fetchOwnPage } from './reconFetch.js';
 import { parseSerpForRecon, reconVerdict } from './serpRecon.js';
 import type { DataForSeoClient } from './DataForSeoClient.js';
 import { dashboardServerUrl } from './webServer.js';
-import { selectReconTargets, deterministicTodos, persistReconPage, insertTodos, pageState, crawlRealityOverride, clusterCannibalisation, opportunityBasis } from '../audit/recon.js';
+import { selectReconTargets, targetFor, deterministicTodos, persistReconPage, insertTodos, pageState, crawlRealityOverride, clusterCannibalisation, opportunityBasis } from '../audit/recon.js';
 
 /** recon_targets' arguments, as stored on a queued job (#56). */
 export interface ReconJobArgs {
@@ -70,10 +70,8 @@ export async function runReconJob(
       targets = [];
       for (const u of urls) {
         const key = urlKey(u, { hostForm });
-        const row = db.db.prepare(`SELECT query, SUM(impressions) imp, SUM(clicks) clk, SUM(position*impressions)*1.0/NULLIF(SUM(impressions),0) pos
-          FROM gsc_rows WHERE page_key=? AND query IS NOT NULL AND date > date(?, '-28 days') AND date <= ? GROUP BY query ORDER BY imp DESC LIMIT 1`)
-          .get(key, fresh.effectiveMax, fresh.effectiveMax) as { query: string; imp: number; clk: number; pos: number } | undefined;
-        if (row?.query) targets.push({ urlKey: key, query: row.query, impressions: row.imp, clicks: row.clk, position: Math.round(row.pos * 10) / 10, priorPosition: null, slipped: false, competingUrls: 0 });
+        const t = targetFor(db.db, key, fresh.effectiveMax);
+        if (t) targets.push(t);
       }
     } else {
       targets = selectReconTargets(db.db, { ...(limit != null ? { limit } : {}), ...(minImpressions != null ? { minImpressions } : {}), maxDate: fresh.effectiveMax });
