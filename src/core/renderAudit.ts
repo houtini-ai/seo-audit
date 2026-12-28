@@ -13,7 +13,7 @@ import { extractPage, decodeHtmlBody, isInternalHost, type ExtractedPage } from 
 import { renderHtml, closeRenderer, rendererAvailable, RendererUnavailableError } from './render.js';
 import { scanTypedNodes, typesOf } from '../audit/schemaTypes.js';
 
-const DEFAULT_UA = 'Mozilla/5.0 (compatible; seo-audit-console/0.1; +https://github.com/houtini-ai/seo-audit-console)';
+const DEFAULT_UA = 'Mozilla/5.0 (compatible; seo-audit-console/0.1; +https://github.com/houtini-ai/seo-audit)';
 
 export interface RenderDiff {
   rawWordCount: number;

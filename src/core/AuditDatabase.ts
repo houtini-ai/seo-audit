@@ -23,6 +23,7 @@ import { ensureCruxSchema } from './cruxSchema.js';
 import { refreshAgentFixes } from './agentFixes.js';
 import { ensureRobotsTxtSchema } from './robotsStore.js';
 import Database from 'better-sqlite3';
+import { useWal } from './wal.js';
 import { mkdirSync } from 'node:fs';
 import { ensureResultHistory } from './resultHistory.js';
 import { dirname } from 'node:path';
@@ -36,7 +37,7 @@ export class AuditDatabase {
   constructor(dbPath: string) {
     mkdirSync(dirname(dbPath), { recursive: true });
     this.db = new Database(dbPath);
-    this.db.pragma('journal_mode = WAL');
+    useWal(this.db);
     this.db.pragma('synchronous = NORMAL'); // WAL + NORMAL: durable enough, far fewer fsyncs
     this.db.pragma('busy_timeout = 10000');  // wait for locks instead of throwing SQLITE_BUSY (concurrent access)
     this.db.pragma('foreign_keys = ON');

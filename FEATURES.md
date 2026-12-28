@@ -2,13 +2,15 @@
 
 What the console does, written as the job it helps you finish. Ask Claude in your own words; the dashboard has the same things under the headings named here.
 
-**Paid** means it buys data from DataForSEO. You see the price first, and nothing is bought until you say yes. Everything else runs on your own Search Console data and crawl, or on free sources.
+**Paid** means it buys data from DataForSEO, which charges your own account there. On the dashboard you see the price first, and nothing is bought until you click. In the chat, Claude should tell you before it runs one. Everything else runs on your own Search Console data and crawl, or on free sources.
+
+There is one exception: Facts to check lists the facts for free. If you ask it to compare them with their sources, it uses your own Gemini key, which Google bills.
 
 ## Audit a site
 
 | Feature | What it is for |
 |---|---|
-| Audit my site | Give it a domain. It reads Search Console, crawls the site, asks Google how it sees your top pages, checks everything and updates the dashboard, in one go |
+| Audit my site | Give it a domain. It reads Search Console, crawls the site, asks Google how it sees your top pages, checks everything and updates the dashboard, in one go. With DataForSEO set up it can add your ranking history, the one paid step, at about $0.21 |
 | Written SEO and content audit | Claude explains what is happening, why it matters and what to do in what order, then offers it as a PDF |
 | Do this first | Know the next five fixes, ordered by what they gain for the effort |
 | Issues & fixes | Work through every finding as jobs, each with the pages, the evidence and the fix |
@@ -34,7 +36,7 @@ What the console does, written as the job it helps you finish. Ask Claude in you
 
 | Feature | What it is for |
 |---|---|
-| Quick wins | Find searches where a better title or a small move up brings clicks, using your own site's click rates |
+| Quick wins | Find searches where a better title or a small move up brings clicks, using your own site's click rates. An "i" beside each estimate says how it was worked out |
 | Content decay | Find pages losing clicks, to refresh them in time |
 | Keyword cannibalisation | Find your own pages competing for one search, to merge them or give each its own job |
 | Content architecture | See the subjects you cover, where you are thin, and what has no page |
@@ -58,11 +60,20 @@ What the console does, written as the job it helps you finish. Ask Claude in you
 |---|---|
 | Portfolio | See all your domains, and the ones you watch, in one table, with what needs attention |
 | Keyword tracking | Check chosen searches for every domain at once. **Paid** |
-| Schedules | Audit a site, or refresh the table, on the days you choose |
+| Site schedules | Collect and audit a site each week or month, with a summary sent to a web address if you want one. Free |
+| Table schedules | Refresh the portfolio table each week or month, under a budget you set. **Paid** |
+
+## Know the market
+
+| Feature | What it is for |
+|---|---|
+| Market size | See how much people search for in your market, and what share you and your competitors have. **Paid** |
+| Topic gaps | Find subjects your competitors rank for and you do not. **Paid** |
+| Links your competitors have | Get a list of sites that link to them and not to you, sorted by authority. **Paid** |
 
 ## Research reports
 
-On the Research page, or ask Claude for one by name.
+Open Research on the dashboard, or ask Claude for a report by name. The ones that read a file from your computer are on the dashboard only.
 
 | Feature | The question it answers |
 |---|---|
@@ -124,7 +135,7 @@ On the Research page, or ask Claude for one by name.
 | Feature | What it is for |
 |---|---|
 | PDF report | Send a client the written audit and the figures, for one domain only |
-| Excel or CSV download | Take every table with you, with a note on where each figure comes from |
+| Excel or CSV download | Take every table with you, earlier readings included, with a note on where each figure comes from |
 | Interactive report | Send the whole dashboard as one file that opens in any browser |
 
 Every tool, its inputs and its cost: [the tool reference](manual/tools.md). Every check: [the check registry](manual/checks.md).

@@ -1,12 +1,16 @@
 # Competitive analysis with DataForSEO
 
-Everything in the core audit runs on your own Search Console data and your own crawl. But GSC can only describe searches where **you already appear**. The moment the question becomes "how big is this market?", "who do I compete with?" or "what do they rank for that I don't?", you need third-party data.
+Everything in the core audit runs on your own Search Console data and your own crawl. But Search Console can only describe searches where **you already appear**. To ask how big a market is, who you compete with or what they rank for that you don't, you need third-party data.
 
-That's what the DataForSEO integration is for. Together these tools cover most of what I used to open a paid SEO suite for - the organic overview, top pages, ranked keywords, the content gap - inside the same conversation as your audit, joined to your own data. One workflow, [link intersect](#link-intersect-link_intersect), has a second optional service behind it - **Majestic**, for Trust Flow and Topical Trust Flow - because link prospecting is the one place where DataForSEO's authority metric isn't the right one to sort on. (The same key also adds Trust Flow to your own backlinked pages in `pull_backlinks`.)
+That's what the DataForSEO integration is for. Together these tools cover most of what I used to open a paid SEO suite for: the organic overview, top pages, ranked keywords and the content gap. They run in the same conversation as your audit and join to your own data.
+
+[Link intersect](#link-intersect-link_intersect) has a second, optional service behind it: **Majestic**, for Trust Flow and Topical Trust Flow. DataForSEO's authority score is the wrong one to sort link prospects by. The same key also adds Trust Flow to your own backlinked pages in `pull_backlinks`.
+
+You can use all of this from chat, as below. The browser dashboard's **Research** has forms for the same questions, such as Keyword gap, Domain overview, Competitors and Top pages, with the price shown before anything runs. See [Research](dashboard.md#research).
 
 ## Setting up DataForSEO
 
-[DataForSEO](https://dataforseo.com/?aff=5a26ffe8-1cee-437e-ac44-b612ed76e955) is a pay-as-you-go API: no subscription for the core APIs, no seat licence. You register, top up a balance, and calls draw it down at fractions of a cent to a few cents each. Then copy the **API login** and **API password** from the [API Access](https://app.dataforseo.com/api-access) tab of their dashboard (not your dashboard login: DataForSEO generates these) into the MCP config:
+[DataForSEO](https://dataforseo.com/?aff=5a26ffe8-1cee-437e-ac44-b612ed76e955) is a pay-as-you-go API: no subscription for the core APIs, no seat licence. You register, top up a balance, and calls draw it down at fractions of a cent to a few cents each. Then copy the **API login** and **API password** from the [API Access](https://app.dataforseo.com/api-access) tab of their dashboard. DataForSEO generates these, and they differ from the login you sign in with. Put them into the MCP config:
 
 ```json
 "env": {
@@ -17,17 +21,21 @@ That's what the DataForSEO integration is for. Together these tools cover most o
 
 Stuck on the account side? DataForSEO runs a 24/7 live chat in their dashboard; see [Account, credentials and getting help](dataforseo.md#account-credentials-and-getting-help).
 
-(Full config context in [getting-started.md](getting-started.md).) One wrinkle worth knowing up front: **Backlinks is a separate subscription** from the SERP/Keywords/Labs APIs on DataForSEO's side. If you call `pull_backlinks` without it activated you'll get a clear message saying so, not a cryptic error.
+The full config is in [getting-started.md](getting-started.md). **Backlinks has to be activated separately** from the SERP, Keywords and Labs APIs on DataForSEO's side. Until it is, `pull_backlinks` and `link_intersect` stop with a message saying so.
 
 ## What it costs
 
-- Calls happen **on demand only** - when you ask a question that needs one. Nothing loops, nothing runs in bulk behind your back, and there are no scheduled pulls. The one paid call you might not think of asking for is the rank-history phase of `refresh_property`, which runs whenever DataForSEO credentials are set (`ranks:false` skips it).
-- Every response is **cached for 20 days** (configurable via `DATAFORSEO_CACHE_DAYS`). Ask the same question twice in a fortnight and the second answer is free.
-- Live tool responses show the actual cost of the call; cached ones say "cached". The multi-call tools are all bounded: `topic_gaps` makes four Labs calls at most, `market_sizing` one per domain (five at most), and `recon_targets` one SERP call per page in its batch (5 by default).
-- **Majestic bills separately**, in its own resource units rather than dollars per call, and only when `MAJESTIC_API_KEY` is set and you run `link_intersect` (roughly one unit per prospect enriched, capped at 100 by default) or `pull_backlinks` (your most-backlinked pages, up to 500 per pull) - all cached 30 days. Details in [the Majestic section](#the-directory-problem-and-the-majestic-fix) below.
-- `page_lighthouse` is the priciest single call (a full Lighthouse run on DataForSEO's infrastructure) and also the slowest (20-120s), which is why it's strictly one URL per request.
+DataForSEO charges your account there for each lookup. Nothing goes through Houtini.
 
-My own usage across several properties runs to a few dollars a month. Your mileage depends on how curious you are, but the design intent is that you can't accidentally spend real money.
+- **Calls happen when you ask a question that needs one.** The one scheduled exception is the portfolio refresh, which is off until you agree to a schedule and a monthly budget cap.
+- **`refresh_property` includes one paid call**: the rank history, about $0.21 when it isn't cached. It runs whenever DataForSEO credentials are set, and `ranks:false` skips it.
+- **Every response is cached for 20 days** (`DATAFORSEO_CACHE_DAYS` changes that). Ask the same question twice in a fortnight and the second answer is free.
+- **Live responses show what the call cost**, and cached ones say "cached".
+- **Tools that make several calls have a limit.** `topic_gaps` makes four Labs calls at most, `market_sizing` one per domain (five at most), and `recon_targets` one results page per page in its batch (five by default).
+- **`page_lighthouse` takes one URL at a time**, because each run is a full Lighthouse test and takes 20 to 120 seconds. The Speed test in Research is free and uses Google's own.
+- **Majestic bills separately**, in its own units, and only when `MAJESTIC_API_KEY` is set. `link_intersect` uses roughly one unit per prospect (100 at most by default), and `pull_backlinks` looks up your most-backlinked pages (500 at most per pull). Both are cached for 30 days. Details are in [the Majestic section](#the-directory-problem-and-the-majestic-fix) below.
+
+My own usage across several properties runs to a few dollars a month. Yours depends on how curious you are.
 
 ## The competitive workflows
 
@@ -36,41 +44,41 @@ My own usage across several properties runs to a few dollars a month. Your milea
 > Show my portfolio · Watch rival.com and rival2.com as competitors · Refresh my SEO Console portfolio
 
 `domain_visibility` answers "how is this one domain doing?". The [portfolio](portfolio.md) answers it for every domain you care about at once:
-- your owned properties, automatically, with their measured Search Console clicks;
-- the competitors you add, with DataForSEO's estimates: keywords, traffic, referring domains, Domain Rank and AI mentions.
+- your own properties, added automatically, with their measured Search Console clicks
+- the competitors you add, with DataForSEO's estimates: keywords, traffic, referring domains, Domain Rank and AI mentions
 
 **Your sites in context:** group a set of competitors and the domain overview shows traffic share among them. The weekly tier costs cents for the whole list; the monthly history is about $0.68 a domain.
 
 ### The organic overview: `domain_visibility`
 
-Monthly ranking-keyword counts, position distribution (1-3 / 4-10 / 11-20 / 21-100) and estimated traffic volume for **any domain or subdomain** - yours or a competitor's, no Search Console access needed. Comes back as a month-by-month table with a trend verdict.
+Monthly ranking-keyword counts, position distribution (1-3 / 4-10 / 11-20 / 21-100) and estimated traffic volume for **any domain or subdomain** - yours or a competitor's, no Search Console access needed. You get a month-by-month table with a trend verdict, for 12 months unless you ask for more (up to 24).
 
 > Show visibility over time for competitor.com
 > Is rival.co.uk growing or declining in the UK market?
 
-Point it at your own domain too: it's the outside-in view of you, which is what your competitors see.
+Point it at your own domain too, to see what your competitors see.
 
 ### Their best content: `top_pages`
 
-Any domain's top organic pages by estimated traffic, with ranking-keyword counts and top-3/top-10 splits. The fastest way to learn where a competitor's traffic concentrates - and which of their templates does the earning.
+Any domain's top organic pages by estimated traffic, with ranking-keyword counts and top-3/top-10 splits. Use it to learn where a competitor's traffic lands and which kinds of page earn it. It lists 25 pages unless you ask for more (up to 100).
 
 > Top pages on competitor.com
 > What are rival.com's twenty biggest organic pages?
 
 ### What anything ranks for: `ranked_keywords`
 
-Every keyword a target ranks for, scoped however you like: a whole domain, a subdomain, one URL (`scope:url`), or a subfolder (`scope:folder` with `folder:"/blog/"`). Rows carry position, volume, estimated traffic, the ranking URL, keyword difficulty, search intent and SERP features.
+Every keyword a target ranks for, scoped however you like: a whole domain, a subdomain, one URL (`scope:url`), or a subfolder (`scope:folder` with `folder:"/blog/"`). Each row has the position, volume, estimated traffic, ranking URL, keyword difficulty, search intent and SERP features. You get 50 rows unless you ask for more (up to 200).
 
 > What does competitor.com/blog/ rank for?
 > What does this exact page rank for: https://rival.com/best-widgets
 
-**The AI Overview view.** Set `aioOnly:true` and the same tool returns only keywords where the target ranks **and the SERP shows a Google AI Overview** - its AI Overview exposure. Run it on yourself to see where AI answers sit above your results; run it on a competitor to see theirs. It's exposure, not citation: the Labs data doesn't say who the Overview quotes. To check that, take the short list to a live SERP call per keyword (recipe 1 in [composition.md](composition.md)), or run content recon, which reads the citations for each page it analyses.
+**The AI Overview view.** Set `aioOnly:true` and the same tool returns only keywords where the target ranks **and the SERP shows a Google AI Overview**. Run it on yourself to see where AI answers sit above your results; run it on a competitor to see theirs. This data doesn't say who the Overview quotes. To check that, take the short list to a live SERP call per keyword (recipe 1 in [composition.md](composition.md)), or run content recon, which reads the citations for each page it analyses.
 
 > Which of mysite.com's keywords show an AI Overview?
 
 ### Who you compete with: `competitors_domain`
 
-Domains competing for your organic keywords, ranked by measured keyword overlap - not by who you assume. This is the seed list for the gap work below.
+Domains competing for your organic keywords, ranked by how many keywords you share. Use it to choose the competitors for the gap work below.
 
 > Find competitors for mysite.com in the UK
 
@@ -82,48 +90,52 @@ Keywords that specific competitor pages rank for and yours doesn't. Competitor U
 
 ### The strategic gap: `topic_gaps`
 
-The bigger question - what should this site cover to be seen as expert in its space? It pulls competitor keyword footprints (at most 4 bounded, cached Labs calls), subtracts every query you already surface for in GSC and every topic your pages already cover (title, H1, slug), clusters the survivors, and ranks the topics by search volume × how many competitors rank there. Each topic names the owning competitor, an example of their winning URL, and your nearest existing page to build from. Name up to three competitors or let it derive the top two from ranking overlap.
+What should this site cover to be seen as expert in its space? The tool takes up to 1,000 keywords from each competitor, and removes every query you already appear for in Search Console and every topic your pages already cover (title, H1, slug). It groups what's left into topics and ranks them by search volume × how many competitors rank there. Each topic names the owning competitor, an example of their winning URL, and your nearest existing page to build from. Name up to three competitors, or let it pick the top two by shared keywords.
 
 > What topics should mysite.com cover? Compare against rival.com
 
-Where `suggest_pages` (free, GSC-only) mines demand Google has already shown you, `topic_gaps` maps the demand it hasn't. Run both and you have the quarter's content plan.
+`suggest_pages` is the free companion: it works from the searches Google already shows you for, and `topic_gaps` finds the ones it doesn't. Run both to plan a quarter's content.
 
 ## The supporting keyword tools
 
-- **`keyword_volume`** - true monthly volumes, CPC and competition for up to 700 keywords. Sizing before writing.
+- **`keyword_volume`** - monthly volumes, CPC and competition for up to 700 keywords, to size a topic before you write.
 - **`related_terms`** - People Also Ask questions and related searches from a live SERP.
-- **`search_intent`** - informational / navigational / commercial / transactional per keyword. Pass your `siteUrl` to persist the labels, which switches on the intent-vs-pagetype-mismatch audit check.
+- **`search_intent`** - whether each keyword is informational, navigational, commercial or transactional, for up to 1,000 keywords. Pass your `siteUrl` to persist the labels, which switches on the intent-vs-pagetype-mismatch audit check.
 - **`page_lighthouse`** - lab Core Web Vitals for one URL. Pass `siteUrl` to persist, which switches on high-yield-cwv-fail.
-- **`pull_backlinks`** - your backlink profile with a live status check on every linked page, so backlinks pointing at 404s become `backlinks-to-404` findings, and `triage_404s` folds them into a paste-ready 301 map. Needs the separate Backlinks subscription, as above.
-- **`link_intersect`** - the links your competitors have that you don't. One `domain_intersection` call over the rival set (or a single company) - plus a `competitors_domain` call if you don't name the rivals - returning the domains that link to them but not you, sorted followed-first then by domain trust, spam filtered. Needs the separate Backlinks subscription. Covered in full below.
-- **`track_ranks`** - the monthly rank-distribution history that gives the dashboard's visibility chart its time axis. Runs as part of `refresh_property` when credentials are present.
+- **`pull_backlinks`** - your backlink profile with a live status check on every linked page, so backlinks pointing at 404s become `backlinks-to-404` findings, and `triage_404s` folds them into a paste-ready 301 map. Needs Backlinks activated, as above.
+- **`link_intersect`** - the domains that link to your competitors but not to you. Needs Backlinks activated. Covered in full below.
+- **`track_ranks`** - the monthly rank-distribution history that gives the dashboard's visibility chart its time axis. About $0.21, and part of `refresh_property` when credentials are set.
 
 ## Market sizing: `market_sizing` and `serp_features`
 
-Two views that open an engagement. **`market_sizing`** takes your domain plus up to four named competitors, pulls one cached Labs footprint each, and unions them into a keyword universe: total monthly demand, each domain's share of voice (ETV share) overall and per topic cluster, and who leads each cluster. It's the "here's the market, here's who owns it, here's where to attack" table that used to need a paid SEO suite. **`serp_features`** measures how much of that universe carries each SERP feature - AI Overviews, snippets, PAA, video - by search volume, split by whether you already rank page 1 there. The honest answer to "how much of my market is zero-click now?"
+**`market_sizing`** takes your domain plus up to four named competitors, pulls up to 1,000 keywords for each and combines them. You get the total monthly demand, each domain's share of voice (its share of estimated traffic) overall and per topic, and who leads each topic. It's the table to open a new project with: how big the market is, who owns it and where to start.
+
+**`serp_features`** takes your own top keywords by volume and measures how many carry each SERP feature, such as AI Overviews, snippets, People Also Ask and video. It weights them by search volume and splits them by whether you already rank on page one. Use it to answer "how much of my market gets its answer without a click?". Both fill cards on the dashboard's Opportunities tab.
 
 > Size the market: mysite.com vs rival1.com and rival2.com
 > What's our AI Overview exposure?
 
 ## Link intersect: `link_intersect`
 
-The classic outreach question - *what links do our competitors have that we don't?* - and, for a single company, *what links does company X have that we don't?* One DataForSEO `domain_intersection` call over the target set (with your own domain excluded) returns the domains that link to your rivals but not to you - the strongest `poolLimit` of them (default 300), filtered, with the top `topN` (default 100) returned and kept. Name the targets yourself (up to 20), or leave them out and it derives your top competitors first with one `competitors_domain` call. Each prospect is aggregated: how many of the targets it links to, its domain trust, its worst spam score, whether the link is followed, the anchor mix. The default sort is the link builder's - **followed links first, then domain trust** - with spam filtered out.
+This answers the outreach question *what links do our competitors have that we don't?* It works for a single company too. One DataForSEO call, about $0.024, returns the domains that link to your competitors but not to you. Name the competitors yourself (up to 20), or leave them out and it finds your top ones first with one more call.
+
+It pulls 300 domains (`poolLimit`), starting with those that link to the most competitors, drops those with a spam score over 30 (`maxSpamScore`), and keeps the top 100 (`topN`). For each you see how many of the competitors it links to, its domain trust, its worst spam score, whether the link is followed and what kind of link it is. **Followed links come first, then domain trust.**
 
 > Link intersect for mysite.com vs rival1.com, rival2.com
 > What links does rival.com have that we don't?
 
-**Freshness.** Results persist to a `link_prospects` table per property. Because rivals keep earning links, that set ages - `data_storage` shows each property's prospect count and capture date and flags it as likely stale past 20 days, and re-running `link_intersect` supersedes it. The DataForSEO call itself is 20-day cached.
+**Keeping it fresh.** The list is stored with the property and shown on the dashboard's Links tab. Competitors keep earning links, so `data_storage` shows when it was captured and marks it as likely stale after 20 days. Running `link_intersect` again replaces it, and the earlier readings stay in the Excel download.
 
 ### The directory problem, and the Majestic fix
 
-Here's the thing that ruins most prospect lists. DataForSEO's domain rank is a link-**volume** metric, so directories, aggregators and syndicated-press domains float straight to the top: technically high-authority, useless to pitch. Sort by it and the first page of your outreach list is the part you should have thrown away.
+DataForSEO's domain rank measures how many links a domain has. Directories, aggregators and syndicated-press domains have plenty, so they rise to the top of a prospect list, and none of them are any use to pitch.
 
-Set an optional **`MAJESTIC_API_KEY`** and every qualifying prospect is enriched from [Majestic](https://majestic.com) - a link index that's been crawling and scoring the web's link graph for the better part of two decades - with the two metrics that fix the order:
+Set an optional **`MAJESTIC_API_KEY`** and each prospect gets two scores from [Majestic](https://majestic.com), a long-running index of the web's links:
 
-- **Trust Flow (0-100)** - editorial authority, propagated from a seed set of trusted sites. It answers "who *vouches* for this domain?" rather than "how many links has it accumulated?" The difference is stark: in testing, a domain DataForSEO ranked 227 came back **Trust Flow 0**. Pure noise the volume metric couldn't see.
-- **Topical Trust Flow** - what that authority is *about*, as ranked topics (`Recreation/Autos`, `Computers/Internet`, and so on). This is the one that changes how you work: a Trust Flow 45 domain in your topic beats a Trust Flow 60 domain in someone else's, every time, and now you can see which is which before you write the email.
+- **Trust Flow (0-100)** - authority passed on from a set of trusted sites. It measures who vouches for a domain. In testing, a domain DataForSEO ranked 227 came back with a **Trust Flow of 0**.
+- **Topical Trust Flow** - what that authority is *about*, as ranked topics (`Recreation/Autos`, `Computers/Internet`, and so on). A Trust Flow 45 domain in your topic is a better prospect than a Trust Flow 60 domain in someone else's, and this shows you which is which before you write the email.
 
-With the key set the whole list **re-sorts by Trust Flow**, the `Domain trust` column becomes `Trust Flow`, and a `Top topic` column appears carrying each prospect's leading Topical Trust Flow. That's also how you tell the tier is live at a glance - if you're still looking at a `Domain trust` column, no prospect was enriched: usually the key isn't reaching the server (add it to the `env` block, then fully restart the client), otherwise Majestic returned an error or nothing for those domains.
+With the key set, followed links still come first, and within them the list **sorts by Trust Flow**. The `Domain trust` column becomes `Trust Flow`, and a `Top topic` column shows each prospect's leading topic. If you still see `Domain trust`, no prospect was scored. Usually the key isn't reaching the server: add it to the `env` block, then fully restart the client. Otherwise Majestic returned an error or nothing for those domains.
 
 ```json
 "env": {
@@ -133,28 +145,26 @@ With the key set the whole list **re-sorts by Trust Flow**, the `Domain trust` c
 }
 ```
 
-**What it costs, and how it's kept cheap.** Majestic bills resource units per item looked up, so the tier is deliberately frugal: only prospects that survived the spam and intersection filters are enriched, top-down by domain trust; they go up in batches of 100 (one call, roughly one unit each); requests are serialised so nothing runs away; and `enrichLimit` caps the whole thing at 100 by default. If more prospects qualified than got enriched, the response says so explicitly and tells you to raise `enrichLimit` - it won't quietly hand you a half-scored list. (The sort is still followed links first, so anything left unenriched sinks below the scored prospects within its followed or nofollow group - the honest place for a domain with no score yet. Raise the limit if your filters kept more than 100 and you want the full picture.) Everything is cached for `MAJESTIC_CACHE_DAYS` (default 30) in `majestic-cache.db`, keyed per domain, so re-running the same intersect inside that window spends nothing.
+**What it costs.** Majestic bills roughly one unit per domain looked up. Only prospects that passed the filters are scored, strongest domain trust first, and `enrichLimit` stops at 100 unless you raise it (up to 500). If more prospects qualified than were scored, the response says so, and the unscored ones sit below the scored ones in their followed or nofollow group. Scores are cached for 30 days (`MAJESTIC_CACHE_DAYS`), so running the same intersect again in that time spends nothing.
 
 > Link intersect for mysite.com vs rival1.com, rival2.com, enrich the top 200
 > Which of those prospects have Topical Trust Flow in our category?
 
-Majestic is entirely optional - the tool works without it, and `link_intersect` still returns a sensible followed-first list. The key is what makes the priority order defensible to a client.
+Majestic is optional. Without it, `link_intersect` still returns the followed-first list.
 
-> Trust Flow and Topical Trust Flow are trademarks of [Majestic](https://majestic.com) (Majestic-12 Ltd). This tier calls the Majestic API with your own key, sending only the prospect domain names it needs scoring (and, from `pull_backlinks`, your own backlinked page URLs); get a key from their [plans and pricing](https://majestic.com/plans-pricing).
+> Trust Flow and Topical Trust Flow are trademarks of [Majestic](https://majestic.com) (Majestic-12 Ltd). The tool calls the Majestic API with your own key, sending only the prospect domain names it needs scoring (and, from `pull_backlinks`, your own backlinked page URLs); get a key from their [plans and pricing](https://majestic.com/plans-pricing).
 
 ## Content recon: why a page is losing
 
-The deepest use of the SERP data. **`recon_targets`** takes your striking-distance pages (the top query per page at positions 3-15, highest impressions first) or the URLs you name, fetches your live page with the crawler, pulls the live Google SERP for its top query, and classifies *why* you're behind on the **organic-rank × AI-Overview-citation** matrix:
+**`recon_targets`** takes your striking-distance pages (each page's top query at position 3-15, most impressions first) or the URLs you name. For each, it reads your live page and the live Google results (about $0.006 a page), and gives a verdict on *why* you're behind:
 
-- **defend-and-deepen** - you rank well and the AI Overview already cites you; deepen to become the primary source.
-- **accuracy-or-freshness** - you rank but the AI Overview won't quote you. This is the sharpest, most actionable class: it's a data-accuracy, freshness or markup problem, not a rewrite.
-- **consolidate-weak-page** - cited on a weak page; strengthen it.
-- **competitive-gap** - a weak rank with no citation (or no AI Overview at all); run the full competitor diff.
-- **page-cannot-rank** - the crawl says the page is non-indexable or canonicalised elsewhere, so its search history belongs to another URL; the one to-do is to resolve the duplicate.
+- **defend-and-deepen** - you rank well, and the AI Overview cites you or there isn't one. Deepen the page to become the primary source.
+- **accuracy-or-freshness** - you rank but the AI Overview won't quote you. Correct, update and mark up the facts.
+- **consolidate-weak-page** - you're cited on a page that ranks poorly. Strengthen it.
+- **competitive-gap** - you rank poorly and aren't cited. Compare the page with the competitors that rank.
+- **page-cannot-rank** - the crawl says the page can't be indexed or its canonical points elsewhere. Resolve that first.
 
-It seeds deterministic to-dos (schema, freshness, cannibalisation, video) and returns the competitor set Google rewards. Set `scrapeCompetitors:true` and it fetches them too, free and with no API key, routed by source: **Reddit** threads through Reddit's own JSON, other competitor **pages** through a browser-profile fetch, and the ranking **videos** listed for you to watch (usually what wins these SERPs). Cloudflare-challenge publishers (PCMag) can't be fetched from a server - they're flagged so you can paste their copy and have it diffed in.
-
-Then **`save_recon_todo`** writes the competitor-diff gaps back with a baseline, and **`recon_todos`** is the trackable, annotatable board - filter by page or status, update a to-do's status, append dated notes, and on `status:shipped remeasure:true` it re-fetches the SERP to show whether the fix moved you from AIO-uncited to cited.
+It writes to-dos for what it can prove, and `scrapeCompetitors:true` also reads the competing pages, free. **`save_recon_todo`** saves the gaps Claude finds, and **`recon_todos`** is the board where you track them and measure again after a fix. [recon.md](recon.md) covers all of it.
 
 > Run content recon on mysite.com, location United Kingdom
 > Save these gaps for /my-page: [ ... ]
@@ -162,4 +172,4 @@ Then **`save_recon_todo`** writes the competitor-diff gaps back with a baseline,
 
 ## Location matters
 
-Most of these tools take a `location` (a name like "United Kingdom" or "Australia", or a numeric code; the default is the United States). Set it to the market you compete in - rankings differ per country and so does every number downstream. This matters *especially* for content recon: a page that looks mid-table in your Search Console average can be outside the top 20 on a US SERP and top 5 on a UK one, and the verdict flips with it. `track_ranks` saves the location per property, so you set it once.
+Most of these tools take a `location`: a name like "United Kingdom" or "Australia", or a numeric code. Set it to the market you compete in, because rankings and volumes differ by country. The default is the United States, except that `market_sizing` and `serp_features` use the country saved for the property. `track_ranks` saves that country when you pass one. Content recon is the most sensitive to it: a page can be outside the top 20 on US results and top 5 on UK ones, and the verdict changes with it.

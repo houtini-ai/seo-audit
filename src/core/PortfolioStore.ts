@@ -4,6 +4,7 @@
  */
 
 import Database from 'better-sqlite3';
+import { useWal } from './wal.js';
 import path from 'node:path';
 import { AuditDatabase } from './AuditDatabase.js';
 import { listLocalProperties } from './properties.js';
@@ -185,7 +186,7 @@ export class PortfolioStore {
   constructor(readonly dataDir: string, opts: { readonly?: boolean } = {}) {
     this.db = new Database(portfolioDbPath(dataDir), opts.readonly ? { readonly: true, fileMustExist: true } : {});
     if (!opts.readonly) {
-      this.db.pragma('journal_mode = WAL');
+      useWal(this.db);
       this.db.pragma('busy_timeout = 5000');
       this.db.exec(SCHEMA);
     }
