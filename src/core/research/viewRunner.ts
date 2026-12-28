@@ -37,7 +37,7 @@ export function realCtx(dataDir: string, store: ResearchStore, maxSerpAgeDays: n
 
 export type ToWorker = { run: number; view: string; ask: Ask; dataDir: string; maxSerpAgeDays: number } | { run: number; paid: number; reply?: unknown; error?: string };
 export type FromWorker = { run: number } & ({ say: string } | { paid: number; step: string; path: string; body: unknown; opts: ReturnType<typeof paidOpts> } | { done: Payload } | { error: string });
-interface Going { ctx: Pick<RunCtx, 'say' | 'paid'>; resolve: (p: Payload) => void; reject: (e: Error) => void }
+interface Going { /** The thread it is on: when one dies, only its own reports end. */ on: Worker; ctx: Pick<RunCtx, 'say' | 'paid'>; resolve: (p: Payload) => void; reject: (e: Error) => void }
 
 let worker: Worker | null = null, last = 0;
 const going = new Map<number, Going>();
@@ -56,7 +56,7 @@ function open(): Worker {
       g.ctx.paid(m.step, dfs => dfs.call(m.path, m.body as Parameters<typeof dfs.call>[1], m.opts)).then(reply => answer({ reply }), e => answer({ error: message(e) }));
     } else end(m.run, 'done' in m ? () => g.resolve(m.done) : () => g.reject(new Error(m.error)));
   });
-  const gone = (why: string): void => { if (worker === w) worker = null; for (const [k, g] of going) end(k, () => g.reject(new Error(why))); };
+  const gone = (why: string): void => { if (worker === w) worker = null; for (const [k, g] of going) if (g.on === w) end(k, () => g.reject(new Error(why))); };
   w.on('error', e => { console.error('[research] report thread:', e); gone(`The report stopped: ${message(e)}`); });
   w.on('exit', () => gone('The report stopped before it was done. Run it again.'));
   w.unref();
@@ -68,7 +68,7 @@ function end(run: number, then: () => void): void { going.delete(run); if (!goin
 export function runView(view: string, ask: Ask, ctx: RunCtx): Promise<Payload> {
   return new Promise((resolve, reject) => {
     const w = open(), run = ++last;
-    going.set(run, { ctx, resolve, reject }); w.ref();
+    going.set(run, { on: w, ctx, resolve, reject }); w.ref();
     w.postMessage({ run, view, ask, dataDir: ctx.dataDir, maxSerpAgeDays: ctx.maxSerpAgeDays } satisfies ToWorker);
   });
 }

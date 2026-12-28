@@ -33,6 +33,6 @@ describe('a page made to hold up the crawl', () => {
   });
 });
 it('every page is parsed through these limits', () => {
-  const src = path.join(root, 'src'), bare = readdirSync(src, { recursive: true, encoding: 'utf8' }).filter(f => f.endsWith('.ts')).flatMap(f => [...readFileSync(path.join(src, f), 'utf8').matchAll(/cheerio\.load\((?!.*xmlMode)(?!'<p><\/p>')[^\n]*/g)].map(m => `${f.replace(/\\/g, '/')}: ${m[0]}`));
+  const src = path.join(root, 'src'), bare = readdirSync(src, { recursive: true, encoding: 'utf8' }).filter(f => f.endsWith('.ts')).flatMap(f => [...readFileSync(path.join(src, f), 'utf8').matchAll(/cheerio\.load\((?!.*xmlMode)(?!'<p><\/p>')[^\r\n]*/g)].map(m => `${f.replace(/\\/g, '/')}: ${m[0]}`));
   expect(bare).toEqual(['core/safeHtml.ts: cheerio.load(withinLimits(html));']);
 });
