@@ -142,7 +142,7 @@ const SITE_SHOTS = [
 ].map(s => ({ ...s, height: FIRST, fixedName: true }));
 // What a published picture may not hold: a key, a folder on this computer, an email, a real site. Reads the page's words,
 // its form values and its tooltips. Our own name and address are in the footer of every page.
-const OURS = new Set(['houtini.com', 'hello@houtini.com', 'example.com', 'rival.com', 'agentskills.io' /* the standard the advice names */]);
+const OURS = new Set(['www.googletagmanager.com', 'houtini.com', 'hello@houtini.com', 'example.com', 'rival.com', 'agentskills.io' /* the standard the advice names */]);
 async function private_() {
   const words = await page.evaluate(() => [document.body.innerText, ...[...document.querySelectorAll('input,textarea,select')].flatMap(e => [e.value, e.placeholder ?? '']), ...[...document.querySelectorAll('[title]')].map(e => e.title)].join('\n'));
   const bad = [/[A-Z]:\\[^\s]+/g, /\/(?:Users|home)\/\S+/g, /[\w.+-]+@[\w-]+\.[\w.-]*\w/g, /\b(?:sk-|AIza|ghp_|xox)[\w-]{8,}/g, /-----BEGIN/g, /\b[a-f0-9]{32,}\b/gi, /\b(?:[a-z0-9-]+\.)+(?:com|co|uk|gg|net|org|io|dev|ai|shop|store)\b/gi].flatMap(r => words.match(r) ?? []);

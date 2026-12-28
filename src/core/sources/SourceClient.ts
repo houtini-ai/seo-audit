@@ -5,6 +5,7 @@
 
 import { randomUUID } from 'node:crypto';
 import Database from 'better-sqlite3';
+import { useWal } from '../wal.js';
 import { existsSync, mkdirSync } from 'node:fs';
 import path from 'node:path';
 import { readCappedText, MAX_HTML_BYTES } from '../cappedBody.js';
@@ -85,7 +86,7 @@ export class SourceClient {
     this.env = opts.env ?? process.env;
     mkdirSync(dataDir, { recursive: true });
     this.db = new Database(path.join(dataDir, SOURCES_DB));
-    this.db.pragma('journal_mode = WAL');
+    useWal(this.db);
     this.db.pragma('busy_timeout = 5000');
     this.db.exec(`
       CREATE TABLE IF NOT EXISTS source_cache (source TEXT NOT NULL, url TEXT NOT NULL, body TEXT NOT NULL, fetched_at TEXT NOT NULL, PRIMARY KEY (source, url)) WITHOUT ROWID;

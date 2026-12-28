@@ -1,35 +1,39 @@
 # Composition: asking your own questions
 
-The 111 preset checks are the floor, not the ceiling. The real power of holding Search Console, a crawl, URL Inspection and DataForSEO in **one database** is that you can ask bespoke questions across them - questions no single SEO tool answers, because no single tool holds all four datasets.
+The audit runs 196 set checks. Because Search Console, a crawl, URL Inspection and DataForSEO sit in **one database**, you can also ask your own questions across all four.
 
-You don't write SQL for this (though you can - every table lives in one SQLite file per property, path via `data_location`). You describe the question in plain language, and Claude plans the join. The `composition_cookbook` tool gives Claude the map below; this page is the same map for you, with the recipes expanded into prompts you can copy. Most of the tables can be read without SQL through `query_data` (the list is under [Aggregate first](#aggregate-first)); the rest are read by the tools that write them, or by direct SQL.
+You don't write SQL for this (though you can - every table lives in one SQLite file per property, path via `data_location`). You describe the question in plain language, and Claude plans the join. The `composition_cookbook` tool gives Claude the map below; this page is the same map for you, with the recipes as prompts you can copy. The dashboard's Research page already answers many of these questions, so look there first (or ask Claude for its [Research reports](tools.md#research-free-or-paid-after-a-quote)). Most of the tables can be read without SQL through `query_data` (the list is under [Aggregate first](#aggregate-first)); the rest are read by the tools that write them, or by direct SQL.
 
 > Which of my pages rank for keywords that now show an AI Overview, and are their clicks falling while their positions hold?
 
-That's a composition question. Nothing ships that as a button. Here it's one prompt.
+That's a composition question: no single report answers it, and one prompt does.
 
 ## The three join keys
 
 Everything joins on one of three keys. Once you know them, you can predict which questions are answerable.
 
-- **`url_key`** - one normalised URL form: forced https, www and apex unified, tracking params stripped, params sorted, no fragments. Joins the crawl (`pages.url_key`, and `links` at both ends through `source_key` / `target_key`) to GSC (`search_analytics.page_key`) to `url_inspection`, `sitemap_urls`, `findings`, `page_backlinks`, `redirect_sources`, `page_resources.page_key`, `external_link_status` (keyed on `links.target_key`), `page_cwv` and `page_entity`. `normalize_url` shows you the key for any URL.
+- **`url_key`** - one normalised URL form: forced https, www and apex unified, tracking params stripped, params sorted, no fragments. Joins the crawl (`pages.url_key`, and `links` at both ends through `source_key` / `target_key`) to GSC (`search_analytics.page_key`, `gsc_page_totals.page_key`) to `url_inspection`, `sitemap_urls`, `findings`, `page_backlinks`, `redirect_sources`, `page_resources.page_key`, `page_images.page_key`, `external_link_status` (keyed on `links.target_key`), `page_cwv` and `page_entity`. `normalize_url` shows you the key for any URL.
 - **`query`** - the literal search term. Joins GSC history to the DataForSEO keyword tools (`keyword_volume`, `search_intent`, `ranked_keywords` rows) and the persisted `keyword_intent` table (its column is `keyword`).
 - **`domain`** - a bare host, no scheme, no www. Joins the Labs tools (`ranked_keywords`, `domain_visibility`, `top_pages`, `competitors_domain`, `topic_gaps`), the backlinks summary, and the `link_prospects` table that `link_intersect` writes.
 
 ## The grain of each source
 
-Grain is the thing that trips people up when composing - what one row means, per source. Get the grain wrong and your aggregation is wrong.
+Grain means what one row stands for. Get it wrong and your totals are wrong.
 
 | Source | One row is | Notes |
 |---|---|---|
-| `search_analytics` (GSC) | date × query × page, all-country totals (since 0.16.0 the device and country rows live in `search_analytics_segments`, so a total never counts a day twice) | Rows are additive, but **position must be impression-weighted** when you aggregate it. |
-| `pages` (crawl) | one `url_key`, the **latest crawl only** | Carries title, H1, meta, canonical, schema, body text by section, internal PageRank, click depth, in-degree. Cross-crawl history lives in `page_snapshots` and is diffed by `detect_changes`. |
-| `links` (crawl) | one link: source page → target URL, latest crawl | Anchor text, internal or external, placement (body / navigation / footer), rel, and how the href was written. |
+| `search_analytics` (GSC) | date × query × page, all-country totals; the device and country rows are in `search_analytics_segments` | Clicks and impressions add up; **weight position by impressions** when you combine it. Search Console leaves rare searches out of these rows, so use them for questions about queries and not for totals. |
+| `gsc_page_totals` (GSC) | date × page | Every click, including those from searches Google doesn't name. Use it for any page or site total. |
+| `gsc_surface_totals` (GSC) | surface × date × page | Clicks and impressions from Google's AI features (`ai_web`), Lens, Discover, Google News and the Images, Videos and News tabs. The `ai_web` rows are part of the web totals, so never add them on. |
+| `pages` (crawl) | one `url_key`, the **latest crawl only** | Carries title, H1, meta, canonical, schema, body text by section, internal PageRank (`ipr`), click depth, in-degree (`inlink_count`). |
+| `page_snapshots` | one `url_key` per crawl | Status, indexability, title, meta, H1, canonical, robots, word count, schema types and how well the page was linked. `detect_changes` compares the two newest crawls. |
+| `links` (crawl) | one link from a source page to a target URL, latest crawl | Anchor text, internal or external, placement (body / navigation / footer), rel, and how the href was written. |
 | `redirect_sources` | one crawled URL that redirected | Every hop of its chain and where it finally lands. |
 | `external_link_status` | one outbound link target | Live status, redirect chain and a verdict (ok / redirected / broken / unverifiable), cached 7 days. |
 | `page_resources` / `resource_assets` | one subresource on one page / one CSS, JS or font file | What each page loads (type, first or third party, head or body, async/defer/preload); the header-only pass (`headResources:true`) adds status, size and caching per file. |
+| `page_images` | one image on one page, up to 300 a page | Alt text (null means no attribute, empty means marked decorative), width, height, loading, and whether it sits in the content. Joins to `image_assets` on `url`. |
 | `image_assets` | one image | Size and status from the response headers, and how many pages use it. |
-| `probes` | one URL fetched by `probe_urls` with `persist:true`, or by the crawl's own site probes (`source = 'site-probe'`, the latest crawl's only) | Status, redirect chain, canonical, robots, content hash and cache headers. Site probes also carry `crawl_id`, `variant_type` (`soft404-root`, `soft404-section`, `host-home-scheme`, `host-home-host`, `host-deep`) and a `verdict`. |
+| `probes` | one URL fetched by `probe_urls` with `persist:true`, or by the crawl's own site probes (`source = 'site-probe'`, the latest crawl's only) | Status, redirect chain, canonical, robots, content hash and cache headers. Site probes also carry `crawl_id`, `variant_type` (`soft404-root`, `soft404-section`, `host-home-scheme`, `host-home-host`, `host-deep`, `form-slash`, `form-case`, `form-seen`) and a `verdict`. |
 | `url_inspection` | one inspected URL | Google's own view: coverage state, Google's canonical versus yours, last crawl time, rich results. Sampled from your top pages by clicks. |
 | `sitemap_urls` | one sitemap URL | With its declared lastmod, captured at crawl time. |
 | `rank_history` | one month, for the property's own domain | DataForSEO rank distribution plus estimated traffic volume (from `track_ranks`). |
@@ -37,34 +41,37 @@ Grain is the thing that trips people up when composing - what one row means, per
 | `referring_domains` | one referring domain per pull (`snapshot_at`) | Rank, backlinks, pages, nofollow pages, spam score, first seen, lost date. |
 | `backlink_anchors` | one anchor text per pull (`snapshot_at`) | `kind` (branded / keyword / url / generic / empty), backlinks, referring domains. |
 | `backlink_history` | one month | Backlinks and referring domains, new and lost that month. |
-| `link_prospects` | one prospect domain (links to your rivals, not to you) | Intersections, DataForSEO domain trust, worst spam score, followed flag, link-type mix - plus **Trust Flow**, Citation Flow and **Topical Trust Flow** for the prospects Majestic enriched when `MAJESTIC_API_KEY` is set (the top `enrichLimit`, 100 by default). Captured per `link_intersect` run and dated, so treat it as a snapshot: rivals keep earning links. |
+| `link_prospects` | one prospect domain (links to your rivals, not to you) | Intersections, DataForSEO domain trust, worst spam score, followed flag, link-type mix, plus **Trust Flow**, Citation Flow and **Topical Trust Flow** for the prospects Majestic enriched when `MAJESTIC_API_KEY` is set (the top `enrichLimit`, 100 by default). Each `link_intersect` run replaces the last, and `fetched_at` says when. |
 | `crux_metrics` / `crux_fractions` / `crux_targets` (CrUX) | target (origin or `url_key`) × form factor × metric × 28-day window / the same × bucket / target × form factor | From `sync_crux`. p75 and good / needs-improvement / poor shares per window; the windows overlap a week apart, so never sum them. `crux_targets.status = 'insufficient_data'` means too little Chrome traffic, not zero. Read with `query_audit` on the `crux-*` checks or the dashboard; `query_data` doesn't expose these tables. |
-| `_portfolio.db` (the portfolio, one file for ALL domains) | (domain, location) × month / capture | From `refresh_portfolio`. `domain_month` (DataForSEO history: Labs, backlinks, LLM mentions per platform), `domain_snapshot` (the weekly tier), `domain_country`, `domain_top_page`, `domain_cited_source`, plus the spend ledger `portfolio_run`. Cross-property, so it isn't a property DB and `query_data` doesn't read it. Read with `portfolio` / `get_portfolio`, or direct SQL. |
-| `keyword_intent` / `page_cwv` | one keyword / one URL | Persisted when you pass `siteUrl` to `search_intent` / `page_lighthouse`. |
+| `_portfolio.db` (the portfolio, one file for ALL domains) | (domain, location) × month / capture | From `refresh_portfolio`. `domain_month` (DataForSEO history: Labs, backlinks, LLM mentions per platform), `domain_snapshot` (the weekly tier), `domain_country`, `domain_top_page`, `domain_cited_source`, keyword positions (`keyword_position`), AI prompt answers (`ai_prompt_answer`) and the spend ledger `portfolio_run`. `query_data` doesn't read this file. Use `portfolio`, `track_keywords`, `ai_prompt_panel` or `get_portfolio`, or direct SQL. |
+| `_research.db` (Research, one file for ALL domains) | one saved report, results page or keyword list | From the Research page and the `research` tool. Read with `research` `action:result`. |
+| `keyword_intent` / `page_cwv` | one keyword / one URL | Saved when you pass `siteUrl` to `search_intent` / `page_lighthouse`. |
+| `page_entity` / `entity_edge` | one page / one relation between two entities | From `resolve_entities`: the Wikidata entity a page is about, and which entities are a kind of or part of another. |
+| `result_history` | one earlier reading (`kind`, `key`, `at`) | Several tables above hold only the newest reading. Earlier ones of AI readiness, speed tests, links to a page, link prospects, similar pages, rendered pages and recon are kept here as JSON. They are in the Excel download, under Earlier results. |
 | Labs tools | keyword × target, or month × target | Cached 20 days; each live call costs money, so plan the fewest calls that answer the question. |
 | `findings` | one finding per check × URL | With priority and evidence JSON, per audit run. |
 
 ## Aggregate first
 
-Distribution questions - "how do my status codes break down?", "which pages get the most clicks?", "how many URLs sit at each click depth?" - don't need rows at all, and `query_data` exists so they never produce them. It aggregates **in the database** and returns the answer: group counts, percentages and sum/avg/min/max metrics as one small table with an honest total line, whether the table underneath holds eight hundred rows or two and a half million. It reads `pages`, `links`, `search_analytics`, `url_inspection`, `sitemap_urls`, `findings`, `image_assets`, `page_backlinks`, `redirect_sources`, `probes`, `page_resources`, `resource_assets` and `external_link_status`. Filters are `eq`, `ne`, `gt`, `gte`, `lt`, `lte`, `like`, `in` and `match` - the last is full-text search (words, "phrases", prefix\*, AND/OR/NOT, NEAR) over GSC queries, page titles, H1s and body text, and anchor text, and it's far faster than `like` on a big table. Reach for it before any prompt that would otherwise dump rows into the conversation; switch to `mode:rows` only when you genuinely need to see individual URLs, and even then it pages loudly (*showing X-Y of TOTAL; next offset N*) with 120-character cells.
+Questions such as "how do my status codes break down?", "which pages get the most clicks?" and "how many URLs sit at each click depth?" need a count, not a list of rows. `query_data` counts **in the database** and returns group counts, percentages and sum/avg/min/max figures as one small table, with a line giving the total. It reads `pages`, `links`, `search_analytics`, `gsc_page_totals`, `gsc_surface_totals`, `url_inspection`, `sitemap_urls`, `findings`, `image_assets`, `page_images`, `page_backlinks`, `referring_domains`, `backlink_anchors`, `backlink_history`, `redirect_sources`, `probes`, `page_resources`, `resource_assets` and `external_link_status`. Filters are `eq`, `ne`, `gt`, `gte`, `lt`, `lte`, `like`, `in` and `match` - the last is full-text search (words, "phrases", prefix\*, AND/OR/NOT, NEAR) over GSC queries, page titles, H1s and body text, and anchor text, and it's far faster than `like` on a big table. When you need to see individual URLs, ask for `mode:rows`: it returns a page at a time (*showing X-Y of TOTAL; next offset N*) with cells cut at 120 characters.
 
 A worked example - status codes by template folder:
 
 > Using query_data on mysite.com, group pages by status_code where url is like https://mysite.com/blog/%, then do the same for /product/ - which template is carrying the dead URLs?
 
-Each call is one aggregate: `table:pages`, `groupBy:["status_code"]`, `filters:[{column:"url", op:"like", value:"https://mysite.com/blog/%"}]`. Two small tables back, zero row dumps, and the comparison falls straight out of the percentages. (For proper template clusters rather than folder prefixes, get the shapes from `list_templates` first and filter on each exemplar's path.)
+Each call is one count: `table:pages`, `groupBy:["status_code"]`, `filters:[{column:"url", op:"like", value:"https://mysite.com/blog/%"}]`. You get two small tables back, and the percentages give the comparison. For real templates rather than folders, get the shapes from `list_templates` first and filter on each example's path.
 
 ## Three archetype chains
 
 Most composition questions are one of three shapes:
 
-1. **Demand → reality.** A GSC query with impressions but weak rank → the ranking page's crawl fields → does the page say what the query asks? Fix on-page, or draft the missing content.
-2. **Authority → waste.** Internal PageRank or backlinks flowing into non-200, redirected or orphaned URLs → recover the equity with 301s or internal links (`fix_finding` generates both).
-3. **Competitor → gap.** Competitor keyword footprints minus your GSC and crawled-page footprint → topics to cover, each tied to your nearest existing page.
+1. **From demand to the page.** Take a GSC query with impressions but a weak rank, open the ranking page's crawl fields, and see whether the page says what the query asks. Then fix the page or draft the missing content.
+2. **From authority to waste.** Find internal PageRank or backlinks flowing into broken, redirected or orphaned URLs, and recover it with 301s or internal links (`fix_finding` writes both).
+3. **From a competitor to a gap.** Take the keywords competitors rank for, remove those your GSC data and pages already cover, and tie each topic left to your nearest existing page.
 
 ## The fourteen recipes
 
-Each of these is a real multi-source question, with the join spelled out and a prompt to copy. The first nine are worked recipes; the last five are combinations I've not seen any other tool surface.
+Each of these is a question across several sources, with the join spelled out and a prompt to copy. The last five are combinations I've not seen any other tool surface.
 
 ### 1. AI Overview exposure and lost clicks
 
@@ -74,13 +81,13 @@ Each of these is a real multi-source question, with the join spelled out and a p
 
 ### 2. Striking distance without body coverage
 
-The `striking-distance` check gives you queries at rank 11-20. For each, check the ranking page's body sections for the query's terms. Pages ranking on page 2 that never answer the query in one passage are the highest-yield rewrites - `body-missing-top-query`, `rag-answer-gap` and `score_passages` automate the layers of this.
+The `striking-distance` check gives you queries at rank 11-20. For each, check the ranking page's body sections for the query's terms. A page on page 2 that never answers the query in one passage is worth rewriting first. `body-missing-top-query` and `rag-answer-gap` check for the words, and `score_passages` for the answer.
 
 > Show me my striking-distance queries where the ranking page never covers the query in its body copy
 
 ### 3. Not indexed, and no equity to deserve it
 
-`url_inspection` coverage joined to the crawl's internal PageRank and in-degree. Low-iPR unindexed pages need internal links, not resubmission; a **high**-iPR unindexed page is the real anomaly worth investigating.
+`url_inspection` coverage joined to the crawl's internal PageRank and in-degree. Low-iPR unindexed pages need internal links, not resubmission; a **high**-iPR unindexed page is the one to investigate.
 
 > Which of my pages aren't indexed, and how much internal link equity does each one get? Separate the underlinked from the true anomalies.
 
@@ -122,19 +129,19 @@ The crawl records every redirecting URL with every hop in `redirect_sources`; UR
 
 ### 10. Crawl budget versus equity
 
-`url_inspection.last_crawl_time` × the crawl's internal PageRank. Your highest-equity pages should be recrawled often; a high-iPR page Google rarely revisits has a freshness or priority problem. The reverse matters too: junk crawled daily is wasted budget.
+`url_inspection.last_crawl_time` × the crawl's internal PageRank. Your highest-equity pages should be recrawled often, so a high-iPR page Google hasn't visited for months has a freshness or priority problem. In the other direction, junk with a recent crawl date is wasted budget. Each inspected page has its last crawl only, not a count.
 
-> Compare how often Google recrawls my pages against their internal PageRank - where's the mismatch?
+> Compare how recently Google crawled my pages against their internal PageRank - where's the mismatch?
 
 ### 11. AI Overview sources versus your content
 
 `recon_targets` with `scrapeCompetitors:true` fetches the pages the AI Overview cites as text, after the organic results above you (raise `competitorLimit` if the cited pages land in the skipped list); compare them against your page's body sections: is the answer Google lifts from them on your page at all, and is it in one clear passage? (Recon reads the Overview's citations, not its wording, so the comparison is against the sources it quotes.)
 
-> Run content recon on my "best sim racing wheel" page with the competitors fetched, and tell me whether my page holds the answer the AI Overview's sources give, in one passage
+> Run content recon on my "best standing desk" page with the competitors fetched, and tell me whether my page holds the answer the AI Overview's sources give, in one passage
 
 ### 12. Crawl-to-first-impression latency
 
-`url_inspection.last_crawl_time` versus the first date a page appears in `search_analytics` - how fast Google turns a crawl into impressions, per template. A slow template has an indexing-pipeline problem, not a content problem.
+`url_inspection.last_crawl_time` versus the first date a page appears in `search_analytics` - how fast Google turns a crawl into impressions, per template. The date is the last crawl, so this works for pages inspected soon after they were published. A slow template points to an indexing problem.
 
 > How long does it take Google to start showing my new pages, broken down by template?
 
@@ -146,10 +153,16 @@ The crawl records every redirecting URL with every hop in `redirect_sources`; UR
 
 ### 14. Link prospects that match the pages you're trying to move
 
-`link_intersect` returns (and stores in `link_prospects`) the domains linking to your rivals and not to you; with `MAJESTIC_API_KEY` set, the enriched ones carry **Trust Flow** and a ranked **Topical Trust Flow**, shown as the Top topic column. That topic column is the join nobody makes: instead of pitching the list top-down, match each prospect's leading topic to the cluster you actually need links into - your striking-distance pages from the audit, or your highest-iPR money pages. A Trust Flow 45 domain in your topic is worth more than a Trust Flow 60 domain in someone else's, and this is the only way to see the difference before you write the email. Check the set's age with `data_storage` first; a prospect list from three months ago is a list of links your rivals have already had for three months.
+`link_intersect` returns (and stores in `link_prospects`) the domains linking to your rivals and not to you; with `MAJESTIC_API_KEY` set, the enriched ones carry **Trust Flow** and a ranked **Topical Trust Flow**, shown as the Top topic column. Match each prospect's leading topic to the pages you need links into, such as your striking-distance pages from the audit. A Trust Flow 45 domain in your topic is worth more to you than a Trust Flow 60 domain in someone else's. Check the set's age with `data_storage` first: after three months, run it again.
 
 > Run link intersect for mysite.com vs rival1.com and rival2.com, then show the prospects whose top topic matches the topics of my striking-distance pages, sorted by Trust Flow
 
+## Site architecture and content strategy
+
+The cookbook also gives Claude ten methods for planning a site: topic maps, missing attributes, one page or several, merging and splitting pages, reader journeys, internal links by meaning, which filters deserve a page, a seasonal calendar, entity checks and recovering lost pages. On the dashboard, open Research and use the reports in the Site plan group for a list to work through. In chat, ask for one method at a time.
+
+> Two of my pages cover standing desk height. Use the cookbook's method to decide whether they should be one page or two.
+
 ## Planning your own
 
-The method, in one paragraph: state the question, name the join key (url_key, query or domain), state the grain of each side so aggregation is honest, then run the fewest paid calls that answer it. Everything free (GSC, crawl, inspection) is already in the database; only the Labs/backlinks side costs money, and it's cached for 20 days. If you're unsure whether a question is answerable, ask - Claude reads the same cookbook and will tell you which side of the join is missing.
+State the question, name the join key (`url_key`, `query` or `domain`), state the grain of each side so the totals are right, then run the fewest paid calls that answer it. Everything free (GSC, crawl, inspection) is already in the database; only the DataForSEO side costs money, which DataForSEO charges to your account, and answers are kept for 20 days. If you're unsure whether a question is answerable, ask - Claude reads the same cookbook and will tell you which side of the join is missing.

@@ -16,7 +16,7 @@ const MODEL = 'Xenova/all-MiniLM-L6-v2';
 const DEVICE_ORDER: string[] = process.env.SAC_RERANK_DEVICE ? [process.env.SAC_RERANK_DEVICE] : ['dml', 'cpu'];
 
 let loading: Promise<any> | null = null;
-/** Lazy singleton — first call downloads (~25MB) + warms the model on the best device; later calls reuse it. */
+/** Lazy singleton — first call downloads (~90 MB) + warms the model on the best device; later calls reuse it. */
 function load(): Promise<any> {
   if (!loading) {
     loading = (async () => {

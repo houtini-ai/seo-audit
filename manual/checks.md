@@ -1,31 +1,36 @@
 # The check registry
 
-All 196 checks `run_audit` evaluates, grouped by category. This list is generated from the registry in `src/audit/checks.ts` - if the code and this page ever disagree, the code wins, and `list_checks` always returns the live list.
+This page lists all 196 checks the audit runs, by subject. If it ever disagrees with the tool, the tool is right: ask Claude to *"list the checks"* for the live list.
 
 ## Reading the labels
 
-- **D** - deterministic. The finding cites bytes: a status code, a missing tag, a recorded redirect. If it fires, the thing is true.
-- **G** - the evidence comes from Google's own data (Search Console or URL Inspection) rather than the crawl. Still hard numbers, just Google's numbers.
-- **N** - judgement. A heuristic that can be wrong, so it only runs when you ask for it (`includeJudgement:true`, or *"include the judgement findings"*). Each carries a certainty figure below 1 that discounts its priority.
+- **D** - a measured fact. The finding shows what it saw: a status code, a missing tag, a recorded redirect.
+- **G** - the evidence comes from Google's own data, in Search Console or its URL Inspection.
+- **N** - a judgement, which can be wrong. These only run when you ask to *"include the judgement findings"*, and each counts for less in the order of work.
 
-A check can carry more than one label - `noindex-with-traffic` is D+G because the noindex is in your bytes and the traffic is in Google's.
+A check can carry more than one label. `noindex-with-traffic` is D and G, because the noindex is on your page and the traffic is in Google's figures.
 
-Every finding is priced the same way: priority = (traffic at stake × expected yield × certainty) / effort hours. So the list you get back is ordered by expected clicks per developer-hour, not by how alarming the check sounds.
+## How priority works
 
-Traffic at stake is the page's own real clicks - the traffic the fix protects or recovers. (The curve-implied "what the impressions could earn at this position" is used only by the CTR and page-2 opportunity checks, `ctr-below-expected`, `title-missing-top-query` and `striking-distance`, and there it's the *recoverable gap*, impressions times expected-CTR minus the clicks already earned. Pricing every check at the curve let a well-ranking page with a SERP-feature CTR gap claim its whole curve traffic for, say, an oversized image - up to 75 times the page's real clicks.) One further adjustment, since 0.16.1: **page-experience findings stake a tenth of the page's clicks, not all of them.** The asset checks (`image-oversized`, `image-legacy-format`, `static-asset-uncached`, `render-blocking-head-resources`, `broken-image`) and the accessibility checks are about one file or element of a page, and they're keyed to the page with the most clicks. Before 0.16.1 that gave an oversized image on your top page the page's full click count, so it outranked a high-severity CTR or traffic-decay finding on the same page. Fixing one image or one cache header doesn't put a page's clicks at stake the way a snippet, indexation or content fix does: page experience is a light ranking signal next to relevance, accessibility isn't one, and the file is one of many the page loads. The right share would be the part of the page's weight or LCP the file accounts for, but the crawl doesn't download bodies or know the LCP element, so 10% is a stated assumption (`PAGE_EXPERIENCE_STAKE_SHARE` in `src/audit/stakes.ts`), shown on each finding as `stakeShare`. It changes the order only: every finding is still reported, and a perf problem on a genuinely big page still ranks high. `high-yield-cwv-fail`, which reads measured field data per page, keeps the full stake.
+Findings are ordered by the clicks a fix could win or protect, divided by the hours it takes. A small change on a busy page comes before a big one on a page nobody visits, whatever the check is called.
 
-Zero findings from a check normally means it passed. The exception is a check whose source table is empty because the data was never collected (the asset checks read `page_resources`, `resource_assets` and `image_assets`; `soft-404-handling` and `host-variant-split` read the crawl's site probes; the five JS-render divergence checks read `render_audit`, filled by `render_pages`): `run_audit` lists those under **Not collected** with the step that collects the data, so an empty table never reads as a clean bill of health.
+The clicks at stake are the page's own clicks in Search Console. There are two exceptions:
+
+- **Checks about earning more clicks** (`ctr-below-expected`, `title-missing-top-query` and `striking-distance`) count the clicks the page is missing: what a page in that position should earn, less what it earns now. What it should earn comes from your own site's click rates where there is enough data, and from a published curve where there isn't.
+- **Page-experience checks** (heavy images, caching, files that hold up the page, and the accessibility checks) count a tenth of the page's clicks. They are about one file or element on the page, and fixing it rarely decides whether the page is visited. The tenth is our assumption, not a measurement.
+
+No findings from a check normally means the site passed. If the data for a check was never collected, the audit lists it under **Not collected**, with the step that collects it, so a gap never looks like a pass.
 
 ## Thresholds we chose
 
-Most thresholds here are Google's (Core Web Vitals bands, snippet rules, redirect behaviour) or a plain fact (a status code). Two are house defaults, picked by us because Google publishes no number, and approved as the 0.16.0 defaults (17 Oct 2026). Treat them as a starting point, not a rule:
+Many limits on this page are Google's, such as the Core Web Vitals bands, or a plain fact, such as a status code. Where Google publishes no number we chose one, and the check's own row says what it is. Two of those need more explanation. Treat them as a starting point, not a rule:
 
 | Check | Fires when | Why that number |
 |---|---|---|
 | `render-blocking-head-resources` | 3 or more render-blocking stylesheets in `<head>` (any parser-blocking script fires on its own) | A styled page needs its own stylesheet, and a font or plugin sheet beside it is the usual floor, so 1-2 aren't reported. |
 | `hydration-content-loss` | The rendered main content keeps 50% or less of the raw main content's words, where the raw had at least 200 | Below 200 words the ratio is noise (a short page swings on one block); losing more than half is past any template difference. |
 
-## Crawlability (27)
+## Crawlability (29)
 
 | Check | Labels | What it catches | The fix, in one line |
 |---|---|---|---|
@@ -57,8 +62,9 @@ Most thresholds here are Google's (Core Web Vitals bands, snippet rules, redirec
 | `non-crawlable-links` | D | Navigation Google can't follow: an internal target reached only through `onclick`, a `javascript:` href, a `#` href plus script, `routerLink` on an `<a>` without href, or `data-href` on a `<div>`/`<span>`/`<button>`. One finding per template element with the pages it's on; targets with no ordinary link anywhere on the site are named. Only counted when a target is evident and on your site (a `#` button that opens a modal, a share widget pointing at the page itself, or a wrapper around a real link isn't). Recorded by crawls from 1.0.2 on | Render a real `<a href="/path">`; the framework can still intercept the click. |
 | `robots-txt-health` | D | One site-level finding listing robots.txt problems with line numbers: at or over Google's 500 KiB limit, lines that aren't `field: value`, unknown or misspelt directives (`Content-Signal` is known), `noindex` (unsupported since 2019), rules before any User-agent, an empty User-agent, a user-agent split across groups, a path both allowed and disallowed, a relative or missing `Sitemap:` line | Fix the listed lines and declare the sitemap with its full URL. |
 | `meta-refresh-redirect` | D | A page that sends visitors elsewhere with a meta refresh (one that only reloads the page is left alone) | Use a 301 on the server. |
+| `html-past-google-limit` | D | The page's HTML is over 2 MB, and Google reads only the first 2 MB | Move inline images, styles, scripts and data into files, and put the main content near the top |
 
-## Indexation (39)
+## Indexation (41)
 
 | Check | Labels | What it catches | The fix, in one line |
 |---|---|---|---|
@@ -146,7 +152,7 @@ Most thresholds here are Google's (Core Web Vitals bands, snippet rules, redirec
 |---|---|---|---|
 | `thin-content` | D+N (0.6) | Pages under ~200 words of body text | Expand or consolidate. |
 | `hydration-content-loss` | D | The rendered main content (`<main>` or `[role=main]`, else the body without nav/header/footer/aside) keeps at most 50% of the raw main content's words, where the raw had at least 200. The threshold is ours; Google publishes none. Rows rendered before 0.16.0 use whole-body words, labelled. Needs `render_pages` | Fix the client so it keeps the server's content (look for hydration errors, failed client fetches, a script that replaces the copy). |
-| `near-duplicate-content` | N (0.7) | Pages that are semantically near-identical (local embedding cosine ≥ threshold) | Consolidate to one canonical page or genuinely differentiate them. Populate with `find_duplicates` first; verify each pair before merging. |
+| `near-duplicate-content` | N (0.7) | Pages that are semantically near-identical (local embedding cosine ≥ threshold) | Consolidate to one canonical page or make them different. Populate with `find_duplicates` first; verify each pair before merging. |
 | `poor-chunkability` | D | 400+ words with no heading structure | Add subheadings where the subject changes, for readers. Google does not ask for content cut into small pieces for AI. |
 | `low-extractability` | D+N (0.5) | Sections that open with "it / this / they" and never name their subject | Name the subject in the first sentence of key sections, so a reader who lands mid-page can follow. Not a Google requirement. |
 | `content-bloat` | D+N (0.6) | Very long unbroken sections | Add subheadings where the subject changes, or tighten the text. |
@@ -171,7 +177,7 @@ Most thresholds here are Google's (Core Web Vitals bands, snippet rules, redirec
 | `article-no-author` | D | Article schema where no Article node names an author (an `@id` reference to a named Person counts) | Add a Person author and a visible byline - AI-search guidance rewards a demonstrable first-hand point of view. |
 | `merchant-listing-incomplete` | N (0.5) | Product markup on a store page missing what [Google's merchant listings](https://developers.google.com/search/docs/appearance/structured-data/merchant-listing) use. Required: `image`, an `Offer` (an `AggregateOffer` alone isn't accepted), `price` and `priceCurrency` (directly or in `priceSpecification`). Recommended: `availability`, `itemCondition`. Store product pages with no offers at all roll up into one site-level finding, because a quote-only product has no price and is not a merchant listing. A review page's Product without offers is skipped | Fix the product template once; ignore it for quote-only products. |
 | `duplicate-article-entities` | D (0.9) | More than one Article entity on one URL, typically an SEO plugin's graph plus a theme- or block-embedded Article | Emit one Article per page: remove the second source or merge it into the graph with the same `@id`. |
-| `discover-generic-article-type` | D+N (0.5) | Article schema using only the generic `Article` type where a more specific one fits | Use `NewsArticle` / `LiveBlogPosting` / `ProfilePage` where it genuinely applies - it unlocks richer Discover/News treatment. |
+| `discover-generic-article-type` | D+N (0.5) | Article schema using only the generic `Article` type where a more specific one fits | Use `NewsArticle` / `LiveBlogPosting` / `ProfilePage` where it applies: it can bring richer Discover/News treatment. |
 | `discover-image-schema` | D | Article schema that declares no `image` (Discover cards need a large image) | Add an `image` (≥1200px wide, ideally 16:9 / 4:3 / 1:1 crops), matching the main visible image. |
 | `product-schema-missing` | D (0.8) | The page declares itself a product (`og:type=product` or a `product:price:amount` tag) but its JSON-LD has no Product. The crawl reads the HTML as served, so markup added by a script after load isn't seen | Add Product JSON-LD with offers to the template; confirm with `render_pages` first if a script may add it. |
 | `review-markup-opportunity` | N (0.6) | A page whose title or H1 calls it a review of one thing, with no Review, rating or `review` property in its JSON-LD. Roundups ("best", "top 10") and comparisons ("vs") are skipped. FAQPage and HowTo are not suggested, since Google retired those rich results for most sites in 2023 | Add a Review with `reviewRating` on the reviewed Product, using only a rating the page states. |
@@ -208,7 +214,6 @@ Most thresholds here are Google's (Core Web Vitals bands, snippet rules, redirec
 | Check | Labels | What it catches | The fix, in one line |
 |---|---|---|---|
 | `slow-response` | D | Server responses over ~1.5s (TTFB proxy) | Investigate caching, CDN or backend - slow responses hurt CWV and crawl rate. |
-| `html-past-google-limit` | D | The page's HTML is over 2 MB, and Google reads only the first 2 MB | Move inline images, styles, scripts and data into files, and put the main content near the top |
 | `large-html` | D | Oversized HTML, measured on estimated **transferred** bytes | Trim the payload (often huge inline SVG/CSS/JSON) - behind a compressing CDN, raw size matters far less, which is why we measure transfer. |
 | `uncompressed-html` | D | HTML served without gzip/brotli | Enable compression - usually a one-line server or CDN setting. |
 | `no-304-revalidation` | D | Servers that advertise Last-Modified/ETag but re-serve full 200s to conditional requests | Configure the server to answer 304 Not Modified - it saves bandwidth on every revalidating crawler and signals stability to Googlebot. |
@@ -227,7 +232,7 @@ Most thresholds here are Google's (Core Web Vitals bands, snippet rules, redirec
 
 A deterministic subset of the [axe-core](https://github.com/dequelabs/axe-core) rules - the ones decidable from the raw HTML, no render needed. The rest of axe-core needs a rendered page and isn't run (`render_pages` diffs content and links, not accessibility). These sit alongside the on-page `image-alt`, `heading-hierarchy` and `missing-lang` checks.
 
-`a11y-link-name`, `a11y-button-name` and `a11y-duplicate-id` are rolled up by template (since 0.16.1). A theme's nameless icon links and buttons appear on every page, so one finding per page reported the same few elements hundreds of times. The crawl now records which elements failed (a short selector such as `button.menu-toggle`, and for links the shape of the href, so a share link's per-page `?u=` doesn't split it), and the check reports one finding per set of elements shared by 3 or more pages (`scope: "template"`, with the page count, sample pages and the elements), plus a finding for each page with nameless elements of its own on top (`scope: "page"`). Pages crawled before 0.16.1 have no element record and keep one finding per page until the next crawl. `image-empty-alt-content` isn't rolled up: it only counts images inside the main content, which are the page's own.
+`a11y-link-name`, `a11y-button-name` and `a11y-duplicate-id` are grouped by template. An icon without a name in your theme appears on every page, so you get one finding for each set of elements shared by three or more pages, with the page count, sample pages and the elements. A page with nameless elements of its own gets a finding of its own. `image-empty-alt-content` isn't grouped, because it only counts images in the main content.
 
 | Check | Labels | What it catches | The fix, in one line |
 |---|---|---|---|
@@ -237,11 +242,11 @@ A deterministic subset of the [axe-core](https://github.com/dequelabs/axe-core) 
 | `a11y-viewport-zoom-disabled` | D | `<meta viewport>` blocking pinch-zoom (`user-scalable=no` / `maximum-scale<2`) | Remove the zoom restriction - a WCAG 1.4.4 failure (axe meta-viewport). |
 | `a11y-duplicate-id` | D | `id` values used more than once | Make every id unique - duplicates break label/for, aria-labelledby and in-page anchors (axe duplicate-id). |
 | `a11y-positive-tabindex` | D | Elements with `tabindex` greater than 0 | Use `tabindex="0"`/`-1` and order the DOM instead - positive values break keyboard focus order (axe tabindex). |
-| `image-empty-alt-content` | N (0.5) | Images with `alt=""` inside the main content (main/article/figure, outside nav/header/footer) | Give content images descriptive alt text; keep `alt=""` only for genuinely decorative ones. |
+| `image-empty-alt-content` | N (0.5) | Images with `alt=""` inside the main content (main/article/figure, outside nav/header/footer) | Give content images descriptive alt text; keep `alt=""` only for decorative ones. |
 
 ## The merged checks (26)
 
-These are the ones that need both datasets - your crawl (what the site says) joined to Search Console (what Google did about it). In my experience this family is where most of the recoverable traffic hides.
+These checks need both datasets: your crawl, which is what the site says, joined to Search Console, which is what Google did about it. In my experience this family is where most of the recoverable traffic hides.
 
 | Check | Labels | What it catches | The fix, in one line |
 |---|---|---|---|

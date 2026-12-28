@@ -7,6 +7,7 @@ import { randomUUID } from 'node:crypto';
 import { mkdirSync } from 'node:fs';
 import path from 'node:path';
 import Database from 'better-sqlite3';
+import { useWal } from './wal.js';
 import type { JobState } from './types.js';
 import { pinnedPackage } from './version.js';
 
@@ -215,7 +216,7 @@ export class JobManager {
     try {
       mkdirSync(path.dirname(dbPath), { recursive: true });
       const db = new Database(dbPath);
-      db.pragma('journal_mode = WAL');
+      useWal(db);
       db.pragma('synchronous = NORMAL');
       db.pragma('busy_timeout = 5000');
       db.exec(`CREATE TABLE IF NOT EXISTS jobs (

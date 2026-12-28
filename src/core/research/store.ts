@@ -4,6 +4,7 @@
  */
 
 import Database from 'better-sqlite3';
+import { useWal } from '../wal.js';
 import { existsSync } from 'node:fs';
 import path from 'node:path';
 import type { SerpPage } from './serp.js';
@@ -81,7 +82,7 @@ export class ResearchStore {
   readonly db: Database.Database;
   constructor(dataDir: string) {
     this.db = new Database(path.join(dataDir, RESEARCH_DB));
-    this.db.pragma('journal_mode = WAL');
+    useWal(this.db);
     this.db.pragma('busy_timeout = 5000');
     this.db.pragma('foreign_keys = ON');
     this.db.exec(SCHEMA);

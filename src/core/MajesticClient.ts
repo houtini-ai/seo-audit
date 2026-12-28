@@ -4,6 +4,7 @@
  */
 
 import Database from 'better-sqlite3';
+import { useWal } from './wal.js';
 import { mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { parseSqliteUtc } from './sqliteTime.js';
@@ -77,7 +78,7 @@ export class MajesticClient {
     this.ttlMs = ttlDays * 86400000;
     mkdirSync(dirname(cacheDbPath), { recursive: true });
     this.cache = new Database(cacheDbPath);
-    this.cache.pragma('journal_mode = WAL');
+    useWal(this.cache);
     this.cache.exec(`
       CREATE TABLE IF NOT EXISTS majestic_metrics (
         item TEXT NOT NULL,

@@ -1,8 +1,12 @@
 # DataForSEO functions
 
-Everything SEO Audit Console does with *market* data goes through [DataForSEO](https://dataforseo.com/?aff=5a26ffe8-1cee-437e-ac44-b612ed76e955) — a pay-as-you-go API for search volumes, live SERPs, competitor data, backlinks and Lighthouse. The SERP/Keywords/Labs APIs need no subscription; most calls cost fractions of a cent to a few cents (the rank-history calls bill per month returned: `track_ranks`, which `refresh_property` runs, pulls the full history back to October 2020 for about $0.21, and `domain_visibility` costs about $0.13 for its default 12 months) and are **cached locally for 20 days**, so a repeat question is free and nothing runs unless you ask. (Backlinks is a separate DataForSEO subscription — see the last section.)
+SEO Audit Console gets its *market* data from [DataForSEO](https://dataforseo.com/?aff=5a26ffe8-1cee-437e-ac44-b612ed76e955), a pay-as-you-go service for search volumes, live results pages (SERPs), competitor data, backlinks and Lighthouse. DataForSEO charges your own account there.
 
-Set `DATAFORSEO_USERNAME` + `DATAFORSEO_PASSWORD` ([getting-started](getting-started.md#environment-variables)). Each tool below names the DataForSEO endpoint (or endpoints) it calls, so you can price it against DataForSEO's own docs.
+Most calls cost from under a cent to a few cents. Rank history is dearer, because it's billed by the month returned: `track_ranks`, which `refresh_property` runs unless you pass `ranks:false`, pulls the history back to October 2020 for about $0.21, and `domain_visibility` costs about $0.13 for its default 12 months. Answers are **kept on your computer for 20 days**, so a repeat question is free. Older ones are archived, not deleted.
+
+Research reports, portfolio refreshes, keyword checks, AI prompt runs and competitor suggestions show a price first and wait for your yes. The other tools on this page run when asked and give the cost in the reply. Nothing here runs on its own, unless you set up a [portfolio schedule](#schedule_portfolio_refresh) with a budget.
+
+Set `DATAFORSEO_USERNAME` + `DATAFORSEO_PASSWORD` ([getting-started](getting-started.md#environment-variables)). Settings on the dashboard shows whether they're set, with a button that checks them. Each tool below names the DataForSEO endpoint it calls, so you can price it against DataForSEO's own docs.
 
 ## Account, credentials and getting help
 
@@ -13,21 +17,21 @@ Set `DATAFORSEO_USERNAME` + `DATAFORSEO_PASSWORD` ([getting-started](getting-sta
 
 **Some API families need switching on.** SERP, Keywords and Labs work on any funded account. **Backlinks** is a separate subscription (`pull_backlinks`, `link_intersect` and the portfolio's link columns need it), and the portfolio's AI-mention columns need **LLM Mentions** (the AI Optimization API) enabled. A family that isn't enabled fails on its own with a clear message; the rest keep working.
 
-**When a call fails,** the tool passes on DataForSEO's own status code and message, so the cause is named rather than guessed: a `40204` means the Backlinks subscription isn't active, and an authentication or balance error points to the credentials or the account balance. `seo_audit_help` shows whether this machine has DataForSEO credentials set.
+**When a call fails,** the tool passes on DataForSEO's own status code and message. A `40204` means the Backlinks subscription isn't active, and an authentication or balance error points to the credentials or the account balance. `seo_audit_help` shows whether this machine has DataForSEO credentials set.
 
-**DataForSEO's own support** is good and always on: a **24/7 live chat** in their dashboard, open to paid and trial accounts alike, for anything on their side (activating an API family, billing, credentials, what an endpoint returns). Their [help center](https://dataforseo.com/help-center) and [API docs](https://docs.dataforseo.com/v3/) cover setup and every endpoint. For anything about how this tool uses DataForSEO, open an issue on [our GitHub](https://github.com/houtini-ai/seo-audit/issues).
+**DataForSEO's own support** is good: a **24/7 live chat** in their dashboard, open to paid and trial accounts, for anything on their side (activating an API family, billing, credentials, what an endpoint returns). Their [help center](https://dataforseo.com/help-center) and [API docs](https://docs.dataforseo.com/v3/) cover setup and every endpoint. For anything about how this tool uses DataForSEO, open an issue on [our GitHub](https://github.com/houtini-ai/seo-audit/issues).
 
-## Keywords Data — cheap, 20-day cached
+## Keywords Data - cheap, kept 20 days
 
 ### `keyword_volume`
-True monthly search volume, CPC and competition for up to 700 keywords. How you size an opportunity before writing a word.
+True monthly search volume, CPC and competition for up to 700 keywords.
 Endpoint: `/v3/keywords_data/google_ads/search_volume/live`
 > What's the search volume for "standing desk" and "sit stand desk"?
 
 ### `topic_trend`
-Google Trends relative interest (0–100) over time, with a rising / falling / flat read. Give up to 5 keywords, a `categoryCode` (find it with `trend_categories`), or both: keywords alone search every category; keywords + a category narrow a term to one industry (e.g. "jaguar" inside Autos); a `categoryCode` on its own returns interest across the whole market, no keyword needed. `related: true` (at most one keyword) adds the top + rising related topics and queries — the category-only form surfaces what is breaking out across a market. Answers "is this growing or fading, and is it seasonal" — whether a page is worth updating now, and when to publish. `timeRange` runs `past_7_days` → `2004_present`; `type` can be web / news / youtube / images / froogle.
+Google Trends relative interest (0-100) over time, with a rising / falling / flat read. Give up to 5 keywords, a `categoryCode` (find it with `trend_categories`), or both: keywords alone search every category; keywords + a category narrow a term to one industry (e.g. "jaguar" inside Autos); a `categoryCode` on its own returns interest across the whole market, no keyword needed. `related: true` (at most one keyword) adds the top and rising related topics and queries; with a category alone, that shows what is breaking out across a market. Use it to decide whether a page is worth updating now, and when to publish. `timeRange` runs from `past_7_days` to `2004_present`; `type` can be web / news / youtube / images / froogle.
 Endpoint: `/v3/keywords_data/google_trends/explore/live`
-> Is interest in "sim racing" rising or falling over the last 5 years?
+> Is interest in "standing desks" rising or falling over the last 5 years?
 > Is the Software category rising in the UK, and what's breaking out in it?
 
 ### `trend_categories`
@@ -35,7 +39,7 @@ Free (the endpoint costs nothing, though it still needs your DataForSEO credenti
 Endpoint: `/v3/keywords_data/google_trends/categories` (cost 0)
 > What's the Google Trends category code for software?
 
-## SERP — a live call PER keyword
+## SERP - a live call PER keyword
 
 Use for a handful of explicit keywords, never a list.
 
@@ -45,22 +49,21 @@ Endpoint: `/v3/serp/google/organic/live/advanced`
 > Related terms for "ergonomic chair"
 
 ### `youtube_discovery`
-The YouTube videos ranking for a keyword — title, channel, views, publish date, duration, shorts/live flags, in rank order. The video-research step: find what's winning, then transcribe the top few to mine what they say.
+The YouTube videos ranking for a keyword: title, channel, views, publish date, duration and shorts/live flags, in rank order. Watch the top few to see what they cover.
 Endpoint: `/v3/serp/youtube/organic/live/advanced`
-> Which YouTube videos rank for "sim racing cockpit setup"?
+> Which YouTube videos rank for "how to set up a standing desk"?
 
 ### `news_discovery`
-Recent news articles for a keyword — title, source, publish time and URL. The "what's been published on this since {date}" / freshness check. The paid DataForSEO News SERP is one of two sources: Google News' own RSS search feed is free and needs no key. The default `source:"both"` merges the two (calling DataForSEO only when your credentials are set); `source:"google"` is the free lookup alone.
+Recent news articles for a keyword: title, source, publish time and URL. The paid DataForSEO News SERP is one of two sources: Google News' own RSS search feed is free and needs no key. The default `source:"both"` merges the two (calling DataForSEO only when your credentials are set); `source:"google"` is the free lookup alone.
 Endpoint: `/v3/serp/google/news/live/advanced` (+ the free Google News feed)
-> What news is there on "direct drive wheelbase" this month?
+> What news is there on "standing desks" this month?
 
+## DataForSEO Labs - cheap, kept 20 days, top-down
 
-## DataForSEO Labs — cheap, 20-day cached, top-down
-
-ONE `ranked_keywords` call answers "what does this domain rank for" — never loop keywords through the SERP endpoints to reconstruct what a Labs call returns.
+One `ranked_keywords` call answers "what does this domain rank for", so there is no need to look keywords up one at a time.
 
 ### `search_intent`
-Classifies keywords informational / navigational / commercial / transactional, with probabilities. Pass `siteUrl` to persist the intents — that unlocks the intent-vs-pagetype-mismatch check.
+Classifies keywords informational / navigational / commercial / transactional, with probabilities. Up to 1,000 keywords a call. Pass `siteUrl` to save the intents, which the intent-vs-pagetype-mismatch check needs.
 Endpoint: `/v3/dataforseo_labs/google/search_intent/live`
 > Classify the intent of my top 50 queries and save them for mysite.com
 
@@ -70,7 +73,7 @@ Endpoint: `/v3/dataforseo_labs/google/ranked_keywords/live`
 > What does competitor.com/blog/ rank for?
 
 ### `serp_features`
-SERP-feature and AI-Overview exposure across your keyword universe, volume-weighted — how much of the market the SERP furniture (features, snippets, video, AIO) already absorbs, and how much of that volume you rank page 1 for. One `ranked_keywords` pull of the property's top-volume keywords (default 1,000), persisted for the dashboard - never a per-keyword SERP loop.
+How much of your keywords' search volume sits on results pages with an AI Overview, a featured snippet, video or another feature, and how much of that you rank on page 1 for. One `ranked_keywords` pull of the property's top-volume keywords (default 1,000), saved for the dashboard.
 Endpoint: `/v3/dataforseo_labs/google/ranked_keywords/live`
 > What's our AI Overview exposure on mysite.com?
 
@@ -85,17 +88,17 @@ Endpoint: `/v3/dataforseo_labs/google/ranked_keywords/live` per competitor (max 
 > What topics should mysite.com cover?
 
 ### `competitors_domain`
-The domains competing for your keyword footprint, ranked by overlap.
+The domains competing for your keywords, ranked by overlap. The portfolio's `suggest` action uses the same call and quotes it first (about $0.015 for 20).
 Endpoint: `/v3/dataforseo_labs/google/competitors_domain/live`
 > Who competes with mysite.com organically?
 
 ### `domain_visibility`
-A domain's ranking distribution over time — the trend line of how it's doing in the market. `months` sets the window (default 12, up to 24; billed per month returned).
+A domain's ranking keywords by position, month by month, with a trend. `months` sets the window (default 12, up to 24; billed per month returned).
 Endpoint: `/v3/dataforseo_labs/google/historical_rank_overview/live`
 > How has mysite.com's visibility moved this year?
 
 ### `track_ranks`
-The same rank history for your own property, written to `rank_history` for the dashboard's search-visibility chart (full history back to October 2020). A background job; `refresh_property` runs it as its last phase whenever DataForSEO is configured (`ranks:false` skips it).
+The same rank history for your own property, written to `rank_history` for the dashboard's search-visibility chart (full history back to October 2020). A background job. `refresh_property` runs it too whenever DataForSEO is configured (`ranks:false` skips it).
 Endpoint: `/v3/dataforseo_labs/google/historical_rank_overview/live`
 > Track ranks for mysite.com in the UK
 
@@ -109,6 +112,12 @@ The page-level content gap: keywords any of the competitor pages rank for (up to
 Endpoint: `/v3/dataforseo_labs/google/page_intersection/live`
 > Content gap between rival.com/guide and my /guide page
 
+## Research reports - priced first
+
+### `research`
+The Research page on the dashboard, and the same reports in chat. The free ones use what is stored and free public services. A paid one lists each lookup with its price before you agree. They use the Labs, SERP and Backlinks APIs above, and a few use one more: Google Trends in Keyword overview, Content Analysis in Mentions without a link, and DataForSEO's ChatGPT scraper in AI follow-up searches. The full list is in [FEATURES.md](../FEATURES.md#research-reports).
+> What would the keyword ideas report cost for "standing desk"?
+
 ## The portfolio - Labs + Backlinks + LLM Mentions
 
 ### `refresh_portfolio`
@@ -121,36 +130,46 @@ Fills the [portfolio](portfolio.md) for every owned and watched domain. It quote
 
 **Account requirements:**
 - **Three API families:** the portfolio needs **Labs**, **Backlinks** and **LLM Mentions** enabled on your DataForSEO account. LLM Mentions is the AI Optimization API: pay-as-you-go, no monthly minimum since July 2026.
-- **Failures stay contained:** a family that isn't enabled fails on its own, and the cell says "not enabled" rather than showing a zero.
+- **A family that isn't enabled** fails on its own, and the cell says "not enabled" rather than showing a zero.
 - **ChatGPT is US-only:** DataForSEO's ChatGPT mention data covers the United States only.
-- **Not covered:** AI Mode, Gemini and Perplexity aren't in the mentions data at all.
+- **Not covered:** AI Mode, Claude, Gemini and Perplexity aren't in the mentions data. `ai_prompt_panel` asks those directly.
 
 ### `schedule_portfolio_refresh`
-Runs the two tiers on a cadence under a monthly budget cap that you confirm. The cap is checked between endpoint families, so a run can't overshoot it.
+Runs the two tiers on a cadence under a monthly budget cap that you confirm. The cap is checked before each family of calls, and one that would pass it is skipped.
+
+### `track_keywords`
+Positions for every portfolio domain, from one live results page per keyword. `action:"check"` quotes first: about $0.0175 a keyword for the top 100, less with a lower `depth`. A keyword checked in the last 24 hours is free.
+Endpoint: `/v3/serp/google/organic/live/advanced`
+> Quote a keyword check for my portfolio
+
+### `ai_prompt_panel`
+Your own prompts asked of five AI engines. `action:"run"` quotes first: about $0.09 a prompt for all five.
+Endpoints: `/v3/ai_optimization/{chat_gpt|claude|gemini|perplexity}/llm_responses/live` and `/v3/serp/google/ai_mode/live/advanced`
+> Quote this month's AI prompt run
 
 ## OnPage
 
 ### `page_lighthouse`
-A live Lighthouse run for one URL: lab Core Web Vitals, category scores and the top time-saving opportunities. Slow (20–120s) and one of the pricier calls, so strictly per-URL on request. Pass `siteUrl` to persist the CWV (unlocks the high-yield-cwv-fail check).
+A live Lighthouse run for one URL: lab Core Web Vitals, category scores and the top time-saving opportunities. It takes 20-120 seconds, one URL at a time. Pass `siteUrl` to save the result, which the high-yield-cwv-fail check needs.
 Endpoint: `/v3/on_page/lighthouse/live/json`
 > Run Lighthouse on https://mysite.com/slow-page
 
-## Backlinks — SEPARATE subscription
+## Backlinks - SEPARATE subscription
 
-The DataForSEO **Backlinks** API is billed separately from SERP/Keywords/Labs. If it isn't activated these tools say so in plain English (a `40204` error) rather than throwing a code.
+The DataForSEO **Backlinks** API is billed separately from SERP/Keywords/Labs. If it isn't activated, these tools say so (DataForSEO's error `40204`).
 
 ### `pull_backlinks`
-Your property's backlink profile, with the live HTTP status of each backlinked page (what powers `backlinks-to-404`). A background job - poll `check_sync_status`. With a [Majestic](majestic.md) key it also scores your most-backlinked pages by Trust Flow.
-Endpoint: `/v3/backlinks/summary/live` + `/v3/backlinks/domain_pages_summary/live`
+Your property's backlink profile, with the live HTTP status of each backlinked page (what powers `backlinks-to-404`). A background job - poll `check_sync_status`. With a [Majestic](majestic.md) key it also scores your most-backlinked pages by Trust Flow. `profile:false` leaves out the last three endpoints, which fill the Links tab.
+Endpoints: `/v3/backlinks/summary/live`, `/v3/backlinks/domain_pages_summary/live`, `/v3/backlinks/referring_domains/live`, `/v3/backlinks/anchors/live`, `/v3/backlinks/history/live`
 > Pull the backlink profile for mysite.com
 
 ### `link_intersect`
-The links your competitors have that you don't — a prioritised outreach list (followed-first, sorted by domain trust). An optional [Majestic Trust Flow](majestic.md) re-sort kills directory noise.
+Sites that link to your competitors and not to you, followed links first, then by domain trust. About $0.024 a run. With a [Majestic](majestic.md) key the list is sorted by Trust Flow, which moves directories down.
 Endpoint: `/v3/backlinks/domain_intersection/live` (+ `competitors_domain` when you don't name the competitors, + optional Majestic)
 > What links do my top 3 competitors share that I don't have?
 
 ---
 
-**Also paid, on the SERP endpoint:** `recon_targets` makes one `/v3/serp/google/organic/live/advanced` call per page it analyses (with the small surcharge for loading AI Overviews that arrive asynchronously, and one extra page for poisoned-SERP checking), and `recon_todos` makes one more per to-do when you ask it to `remeasure` - see [recon.md](recon.md). **Free, from stored data:** `keyword_list` and `content_opportunities` make no DataForSEO call at all. See [tools.md](tools.md) and [composition.md](composition.md).
+**Also paid, on the SERP endpoint:** `recon_targets` makes one `/v3/serp/google/organic/live/advanced` call per page it analyses (about $0.006 for the top 20 with a repair for made-up rankings, plus up to $0.002 when the AI Overview loads late), and `recon_todos` makes one more per to-do when you ask it to `remeasure` - see [recon.md](recon.md). **Free, from stored data:** `keyword_list` and `content_opportunities` make no DataForSEO call at all. See [tools.md](tools.md) and [composition.md](composition.md).
 
-**Cost discipline in one line:** Labs/Keywords are cheap and cached — use them for top-down pulls; SERP is per-keyword — a handful of explicit keywords, never a list; Backlinks needs the separate subscription.
+**To keep costs down:** use Labs and Keywords tools for the whole picture, SERP tools for a handful of named keywords, and ask Claude for the price before a long list.

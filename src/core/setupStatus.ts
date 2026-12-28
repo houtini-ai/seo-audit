@@ -77,7 +77,7 @@ const mark = (s: SourceStatus): string => (s.ok ? 'on' : 'OFF');
 
 /** One line for the server instructions. */
 export function setupStatusLine(s: SetupStatus): string {
-  return `SETUP AT START: Search Console ${mark(s.gsc)}${s.gsc.ok ? '' : ` (${s.gsc.detail})`}; DataForSEO ${mark(s.dataforseo)}; Majestic ${mark(s.majestic)}; CrUX ${mark(s.crux)}; ${s.properties} Search Console propert${s.properties === 1 ? 'y' : 'ies'} with local data${s.otherDomains ? ` (plus ${s.otherDomains} other domain${s.otherDomains === 1 ? '' : 's'} from crawls or backlink lookups, not properties)` : ''}.`;
+  return `SETUP AT START: Search Console ${mark(s.gsc)}${s.gsc.ok ? '' : ` (${s.gsc.detail})`}; DataForSEO ${mark(s.dataforseo)}; Majestic ${mark(s.majestic)}; CrUX ${mark(s.crux)}; Gemini ${mark(s.gemini)}; ${s.properties} Search Console propert${s.properties === 1 ? 'y' : 'ies'} with local data${s.otherDomains ? ` (plus ${s.otherDomains} other domain${s.otherDomains === 1 ? '' : 's'} from crawls or backlink lookups, not properties)` : ''}.`;
 }
 
 /** The block at the top of seo_audit_help. */

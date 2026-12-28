@@ -244,7 +244,7 @@ This server's value is composition: joining Search Console, the crawl, URL Inspe
 | image_assets | one row per sampled image | bytes, status, content_type, used_on | url | every crawl (own-host images all, to 5,000; off-host top 500 by use) | free |
 | probes | one row per probe_urls fetch (persist:true), plus the crawl's site probes (source='site-probe': soft-404 + host variants) | status, redirect chain, canonical, verdict | url | on demand; site probes every crawl (latest only) | free |
 
-Raw access: query_data reads pages, links, search_analytics, url_inspection, sitemap_urls, findings, image_assets, page_images, page_backlinks, redirect_sources, probes, page_resources, resource_assets, external_link_status, referring_domains, backlink_anchors and backlink_history (aggregate by default; filters eq/ne/gt/gte/lt/lte/like/in, and "match" for full-text search over GSC queries, page titles/H1s/body text and anchor text); query_audit runs any single check with full evidence; every table lives in one SQLite file per property (path via data_location) if you need direct SQL.
+Raw access: query_data reads pages, links, search_analytics, gsc_page_totals, gsc_surface_totals, url_inspection, sitemap_urls, findings, image_assets, page_images, page_backlinks, redirect_sources, probes, page_resources, resource_assets, external_link_status, referring_domains, backlink_anchors and backlink_history (aggregate by default; filters eq/ne/gt/gte/lt/lte/like/in, and "match" for full-text search over GSC queries, page titles/H1s/body text and anchor text); query_audit runs any single check with full evidence; every table lives in one SQLite file per property (path via data_location) if you need direct SQL.
 
 ## Worked recipes
 
@@ -285,7 +285,7 @@ The browser dashboard does most of these on its Research page, in the Site plan 
 
 ## Agency engagement recipes (the deliverable arc)
 
-- **Week-one baseline:** refresh_property → run_audit → serve_dashboard. Share the dashboard URL; the ranked findings ARE the technical workstream.
+- **Week-one baseline:** refresh_property (collects, audits, updates the dashboard) → write up the two audits → export_report format a4. Share the dashboard URL; the ranked findings ARE the technical workstream.
 - **Market read:** serp_features (feature/AIO exposure, volume-weighted) + domain_visibility for the client and each named rival (one cached call each) → who is structurally winning, and how much of the market SERP features already absorb.
 - **Content plan:** suggest_pages (demand you already earn impressions for) + topic_gaps (demand rivals own that you don't) → draft_content for the winners. Every proposal traces to real impressions or a rival's real footprint - no invented "keyword ideas".
 - **Fix-and-prove cycle:** fix_finding on the top finding → ship → start_crawl → detect_changes shows the fix landed → re-run run_audit and watch the finding drop off. That screenshot is the client update.
@@ -322,7 +322,7 @@ A technical-SEO audit that fuses **Search Console + a site crawl + DataForSEO**,
 - **list_properties** — _"List my Search Console properties"_
 
 ## 2. Audit
-- **run_audit** — score all checks; returns a prioritised markdown report. _"Run an SEO audit on sc-domain:example.com"_ · \`scope:full\`, \`categories\`, \`includeJudgement:true\`.
+- **run_audit** — score all checks; returns a prioritised markdown report. _"Run an SEO audit on sc-domain:example.com"_ · \`categories\`, \`includeJudgement:true\`.
 - **query_audit** — one named check with evidence (\`columns\`/\`offset\` for big sets). _"Show striking-distance for example.com"_
 - **query_data** — read-only queries over the raw tables; aggregates in the database (counts/percentages/sums), answers not rows. _"How do status codes break down on example.com?"_
 - **probe_urls** — fetch any URLs on the site live (status, redirect chain, canonical, cache headers); \`variantsOf\` tests case/slash/param/host variants. _"Does example.com serve the same page at /Page/ and /page/?"_
@@ -363,7 +363,8 @@ A technical-SEO audit that fuses **Search Console + a site crawl + DataForSEO**,
 ## 6. Reports & dashboard
 - **get_dashboard** — interactive dashboard (renders in chat). _"Show the dashboard for example.com"_
 - **serve_dashboard / open_dashboard** — the same dashboard in a local browser tab (live data, CSV downloads). _"Open the dashboard for example.com"_
-- **export_report** — self-contained shareable HTML to send a client. _"Export the report for example.com"_
+- **research** — the dashboard's Research reports in chat: list them, see what one needs and its price, run it. Most are free. _"List the research reports"_
+- **export_report** — self-contained shareable HTML to send a client, or a printable A4 PDF with your written audit (\`format:"a4"\`). _"Export the report for example.com"_
 - **portfolio / get_portfolio** — every domain you look after (owned + watched competitors) in one table: Search Console clicks (measured) beside DataForSEO estimates, Domain Rank, AI mentions, needs-attention; plus a per-domain overview. Free to read. _"Show my portfolio"_ · _"Watch rival.com as a competitor"_ · [paid] action suggest proposes competitors for an owned site (quotes first), add takes several domains at once. _"Suggest competitors for example.com"_
 - **refresh_portfolio / schedule_portfolio_refresh** — [paid] fetch the portfolio data (quotes first; confirm to run) · schedule it under a monthly budget cap (preview, then confirm). _"Refresh my SEO Console portfolio"_
 - **track_keywords** — a keyword list per country; [paid] a check reads one live Google results page per keyword and reports every portfolio domain's position, with change since the last check (quotes first; list/add/remove free). _"Track these keywords for my sites and competitors"_
@@ -3041,7 +3042,7 @@ Ask the user in chat whether to ${action} ${prune.siteUrl}, and only if they say
     'export_report',
     {
       title: 'Export a shareable report (interactive HTML, or a printable A4 PDF)',
-      description: 'Write a report for a property to the reports folder and return the file path. format "interactive" (default): a self-contained dashboard HTML (all data and charts inlined) to open in any browser or send to a client. format "a4": a printable A4 report - the Summary (verdict, headline numbers, monthly clicks, page movers, the top fixes, findings by area) plus this domain in its market (no other domain is named) - as HTML and, when the optional Playwright browser is installed, a PDF. Without Playwright, open the HTML and use Print > Save as PDF. Run refresh_property (and run_audit for findings) first.',
+      description: 'Write a report for a property to the reports folder and return the file path. format "interactive" (default): a self-contained dashboard HTML (all data and charts inlined) to open in any browser or send to a client. format "a4": a printable A4 report - your commentary, search performance, fixes, what slows pages, content, and this domain in its market (no other domain is named) - as HTML and, when the optional Playwright browser is installed, a PDF. Without Playwright, open the HTML and use Print > Save as PDF. Run refresh_property first.',
       inputSchema: { siteUrl: z.string(), theme: z.enum(['light', 'dark']).optional(), format: z.enum(['interactive', 'a4']).optional(), commentary: z.array(z.object({ heading: z.string(), text: z.string() })).optional().describe('a4: your written audit; "- " starts a bullet') },
     },
     async ({ siteUrl, theme, format, commentary }) => {
@@ -3352,7 +3353,7 @@ Ask the user in chat whether to ${action} ${prune.siteUrl}, and only if they say
     'sync_crux',
     {
       title: 'Sync CrUX field data (Core Web Vitals)',
-      description: `[Free: Google API key in CRUX_API_KEY | Use for: real-user Core Web Vitals, incl. INP, which lab tools cannot measure] Pull Chrome UX Report field data (p75 + good/needs-improvement/poor shares for LCP, INP, CLS, FCP, TTFB, RTT, LCP sub-parts and more) for the property's origin and its top URLs by GSC clicks (default ${CRUX_DEFAULT_URL_LIMIT}), each on PHONE and DESKTOP, . A target's first pull backfills ~25 weekly 28-day windows of history; later pulls add the newest window, at most once per 7 days per target (force:true overrides). A URL without enough Chrome traffic is recorded as insufficient_data (not an error) and re-asked after 28 days. Throttled under the API's 150 queries/min. Async job - poll check_sync_status, then run_audit for crux-field-lcp / -inp / -cls and crux-regression. refresh_property runs this too when the key is set. Grain: target x form factor x metric x 28-day window (windows overlap - a trend, never a sum). Joins: target = url_key -> pages/GSC.`,
+      description: `[Free: Google API key in CRUX_API_KEY | Use for: real-user Core Web Vitals, incl. INP, which lab tools cannot measure] Pull Chrome UX Report field data (p75 + good/needs-improvement/poor shares for LCP, INP, CLS, FCP, TTFB, RTT, LCP sub-parts and more) for the property's origin and its top URLs by GSC clicks (default ${CRUX_DEFAULT_URL_LIMIT}), each on PHONE and DESKTOP. A target's first pull backfills ~25 weekly 28-day windows of history; later pulls add the newest window, at most once per 7 days per target (force:true overrides). A URL without enough Chrome traffic is recorded as insufficient_data (not an error) and re-asked after 28 days. Throttled under the API's 150 queries/min. Async job - poll check_sync_status, then run_audit for crux-field-lcp / -inp / -cls and crux-regression. refresh_property runs this too when the key is set. Grain: target x form factor x metric x 28-day window (windows overlap - a trend, never a sum). Joins: target = url_key -> pages/GSC.`,
       inputSchema: {
         siteUrl: z.string(),
         urls: z.array(z.string()).max(500).optional().describe('Collect these URLs instead of the top pages by GSC clicks'),

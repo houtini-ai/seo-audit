@@ -1,72 +1,63 @@
 # Getting started
 
-This page takes you from nothing to your first audit: install, connect Google Search Console, wire it into Claude Desktop or Claude Code, run the first refresh, and read the results. It's a one-time, ten-minute setup job, and the step people miss is flagged clearly below.
+This page takes you from nothing to your first audit. You install the console, give it access to Google Search Console, connect it to Claude and ask for an audit. You do the setup once, and it takes about ten minutes. You don't need to have used a terminal before.
 
 ## What you need
 
-- **Node.js 22 or newer** (Node 20 reached end-of-life in 2026; never installed it? Step 0 below walks you through it)
-- **Git** - only if you build from source; the npx route below doesn't need it (and even the source route has a ZIP download)
-- **Claude Desktop** or **Claude Code** (any MCP client works; these are the two I test on)
-- A **Google Search Console property you own**. If your site isn't verified there yet, do that first - it's free, takes ten minutes, and you should have it regardless of this tool.
-- *Optional:* a **DataForSEO** account, for keyword volumes, competitor data and backlinks. Everything else works without it. See [competitive.md](competitive.md) for what it adds and what it costs.
-- *Optional:* a free **Chrome UX Report (CrUX) API key**, for real-user Core Web Vitals - including INP, which no lab tool can measure. Setup takes five minutes in Google Cloud: [CrUX key (optional)](#crux-key-optional) below.
-- *Optional, and only if you do link building:* a **[Majestic](https://majestic.com/plans-pricing)** API key. It enriches the `link_intersect` prospect list with **Trust Flow** and **Topical Trust Flow** and re-sorts it by real editorial authority, which is what stops directories sitting at the top of your outreach list. `link_intersect` runs fine without it.
+- **Claude Desktop** or **Claude Code** (any MCP client works; these are the two I test on).
+- A **Google Search Console property you own**. If your site isn't verified there yet, do that first: it's free and takes about ten minutes.
+- **Node.js 22.12 or newer**, unless you use the one-click install for Windows. It's a free program that runs the console, and step 0 shows you how to get it.
 
-## The quick route: npx (no clone, no build)
+These are optional, and you can add any of them later:
 
-The tool is on npm, so you can skip Git and the build entirely - you still need Node.js from step 0, but nothing else. Point your MCP config straight at the package:
+- A **DataForSEO** account, for keyword volumes, competitor data and backlinks. DataForSEO charges you for each lookup. See [competitive.md](competitive.md) for what it adds and what it costs.
+- A free **Chrome UX Report (CrUX) API key**, for loading speed as real visitors experience it (Core Web Vitals, including INP, which a lab test can't measure). See [CrUX key (optional)](#crux-key-optional).
+- A **[Majestic](https://majestic.com/plans-pricing)** API key, if you do link building. It adds Trust Flow, a score for how trusted a site's links are, to your list of link prospects. See [majestic.md](majestic.md).
+- A **Gemini** API key, to check facts on your pages against the sources they link to.
 
-```json
-{
-  "mcpServers": {
-    "seo-audit-console": {
-      "command": "npx",
-      "args": ["-y", "@houtini/seo-audit-console"],
-      "env": {
-        "GOOGLE_APPLICATION_CREDENTIALS": "C:/path/to/service-account.json"
-      }
-    }
-  }
-}
-```
+## Choose how to install
 
-That's the minimum config - one env var. Every optional service (DataForSEO, Majestic) is another line in the same `env` block; the full list is [in step 3](#environment-variables) below.
+| You have | Do this |
+|---|---|
+| Claude Desktop on Windows | [Step 2](#2-connect-google-search-console), then the [one-click install](#one-click-install-claude-desktop-on-windows). There is no file to edit. |
+| Claude Desktop on a Mac | [Step 0](#0-install-nodejs), [step 2](#2-connect-google-search-console), then [step 3a](#3a-configure-claude-desktop). |
+| Claude Code | [Step 0](#0-install-nodejs), [step 2](#2-connect-google-search-console), then [step 3b](#3b-configure-claude-code). |
+| Any of these, and you want the source code | [Step 0](#0-install-nodejs), [step 1](#1-build-it-source-route-only), step 2, then step 3a or 3b. |
 
-npx downloads and runs the published build on first launch, and you pick up new versions without ever touching a terminal again. The clone-and-build route below is for anyone who wants the source - to read it, extend it, or run ahead of releases. Everything from step 2 (Search Console) onwards is identical for both routes.
+Steps 3a and 3b use **npx**, a tool that comes with Node.js. It downloads the console the first time Claude starts it, and looks for a newer version each time after that. The one-click install doesn't update itself: to update, download the newer file and install it the same way.
 
-## One-click install (Claude Desktop extension)
+## One-click install (Claude Desktop on Windows)
 
-There's also a packaged Claude Desktop extension - a `.mcpb` bundle you double-click (or drag into Claude Desktop's Settings → Extensions) and it installs itself, dependencies included (Claude Desktop supplies the Node runtime). Claude Desktop then prompts you for the settings instead of you editing JSON: a file picker for the Google service-account key, an optional data directory, and then the optional keys - DataForSEO and Majestic (the Trust Flow tier for `link_intersect`) - each safe to leave blank, because a blank one simply leaves its tier switched off.
+The bundle is one file that holds the console and everything it needs. It's for Windows only, because parts of it are built for one system. Do [step 2](#2-connect-google-search-console) first, so that you have your Google key file ready.
 
-**The bundle is behind npm.** The newest one is **v1.1.0**, on [its release page](https://github.com/houtini-ai/seo-audit/releases/tag/v1.1.0); later releases have none, so use the npx route above for the current version. You still need the Search Console service account from step 2 below - the extension only removes the JSON-editing steps. One caveat: the bundle carries native modules (SQLite, ONNX) compiled for a single platform, and this build is for **Windows** Claude Desktop; on macOS or Linux use the npx route above, which fetches the binaries your system needs. (A listing in the Claude extension directory is still pending; the download works today regardless.)
+1. Open the [v1.6.1 release page](https://github.com/houtini-ai/seo-audit/releases/tag/v1.6.1). Under **Assets**, click `seo-audit-console.mcpb` to download it.
+2. In Claude Desktop, open **Settings > Desktop app** and click **Manage** next to **Extensions**. In older versions, open **Settings > Extensions**.
+3. Click **Advanced settings**, then **Install Extension...**, and choose the file you downloaded.
+4. Follow the prompts. Claude shows a form. In **Google service-account JSON key**, choose the key file from step 2. That is the only box you must fill in.
+5. Leave the rest as they are, or add your DataForSEO, Majestic, CrUX or Gemini details. An empty box leaves that service off.
 
-## 0. Install Node.js (and Git, for the source route)
+To change an answer later, go back to **Extensions** and click SEO Audit Console. When the form is saved, go to [step 4](#4-first-run).
 
-If you're an SEO rather than a developer, your machine probably doesn't have Node.js yet. It's free, installs in a couple of minutes and won't bother you again afterwards. Git is only needed if you build from source (step 1).
+## 0. Install Node.js
 
-**Node.js** is the runtime the server runs on - it's what Claude actually starts when it loads the tool.
+Skip this step if you used the one-click install.
 
-- **Windows:** download the **LTS** installer from [nodejs.org](https://nodejs.org), run it, accept the defaults. Done.
-- **Mac:** same [nodejs.org](https://nodejs.org) LTS installer works; if you already use Homebrew, `brew install node` does the same job.
-
-Check it worked - open a terminal (Windows: search for "PowerShell"; Mac: search for "Terminal") and type:
+1. Go to [nodejs.org](https://nodejs.org) and download the version marked **LTS**.
+2. Open the file and accept the defaults.
+3. Check that it worked. Open a terminal, a window you type commands into. On Windows, open the Start menu, type `PowerShell` and press Enter. On a Mac, press Cmd+Space, type `Terminal` and press Enter.
+4. Type this and press Enter:
 
 ```bash
 node --version
 ```
 
-Anything starting `v22` or higher and you're set. `npm` (the package installer used below) comes bundled with it - nothing extra to do.
+You should see a version number, such as `v24.11.0`. Anything from `v22.12` up is fine. If the command isn't found, close the terminal, open a new one and try again.
 
-**Git** (source route only) is how you download the code and, later, pull updates with one command.
-
-- **Windows:** download from [git-scm.com](https://git-scm.com/download/win), run the installer, accept the defaults (there are a lot of option screens; the defaults are all fine).
-- **Mac:** type `git --version` in Terminal - macOS offers to install its command-line tools if Git isn't there yet. Say yes.
-
-**Don't fancy Git at all?** You don't strictly need it. On the [GitHub page](https://github.com/houtini-ai/seo-audit), click the green **Code** button, then **Download ZIP**, and unzip it somewhere sensible (not your Downloads folder - you'll be pointing Claude at this location permanently). The trade-off: updating later means downloading a fresh ZIP rather than typing `git pull`.
+**Git** is a second free program, and only the source route in step 1 uses it. On Windows, get it from [git-scm.com](https://git-scm.com/download/win) and accept the defaults. On a Mac, type `git --version` in Terminal and say yes if macOS offers to install its command-line tools.
 
 ## 1. Build it (source route only)
 
-Using npx? Skip to step 2: there's nothing to build. Otherwise, in your terminal, in the folder where you want the tool to live:
+Everyone else can go to step 2. In your terminal, in the folder where you want the console to live:
 
 ```bash
 git clone https://github.com/houtini-ai/seo-audit.git
@@ -75,62 +66,74 @@ npm install
 npm run build
 ```
 
-(If you took the ZIP route, skip the first line - just `cd` into the unzipped folder and run the last two.)
+To do it without Git, open the [GitHub page](https://github.com/houtini-ai/seo-audit), click the green **Code** button, then **Download ZIP**. Unzip it somewhere permanent, `cd` into the folder and run the last two commands.
 
-The build produces `dist/index.js` - that's the file your MCP config points at. If `npm install` throws certificate or proxy errors on a corporate machine, that's your IT department's network filtering, not the tool - your IT team will recognise the fix immediately.
+The build makes `dist/index.js`, the file your Claude settings point at. If `npm install` gives certificate or proxy errors on a work computer, your company's network filter is the likely cause, so ask your IT team.
 
-To update to a newer version later:
-
-```bash
-git pull
-npm install
-npm run build
-```
-
-then fully restart Claude (Desktop holds the old build until you do - see the restart note in step 3a).
+To update later, run `git pull`, `npm install` and `npm run build` in the same folder, then fully restart Claude. If you used the ZIP, download a fresh one.
 
 ## 2. Connect Google Search Console
 
-The tool reads GSC through a **Google Cloud service account** - a robot login you create once, instead of an OAuth dance every session. If you'd rather follow a version with screenshots, the [Setting it up from scratch](https://houtini.com/articles/better-search-console/#setting-it-up-from-scratch) guide on houtini.com walks the identical flow, including the permissions screen from step 3 below.
+The console reads Search Console through a **service account**: a robot user that you create once in Google Cloud. It has its own email address, and a key file that works as its password. Creating one is free.
 
-1. In [Google Cloud Console](https://console.cloud.google.com), create a project and **enable the Search Console API**. From the console home, open the APIs section:
+If you'd like a second set of pictures, [Setting it up from scratch](https://houtini.com/articles/better-search-console/#setting-it-up-from-scratch) on houtini.com walks through the same steps.
 
-   ![Google Cloud Console home - View APIs highlighted](../assets/setup/console-cloud-home-1.jpg)
+### Turn on the Search Console API
 
-   Search the API library for "search console":
+1. Open [Google Cloud Console](https://console.cloud.google.com) and sign in with your Google account. If it asks, create a project. Any name will do.
+2. Under **Quick access**, click **APIs and services**.
 
-   ![Searching the API library for the Search Console API](../assets/setup/search-for-search-console-api.jpg)
+   ![Google Cloud Console home, with APIs and services highlighted](../assets/setup/console-cloud-home-1.jpg)
 
-   And enable it:
+3. In the search box at the top, type `search console` and click **Google Search Console API**.
+
+   ![Searching for the Search Console API](../assets/setup/search-for-search-console-api.jpg)
+
+4. Click **Enable**. After a few seconds the page changes, and **Status** reads **Enabled**.
 
    ![The Search Console API page with the Enable button](../assets/setup/enable.jpg)
 
-2. Create a **service account**. Once the API is enabled, its page offers the route straight there - follow the highlighted service-account link (or IAM & Admin → Service Accounts):
+### Create the service account
 
-   ![The API page with the service-account link highlighted](../assets/setup/service-account-link.jpg)
+1. Open [Service Accounts](https://console.cloud.google.com/iam-admin/serviceaccounts) (in the menu, **IAM and admin > Service Accounts**). Choose your project if it asks, then click **Create service account**.
+2. Type a name, such as `seo-audit`. Google fills in the ID. Click **Create and close**: the optional parts aren't needed.
 
-   Then create the account - the name doesn't matter, something like `seo-audit` is fine:
+   ![The empty form for creating a service account](../assets/setup/create-service-account.jpg)
 
-   ![The blank create-service-account form](../assets/setup/create-service-account.jpg)
+3. The account now has an email address ending in `.iam.gserviceaccount.com`. You'll find it in the list of service accounts, and on the API's **Credentials** tab, as here. Copy the address, then click it to open the account.
 
-   Once it exists, open it, go to the **Keys** tab → **Add key** → **Create new key** → **JSON**, and a key file downloads:
+   ![The API's Credentials tab, with the service account's email address highlighted](../assets/setup/service-account-link.jpg)
 
-   ![The Keys tab - Add key, then JSON, and the key file downloads](../assets/setup/download-json-key.jpg)
+### Download the key file
 
-   Keep that file somewhere sensible; you'll reference its path in the config.
-3. In [Search Console](https://search.google.com/search-console), under *Settings → Users and permissions*, add the service account's **email address** as a user on each property you want to audit (copy the email from the service-accounts list - it ends `.iam.gserviceaccount.com`).
+1. Open the **Keys** tab and click **Add key > Create new key**.
+2. Choose **JSON** and click **Create**. A file downloads.
 
-   This is what done looks like - the service account sitting in the users list:
+   ![The Keys tab: Add key, then JSON, then Create](../assets/setup/download-json-key.jpg)
 
-   ![Search Console Users and permissions with the service account added](../assets/setup/service-account-user-added.jpg)
+3. Move the file out of Downloads to a folder where it can stay, and note where that is. Anyone who has the file can read what the account can read, so don't email it or put it in a shared folder.
 
-   (Full user is enough for everything this tool does; Owner also works, as shown.)
+If Google says that creating keys is blocked, your organisation has turned them off. Ask whoever runs its Google Cloud to allow it.
 
-**Step 3 is the one everyone misses.** The service account is its own "person" with its own email address (it looks like `something@your-project.iam.gserviceaccount.com`). Until you add that email to the property, it sees nothing - exactly as a new colleague would. If `list_properties` comes back empty later, this step is almost always why.
+### Give the account access to your site
+
+**This is the step most people miss.** The service account sees nothing until you add it to your property, as you would a new colleague. If `list properties` comes back empty later, this is almost always why.
+
+1. Open [Search Console](https://search.google.com/search-console) and choose your property.
+2. Open **Settings > Users and permissions** and click **Add user**.
+3. Paste the service account's email address, choose **Full** and click **Add**.
+
+You'll see the address in the list of users. The picture shows it as an Owner, which also works. Repeat this for each property you want to audit.
+
+![Search Console's Users and permissions, with the service account added](../assets/setup/service-account-user-added.jpg)
 
 ## 3a. Configure Claude Desktop
 
-Add this to `claude_desktop_config.json` (Settings → Developer → Edit Config):
+Skip this if you used the one-click install.
+
+1. In Claude Desktop, open **Settings > Developer** and click **Edit Config**. This leads you to a file called `claude_desktop_config.json`.
+2. Open the file in Notepad (Windows) or TextEdit (Mac).
+3. If it's empty, paste in all of this:
 
 ```json
 {
@@ -140,41 +143,39 @@ Add this to `claude_desktop_config.json` (Settings → Developer → Edit Config
       "args": ["-y", "@houtini/seo-audit-console"],
       "env": {
         "GOOGLE_APPLICATION_CREDENTIALS": "C:/path/to/service-account.json",
-        "SAC_DATA_DIR": "",
         "DATAFORSEO_USERNAME": "",
         "DATAFORSEO_PASSWORD": "",
-        "DATAFORSEO_CACHE_DAYS": "20",
         "MAJESTIC_API_KEY": "",
-        "MAJESTIC_CACHE_DAYS": "30",
-        "CRUX_API_KEY": ""
+        "CRUX_API_KEY": "",
+        "GEMINI_API_KEY": ""
       }
     }
   }
 }
 ```
 
-Built from source? Use `"command": "node"` and `"args": ["C:/path/to/seo-audit/dist/index.js"]` instead of the npx pair.
+If the file already has text in it, keep what is there. Where it has an `mcpServers` part, add only the `"seo-audit-console": { ... }` entry inside it, with a comma between entries. Where it doesn't, add the whole `"mcpServers": { ... }` part inside the outer brackets, again with a comma.
 
-That's the everything block - every variable most people will ever set, so you can see the shape (the rarely needed ones are listed under [Environment variables](#environment-variables)). `CRUX_API_KEY` is optional: field Core Web Vitals, from a free Google API key restricted to the Chrome UX Report API ([setup below](#crux-key-optional)); an empty string leaves it off. Delete the lines for services you don't have, or leave their values blank to disable them; only `GOOGLE_APPLICATION_CREDENTIALS` is required, and each optional key just switches its own tier on (`MAJESTIC_API_KEY`, for instance, only ever does anything when you run `link_intersect` or `pull_backlinks`). Then **fully restart Claude Desktop** - quit it from the system tray, not just the window. Claude Desktop keeps the old server process running until you do, which catches people out constantly.
+4. Change `C:/path/to/service-account.json` to where your key file is. On Windows, use `/` in the path, or write each `\` twice. On a Mac it looks like `/Users/you/seo/key.json`.
+5. Save the file, then **fully restart Claude Desktop**. On Windows, right-click the Claude icon in the system tray (by the clock) and choose **Quit**. On a Mac, press Cmd+Q. Closing the window isn't enough, because the old copy keeps running.
+
+Only `GOOGLE_APPLICATION_CREDENTIALS` is needed. An empty value leaves that service off, and you can delete the lines you don't use. The other settings are under [Environment variables](#environment-variables).
+
+If you built from source, use `"command": "node"` and `"args": ["C:/path/to/seo-audit/dist/index.js"]` in place of the npx pair.
 
 ## 3b. Configure Claude Code
 
-Claude Code is, in my view, the best home for this tool - the audit finds the issue, and the same session has your site's repo, a terminal and git to apply the fix. Two ways to register it:
+Claude Code is, in my view, the best home for this tool: the audit finds the issue, and the same session has your site's code, a terminal and git to apply the fix. There are two ways to add it.
 
-**One command:**
+**One command.** Run this in a terminal, with the path to your own key file:
 
 ```bash
-claude mcp add seo-audit-console \
-  --env GOOGLE_APPLICATION_CREDENTIALS=C:/path/to/service-account.json \
-  --env DATAFORSEO_USERNAME=your-api-login \
-  --env DATAFORSEO_PASSWORD=your-api-password \
-  --env MAJESTIC_API_KEY=your-majestic-api-key \
-  -- npx -y @houtini/seo-audit-console
+claude mcp add seo-audit-console --scope user --env GOOGLE_APPLICATION_CREDENTIALS=C:/path/to/service-account.json -- npx -y @houtini/seo-audit-console
 ```
 
-(Drop any `--env` line you don't need - the first one is the only one that's required. Built from source? End the command with `-- node C:/path/to/seo-audit-console/dist/index.js` instead.)
+`--scope user` makes it available in all your projects; leave it out to add it to the current project only. For each optional key, add another `--env` before the `--`, such as `--env CRUX_API_KEY=...`. If you built from source, end the command with `-- node C:/path/to/seo-audit/dist/index.js`. Start a new session afterwards.
 
-**Or a project-level `.mcp.json`** (checked into your site's repo, so the whole team gets it). npx is the right fit here - teammates run the published package without needing a local clone of this repo:
+**A `.mcp.json` file in your site's repository,** so the whole team gets it:
 
 ```json
 {
@@ -190,7 +191,7 @@ claude mcp add seo-audit-console \
 }
 ```
 
-Don't commit real credential paths to a shared repo unless the team shares the service account. The JSON key file itself must never be committed anywhere.
+Everyone needs a key file at that path. Never commit the key file itself.
 
 ### Environment variables
 
@@ -198,29 +199,29 @@ Don't commit real credential paths to a shared repo unless the team shares the s
 |---|---|---|
 | `GOOGLE_APPLICATION_CREDENTIALS` | yes | Path to the GSC service-account JSON key |
 | `SAC_DATA_DIR` | optional | Where per-property SQLite databases and reports live (default: `~/Documents/seo-audit-console`) |
-| `DATAFORSEO_USERNAME` / `DATAFORSEO_PASSWORD` | optional | Switches on the keyword / SERP / competitor / CWV / backlink tools. Use the **API login and API password** from DataForSEO's [API Access](https://app.dataforseo.com/api-access) tab, not your dashboard login. No account yet? [Sign up for DataForSEO](https://dataforseo.com/?aff=5a26ffe8-1cee-437e-ac44-b612ed76e955) (affiliate link) |
-| `DATAFORSEO_CACHE_DAYS` | optional | DataForSEO response cache TTL (default 20 days) |
-| `MAJESTIC_API_KEY` | optional | Switches on the **Majestic** tier in `link_intersect`: every prospect gains **Trust Flow** and **Topical Trust Flow**, and the list re-sorts by real editorial authority instead of DataForSEO's link-volume rank. `pull_backlinks` also adds Trust Flow to your own most-backlinked pages (up to 500), for the dashboard's Trapped authority report. Get a key on [Majestic's plans page](https://majestic.com/plans-pricing). Both tools work without it. |
-| `MAJESTIC_CACHE_DAYS` | optional | Majestic response cache TTL (default 30 days). Cache hits cost no Majestic units, so leave this generous. |
+| `DATAFORSEO_USERNAME` / `DATAFORSEO_PASSWORD` | optional | Switches on the keyword, search results, competitor, Lighthouse and backlink tools. DataForSEO charges you for each lookup. Use the **API login and API password** from DataForSEO's [API Access](https://app.dataforseo.com/api-access) tab, not your dashboard login. No account yet? [Sign up for DataForSEO](https://dataforseo.com/?aff=5a26ffe8-1cee-437e-ac44-b612ed76e955) (affiliate link) |
+| `DATAFORSEO_CACHE_DAYS` | optional | How many days a DataForSEO answer is kept and reused (default 20). A reused answer costs nothing. |
+| `MAJESTIC_API_KEY` | optional | Adds **Trust Flow** and **Topical Trust Flow** to the strongest `link_intersect` prospects (100 unless you ask for more) and sorts the list by Trust Flow. `pull_backlinks` adds them to your own most-linked pages (up to 500), for the dashboard's Trapped authority report. Both tools work without it. See [majestic.md](majestic.md). |
+| `MAJESTIC_CACHE_DAYS` | optional | How many days a Majestic answer is kept and reused (default 30). A reused answer costs no Majestic units. |
 | `CRUX_API_KEY` | optional | Switches on `sync_crux` and the CrUX step of `refresh_property`: real-user Core Web Vitals from the Chrome UX Report, and the `crux-field-*` / `crux-regression` checks. Free; see [CrUX key (optional)](#crux-key-optional). |
 | `GEMINI_API_KEY` | optional | Switches on checking in Research, **Facts to check**: compares prices, versions, dates and requirements on your pages with the sources they link to. It is your own key and Google bills it. On the free tier Google may use what is sent to improve its products; only text from public pages is sent, never Search Console data. |
 | `MERCHANT_CREDENTIALS_FILE` | optional | Path to a different service-account key file for Google Merchant Center. Leave it out and the Search Console key file is used. Merchant Center is only ever read. |
 
-A few more exist for people who need them, and you almost certainly don't:
+Most people never need these:
 
 | Env var | Required | Purpose |
 |---|---|---|
 | `SAC_RERANK_DEVICE` | optional | Pins the local passage-scoring model to a device: `dml` (any DirectX 12 GPU on Windows) or `cpu`. Unset, it tries the GPU and falls back to CPU on its own - set it only if that fallback misbehaves. |
-| `MAJESTIC_API_HOST` | optional | Points the Majestic client at a different host. The default is the live API (`api.majestic.com`); Majestic's developer sandbox is a frozen 2015 subset, useful for testing the wiring without spending units. |
+| `MAJESTIC_API_HOST` | optional | Points the Majestic client at a different host. The default is the live API (`api.majestic.com`); Majestic's developer sandbox holds old data, for testing without spending units. |
 | `SAC_AUTOSERVE` | optional | Set to `0` (or `false` / `no` / `off`) to stop the local dashboard server starting by itself after a refresh, sync, crawl, inspection or audit. `open_dashboard` and `serve_dashboard` still start it when you ask. |
 | `SAC_DASHBOARD_BIND` | optional | The address the dashboard server binds (default `127.0.0.1`). Set `0.0.0.0` inside a container so a published port reaches it, and publish it to `127.0.0.1` only (`-p 127.0.0.1:8788:8788`): the server answers only requests addressed to localhost, which stops a web page reaching it through DNS rebinding, but it is not a password, so anything that can reach the port directly can read the dashboard. |
-| `SAC_DASHBOARD_PORT` | optional | A fixed port for the dashboard server (default: a random free port). Needed when a container publishes the port. On bare metal it also gives every session one stable link: run `seo-audit-dashboard` with the same `SAC_DASHBOARD_PORT` and data dir as a standing process, and the MCP hands out that dashboard's link instead of starting its own. |
+| `SAC_DASHBOARD_PORT` | optional | A fixed port for the dashboard server (default: a random free port). Needed when a container publishes the port. It also gives every session one stable link: run `seo-audit-dashboard` with the same `SAC_DASHBOARD_PORT` and data dir as a standing process, and the MCP hands out that dashboard's link instead of starting its own. |
 | `SAC_DASHBOARD_URL_HOST` | optional | The host written into the dashboard links the tools hand you (default `127.0.0.1`). |
 | `SAC_JOB_RUNNER` | optional | `external`: the MCP server only queues long jobs, and a separate `seo-audit-runner` process runs them (the Docker MCP gateway setup below). Unset, jobs run in the MCP process. |
 | `SAC_RUNNER_CONCURRENCY` | optional | On `seo-audit-runner`: how many jobs run at once (default 1, max 16); jobs for one property never run side by side. |
 | `SAC_RUNNER_POLL_MS`, `SAC_RUNNER_CANCEL_POLL_MS`, `SAC_RUNNER_HEARTBEAT_MS`, `SAC_RUNNER_JOB_HEARTBEAT_MS`, `SAC_RUNNER_SHUTDOWN_MS` | optional | On `seo-audit-runner`, timing knobs you shouldn't need: how often it looks for queued jobs (default 1000 ms) and for cancels (2000 ms), its heartbeat (10000 ms) and each job's (20000 ms), and how long it waits for running jobs on shutdown (8000 ms). |
 
-Each optional key only affects its own tier, and none of those services is called until you ask a question that needs it. **Leave a key blank to disable its tier.** A value that's still a placeholder - `your-majestic-api-key`, `<your key>`, `changeme`, `xxx`, anything containing `example`, or an unsubstituted `${...}` from your MCP host - counts as blank too: the tier stays off and the server writes one line to its log, e.g. `MAJESTIC_API_KEY looks like a placeholder; Majestic tier disabled.` So if a tier you expected is off, check the log for that line.
+**Leave a key blank to switch its service off.** A value that is still example text (`your-majestic-api-key`, `<your key>`, `changeme`, anything containing `example`, or an unfilled `${...}`) counts as blank too. The server then writes a line to its log, such as `MAJESTIC_API_KEY looks like a placeholder; Majestic tier disabled.`
 
 ### The text-model add-on
 
@@ -238,16 +239,18 @@ On Windows, in PowerShell:
 npm install --prefix "$HOME\.seo-audit-console\model" @huggingface/transformers@4.3.1
 ```
 
-There's no need to restart anything. It stays there when the console updates, and *"SEO audit help"* says whether it is on. If you ask for something that needs it and it isn't there, the answer ends with the command for your computer.
+The command uses npm, which comes with Node.js, so you need [step 0](#0-install-nodejs) even if you used the one-click install. If PowerShell says that running scripts is disabled, type `npm.cmd` in place of `npm`.
+
+You don't need to restart anything. To see that it works, open **Settings** in the dashboard, find **Reading your pages on this computer** and click **Test**. The first test downloads the two models, about 175 MB, and then the card reads **Working**. The add-on stays there when the console updates.
 
 ### Where to add a key
 
-You can add a key at any time. The dashboard's **Settings** page has a table of every key: which are set, which are working, and a link to get each one that is missing. Under it, **Where to add a key** shows the settings files on your own computer and the exact line to paste. The console never changes those files, and the page never receives a key.
+You can add a key at any time. In the dashboard, click **Settings**. The **Keys** table shows which keys are set, which are working, and a link to get each one that is missing. Under it, **Where to add a key** shows the settings files on your own computer and the exact line to paste. The console never changes those files, and the page never receives a key.
 
 1. **Open the settings file.** It depends on how you run the console:
    - **Claude Code:** `.claude.json` in your home folder (`C:\Users\you\.claude.json` on Windows, `~/.claude.json` on a Mac). If a project has its own `.mcp.json` with the entry in it, change that file.
-   - **Claude Desktop:** open **Settings → Developer → Edit Config**. That always opens the right file. It is usually `%APPDATA%\Claude\claude_desktop_config.json` on Windows and `~/Library/Application Support/Claude/claude_desktop_config.json` on a Mac.
-   - **The `.mcpb` extension:** no file to change. Open **Settings → Extensions** (under **Desktop app** in newer versions), choose SEO Audit Console and fill in its form.
+   - **Claude Desktop:** open **Settings > Developer > Edit Config**, which leads to the right file. It is usually `%APPDATA%\Claude\claude_desktop_config.json` on Windows and `~/Library/Application Support/Claude/claude_desktop_config.json` on a Mac.
+   - **The `.mcpb` extension:** no file to change. Open **Settings > Desktop app**, click **Manage** next to **Extensions** (**Settings > Extensions** in older versions), choose SEO Audit Console and fill in its form.
    - **The Claude Code plugin:** it asks for its keys when you turn it on.
    - **Docker, or the dashboard on its own:** environment variables, such as `-e MAJESTIC_API_KEY=...`.
 2. **Find the `seo-audit-console` entry** under `mcpServers`, then `env` inside it. Add the setting there, with a comma between it and the line before:
@@ -259,18 +262,18 @@ You can add a key at any time. The dashboard's **Settings** page has a table of 
    }
    ```
 
-   For Search Console the value is the path to the key file, not what is inside it. On Windows, write each `\` twice. Leave the rest of the file as it is.
+   For Search Console the value is the path to the key file, not what is inside it. On Windows, use `/`, or write each `\` twice. Leave the rest of the file as it is.
 3. **Save, then restart Claude** or start a new session. If you run the dashboard on its own, restart that too.
-4. **Open Settings in the dashboard and press Check.** Each check is one free call to that service. If the service can't be reached it says "Couldn't check", which is not the same as a key that doesn't work.
+4. **Open Settings in the dashboard and click Check** beside the key. Each check is one free call to that service. If the service can't be reached it says "Couldn't check", which is not the same as a key that doesn't work.
 
 Don't paste a key into a chat with Claude.
 
 ### CrUX key (optional)
 
-The Chrome UX Report is Google's own record of how real Chrome users experience your pages - the same field data behind the Core Web Vitals report in Search Console. It's the only way to get **INP**, and it's free. You need a Google Cloud API key with one API switched on:
+The Chrome UX Report is Google's record of how fast your pages are for real Chrome users, and the source of the Core Web Vitals report in Search Console. It's free. You need a Google Cloud API key with one API switched on:
 
 1. Open the [Google Cloud console](https://console.cloud.google.com/) and pick a project. The one that holds your Search Console service account is fine.
-2. Go to **APIs & Services → Library**, search for **Chrome UX Report API**, and click **Enable**.
+2. Go to **APIs and services > Library**, search for **Chrome UX Report API**, and click **Enable**.
 
    ![The Chrome UX Report API product page with the Enable button](../assets/setup/crux-1-enable-api.png)
 
@@ -278,55 +281,67 @@ The Chrome UX Report is Google's own record of how real Chrome users experience 
 
    ![The Chrome UX Report API details page: status Enabled, and the Metrics, Quotas and Credentials tabs](../assets/setup/crux-2-api-details.png)
 
-4. Click **Create credentials → API key**.
+4. Click **Create credentials > API key**.
 
    ![The Credentials tab with Create credentials open and API key highlighted](../assets/setup/crux-3-create-api-key.png)
 
-5. Restrict the key: under **API restrictions**, choose **Restrict key**, filter for *chrome*, tick only **Chrome UX Report API**, and click **OK**, then **Save**. A key that can call nothing else is a key you don't have to worry about.
+5. Restrict the key: under **API restrictions**, choose **Restrict key**, filter for *chrome*, tick only **Chrome UX Report API**, and click **OK**, then **Save**. The key can then do nothing else.
 
    ![The API restrictions list filtered to Chrome UX Report API](../assets/setup/crux-4-restrict-key.png)
 
 6. Optional: to use the free Speed test in Research, turn on **PageSpeed Insights API** in the same project and add it to the key's allowed APIs.
 
-7. Copy the key and add it to your config's `env` block as `CRUX_API_KEY` and fully restart the client.
+7. Copy the key and add it as `CRUX_API_KEY` ([Where to add a key](#where-to-add-a-key)), then fully restart Claude.
 
-Then ask *"pull CrUX data for yoursite.com"* (or just refresh the property - it runs on its own once the key is set). The API allows 150 calls a minute and the tool stays under that; the first pull for a site is about 200 calls (history, then the latest window, for the origin and 50 pages on phone and desktop), so it takes a minute or two. Pages without enough Chrome traffic simply have no CrUX data - they're recorded as *insufficient data*, never as a zero.
+Then ask *"pull CrUX data for yoursite.com"*. Every audit after that collects it too. The API allows 150 calls a minute and the tool stays under that; the first pull for a site is about 200 calls (history, then the latest window, for the origin and 50 pages on phone and desktop), so it takes a minute or two. A page without enough Chrome visitors is recorded as *insufficient data*, never as a zero.
 
-You can also move the data directory later without touching config - ask *"where is my audit data stored?"* or *"set the data location to D:/seo-data"* (the `data_location` tool persists the choice in `~/.seo-audit-console.json`, and it applies after you restart the client). `SAC_DATA_DIR`, if it's set, always wins over that saved choice.
+### Moving your data
+
+To see where your data is kept, ask *"where is my audit data stored?"*. To change it, ask *"set the data location to D:/seo-data"* and restart Claude. The choice is saved in `~/.seo-audit-console.json`. If `SAC_DATA_DIR` is set, it wins over that choice.
 
 ## 4. First run
 
-In a new chat:
+In a new chat, type:
 
 > list properties
 
-You should see your Search Console properties. If yours is in the list, you're connected. Then:
+You should see your Search Console properties. If yours is in the list, you're connected. If it's empty, go back to [giving the account access](#give-the-account-access-to-your-site). Then type:
 
 > Audit my site, yoursite.com
 
-This is one background job. It syncs your Search Console history, crawls your site (politely - it respects robots.txt and never downloads image bytes) and works out the internal link graph, checks how Google has indexed your top pages, then audits all of it and updates the dashboard. Two steps depend on your keys: ranking history needs DataForSEO (a small paid call, about $0.21, which Claude asks about first), and real-user Core Web Vitals need `CRUX_API_KEY` (free). The first sync pulls the last 90 days (ask for an earlier start date to go deeper); every one after that fetches only the new days. You don't have to watch it: ask *"check the sync status"* if you're curious.
+A plain domain is enough: the console finds the matching property. One background job then:
 
-When it finishes, Claude has the link to your dashboard (*"open the dashboard"* gets it any time - see [dashboard.md](dashboard.md)) and the facts to write an SEO audit and a content audit from. It then asks if you'd like them as a PDF. Jobs are recorded in `_jobs.db` in the data directory, so a finished job's result survives a restart; one whose server process exited part-way reads as `interrupted`. Running the server in Docker or behind the Docker MCP gateway? Read the README's [Docker section](../README.md#docker-and-the-docker-mcp-gateway) first - the gateway's default per-call containers would kill a background job.
+- downloads your Search Console history (the last 90 days the first time, only the new days after that);
+- crawls your site, following `robots.txt` and never downloading images;
+- asks Google how it has indexed your top pages;
+- collects real-visitor speed, if you've added a CrUX key;
+- checks everything and updates the dashboard.
+
+One more step is paid. If you've connected DataForSEO, the job can fetch your ranking history, for which DataForSEO charges about $0.21. Claude asks you first.
+
+A card in the chat follows each step. The first run takes a few minutes on a small site and longer on a large one, and you can carry on with something else, but don't quit Claude until it's done. If you're curious, ask *"check the sync status"*.
+
+When it finishes, you get a link to your dashboard, and Claude writes two short audits from the figures. The SEO audit covers what is happening, why it matters and what to do first. The content audit covers the pages losing clicks, the pages competing with each other and the subjects you have no page for. Claude then asks if you'd like them as a PDF. To see the dashboard at any other time, ask *"open the dashboard for yoursite.com"* (see [dashboard.md](dashboard.md)).
 
 To check the same data again without collecting it, ask:
 
 > Run an SEO audit on yoursite.com
 
-What comes back is a ranked list of findings, sorted by **expected clicks per developer-hour** - how many clicks a fix is likely to win, divided by how long it takes. Work straight down the list. Each finding carries the traffic at stake and its evidence, and for the top items you can ask:
+You get a list of findings sorted by **expected clicks per developer-hour**: how many clicks a fix is likely to win, divided by how long it takes. Work down from the top. Each finding shows the traffic at stake and its evidence. For a top item, ask:
 
 > Generate the fix for #1
 
-You'll get a paste-ready artefact - a redirect rule, a JSON-LD block, a ranked list of internal-link donors. The tool never touches your site; it only hands you the fix.
+You get something ready to paste: a redirect rule, a block of structured data, or a list of pages to link from. For findings with no safe automatic fix, you get instructions. The console never changes your site.
 
-Want the softer, heuristic findings too (intent mismatches, weak answer passages)? Ask for them explicitly:
+Some checks need judgement, such as whether a page suits the reason people search. They're off by default because they can be wrong. To include them, ask:
 
 > Run an SEO audit on yoursite.com and include the judgement findings
 
-They're off by default because a wrong finding is worse than no finding. See [checks.md](checks.md) for the D/N distinction.
+[checks.md](checks.md) explains the difference. If you run the server in Docker or behind the Docker MCP gateway, read [the section below](#running-under-the-docker-mcp-gateway) before your first audit.
 
 ## A suggested routine
 
-Refresh weekly, run *"detect changes"* right after (it diffs your two most recent crawls and flags regressions), run the full audit monthly, and re-run it after any fix ships to watch the finding drop off the list. That last part is oddly satisfying.
+Ask for *"Audit my site, yoursite.com"* each week, then *"detect changes on yoursite.com"*, which compares your two latest crawls and points out what broke. Run the audit again after a fix goes live to watch the finding drop off the list. That last part is oddly satisfying.
 
 ## Running under the Docker MCP gateway
 
@@ -337,15 +352,15 @@ The gateway causes two problems, and each has its own fix.
 - **Slow start.** The gateway runs the server in a worker container: a new one for every tool call, or one per client connection with `longLived: true` on the catalog entry. Started with `npx` on `node:22-slim`, each new worker installs the package first, which takes 60-90 seconds. Claude Code gives up at about 60, so every call times out. **Fix: an image with the package preinstalled, plus `longLived: true`.** First call about 2 seconds, later calls instant.
 - **Jobs dying.** The gateway replaces workers whenever it likes (a disconnect, a router recreate, an idle reap), and a crawl running inside a worker dies with it. **Fix: the job runner**, one long-running container, `seo-audit-runner`, from the same package. The server only queues each job in `_jobs.db` in the data directory, and the runner picks it up from there.
 
-**1. Build the image** from this Dockerfile (pin the release):
+**1. Build the image** from this Dockerfile. Put the current release in place of `1.6.1` here and below:
 
 ```dockerfile
 FROM node:22-slim
-RUN npm install -g @houtini/seo-audit-console@0.17.0
+RUN npm install -g @houtini/seo-audit-console@1.6.1
 ENTRYPOINT ["seo-audit-console"]
 ```
 
-`docker build -t seo-audit-console:0.17.0 .`, then in the server's catalog entry set `image: seo-audit-console:0.17.0`, delete the `command:` line, and add `longLived: true`.
+`docker build -t seo-audit-console:1.6.1 .`, then in the server's catalog entry set `image: seo-audit-console:1.6.1`, delete the `command:` line, and add `longLived: true`.
 
 **2. Start the runner** once, from the same image, on the same data volume and credentials the gateway uses:
 
@@ -354,7 +369,7 @@ docker run -d --init --name seo-audit-runner --restart unless-stopped \
   -v mcp-sac-data:/data -v mcp-sac-creds:/creds:ro \
   -e SAC_DATA_DIR=/data -e GOOGLE_APPLICATION_CREDENTIALS=/creds/gsc.json \
   -e DATAFORSEO_USERNAME -e DATAFORSEO_PASSWORD -e MAJESTIC_API_KEY -e CRUX_API_KEY \
-  --entrypoint seo-audit-runner seo-audit-console:0.17.0
+  --entrypoint seo-audit-runner seo-audit-console:1.6.1
 ```
 
 - The `-e NAME` flags with no value copy those keys from your shell; drop any you don't use. The runner needs the same keys as the server, because it is the one that calls the APIs.
@@ -371,26 +386,39 @@ If the catalog entry still runs `npx`, the server logs a warning at start-up (in
 
 ## Troubleshooting
 
-- **Not sure what's set up?** Ask *"run seo_audit_help"*. It starts with **Setup on this machine**: whether the Search Console key file is set, exists and is a service-account key (with its email), which optional keys are on, how many properties have local data, and how to fix each gap. It makes no API call. Claude is also told to run it first, and every missing-credentials error points to it.
-- **`list_properties` is empty or errors.** Either the client isn't connected to the server yet, `GOOGLE_APPLICATION_CREDENTIALS` isn't set or points at a file that doesn't exist (the error says so), or the service account hasn't been added to your property (step 2.3 above - the classic). An empty list now names the service account's email to add. Fix the config, then fully restart Claude Desktop from the tray.
-- **The audit comes back with 0 findings, or the dashboard says there's no synced data.** Run the refresh first and let it finish. The audit reads the local database; it doesn't fetch anything itself.
-- **A large site feels slow.** That's the crawl, and it's normal. It backs off when your server rate-limits, so it stays gentle. Carry on when the progress panel says it's done.
+- **Not sure what's set up?** Ask *"run seo_audit_help"*. It starts with **Setup on this machine**: whether your Search Console key file is found and valid (with its email address), which optional keys are on, how many properties have data, and how to fix each gap. It's free. The dashboard's **Settings** page shows the same keys and can test each one.
+- **`list properties` is empty.** The service account hasn't been added to your property: see [giving the account access](#give-the-account-access-to-your-site).
+- **`list properties` gives an error, or Claude doesn't know the tool.** Check that the path to your key file is right and that the settings file has no missing comma or quote, then fully restart Claude. **Settings > Developer** in Claude Desktop shows whether the server started.
+- **The audit comes back with 0 findings, or the dashboard says there's no synced data.** Ask *"Audit my site, yoursite.com"* and let it finish. *"Run an SEO audit"* only checks data you've already collected.
+- **A large site feels slow.** That's the crawl, and it's normal. It backs off when your server rate-limits, so it stays gentle.
 - **A keyword or competitor tool says it needs credentials.** Those are the optional DataForSEO tools. Everything in the core flow works without them.
-- **`link_intersect` shows a "Domain trust" column, not "Trust Flow".** That's the tool telling you no prospect was enriched by Majestic - usually because `MAJESTIC_API_KEY` isn't in your config's `env` block, or the client hasn't been restarted since you added it. The footer under the table suggests setting the key either way, so if it is set, look for a Majestic error instead (next item).
-- **Majestic errors instead of enriching.** The message comes straight from Majestic and names the cause - a bad key, or an allowance with nothing left in it. Enrichment costs roughly one unit per prospect (batched 100 per call, capped by `enrichLimit`), so a big `topN` on a small plan runs the balance down; results are cached for `MAJESTIC_CACHE_DAYS` (30 by default), so re-running the same intersect inside that window costs nothing.
+- **`link_intersect` shows a "Domain trust" column, not "Trust Flow".** Majestic added nothing to this list. Either `MAJESTIC_API_KEY` isn't set, Claude hasn't been restarted since you added it, or Majestic returned an error, which is shown under the table (usually a wrong key or no units left).
 - **Every DataForSEO tool fails with an authentication error.** The credentials are almost always the dashboard login instead of the API ones. Copy the API login and API password from DataForSEO's [API Access](https://app.dataforseo.com/api-access) tab (after the first 24 hours the password is hidden: use **Send by e-mail** there), then fully restart the client.
-- **`pull_backlinks` errors even though DataForSEO works.** Backlinks is a separate DataForSEO subscription from SERP/Keywords/Labs - a 40204 error means it isn't activated on your account. The tool says so plainly when that's the cause.
+- **`pull_backlinks` errors even though DataForSEO works.** Backlinks is a separate DataForSEO subscription from SERP/Keywords/Labs - a 40204 error means it isn't active on your account.
 - **Anything on the DataForSEO account side** (activating an API family, balance, billing): their support team runs a 24/7 live chat in the DataForSEO dashboard, for trial accounts too. More in [DataForSEO functions](dataforseo.md#account-credentials-and-getting-help).
 - **You changed the code and nothing changed.** The running MCP server holds the previous build. `npm run build`, then fully restart the client.
 - **A tool from the new release is missing after an upgrade** (`sync_crux`, say). The client cached the tool list when it connected. Fully restart Claude Desktop or Claude Code so it fetches the new list.
-- **Under the Docker MCP gateway, the first call times out or several workers appear.** A fresh worker spends about a minute in `npx` installing the package. Pin the version and pre-warm the npm cache, or use a preinstalled image: [Running under the Docker MCP gateway](#running-under-the-docker-mcp-gateway).
+- **Under the Docker MCP gateway, the first call times out or several workers appear.** A fresh worker spends about a minute in `npx` installing the package. Use an image with the package already installed: [Running under the Docker MCP gateway](#running-under-the-docker-mcp-gateway).
 
 Forget what's possible at any point? Ask *"run seo_audit_help"* - after the setup status it returns the full menu with an example prompt for every feature.
 
 ## Where your data lives
 
-One SQLite database per property, under `SAC_DATA_DIR` (default `~/Documents/seo-audit-console`; a Domain property is `example.com.db`, a URL-prefix one `example.com_https.db`, and a Domain property gets `example.com_domain.db` if an older URL-prefix database already holds `example.com.db`), alongside a small cache database per external service (`dataforseo-cache.db`, `majestic-cache.db`, `wikidata-cache.db`) - that's what stops the same question being paid for twice - the job registry (`_jobs.db`), the hidden-properties list (`_dashboard.json`), a `.dashboard-secret` file the dashboard uses to recognise its own standing server, and a `reports` folder for exports. `data_storage` shows you the lot with sizes.
+Everything is in one folder, `~/Documents/seo-audit-console` unless you changed it:
 
-Your Search Console history and crawl stay on your machine; the passage-scoring model runs locally too. Nothing leaves except the API calls you trigger yourself - Google (your own GSC) and, if configured, DataForSEO and Majestic (`link_intersect` sends prospect domain names; `pull_backlinks` sends your backlinked page URLs). Content recon's competitor fetch requests those public pages directly, with no service in between. After each crawl the tool also checks the outbound links on your pages (one request to each linked URL; `checkExternal:false` skips it). Neither ever connects to a private or local network address, even through a redirect: those are reported, not fetched, and the free extras fetch from public sources: the local models download once from Hugging Face, `resolve_entities` queries Wikidata and `news_discovery` reads the Google News feed. No telemetry.
+- one SQLite database per property. A Domain property is `example.com.db` and a URL-prefix one is `example.com_https.db`. A Domain property is `example.com_domain.db` if an older URL-prefix database already uses the first name;
+- `_portfolio.db` for the All domains page, `_research.db` for Research results and lists, and `_jobs.db` for background jobs;
+- answers kept so that they aren't fetched or paid for twice: `dataforseo-cache.db`, `majestic-cache.db`, `wikidata-cache.db` and `_sources.db`;
+- `reports`, a folder for the reports you export.
 
-Next: [tools.md](tools.md) for the full tool reference, or [composition.md](composition.md) for asking your own bespoke questions across the data.
+Ask *"how much disk is my audit data using?"* for the list with sizes.
+
+Your Search Console history and crawl stay on your computer, and so does the text the add-on reads. There is no telemetry. The console does send these requests:
+
+- **Google:** your own Search Console data, and with a CrUX key, your site's address and top page addresses.
+- **Services you add a key for:** DataForSEO gets the keywords and domains you look up. Majestic gets prospect domains and your linked page addresses. Gemini gets text from public pages when you check facts.
+- **Other websites:** after a crawl, one request to each page you link to (`checkExternal:false` skips this), and the competitor pages you ask it to compare. It never connects to a private or local network address, even through a redirect.
+- **Free public sources,** such as Wikidata, Wikipedia and Google News, when a report uses them. **Settings > Free data sources** lists them, with a switch for each.
+- **Hugging Face:** one download of each small model, if you use the add-on.
+
+Next: [tools.md](tools.md) for the full tool reference, or [composition.md](composition.md) for asking your own questions across the data.

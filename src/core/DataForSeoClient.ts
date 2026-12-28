@@ -5,6 +5,7 @@
 
 import { gzipSync, gunzipSync } from 'node:zlib';
 import Database from 'better-sqlite3';
+import { useWal } from './wal.js';
 import { createHash } from 'node:crypto';
 import { mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
@@ -97,7 +98,7 @@ export class DataForSeoClient {
     this.ttlMs = ttlDays * 86400000;
     mkdirSync(dirname(cacheDbPath), { recursive: true });
     this.cache = new Database(cacheDbPath);
-    this.cache.pragma('journal_mode = WAL');
+    useWal(this.cache);
     this.cache.exec(`
       CREATE TABLE IF NOT EXISTS dataforseo_cache (
         cache_key TEXT PRIMARY KEY,
