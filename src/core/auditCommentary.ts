@@ -85,4 +85,14 @@ export function auditBrief(d: DashboardData): string {
   return out.join('\n');
 }
 /** What Claude does with the facts. The PDF is offered, never made unasked. */
+/**
+ * What to do with a finished audit, for the job's data. Some clients (Claude Code) give the model a tool's
+ * structured data and drop its text, so an instruction that is only in the text never arrives.
+ */
+export function nextStep(job: { state?: string; result?: unknown }): string | null {
+  const r = job.result as { dashboard?: unknown; audit?: { brief?: string } } | null | undefined;
+  if (job.state !== 'completed' || !r?.audit?.brief) return null;
+  const open = typeof r.dashboard === 'string' ? `The dashboard is updated: ${r.dashboard}. If you have a browser of your own, open that address in it now for the user; otherwise give them the link. ` : '';
+  return `${open}The facts are in result.audit.brief. ${WRITE_UP}`;
+}
 export const WRITE_UP = `NOW WRITE IT UP. Give the user an SEO audit, then a content audit, from the facts above: what is happening, why it matters, what to do and in what order. On speed, name the files and hosts, never just "make it faster". Use only these figures, say when something is your own judgement, name no cause the figures don't show, and promise no rankings. Look deeper with query_audit or research where a point needs it. Then ask: "Would you like this as a PDF?" If they say yes, call export_report with format "a4" and commentary holding what you wrote, in parts with a heading each.`;

@@ -19,7 +19,7 @@ import { researchHandlers } from './core/research/service.js';
 import { researchChat } from './core/research/chat.js';
 import { auditCardText, type AuditCard } from './core/auditCard.js';
 import { propertyFor } from './core/propertyFor.js';
-import { latestRunId, saveCommentary, WRITE_UP } from './core/auditCommentary.js';
+import { latestRunId, nextStep, saveCommentary, WRITE_UP } from './core/auditCommentary.js';
 import { DATAFORSEO_SIGNUP_HINT } from './core/partners.js';
 import { getDashboardDataAsync } from './core/dashboardAsync.js';
 import { listFindings } from './core/findingsQuery.js';
@@ -966,7 +966,7 @@ Ask the user in chat whether to ${action} ${prune.siteUrl}, and only if they say
     if (jobId) {
       const job = jobs.get(jobId);
       if (!job) return { content: [{ type: 'text' as const, text: `No job ${jobId}. It is not in this process or in the job registry (${jobs.durable ? 'the id may be wrong, or it was pruned' : "the registry could not be opened, so only this process's jobs are known"}). If this server runs under a per-call container setup (the Docker MCP gateway without longLived: true, or a data directory that is not a persistent volume), jobs can't be tracked between calls; see README, Docker.` }], structuredContent: { error: 'not_found', jobId } };
-      return { content: [{ type: 'text' as const, text: oneLineJob(job, true) }], structuredContent: job as unknown as Record<string, unknown> };
+      return { content: [{ type: 'text' as const, text: oneLineJob(job, true) }], structuredContent: { ...(nextStep(job) ? { next: nextStep(job) } : {}), ...job } as Record<string, unknown> };
     }
     const all = jobs.list();
     const lines = all.slice(0, 20).map(j => oneLineJob(j));

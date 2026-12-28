@@ -10,6 +10,8 @@ Each release is tagged `vX.Y.Z` on the release commit (tagging lapsed between 0.
 
 ## [Unreleased]
 
+- **After an audit, Claude Code writes it up without being asked.** The instruction to open the dashboard, write both audits and offer the PDF was in a part of the answer that Claude Code does not pass on.
+
 ## [1.6.2] — 2026-12-28
 
 - **The whole manual is revised:** checked against the code page by page, in plainer words, with new pictures. The README is half its old length.
