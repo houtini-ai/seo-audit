@@ -242,7 +242,7 @@ function trend(d: any, ctx: SummaryCtx): void {
     return [...n.entries()].map(([i, c]) => [i, kind === 'crawl' ? 1.5 : 0.5, c]);
   };
   const ax = axisDefaults(col, { numeric: true });
-  const evColor = { crawl: col.categorical[0], audit: col.categorical[1] } as const;
+  const evColor = { crawl: col.categorical[1], audit: col.categorical[2] } as const;
   ctx.wrap('sumTrendChart').setOption({
     animation: false,
     tooltip: ctx.redacted ? { show: false } : {
@@ -271,8 +271,8 @@ function trend(d: any, ctx: SummaryCtx): void {
         data: months.map(mm => mm.clicks == null ? null : {
           value: mm.clicks,
           itemStyle: mm.partial
-            ? { color: 'transparent', borderColor: col.accent, borderWidth: 1.5, borderType: 'dashed', borderRadius: [3, 3, 0, 0] }
-            : { color: col.accent, borderRadius: [3, 3, 0, 0] },
+            ? { color: 'transparent', borderColor: col.main, borderWidth: 1.5, borderType: 'dashed', borderRadius: [3, 3, 0, 0] }
+            : { color: col.main, borderRadius: [3, 3, 0, 0] },
         }),
       },
       ...(anyGhost ? [{
@@ -360,7 +360,7 @@ function health(d: any, ctx: SummaryCtx): void {
       ...(bars ? [{ type: 'value', gridIndex: 1, splitNumber: 2, minInterval: 1, name: 'issues', nameGap: 14, nameTextStyle: { ...ax.nameTextStyle, align: 'left', fontSize: 13, padding: [0, 0, 0, -30] }, ...{ axisLabel: { ...ax.axisLabel, show: !ctx.redacted }, axisLine: { show: false }, splitLine: ax.splitLine } }] : []),
     ],
     series: [
-      { name: 'Health', type: 'line', step: 'end', xAxisIndex: 0, yAxisIndex: 0, connectNulls: false, data: hist.map(h => h.score), symbol: 'circle', symbolSize: 5, lineStyle: { width: 1.75, color: col.accent }, itemStyle: { color: col.accent } },
+      { name: 'Health', type: 'line', step: 'end', xAxisIndex: 0, yAxisIndex: 0, connectNulls: false, data: hist.map(h => h.score), symbol: 'circle', symbolSize: 5, lineStyle: { width: 1.75, color: col.main }, itemStyle: { color: col.main } },
       ...(bars ? [
         { name: 'Opened', type: 'bar', xAxisIndex: 1, yAxisIndex: 1, barMaxWidth: 10, data: comparable.map(a => a ? a.opened : null), itemStyle: { color: col.amber, borderRadius: [2, 2, 0, 0] } },
         { name: 'Resolved', type: 'bar', xAxisIndex: 1, yAxisIndex: 1, barMaxWidth: 10, data: comparable.map(a => a ? a.resolved : null), itemStyle: { color: col.green, borderRadius: [2, 2, 0, 0] } },
@@ -500,8 +500,8 @@ function rankingMix(d: any): string {
   const cur = sumOf(dist.slice(-28));
   const prior = dist.length >= 56 ? sumOf(dist.slice(-56, -28)) : null;
   const B = [
-    { k: 'Pos 1-3', c: 'var(--chart-categorical-3)' }, { k: 'Pos 4-10', c: 'var(--chart-categorical-1)' },
-    { k: 'Pos 11-20', c: 'var(--chart-categorical-2)' }, { k: 'Pos 21+', c: 'var(--chart-context)' },
+    { k: 'Pos 1-3', c: 'var(--chart-categorical-1)' }, { k: 'Pos 4-10', c: 'var(--chart-categorical-2)' },
+    { k: 'Pos 11-20', c: 'var(--chart-categorical-3)' }, { k: 'Pos 21+', c: 'var(--chart-context)' },
   ];
   const tot = (v: number[]): number => v.reduce((a, b) => a + b, 0);
   const pct = (v: number[], i: number): string => shareText(v[i], tot(v));
@@ -533,7 +533,7 @@ export function aiSignalsHtml(d: any): string {
     ? `<div class="ai-score"><span class="n">${ar.score}</span><span class="kpi-of">/100</span><span class="ai-level">${esc(ar.level)}</span></div>` +
       `<div class="stat-rows">${(ar.byCategory ?? []).map((c: any) => {
         const p = c.total ? Math.round((c.passed / c.total) * 100) : 0;
-        return `<div class="stat-row"><div class="sr-top"><span>${esc(c.category)}</span><span><b class="n">${c.passed}</b><em class="n">of ${c.total}</em></span></div><div class="stat-track"><span style="width:${p}%;background:var(--accent)"></span></div></div>`;
+        return `<div class="stat-row"><div class="sr-top"><span>${esc(c.category)}</span><span><b class="n">${c.passed}</b><em class="n">of ${c.total}</em></span></div><div class="stat-track"><span style="width:${p}%;background:var(--chart-categorical-1)"></span></div></div>`;
       }).join('')}</div><div class="sum-note">Checked ${esc(ago(ar.checkedAt))}.</div>`
     : empty(clickCta('readiness', 'Not checked yet.'));
 

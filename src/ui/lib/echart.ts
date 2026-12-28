@@ -15,7 +15,8 @@ export interface ChartPalette {
   text: string;
   axisText: string;
   muted: string;
-  accent: string;
+  /** The main series: purple. The rest are --chart-context, or the numbered colours in their order. */
+  main: string;
   grid: string;
   border: string;
   surface: string;
@@ -31,18 +32,18 @@ const cssVar = (n: string, fb = ''): string =>
 
 export function chartPalette(): ChartPalette {
   return {
-    text: cssVar('--text-primary', '#17191c'),
-    axisText: cssVar('--chart-axis', '#757c86'),
-    muted: cssVar('--text-muted', '#757c86'),
-    accent: cssVar('--accent', '#cd2026'),
-    grid: cssVar('--chart-grid', '#eef1f4'),
-    border: cssVar('--border-standard', '#e3e6ea'),
+    text: cssVar('--text-primary', '#18181B'),
+    axisText: cssVar('--chart-axis', '#5B5B66'),
+    muted: cssVar('--text-muted', '#5B5B66'),
+    main: cssVar('--chart-categorical-1', '#7C3AED'),
+    grid: cssVar('--chart-grid', '#EFEFF1'),
+    border: cssVar('--border-standard', '#E4E4E7'),
     surface: cssVar('--bg-surface', '#ffffff'),
-    success: cssVar('--intent-success', '#1f9d64'),
-    danger: cssVar('--intent-danger', '#cf3742'),
-    warning: cssVar('--mark-warning', '#c9821a'),
-    info: cssVar('--intent-info', '#3f8ecc'),
-    categorical: Array.from({ length: 8 }, (_, i) => cssVar(`--chart-categorical-${i + 1}`, '#757c86')),
+    success: cssVar('--intent-success', '#0B7350'),
+    danger: cssVar('--intent-danger', '#B42335'),
+    warning: cssVar('--mark-warning', '#B7801A'),
+    info: cssVar('--intent-info', '#2A62A3'),
+    categorical: Array.from({ length: 8 }, (_, i) => cssVar(`--chart-categorical-${i + 1}`, '#5B5B66')),
   };
 }
 

@@ -12,12 +12,12 @@
 
 .pf-root .segmented { display: inline-flex; border: 1px solid var(--border-standard); border-radius: var(--radius-pill); overflow: hidden; background: var(--bg-surface); }
 .pf-root .segmented button { padding: 6px 14px; border: 0; background: transparent; color: var(--text-secondary); font-size: 14px; }
-.pf-root .segmented button.active { background: var(--accent-bg); color: var(--accent); }
+.pf-root .segmented button.active { background: var(--accent-bg); color: var(--accent); box-shadow: inset 0 -2px 0 var(--accent); }
 
 .pf-root .checkbox { display: inline-flex; align-items: center; gap: 6px; color: var(--text-secondary); font-size: 14px; cursor: pointer; }
 
 .pf-root .btn {
-  padding: 7px 14px; border: 1px solid var(--border-standard); background: var(--bg-surface);
+  padding: 7px 14px; border: 1px solid var(--border-control); background: var(--bg-surface);
   color: var(--text-primary); border-radius: var(--radius-sm); font-size: 14px;
   transition: background .14s var(--ease), border-color .14s var(--ease);
 }
@@ -46,7 +46,7 @@
 .pf-root .tabs-row { margin-top: 24px; display: flex; justify-content: space-between; align-items: center; gap: 16px; }
 .pf-root .tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--border-subtle); }
 .pf-root .tab { padding: 10px 14px; background: transparent; border: 0; border-bottom: 2px solid transparent; color: var(--text-secondary); font-size: 14px; }
-.pf-root .tab.active { color: var(--text-primary); border-bottom-color: var(--accent); }
+.pf-root .tab.active { color: var(--accent); background: var(--accent-bg); border-bottom-color: var(--accent); }
 .pf-root .tab .pill {
   display: inline-block; background: color-mix(in srgb, var(--intent-danger) 12%, transparent);
   color: var(--intent-danger); font-size: 13px; padding: 1px 7px; border-radius: var(--radius-pill); margin-left: 6px;
@@ -95,7 +95,7 @@
 .pf-root .country-select:hover, .pf-root .country-select:focus { border-color: var(--border-standard); color: var(--text-primary); }
 .pf-root .domain-badges { display: flex; align-items: center; gap: 6px; margin-top: 3px; }
 .pf-root .badge { padding: 0 6px; border-radius: var(--radius-pill); font-size: 13px; white-space: nowrap; }
-.pf-root .badge.gsc { background: color-mix(in srgb, var(--intent-success) 12%, transparent); color: var(--intent-success); }
+.pf-root .badge.gsc { background: var(--bg-inset); color: var(--text-secondary); }
 .pf-root .badge.watched { background: var(--bg-inset); color: var(--text-muted); }
 .pf-root .group-label { color: var(--text-faint); font-size: 13px; white-space: nowrap; }
 .pf-root .dashboard-link { display: block; margin-top: 3px; font-size: 13px; color: var(--accent); text-decoration: none; }
@@ -154,5 +154,5 @@
 .pf-root .reason-fix { margin-left: 6px; border: 1px solid currentColor; background: transparent; color: inherit; border-radius: var(--radius-pill); font-size: 13px; padding: 0 8px; line-height: 18px; }
 .pf-root .reason-fix:hover:not(:disabled) { background: color-mix(in srgb, var(--intent-danger) 12%, transparent); }
 .pf-root .reason-fix:disabled { opacity: .7; cursor: default; }
-.pf-root .btn.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-on, #fff); font-weight: 600; }
-.pf-root .btn.primary:hover { filter: brightness(1.06); background: var(--accent); }
+.pf-root .btn.primary { background: var(--accent-button); border-color: var(--accent-button); color: var(--accent-on); font-weight: 600; }
+.pf-root .btn.primary:hover { background: var(--accent-button-hover); border-color: var(--accent-button-hover); }

@@ -54,7 +54,7 @@ const labelW = (max: number): number => {
 };
 const catAxis = (axis: any, max: number): any => ({ ...axis, axisLabel: { ...axis.axisLabel, width: labelW(max), overflow: 'truncate' } });
 /** Ordered position buckets: categorical hues, not status colours (top-3 isn't "healthy"). */
-const bucketColors = (col: any): string[] => [col.categorical[2], col.categorical[0], col.categorical[1], getComputedStyle(document.documentElement).getPropertyValue('--chart-context').trim() || col.grey];
+const bucketColors = (col: any): string[] => [col.categorical[0], col.categorical[1], col.categorical[2], getComputedStyle(document.documentElement).getPropertyValue('--chart-context').trim() || col.grey];
 
 // Chart palette - the semantic tokens plus the names the render code reads.
 function palette() {
@@ -62,7 +62,7 @@ function palette() {
   return {
     ...c,
     green: c.success, red: c.danger, amber: c.warning,
-    blue: c.categorical[0], teal: c.categorical[4], violet: c.categorical[5], grey: c.categorical[7],
+    blue: c.categorical[4], teal: c.categorical[1], grey: c.categorical[7],
   };
 }
 
@@ -735,8 +735,8 @@ function render(data: DashboardData): void {
       xAxis: { type: 'value', name: '% share', max: 100, ...axis },
       yAxis: { type: 'category', data: labels, ...catAxis(axis, 120) },
       series: [
-        { name: 'Internal equity', type: 'bar', data: mm.map(m => m.iprPct).reverse(), itemStyle: { color: col.blue } },
-        { name: 'Organic traffic', type: 'bar', data: mm.map(m => m.trafficPct).reverse(), itemStyle: { color: col.categorical[2] } },
+        { name: 'Internal equity', type: 'bar', data: mm.map(m => m.iprPct).reverse(), itemStyle: { color: col.teal } },
+        { name: 'Organic traffic', type: 'bar', data: mm.map(m => m.trafficPct).reverse(), itemStyle: { color: col.main } },
       ],
     });
     const sink = mm.find(m => m.iprPct >= 10 && m.trafficPct < m.iprPct * 0.3);
@@ -756,8 +756,8 @@ function render(data: DashboardData): void {
   if (lfCard) lfCard.style.display = lf?.flows?.length ? '' : 'none';
   if (lf?.flows?.length) {
     const nodes = [
-      ...lf.sources.map(s => ({ name: `${s} →`, itemStyle: { color: col.blue } })),
-      ...lf.targets.map(t => ({ name: `→ ${t}`, itemStyle: { color: col.categorical[2] } })),
+      ...lf.sources.map(s => ({ name: `${s} →`, itemStyle: { color: col.main } })),
+      ...lf.targets.map(t => ({ name: `→ ${t}`, itemStyle: { color: col.teal } })),
     ];
     wrap('linkFlowsChart').setOption({
         tooltip: { ...tooltipDefaults(col), trigger: 'item', valueFormatter: (v: number) => `${v} iPR units` },
@@ -777,7 +777,7 @@ function render(data: DashboardData): void {
   }
 
   const sc = data.equityScatter ?? [];
-  const bucketColor: Record<string, string> = { content: col.blue, category: col.categorical[4], homepage: col.categorical[1], other: col.muted };
+  const bucketColor: Record<string, string> = { content: col.main, category: col.teal, homepage: col.categorical[2], other: col.muted };
   const scGroups: Record<string, { value: number[]; id: string }[]> = {};
   for (const pt of sc) (scGroups[pt.t] ??= []).push({ value: [pt.x, Math.max(1, pt.y)], id: pt.u }); // max(1) keeps the log axis valid
   if (sc.length) {
@@ -788,7 +788,7 @@ function render(data: DashboardData): void {
       xAxis: { type: 'value', name: 'internal PageRank', min: 0, max: 100, ...axis },
       yAxis: { type: 'log', name: 'impressions', ...axisNum },
       dataZoom: [{ type: 'inside', xAxisIndex: 0, filterMode: 'none' }, { type: 'inside', yAxisIndex: 0, filterMode: 'none' }],
-      series: Object.entries(scGroups).map(([t, pts]) => ({ name: t, type: 'scatter', symbolSize: t === 'category' ? 9 : 7, itemStyle: { color: bucketColor[t] ?? col.muted, opacity: 0.6 }, emphasis: { itemStyle: { opacity: 1, borderColor: col.accent, borderWidth: 1.5 } }, data: pts })),
+      series: Object.entries(scGroups).map(([t, pts]) => ({ name: t, type: 'scatter', symbolSize: t === 'category' ? 9 : 7, itemStyle: { color: bucketColor[t] ?? col.muted, opacity: 0.6 }, emphasis: { itemStyle: { opacity: 1, borderColor: col.text, borderWidth: 1.5 } }, data: pts })),
     });
     // Click a point to open that page in a new tab (consistent with the structure map).
     wrap('scatterChart').on('click', (p: any) => { if (p?.data?.id) openExternal(linkHost, p.data.id); });
@@ -856,7 +856,7 @@ function render(data: DashboardData): void {
       tooltip: { ...tooltipDefaults(col), axisPointer: { type: 'shadow' }, valueFormatter: (v: number) => `${fmt(v)} pages` },
       xAxis: { type: 'value', name: 'pages', ...axisNum },
       yAxis: { type: 'category', data: t.map(x => x.type), ...catAxis(axis, 160) },
-      series: [{ type: 'bar', barWidth: 14, itemStyle: { color: col.accent }, data: t.map(x => x.pages), label: { show: true, position: 'right', formatter: (p: any) => fmt(p.value), color: col.muted, fontSize: 13 } }],
+      series: [{ type: 'bar', barWidth: 14, itemStyle: { color: col.main }, data: t.map(x => x.pages), label: { show: true, position: 'right', formatter: (p: any) => fmt(p.value), color: col.muted, fontSize: 13 } }],
     });
     $('schemaSummary').textContent = `${fmt(sch.pagesWithSchema)} of ${fmt(sch.totalPages)} crawled pages carry structured data, across ${sch.types.length}${sch.types.length >= 12 ? '+' : ''} rich-result types.`;
   }
@@ -943,9 +943,9 @@ function render(data: DashboardData): void {
         force: { repulsion: 120, edgeLength: [40, 140], gravity: 0.06 },
         data: gnodes,
         links: eg.edges.map(e => ({ source: e.source, target: e.target })),
-        itemStyle: { color: col.accent, borderColor: col.surface, borderWidth: 1 },
+        itemStyle: { color: col.main, borderColor: col.surface, borderWidth: 1 },
         lineStyle: { color: col.border, width: 0.8, opacity: 0.6, curveness: 0.1 },
-        emphasis: { focus: 'adjacency', lineStyle: { color: col.accent, width: 1.3, opacity: 0.95 }, label: { show: true } },
+        emphasis: { focus: 'adjacency', lineStyle: { color: col.main, width: 1.3, opacity: 0.95 }, label: { show: true } },
         label: { position: 'right' },
       }],
     });
@@ -983,7 +983,7 @@ function render(data: DashboardData): void {
   if (cann.length) {
     cannSel.innerHTML = cann.map((q, i) => `<option value="${i}">${esc(q.query)} (${q.urls.length} URLs)</option>`).join('');
     // Categorical spectrum for the colliding lines (concrete hex for the canvas).
-    const brand = [col.teal, col.categorical[2], col.violet];
+    const brand = col.categorical.slice(0, 3);
     const drawBraid = (qi: number): void => {
       const q = cann[qi];
       const top = q.urls.slice(0, 3); // only the real contenders - not a spaghetti of every URL
@@ -1201,7 +1201,7 @@ function render(data: DashboardData): void {
       { type: 'value', gridIndex: 1, name: 'avg position (1 = top)', nameLocation: 'start', inverse: true, scale: true, ...axis, splitNumber: 3 },
     ],
     series: [
-      { name: 'clicks', type: 'bar', xAxisIndex: 0, yAxisIndex: 0, data: trend.map(t => t.clicks), itemStyle: { color: col.accent, borderRadius: [2, 2, 0, 0] }, barCategoryGap: '30%' },
+      { name: 'clicks', type: 'bar', xAxisIndex: 0, yAxisIndex: 0, data: trend.map(t => t.clicks), itemStyle: { color: col.main, borderRadius: [2, 2, 0, 0] }, barCategoryGap: '30%' },
       // Line breaks on days with no position data (null, never a dive to zero).
       { name: 'avg position', type: 'line', xAxisIndex: 1, yAxisIndex: 1, smooth: true, showSymbol: false, connectNulls: false, data: trend.map(t => (t.position > 0 ? Math.round(t.position * 10) / 10 : null)), lineStyle: { color: col.categorical[1], width: 1.75 }, itemStyle: { color: col.categorical[1] } },
     ],
@@ -1232,9 +1232,9 @@ function render(data: DashboardData): void {
       yAxis: { type: 'value', name: 'CTR %', min: (v: any) => -Math.ceil(v.max * 0.08), ...axis, axisLabel: { ...axis.axisLabel, formatter: (v: number) => (v < 0 ? '' : String(v)) } },
       series: [
         ser('ok', col.grey, 0.28),
-        ser('serp', col.red, 0.5),
-        ser('striking', col.amber, 0.7),
-        ser('snippet', col.info, 0.7),
+        ser('serp', col.categorical[2], 0.6),
+        ser('striking', col.main, 0.7),
+        ser('snippet', col.teal, 0.7),
         { name: 'Expected CTR', type: 'line', data: curve, lineStyle: { color: col.text, type: 'dashed', width: 1.5, opacity: 0.5 }, symbol: 'none', tooltip: { show: false }, z: 1 },
       ],
     });
@@ -1277,7 +1277,7 @@ function render(data: DashboardData): void {
   if (ms?.clusters?.length) {
     const own = ms.domains[0];
     const clusters = [...ms.clusters].reverse(); // biggest topic at the top of the y axis
-    const palette = [col.green, col.blue, col.amber, col.red, col.muted];
+    const palette = [...col.categorical.slice(0, 4), col.grey]; // you, then rivals: none of them is good or bad
     wrap('marketSizingChart').setOption({
         grid: { left: labelW(190) + 12, right: 30, top: 30, bottom: 34 },
       legend: { top: 0, type: 'scroll', textStyle: { color: col.text, fontSize: 13 } },
@@ -1756,7 +1756,7 @@ function renderAiSearch(data: DashboardData): void {
       xAxis: { type: 'category', data: a.daily.map(d => d.date), ...axis },
       yAxis: { type: 'value', ...axis },
       series: [
-        { name: 'Clicks a day from AI features', type: 'bar', stack: 'c', data: a.daily.map(d => d.ai), itemStyle: { color: col.green } },
+        { name: 'Clicks a day from AI features', type: 'bar', stack: 'c', data: a.daily.map(d => d.ai), itemStyle: { color: col.main } },
         { name: 'Rest of web search', type: 'bar', stack: 'c', data: a.daily.map(d => d.other), itemStyle: { color: col.muted, opacity: 0.45 } },
       ],
     });

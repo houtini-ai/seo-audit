@@ -10,6 +10,9 @@ Each release is tagged `vX.Y.Z` on the release commit (tagging lapsed between 0.
 
 ## [Unreleased]
 
+### Changed
+- **One purple.** Purple now means Houtini, or something you can click: buttons, links, what is selected, and the main line of a chart. Green only ever means good. The dark theme and the A4 report match.
+
 ## [1.4.1] — 2026-12-28
 
 A security release, with fixes for what a new test suite found.
