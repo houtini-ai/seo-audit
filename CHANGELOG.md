@@ -10,19 +10,43 @@ Each release is tagged `vX.Y.Z` on the release commit (tagging lapsed between 0.
 
 ## [Unreleased]
 
-### Security
-- **No known advisories in the install.** The part that reads HTML (cheerio) now comes inside the program, with fixed versions of the packages it uses, so a fresh install has nothing for `npm audit` to report. Pages with very deep nesting are read faster too.
+## [1.5.0] — 2026-12-28
 
-### Changed
+A new look, a much smaller install, and one thing to do if you use the text models.
+
+### To do when you update
+**Passage scoring and duplicate detection now need an add-on.** So do `draft_content` and the Research reports that compare what your pages say. The package that runs the text models on your computer is about 470 MB, so it no longer comes with the install. To add it, once, on a Mac or Linux:
+
+```
+npm install --prefix ~/.seo-audit-console/model @huggingface/transformers@4.3.1
+```
+
+On Windows, in PowerShell:
+
+```
+npm install --prefix "$HOME\.seo-audit-console\model" @huggingface/transformers@4.3.1
+```
+
+Everything else works without it. Anything that needs it gives you the command for your computer, in a box with a Copy button on the dashboard.
+
+### The redesign
+- **The Summary starts with the answer.** One sentence, then the five things to do first in plain words, then four numbers, then the charts. How recent the data is now stands once, under the domain, on every page.
+- **One purple.** Purple now means Houtini, or something you can click: buttons, links, what is selected, and the main line of a chart. Green only ever means good. The dark theme and the A4 report match.
 - **Plainer pages everywhere.** Column names are whole words, AI readiness is shown one way, and cards no longer hold boxes inside boxes. Small changes stay grey: under 5%, or under 0.3 of a position.
-- **What is missing comes with its button.** An empty card says what it needs and has the button for it, and a button that is off says why.
+- **What is missing comes with its button.** An empty card says what it needs, with the button or the request for Claude that gets it. A button that is off says why.
 - **Research keeps the main menu**, has a box to find a report, and marks every report as free or paid.
 - **A shorter top on phones.** One row of menu, with the free jobs behind one button.
 - **Charts with two scales are now two charts**, on Market and AI visibility, and no chart covers a table.
-- **The Summary starts with the answer.** One sentence, then the five things to do first in plain words, then four numbers, then the charts. How recent the data is now stands once, under the domain, on every page.
-- **One purple.** Purple now means Houtini, or something you can click: buttons, links, what is selected, and the main line of a chart. Green only ever means good. The dark theme and the A4 report match.
-- **A much smaller install: about 70 MB, down from 526.** The package that runs the text models on your computer is now an add-on. Anything that needs it says so, with the one command that adds it. Before, if that package failed to load, the whole server failed to start.
-- **Reports that compare what your pages say are much faster after the first time.** What the small model made of each passage is kept, so only new or changed text is read again. On a site with 19,000 passages, AI winners and losers went from 59 to 14 seconds, and Site plan from 44 to 16.
+
+### Changed
+- **A much smaller install: about 70 MB, down from 526.** Before, if the text-model package failed to load, the whole server failed to start. Now it can't.
+- **Reports that compare what your pages say are much faster after the first time.** What the small model made of each passage is kept, so only new or changed text is read again. On a site with 19,000 passages, AI winners and losers went from about a minute to 20 seconds or less, and Site plan from 44 seconds to about 20.
+
+### Security
+- **No known advisories in the install.** The part that reads HTML (cheerio) now comes inside the program, with fixed versions of the packages it uses, so a fresh install has nothing for `npm audit` to report. Pages with very deep nesting are read faster too.
+
+### Fixed
+- **Copy buttons work on Settings and Research.** They did nothing on those pages before.
 
 ## [1.4.1] — 2026-12-28
 

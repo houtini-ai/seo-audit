@@ -16,7 +16,7 @@
 
 Almost every technical SEO audit I've been handed in twenty years is a crawler's opinion, and a crawler only ever sees half the picture. It tells you what your site *says*. It has nothing to say about what Google *did* about it: which queries you rank for, which pages earn the impressions, where the clicks land.
 
-This one brings the other half. SEO Audit Console runs inside Claude, pulls your **Google Search Console** history, crawls your site properly, and joins the two so every finding carries the traffic at stake. A hundred and fifty-seven checks, ranked by the clicks the fix could recover rather than how alarming the check sounds, and it writes the fix for you: the 301 rule, the JSON-LD, the internal links. The core audit needs nothing but your own Search Console; **DataForSEO** and **Majestic** slot in later, when your questions grow into competitors and link building. Your data stays on your machine.
+This one brings the other half. SEO Audit Console runs inside Claude, pulls your **Google Search Console** history, crawls your site properly, and joins the two so every finding carries the traffic at stake. A hundred and ninety-five checks, ranked by the clicks the fix could recover rather than how alarming the check sounds, and it writes the fix for you: the 301 rule, the JSON-LD, the internal links. The core audit needs nothing but your own Search Console; **DataForSEO** and **Majestic** slot in later, when your questions grow into competitors and link building. Your data stays on your machine.
 
 **Built by [Houtini](https://houtini.com).** We build automation for the grunt work of digital marketing - the data collection, the crawling, the merging, the checking - so your team's time goes on the thinking, the strategy and the client work that needs a human. This plugin is that idea applied to the technical SEO audit.
 
@@ -30,15 +30,15 @@ you  › run an SEO audit on mysite.com
      ⣾ link graph      internal PageRank · click depth · in-degree
      ✓ 195 checks · 220 findings · ranked by expected clicks per dev-hour
 
-     #1  CTR far below position-expected     /pricing                   XL
-     #2  Page losing clicks (trend)          site-wide                  XL
-     #3  Keyword cannibalisation             "project management app"   L
-     #4  Robots-blocked page earning traffic /category/guides           L
+     #1  CTR far below position-expected     /pricing                  100
+     #2  Page losing clicks (trend)          site-wide                  86
+     #3  Keyword cannibalisation             "project management app"   61
+     #4  Robots-blocked page earning traffic /category/guides           54
 
 you  › generate the fix for #1 ▍
 ```
 
-[![The Summary tab - data freshness, a one-line verdict, the headline tiles, 16 months of clicks, health per audit, what's broken and what to fix first, what changed since the last crawl, AI search and data coverage](https://raw.githubusercontent.com/houtini-ai/seo-audit/master/assets/dashboard-summary.png)](https://github.com/houtini-ai/seo-audit)
+[![The Summary tab - a one-line verdict, the five things to do first, four numbers, 16 months of clicks, health per audit, what's broken, what changed since the last crawl and AI search](https://raw.githubusercontent.com/houtini-ai/seo-audit/master/assets/dashboard-summary.png)](https://github.com/houtini-ai/seo-audit)
 
 [![The Site structure tab - the site-network map of your internal link skeleton, equity vs traffic by template, and the folder-to-folder equity flow](https://raw.githubusercontent.com/houtini-ai/seo-audit/master/assets/network.png)](https://github.com/houtini-ai/seo-audit)
 
