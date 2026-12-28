@@ -14,11 +14,14 @@ const faulty: [string, string, RegExp][] = [
   ['dots with nothing to point at', `<div style="${ONE};text-overflow:ellipsis">Phone needs improvement</div>`, /nothing to point at/],
   ['a line cut in half', '<div style="height:20px;overflow:hidden">one<br>two<br>three</div>', /cut off/],
   ['a label that runs out of its card', '<div class="metric-card" style="width:60px"><span style="white-space:nowrap">Phone needs improvement</span></div>', /out of its box/],
+  ['a chart over a table', '<div style="display:grid;grid-template-columns:100px 200px"><table><tr><td style="white-space:nowrap">a search that is long and wide</td></tr></table><canvas width="200" height="60"></canvas></div>', /a chart is drawn over it/],
+  ['words over other words', '<div style="position:relative;padding:14px"><p style="margin:0">Checked today</p><p style="position:absolute;margin:0;top:20px;left:20px">No history yet</p></div>', /words over other words/],
   ['an empty page', '', /nothing on the page/],
 ];
 const fine: [string, string][] = [
   ['words that only contain one', '<p>Undefined terms, a naan</p>'], ['an en dash and a spaced hyphen', '<p>1\u20132 - three</p>'], ['words for screen readers', '<span class="sr-only" style="font-size:9px">long words that are read out</span><p>ok</p>'],
   ['a table that scrolls', '<div style="width:100px;overflow-x:auto"><p style="white-space:nowrap;width:900px">a long row in a box that scrolls by itself</p></div>'],
+  ['a chart beside a table that scrolls', '<div style="display:grid;grid-template-columns:100px 200px"><div style="overflow-x:auto"><table><tr><td style="white-space:nowrap">a search that is long and wide</td></tr></table></div><canvas width="200" height="60"></canvas></div>'],
   ['dots with the whole text on pointing', `<div title="Phone needs improvement" style="${ONE};text-overflow:ellipsis">Phone needs improvement</div>`], ['something hidden', '<p style="display:none">undefined</p><p>ok</p>'], ['text that fits', `<div style="${ONE}">ok</div>`],
 ];
 for (const [name, body, want] of faulty) test(`finds ${name}`, async ({ page }) => { await page.setContent(BASE + body); expect(await check(page)).toEqual(expect.arrayContaining([expect.stringMatching(want)])); });

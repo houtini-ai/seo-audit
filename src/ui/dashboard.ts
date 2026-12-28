@@ -3,6 +3,7 @@
  *  SPDX-License-Identifier: LicenseRef-Houtini-SUL-1.0
  */
 
+import { showInMenu } from './lib/h.js';
 import { App, applyDocumentTheme, applyHostStyleVariables, type McpUiStyles } from '@modelcontextprotocol/ext-apps';
 import {
   esc, fmtNum, fmtCompact, fmtDate, fmtMonth, fmtWeek, icons, sevBadge, statusBadge, badge, kpiGrid, filterGroup,
@@ -23,7 +24,7 @@ import { renderJobs } from './issues.js';
 import { rememberSection, sectionPicker } from './sectionPicker.js';
 import type { SectionIssues } from '../core/findingsQuery.js';
 import { buildDomainPicker, showDomainsView, showWatchedDomain, showSettingsView, showResearchView, setupAppNav, setupOverviewTabs, setupActions, repaintDomainViews, type WebBoot } from './shell.js';
-import { clickCta, askChip, askText, askButton, askClaudePrompt, promptTarget, actionTo, actionPhrase, setCtaContext, getCtaMode } from './askClaude.js';
+import { clickCta, askChip, askButton, askClaudePrompt, promptTarget, actionTo, actionPhrase, setCtaContext, getCtaMode, ctaButton } from './askClaude.js';
 import { diagnosePrompt, lostLinksPrompt, aiPagePrompt } from '../core/prompts.js';
 
 // Local view types (avoid importing core, which pulls node-only deps into the bundle).
@@ -211,9 +212,9 @@ function evidenceSummary(ev: Record<string, unknown>): string {
 
 // Human labels for the evidence keys our checks emit (the rest fall back to a camelCase splitter).
 const FI_LABEL: Record<string, string> = {
-  competingUrls: 'Competing URLs', expectedCtr: 'Expected CTR', shareShownInGoogleAi: 'Share shown in Google AI', ctrInGoogleAi: 'CTR in Google AI', ctrOutsideGoogleAi: 'CTR outside Google AI', ctr: 'CTR', position: 'Position', positions: 'Position range',
+  competingUrls: 'Competing URLs', expectedCtr: 'Usual click rate', shareShownInGoogleAi: 'Share shown in Google AI', ctrInGoogleAi: 'Click rate in Google AI', ctrOutsideGoogleAi: 'Click rate outside Google AI', ctr: 'Click rate (CTR)', position: 'Position', positions: 'Position range',
   inboundInContentLinks: 'Inbound in-content links', linkingPages: 'Linking pages', impressionsChange: 'Impressions change',
-  previousImpressions: 'Prev impressions', currentImpressions: 'Current impressions', previousClicks: 'Prev clicks',
+  previousImpressions: 'Prev impressions', currentImpressions: 'Current impressions', previousClicks: 'Clicks before',
   currentClicks: 'Current clicks', previousPosition: 'Prev position', currentPosition: 'Current position',
   slippedBy: 'Slipped by', clicksLost: 'Clicks lost', dropPercent: 'Drop', dropPct: 'Drop', h1Count: 'H1 count', titleLength: 'Title length',
 };
@@ -247,7 +248,7 @@ function findingDetailHtml(f: any): string {
   }
   const meta: string[] = [];
   if (traf.clicks != null || traf.impressions != null) {
-    meta.push(`<span class="fi-m"><b>${fmt(traf.clicks || 0)}</b> clicks · <b>${fmt(traf.impressions || 0)}</b> impr${traf.position != null ? ` · pos <b>${Number(traf.position).toFixed(1)}</b>` : ''} <span class="fi-mlbl">at risk</span></span>`);
+    meta.push(`<span class="fi-m"><b>${fmt(traf.clicks || 0)}</b> clicks · <b>${fmt(traf.impressions || 0)}</b> impressions${traf.position != null ? ` · position <b>${Number(traf.position).toFixed(1)}</b>` : ''} <span class="fi-mlbl">at risk</span></span>`);
   }
   if (eff && (eff.hours || eff.expectedClicks)) {
     meta.push(`<span class="fi-m">~<b>${eff.hours || 0}</b>h · ≈<b>${fmt(Math.round(eff.expectedClicks || 0))}</b> clicks${eff.fixType ? ` · ${esc(String(eff.fixType))}` : ''} <span class="fi-mlbl">payoff</span></span>`);
@@ -321,8 +322,8 @@ function renderBrandedSplit(data: DashboardData): void {
   el.innerHTML =
     `<div class="split-bar"><span class="split-branded" style="width:${bpct}%"></span><span class="split-nonbranded" style="width:${npct}%"></span></div>` +
     `<div class="split-legend">` +
-    `<div class="split-item"><span class="split-dot dot-branded"></span><div><div class="split-k">Branded · ${shareText(bc, tc)}%</div><div class="split-v">${fmt(bc)} clicks ${countDelta(bc, b.priorBrandedClicks)} · ${fmt(b.branded.impressions)} impr</div></div></div>` +
-    `<div class="split-item"><span class="split-dot dot-nonbranded"></span><div><div class="split-k">Non-branded · ${shareText(nc, tc)}%</div><div class="split-v">${fmt(nc)} clicks ${countDelta(nc, b.priorNonBrandedClicks)} · ${fmt(b.nonBranded.impressions)} impr</div></div></div>` +
+    `<div class="split-item"><span class="split-dot dot-branded"></span><div><div class="split-k">Branded · ${shareText(bc, tc)}%</div><div class="split-v">${fmt(bc)} clicks ${countDelta(bc, b.priorBrandedClicks)} · ${fmt(b.branded.impressions)} impressions</div></div></div>` +
+    `<div class="split-item"><span class="split-dot dot-nonbranded"></span><div><div class="split-k">Non-branded · ${shareText(nc, tc)}%</div><div class="split-v">${fmt(nc)} clicks ${countDelta(nc, b.priorNonBrandedClicks)} · ${fmt(b.nonBranded.impressions)} impressions</div></div></div>` +
     `</div>`;
 }
 
@@ -346,7 +347,7 @@ function renderTopicClusters(d: DashboardData): void {
       + `<div class="ca-chead"><span class="ca-pillar">${esc(c.pillar.label)}</span>`
       + (fn ? `<span class="ca-funnel">${esc(fn)}</span>` : '')
       + `<span class="ca-cov" style="color:${covColor}">${c.coverage}% covered</span>`
-      + `<span class="ca-impr">${fmt(c.totalImpressions)} impr</span></div>`
+      + `<span class="ca-impr">${fmt(c.totalImpressions)} impressions</span></div>`
       + `<div class="ca-members">${members}</div>`
       + gaps
       + `<div class="ca-foot">${links}${brief}</div>`
@@ -385,10 +386,10 @@ function findingsTableHtml(list: FindingRow[], maxPrio: number, issue = true): s
       ? `<td data-sort="${SEV_ORDER.length - SEV_ORDER.indexOf(f.severity as typeof SEV_ORDER[number])}">${sevBadge(f.severity)}</td><td class="fi-issue">${chev}${esc(rec.title || f.check_id)}${query ? ` <span class="fi-q">${query}</span>` : ''}${rec.text ? `<div class="fi-fixline" title="${esc(rec.text)}">${esc(rec.text)}</div>` : ''}</td><td class="url" title="${esc(f.url_key || '')}">${url}</td>`
       : `<td class="url" title="${esc(f.url_key || '')}">${chev}${url}</td><td class="cx-t" title="${esc(evidenceSummary(ev))}">${esc(evidenceSummary(ev))}</td>`;
     return `<tr class="fi-row" data-fi="${i}" tabindex="0" role="button" aria-expanded="false">${lead}<td class="num">${fmt(traf.clicks || 0)}</td><td class="num">${fmt(traf.impressions || 0)}</td>` +
-      `<td class="prio" data-sort="${f.priority}"><span class="impact impact-${sz.toLowerCase() || 's'}">${esc(sz || '–')} ${f.impact ?? pct}</span></td></tr>` +
+      `<td class="num prio" data-sort="${f.priority}"><span class="n">${f.impact ?? pct}</span></td></tr>` +
       `<tr class="fi-detail-row" hidden><td colspan="${issue ? 6 : 5}">${findingDetailHtml(f)}</td></tr>`;
   }).join('');
-  return `<table class="grid-virtual"><thead><tr>${issue ? '<th>Severity</th><th>Issue</th><th>URL</th>' : '<th>URL</th><th data-nosort>What was found</th>'}<th class="num">Clicks</th><th class="num">Impressions</th><th>Impact</th></tr></thead><tbody>${body}</tbody></table>`;
+  return `<table class="grid-virtual"><thead><tr>${issue ? '<th>Severity</th><th>Issue</th><th>URL</th>' : '<th>URL</th><th data-nosort>What was found</th>'}<th class="num">Clicks</th><th class="num">Impressions</th><th class="num" title="Value for the effort. The top finding is 100.">Value, of 100</th></tr></thead><tbody>${body}</tbody></table>`;
 }
 function wireFindingRows(el: HTMLElement): void {
   wireFindingActions(el);
@@ -617,8 +618,8 @@ function renderFindings(fc: DashboardData['findings'], _col: ReturnType<typeof p
 
 // KPI tiles come from the display library (lib/kpi.ts: statBlock + kpiGrid).
 
-/** Counts in the menu, so it says what needs attention: open critical issues (else high), and the
- * agent-readiness score. Nothing is shown for a source that hasn't run. */
+/** Counts in the menu, so it says what needs attention: open critical issues, else high.
+ * Nothing is shown for a source that hasn't run. */
 function paintNavBadges(data: DashboardData): void {
   const set = (panel: string, text: string | null, cls: string, title: string): void => {
     const btn = document.querySelector<HTMLButtonElement>(`.tab-btn[data-panel="${panel}"]`);
@@ -634,15 +635,13 @@ function paintNavBadges(data: DashboardData): void {
   if (sev.crit) set('issues', fmt(sev.crit), 'nb-crit', `${sev.crit} critical issue${sev.crit === 1 ? '' : 's'} in the latest audit`);
   else if (sev.high) set('issues', fmt(sev.high), 'nb-high', `${sev.high} high-severity issue${sev.high === 1 ? '' : 's'} in the latest audit`);
   else set('issues', null, '', '');
-  const ar = (data as any).agentReadiness as { score?: number } | null | undefined;
-  set('ai', ar?.score != null ? String(ar.score) : null, 'nb-score', 'Agent readiness score, out of 100');
 }
 
 /** What depends on where the page runs (browser with Actions, in chat, exported file), not on the data. */
 function applyMode(data: DashboardData): void {
   const mode = getCtaMode();
   document.querySelectorAll<HTMLElement>('[data-actions-only]').forEach(el => { el.hidden = mode !== 'actions'; });
-  $('empty').textContent = mode === 'actions' ? 'No data yet - crawl and sync this property from the Actions panel first.'
+  $('empty').textContent = mode === 'actions' ? 'No data yet. Crawl the site and sync its search data to begin.'
     : mode === 'ask' ? `No data yet. Ask Claude: Refresh ${promptTarget(data.siteUrl)} (sync Search Console and crawl the site).`
       : 'No data in this report.';
   // The free AI signals are in the payload, so the AI visibility tab has them in every mode.
@@ -698,9 +697,9 @@ function render(data: DashboardData): void {
     // p is null when the prior window isn't held: each tile then says "no prior", never a change from 0.
     { label: 'Clicks', value: fmtCompact(c.clicks), changeHtml: countDelta(c.clicks, p?.clicks ?? null), spark: sClicks },
     { label: 'Impressions', value: fmtCompact(c.impressions), changeHtml: countDelta(c.impressions, p?.impressions ?? null, 'impression'), spark: sImpr },
-    p ? { label: 'CTR', value: `${(c.ctr * 100).toFixed(1)}%`, change: pctChg(c.ctr, p.ctr), spark: sCtr } : { label: 'CTR', value: `${(c.ctr * 100).toFixed(1)}%`, changeHtml: NO_PRIOR_HTML, spark: sCtr },
+    p ? { label: 'Click rate (CTR)', value: `${(c.ctr * 100).toFixed(1)}%`, change: pctChg(c.ctr, p.ctr), spark: sCtr } : { label: 'Click rate (CTR)', value: `${(c.ctr * 100).toFixed(1)}%`, changeHtml: NO_PRIOR_HTML, spark: sCtr },
     // A rank's change is shown in positions, never as a % of the rank (#68 real-data fix).
-    { label: 'Avg position', value: c.position.toFixed(1), changeHtml: rankDelta(c.position, p?.position ?? null), lowerIsBetter: true, spark: sPos },
+    { label: 'Average position', value: c.position.toFixed(1), changeHtml: rankDelta(c.position, p?.position ?? null), lowerIsBetter: true, spark: sPos },
   ]).replace('<div class="metrics">', '<div class="metrics" id="metrics">');
 
   const col = palette();
@@ -744,7 +743,7 @@ function render(data: DashboardData): void {
       ? `/${sink.template}/ absorbs ${sink.iprPct}% of internal equity but drives ${sink.trafficPct}% of traffic - equity flowing into a dead end.`
       : 'Internal equity share vs organic traffic share, by template.';
   } else {
-    wrap('mismatchChart').setEmpty(crawled ? 'No indexable 200 page in the crawl to group by template' : actionTo('crawl', 'to map equity flow'), col);
+    wrap('mismatchChart').setEmpty(crawled ? 'No indexable 200 page in the crawl to group by template' : 'Not crawled yet.', col, crawled ? '' : ctaButton('crawl'));
     $('mismatchSummary').textContent = actionTo('crawl', 'to see equity flow by template.');
   }
 
@@ -794,7 +793,7 @@ function render(data: DashboardData): void {
     wrap('scatterChart').on('click', (p: any) => { if (p?.data?.id) openExternal(linkHost, p.data.id); });
     $('scatterSummary').textContent = `${sc.length} URLs by internal PageRank and impressions; bottom-right = high-authority pages earning no traffic. Scroll to zoom, click a point to open the page.`;
   } else {
-    wrap('scatterChart').setEmpty(crawled ? `No page has iPR 15+ or 5+ impressions in the last ${winDays} days to plot` : actionTo('crawl', 'to map equity vs traffic'), col);
+    wrap('scatterChart').setEmpty(crawled ? `No page has iPR 15+ or 5+ impressions in the last ${winDays} days to plot` : 'Not crawled yet.', col, crawled ? '' : ctaButton('crawl'));
     $('scatterSummary').textContent = actionTo('crawl', 'to see the equity map.');
   }
 
@@ -924,7 +923,7 @@ function render(data: DashboardData): void {
   if (ansCard) ansCard.style.display = ans && ans.pages.length ? '' : 'none';
   if (ans && ans.pages.length) {
     const rows = ans.pages.map(p => `<tr><td class="url" title="${esc(p.url)}">${esc(shortPath(p.url, 38))}</td><td>${esc(p.query ?? '-')}</td><td class="num" style="color:${p.score < 3 ? 'var(--intent-danger)' : 'var(--intent-success)'}">${p.score.toFixed(2)}</td><td class="num">${fmt(p.impr)}</td></tr>`);
-    $('answerabilityTable').innerHTML = tableHtml(['Page', 'Top query', 'Passage score', 'Impr'], rows);
+    $('answerabilityTable').innerHTML = tableHtml(['Page', 'Top query', 'Passage score', 'Impressions'], rows);
     $('answerabilitySummary').textContent = `${fmt(ans.scored)} pages scored; ${fmt(ans.weak)} weak (score under 3: no passage answers the query plainly).`;
   }
 
@@ -958,21 +957,11 @@ function render(data: DashboardData): void {
   const agentCard = document.getElementById('agentCard');
   if (agentCard) agentCard.hidden = !ar;
   if (ar) {
-    const scoreColor = ar.score >= 80 ? 'var(--color-status-live)' : ar.score >= 50 ? 'var(--color-status-warning)' : 'var(--color-status-error)';
-    // SVG score ring - circumference arc proportional to score, colour-graded
-    const R = 46, CIRC = 2 * Math.PI * R, off = CIRC * (1 - Math.max(0, Math.min(100, ar.score)) / 100);
-    const ring = `<div class="ar-ring"><svg viewBox="0 0 104 104" width="104" height="104" aria-hidden="true">
-        <circle cx="52" cy="52" r="${R}" fill="none" stroke="var(--bg-input)" stroke-width="9"/>
-        <circle cx="52" cy="52" r="${R}" fill="none" stroke="${scoreColor}" stroke-width="9" stroke-linecap="round" stroke-dasharray="${CIRC.toFixed(1)}" stroke-dashoffset="${off.toFixed(1)}" transform="rotate(-90 52 52)"/>
-      </svg><div class="ar-score"><div class="ar-num" style="color:${scoreColor}">${ar.score}</div><div class="ar-of">/ 100</div></div></div>`;
-    const cats = ar.byCategory.map(c => `<div class="ar-cat"><div class="c-label">${esc(c.category)}</div><div class="c-val">${c.passed}<span style="color:var(--text-muted)">/${c.total}</span></div></div>`).join('');
     const items = ar.checks.map(c => `<div class="ar-check">
       <span class="${c.present ? 'ar-ok' : 'ar-no'}" style="min-width:14px;font-weight:600">${c.present ? icons.check : icons.x}</span>
       <span style="flex:1">${esc(c.label)}${c.present && c.detail ? ` <span style="color:var(--text-muted)">- ${esc(c.detail)}</span>` : ''}</span>
       ${c.present ? '' : `<span class="ar-fix" style="max-width:48%;text-align:right">${esc(c.fix)}</span>`}</div>`).join('');
-    $('agentPanel').innerHTML =
-      `<div class="ar-top">${ring}<div class="ar-meta"><div class="ar-level">${esc(ar.level)}</div><div class="ar-cats">${cats}</div></div></div>
-      <div class="ar-checks">${items}</div>`;
+    $('agentPanel').innerHTML = `<div class="ar-checks">${items}</div>`;
   } else {
     $('agentPanel').innerHTML = `<p class="muted">${clickCta('readiness', 'Not checked yet.')}</p>`;
   }
@@ -1037,7 +1026,7 @@ function render(data: DashboardData): void {
   $('topLinkedTable').innerHTML = tlp.length
     ? tableHtml(['URL', 'Internal links in', 'Status', 'Indexable'], tlp.map(p =>
       `<tr><td class="url" title="${esc(p.url)}">${esc(shortPath(p.url))}</td><td class="num">${fmt(p.inlinks)}</td><td>${statusBadge(p.status)}</td><td>${p.indexable ? icons.check : `${icons.x} ${esc(p.reason || '')}`}</td></tr>`))
-    : (crawled ? '<p class="muted">No internal page in the crawl has an internal link in.</p>' : emptyState(actionTo('crawl', 'to see the internal-link hierarchy.')));
+    : (crawled ? '<p class="muted">No internal page in the crawl has an internal link in.</p>' : `<div class="empty-state">${clickCta('crawl', 'Not crawled yet.')}</div>`);
   // status null = not fetched (rate limited, #54) or robots-blocked: unknown, not a broken page.
   const tlpBroken = tlp.filter(p => p.status != null && p.status !== 200).length;
   $('topLinkedSummary').textContent = `Top ${tlp.length} internally-linked pages by inlink count; ${tlpBroken} return a non-200 status.`;
@@ -1063,7 +1052,7 @@ function render(data: DashboardData): void {
       // Long labels wrap onto two lines (the row grows to fit) instead of being cut off.
       const lw = labelW(190);
       const wraps = (l: string): boolean => l.length * 6.6 > lw;
-      el.style.height = `${rev.reduce((h, r) => h + (wraps(r.label) ? 38 : 26), 0) + 12}px`;
+      el.style.height = `${rev.reduce((h, r) => h + (wraps(r.label) ? 38 : 26), 0) + 32}px`;
       const pctOf = (n: number): string => shareText(n, base);
       wrap(id).setOption({
             grid: { left: 8, right: 96, top: 6, bottom: 6, containLabel: true },
@@ -1072,7 +1061,7 @@ function render(data: DashboardData): void {
         yAxis: {
           type: 'category', data: rev.map(r => r.label),
           axisLine: { show: false }, axisTick: { show: false },
-          axisLabel: { color: col.text, fontSize: 13, width: lw, overflow: 'break', lineHeight: 14 },
+          axisLabel: { color: col.text, fontSize: 13, width: lw, overflow: 'break', lineHeight: 14, interval: 0 },
         },
         series: [{
           type: 'bar', barWidth: 8,
@@ -1174,7 +1163,7 @@ function render(data: DashboardData): void {
     });
     $('rankHistSummary').textContent = `DataForSEO ranking keywords by position bucket across ${rh.length} months, with estimated traffic volume.`;
   } else {
-    wrap('rankHistChart').setEmpty(askText(askClaudePrompt.ranks(promptTarget(data.siteUrl)), 'No rank history yet.'), col);
+    wrap('rankHistChart').setEmpty('No rank history yet.', col, askButton(askClaudePrompt.ranks(promptTarget(data.siteUrl)), 'Copy the request for Claude'));
     $('rankHistSummary').innerHTML = askChip(askClaudePrompt.ranks(promptTarget(data.siteUrl)), 'No DataForSEO rank history yet.');
   }
   const al: any = data.dateAlignment;
@@ -1198,12 +1187,12 @@ function render(data: DashboardData): void {
     ],
     yAxis: [
       { type: 'value', gridIndex: 0, name: 'daily clicks', ...axisNum, splitNumber: 3 },
-      { type: 'value', gridIndex: 1, name: 'avg position (1 = top)', nameLocation: 'start', inverse: true, scale: true, ...axis, splitNumber: 3 },
+      { type: 'value', gridIndex: 1, name: 'average position (1 = top)', nameLocation: 'start', inverse: true, scale: true, ...axis, splitNumber: 3 },
     ],
     series: [
       { name: 'clicks', type: 'bar', xAxisIndex: 0, yAxisIndex: 0, data: trend.map(t => t.clicks), itemStyle: { color: col.main, borderRadius: [2, 2, 0, 0] }, barCategoryGap: '30%' },
       // Line breaks on days with no position data (null, never a dive to zero).
-      { name: 'avg position', type: 'line', xAxisIndex: 1, yAxisIndex: 1, smooth: true, showSymbol: false, connectNulls: false, data: trend.map(t => (t.position > 0 ? Math.round(t.position * 10) / 10 : null)), lineStyle: { color: col.categorical[1], width: 1.75 }, itemStyle: { color: col.categorical[1] } },
+      { name: 'average position', type: 'line', xAxisIndex: 1, yAxisIndex: 1, smooth: true, showSymbol: false, connectNulls: false, data: trend.map(t => (t.position > 0 ? Math.round(t.position * 10) / 10 : null)), lineStyle: { color: col.categorical[1], width: 1.75 }, itemStyle: { color: col.categorical[1] } },
     ],
   });
   $('rankSummary').textContent = `Average Google position (higher is better) and daily clicks over ${trend.length} days.`;
@@ -1225,36 +1214,34 @@ function render(data: DashboardData): void {
     });
     wrap('quickWinsChart').setOption({
         grid: { left: 56, right: 24, top: 40, bottom: 52 },
-      legend: { top: 0, type: 'scroll', textStyle: { color: col.text, fontSize: 13 }, data: [SER_NAME.striking, SER_NAME.snippet, SER_NAME.serp, SER_NAME.ok, 'Expected CTR'] },
-      tooltip: { ...tooltipDefaults(col, 'item'), formatter: (p: any) => Array.isArray(p.value) ? `${esc(String(p.value[5]))}<br/>pos ${p.value[0]} · CTR ${p.value[1]}% (expected ${p.value[3]}%)<br/>${fmt(p.value[2])} impressions${p.value[6] === 'serp' ? '<br/><em>near-zero CTR - likely a SERP feature or cannibalisation; verify before rewriting</em>' : ` · ~${fmt(p.value[4])} clicks recoverable`}` : '' },
+      legend: { top: 0, type: 'scroll', textStyle: { color: col.text, fontSize: 13 }, data: [SER_NAME.striking, SER_NAME.snippet, SER_NAME.serp, SER_NAME.ok, 'Usual click rate'] },
+      tooltip: { ...tooltipDefaults(col, 'item'), formatter: (p: any) => Array.isArray(p.value) ? `${esc(String(p.value[5]))}<br/>position ${p.value[0]} · ${p.value[1]}% click rate (usual ${p.value[3]}%)<br/>${fmt(p.value[2])} impressions${p.value[6] === 'serp' ? '<br/><em>near-zero CTR - likely a SERP feature or cannibalisation; verify before rewriting</em>' : ` · ~${fmt(p.value[4])} clicks recoverable`}` : '' },
       xAxis: { type: 'value', name: 'average position', nameLocation: 'middle', nameGap: 28, min: 0, max: 21, ...axis },
       // A little headroom below 0 so bubbles sitting at 0% CTR don't cover the x-axis labels.
-      yAxis: { type: 'value', name: 'CTR %', min: (v: any) => -Math.ceil(v.max * 0.08), ...axis, axisLabel: { ...axis.axisLabel, formatter: (v: number) => (v < 0 ? '' : String(v)) } },
+      yAxis: { type: 'value', name: 'Click rate (CTR), %', min: (v: any) => -Math.ceil(v.max * 0.08), ...axis, axisLabel: { ...axis.axisLabel, formatter: (v: number) => (v < 0 ? '' : String(v)) } },
       series: [
         ser('ok', col.grey, 0.28),
         ser('serp', col.categorical[2], 0.6),
         ser('striking', col.main, 0.7),
         ser('snippet', col.teal, 0.7),
-        { name: 'Expected CTR', type: 'line', data: curve, lineStyle: { color: col.text, type: 'dashed', width: 1.5, opacity: 0.5 }, symbol: 'none', tooltip: { show: false }, z: 1 },
+        { name: 'Usual click rate', type: 'line', data: curve, lineStyle: { color: col.text, type: 'dashed', width: 1.5, opacity: 0.5 }, symbol: 'none', tooltip: { show: false }, z: 1 },
       ],
     });
   } else {
-    wrap('quickWinsChart').setEmpty(quickWinsEmptyReason({ hasGsc: !!data.summary, plotted: 0, wins: 0 })!, col);
+    wrap('quickWinsChart').setEmpty(quickWinsEmptyReason({ hasGsc: !!data.summary, plotted: 0, wins: 0 })!, col, data.summary ? '' : ctaButton('sync'));
   }
 
   // Biggest quick wins table - ranked by recoverable clicks
   const qwTop = qw.filter(q => q.type !== 'ok' && q.potential > 0).slice(0, 20);
-  const qwTypeLabel: Record<string, string> = { striking: 'Striking distance', snippet: 'Under-clicked' };
-  const qwRows = qwTop.map(q =>
-    `<tr><td>${esc(q.query)}</td>` +
-    `<td><span class="impact ${q.type === 'striking' ? 'impact-l' : 'impact-m'}">${qwTypeLabel[q.type] || q.type}</span></td>` +
-    `<td class="num">${q.position.toFixed(1)}</td><td class="num">${fmt(q.impressions)}</td>` +
-    `<td class="num">${q.ctr.toFixed(1)}% <span class="muted">/ ${q.expectedCtr.toFixed(1)}%</span></td>` +
-    `<td class="num">${fmt(q.potential)}</td></tr>`).join('');
+  const QW: [string, string][] = [['striking', 'Just off page one: improve the page that ranks'], ['snippet', 'On page one, but few people click: rewrite the title and description']];
+  const qwTable = (type: string, title: string): string => {
+    const l = qwTop.filter(q => q.type === type);
+    return l.length ? `<h3 class="tbl-title">${esc(title)} <span class="muted">${l.length}</span></h3><table><thead><tr><th>Search</th><th class="num">Position</th><th class="num">Impressions</th><th class="num">Click rate (CTR)</th><th class="num" title="What a result in this position usually gets">Usual click rate</th><th class="num" title="Clicks to gain in this window if it did as well as is usual, or reached page one">Clicks to gain</th></tr></thead><tbody>${l.map(q => `<tr><td>${esc(q.query)}</td><td class="num">${q.position.toFixed(1)}</td><td class="num">${fmt(q.impressions)}</td><td class="num">${q.ctr.toFixed(1)}%</td><td class="num">${q.expectedCtr.toFixed(1)}%</td><td class="num">${fmt(q.potential)}</td></tr>`).join('')}</tbody></table>` : '';
+  };
   // With nothing plotted the matrix's empty state already gives the reason: don't repeat it here.
   $('quickWinsTableCard').style.display = qw.length ? '' : 'none';
   $('quickWinsTable').innerHTML = qwTop.length
-    ? `<table><thead><tr><th>Query</th><th>Opportunity</th><th class="num">Pos</th><th class="num">Impr</th><th class="num">CTR / exp.</th><th class="num">Clicks recoverable</th></tr></thead><tbody>${qwRows}</tbody></table>`
+    ? QW.map(([k, h]) => qwTable(k, h)).join('') + QW.reduce((l, [k]) => l.filter(q => q.type !== k), qwTop).map(q => q.type).filter((x, i, l) => l.indexOf(x) === i).map(x => qwTable(x, x)).join('')
     : `<p class="muted">${esc(quickWinsEmptyReason({ hasGsc: !!data.summary, plotted: qw.length, wins: 0 }) ?? '')}</p>`;
 
   // Content decay - pages to refresh, ranked by clicks lost
@@ -1336,11 +1323,11 @@ function render(data: DashboardData): void {
         const cross = q.crossType ? '<span class="impact impact-xl">Cross-type</span>' : '';
         const rows = q.urls.map(u => {
           const path = esc(shortPath(u.url || ''));
-          return `<div class="rec-ex"><a class="rec-url" href="${esc(u.url || '')}" title="${esc(u.url || '')}" target="_blank" rel="noopener">${path}</a><span class="cann-type">${esc(u.template)}</span><span class="rec-ex-detail">pos ${u.position}</span><span class="rec-ex-traf">${fmt(u.clicks)} clicks · ${fmt(u.impressions)} impr</span></div>`;
+          return `<div class="rec-ex"><a class="rec-url" href="${esc(u.url || '')}" title="${esc(u.url || '')}" target="_blank" rel="noopener">${path}</a><span class="cann-type">${esc(u.template)}</span><span class="rec-ex-detail">position ${u.position}</span><span class="rec-ex-traf">${fmt(u.clicks)} clicks · ${fmt(u.impressions)} impressions</span></div>`;
         }).join('');
         return `<details class="rec-acc"><summary>` +
           `${cross}${verd}<span class="rec-title">“${esc(q.query)}”</span>` +
-          `<span class="rec-count">${q.urlCount} URLs · ${fmt(q.totalClicks)} clicks · ${fmt(q.totalImpressions)} impr</span><span class="rec-chev" aria-hidden="true">${icons.chevron}</span>` +
+          `<span class="rec-count">${q.urlCount} URLs · ${fmt(q.totalClicks)} clicks · ${fmt(q.totalImpressions)} impressions</span><span class="rec-chev" aria-hidden="true">${icons.chevron}</span>` +
           `</summary><div class="rec-body"><div class="rec-examples"><div class="rec-label">Competing URLs</div>${rows}</div></div></details>`;
       }).join('')
     : '<p class="muted">No cannibalisation detected - no query has 2+ of your URLs competing with real impressions.</p>';
@@ -1369,24 +1356,24 @@ function render(data: DashboardData): void {
   const pp = data.pagePerformance ?? [];
   const compared = pp.some(p => p.prevClicks != null); // no earlier period stored: no trend to show
   $('pagePerfTable').innerHTML = pp.length
-    ? tableHtml([...(compared ? ['Trend'] : []), 'Page', 'Clicks', ...(compared ? ['Clicks change'] : []), 'Impressions', 'Position'], pp.map(p => `<tr>${compared ? `<td><span class="cat ${catClass(p.category)}">${p.category}</span></td>` : ''}<td class="url" title="${esc(p.urlKey)}">${esc(shortPath(p.urlKey))}</td><td class="num" data-sort="${p.clicks}">${fmt(p.clicks)}</td>${compared ? `<td class="num" data-sort="${p.clicks - (p.prevClicks ?? 0)}">${countDelta(p.clicks, p.prevClicks)}</td>` : ''}<td class="num" data-sort="${p.impressions}">${fmt(p.impressions)}</td><td class="num">${Number(p.position).toFixed(1)}</td></tr>`))
+    ? tableHtml([...(compared ? ['Trend'] : []), 'Page', 'Clicks', ...(compared ? ['Clicks change'] : []), 'Impressions', 'Position'], pp.map(p => `<tr>${compared ? `<td><span class="cat ${catClass(p.category)}">${p.category}</span></td>` : ''}<td class="url" title="${esc(p.urlKey)}">${esc(shortPath(p.urlKey))}</td><td class="num" data-sort="${p.clicks}">${fmt(p.clicks)}</td>${compared ? `<td class="num" data-sort="${p.clicks - (p.prevClicks ?? 0)}">${countDelta(p.clicks, p.prevClicks, 'click', false, p.category === 'stable')}</td>` : ''}<td class="num" data-sort="${p.impressions}">${fmt(p.impressions)}</td><td class="num">${Number(p.position).toFixed(1)}</td></tr>`))
     : `<div class="hint">No page appears in Search Console in the last ${winDays} days.</div>`;
   $('pagePerfSummary').textContent = `${pp.length} pages categorised by ${winDays}-day trend.`;
 
   const mv = data.keywordMovement ?? [];
   $('movementTable').innerHTML = mv.length
-    ? tableHtml(['Movement', 'Query', 'First pos', 'Latest pos', 'Pos change'], mv.map(m => `<tr><td><span class="cat ${catClass(m.category)}">${m.category}</span></td><td>${esc(m.query)}</td><td class="num">${Number(m.firstPos).toFixed(1)}</td><td class="num">${Number(m.lastPos).toFixed(1)}</td><td class="num" data-sort="${m.delta}">${rankDelta(m.lastPos, m.firstPos, { short: true })}</td></tr>`))
+    ? tableHtml(['Movement', 'Query', 'First position', 'Latest position', 'Change'], mv.map(m => `<tr><td><span class="cat ${catClass(m.category)}">${m.category}</span></td><td>${esc(m.query)}</td><td class="num">${Number(m.firstPos).toFixed(1)}</td><td class="num">${Number(m.lastPos).toFixed(1)}</td><td class="num" data-sort="${m.delta}">${rankDelta(m.lastPos, m.firstPos, { short: true })}</td></tr>`))
     : '<div class="hint">No query moved: none with 50+ impressions in the last 90 days moved 3+ positions, or into or out of the top 3, between its first and latest day.</div>';
   $('movementSummary').textContent = `${mv.length} queries with rank movement.`;
 
   const dv = data.deviceBreakdown ?? [];
   $('deviceTable').innerHTML = dv.length
-    ? tableHtml(['Device', 'Clicks', 'Prev clicks', 'CTR', 'Position'], dv.map(d => `<tr><td>${esc(d.device.charAt(0) + d.device.slice(1).toLowerCase())}</td><td class="num" data-sort="${d.clicks}">${fmt(d.clicks)}</td><td class="num" data-sort="${d.prevClicks ?? ''}">${d.prevClicks == null ? '-' : fmt(d.prevClicks)}</td><td class="num">${(d.ctr * 100).toFixed(1)}%</td><td class="num">${Number(d.position).toFixed(1)}</td></tr>`))
+    ? tableHtml(['Device', 'Clicks', 'Clicks before', 'Click rate (CTR)', 'Position'], dv.map(d => `<tr><td>${esc(d.device.charAt(0) + d.device.slice(1).toLowerCase())}</td><td class="num" data-sort="${d.clicks}">${fmt(d.clicks)}</td><td class="num" data-sort="${d.prevClicks ?? ''}">${d.prevClicks == null ? '-' : fmt(d.prevClicks)}</td><td class="num">${(d.ctr * 100).toFixed(1)}%</td><td class="num">${Number(d.position).toFixed(1)}</td></tr>`))
     : '<div class="hint">-</div>';
 
   const ct = data.countryBreakdown ?? [];
   $('countryTable').innerHTML = ct.length
-    ? tableHtml(['Country', 'Clicks', 'Prev clicks', 'Impressions'], ct.map(c => `<tr><td>${esc(c.country.toUpperCase())}</td><td class="num" data-sort="${c.clicks}">${fmt(c.clicks)}</td><td class="num" data-sort="${c.prevClicks ?? ''}">${c.prevClicks == null ? '-' : fmt(c.prevClicks)}</td><td class="num" data-sort="${c.impressions}">${fmt(c.impressions)}</td></tr>`))
+    ? tableHtml(['Country', 'Clicks', 'Clicks before', 'Impressions'], ct.map(c => `<tr><td>${esc(c.country.toUpperCase())}</td><td class="num" data-sort="${c.clicks}">${fmt(c.clicks)}</td><td class="num" data-sort="${c.prevClicks ?? ''}">${c.prevClicks == null ? '-' : fmt(c.prevClicks)}</td><td class="num" data-sort="${c.impressions}">${fmt(c.impressions)}</td></tr>`))
     : '<div class="hint">-</div>';
   // Hide breakdowns that carry only one value (e.g. a single-country property) - a one-row table is
   // noise, not insight. Show a block only with genuine variety (2+ rows); hide the card if neither has.
@@ -1565,12 +1552,8 @@ function wireAskClaude(): void {
     if (cta) {
       document.dispatchEvent(new CustomEvent('sac:open-actions')); // folded away on a phone
       const target = document.querySelector<HTMLButtonElement>(`[data-act="${cta.getAttribute('data-cta-act')}"]`);
-      if (target) {
-          target.scrollIntoView({ behavior: 'smooth', block: 'center' });
-        target.classList.add('cta-pulse');
-        setTimeout(() => target.classList.remove('cta-pulse'), 1600);
-        try { target.focus({ preventScroll: true }); } catch { /* focus is a nicety */ }
-      }
+      if (!target || target.disabled) toast(target?.title || 'This can\'t be started from here.', 'warn');
+      else { target.dataset.asked = '1'; target.click(); }
     }
   });
 }
@@ -1622,8 +1605,7 @@ function setupTabs(): void {
       const panel = btn.dataset.panel;
       document.querySelectorAll('.tab-btn').forEach(b => { b.classList.toggle('active', b === btn); if (b === btn) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
       // On a phone the tabs are one sideways strip: bring the open one into it (without moving the page).
-      const strip = btn.parentElement;
-      if (strip && strip.scrollWidth > strip.clientWidth) strip.scrollLeft = btn.offsetLeft - strip.offsetLeft - 16;
+      showInMenu(btn);
       document.querySelectorAll<HTMLElement>('.tab-panel').forEach(p => p.classList.toggle('active', p.dataset.panel === panel));
       const title = document.getElementById('pageTitle');
       // The label span only: the button also holds the menu count badge.
@@ -1730,7 +1712,7 @@ function renderAiSearch(data: DashboardData): void {
   const a = data.aiSearch;
   if (!a) {
     hint.textContent = 'How often Google shows this site in AI Overviews and AI Mode, and the clicks that follow. Free, from your own Search Console.';
-    tiles.innerHTML = `<div class="empty-state">Not synced yet. ${clickCta('sync', 'to collect it')}</div>`; pagesEl.innerHTML = ''; chart.hidden = true;
+    tiles.innerHTML = `<div class="empty-state">${clickCta('sync', 'Not synced yet.')}</div>`; pagesEl.innerHTML = ''; chart.hidden = true;
     return;
   }
   const pc = (n: number, d: number, dp = 0): string => (d > 0 ? `${(n / d * 100).toFixed(dp)}%` : '–');
@@ -1742,7 +1724,7 @@ function renderAiSearch(data: DashboardData): void {
   tiles.innerHTML = `<div class="metrics link-quality">` +
     tile('Clicks from AI features', fmt(w.clicks), join(web ? `${pc(w.clicks, web.clicks)} of all web clicks` : '', chg(w.clicks, w.prevClicks))) +
     tile('Impressions in AI features', fmt(w.impressions), join(web ? `${pc(w.impressions, web.impressions)} of all web impressions` : '', chg(w.impressions, w.prevImpressions))) +
-    tile('Click-through rate in AI', pc(w.clicks, w.impressions, 1), web ? `${pc(web.clicks - w.clicks, web.impressions - w.impressions, 1)} in the rest of web search` : 'Clicks divided by impressions') +
+    tile('Click rate (CTR) in AI', pc(w.clicks, w.impressions, 1), web ? `${pc(web.clicks - w.clicks, web.impressions - w.impressions, 1)} in the rest of web search` : 'Clicks divided by impressions') +
     tile('Discover clicks', fmt(a.surfaces.discover.clicks), join(`${fmt(a.surfaces.discover.impressions)} impressions`, chg(a.surfaces.discover.clicks, a.surfaces.discover.prevClicks))) +
     tile('Lens and image-search clicks', fmt(a.surfaces.visual.clicks), join(`${fmt(a.surfaces.visual.impressions)} impressions`, chg(a.surfaces.visual.clicks, a.surfaces.visual.prevClicks))) +
     tile('AI answers inside Discover and Lens', fmt(a.surfaces.ai_discover.clicks + a.surfaces.ai_visual.clicks), `${fmt(a.surfaces.ai_discover.impressions + a.surfaces.ai_visual.impressions)} impressions`) + `</div>`;
@@ -1762,7 +1744,7 @@ function renderAiSearch(data: DashboardData): void {
     });
   }
   const p = promptTarget(data.siteUrl);
-  pagesEl.innerHTML = a.pages.length ? `<h3>Pages Google's AI features show most</h3><div class="findings-table"><table><thead><tr><th>Page</th><th class="num">AI impressions</th><th class="num">Change</th><th class="num" title="Share of the page's web impressions that were in AI features">Share in AI</th><th class="num">AI clicks</th><th class="num">CTR in AI</th><th class="num">CTR elsewhere</th><th><span class="sr-only">Action</span></th></tr></thead><tbody>${
+  pagesEl.innerHTML = a.pages.length ? `<h3>Pages Google's AI features show most</h3><div class="findings-table"><table><thead><tr><th>Page</th><th class="num">AI impressions</th><th class="num">Change</th><th class="num" title="Share of the page's web impressions that were in AI features">Share in AI</th><th class="num">AI clicks</th><th class="num">Click rate in AI</th><th class="num">Click rate elsewhere</th><th><span class="sr-only">Action</span></th></tr></thead><tbody>${
     a.pages.slice(0, 25).map(x => {
       const share = x.webImpressions ? pc(Math.min(x.aiImpressions, x.webImpressions), x.webImpressions) : '–';
       const out = x.webImpressions != null && x.webClicks != null && x.webImpressions > x.aiImpressions ? pc(Math.max(0, x.webClicks - x.aiClicks), x.webImpressions - x.aiImpressions, 1) : '–';
@@ -1853,19 +1835,19 @@ function renderBacklinkProfile(data: DashboardData): void {
   const KIND_LABEL: Record<string, string> = { branded: 'Branded', keyword: 'Keyword / exact', url: 'URL', generic: 'Generic', empty: 'Empty / image' };
   const anHtml = an
     ? `<div class="hint">Live anchors in the latest pull (${when(an.snapshotAt)}), classified by text: branded (contains your name), URL, generic (“click here”), empty (image or no text), everything else keyword. Share is by backlinks.</div>` +
-      tbl('<tr><th>Anchor type</th><th class="num">Anchors</th><th class="num">Backlinks</th><th class="num">Share</th><th class="num">Ref. domains</th></tr>',
+      tbl('<tr><th>Anchor type</th><th class="num">Anchors</th><th class="num">Backlinks</th><th class="num">Share</th><th class="num">Referring domains</th></tr>',
         an.mix.map(m => `<tr><td>${esc(KIND_LABEL[m.kind] ?? m.kind)}</td><td class="num">${fmtNum(m.anchors)}</td><td class="num">${fmtNum(m.backlinks)}</td><td class="num">${sharePct(m.backlinks, anTotal)}</td><td class="num">${fmtNum(m.referringDomains)}</td></tr>`).join('')) +
       `<details><summary class="hint">Top ${an.top.length} anchors</summary>` +
-      tbl('<tr><th>Anchor</th><th>Type</th><th class="num">Backlinks</th><th class="num">Ref. domains</th></tr>',
+      tbl('<tr><th>Anchor</th><th>Type</th><th class="num">Backlinks</th><th class="num">Referring domains</th></tr>',
         an.top.map(t => `<tr><td>${t.anchor ? esc(t.anchor) : '<i>(empty)</i>'}</td><td>${esc(KIND_LABEL[t.kind] ?? t.kind)}</td><td class="num">${fmtNum(t.backlinks)}</td><td class="num">${fmtNum(t.referringDomains)}</td></tr>`).join('')) + '</details>'
     : nc('Anchor mix');
   const pagesHtml = bp.topPages.length
-    ? tbl('<tr><th>Page</th><th class="num">Ref. domains</th><th class="num">Backlinks</th><th class="num">Follow</th><th class="num">Live status</th>' + (bp.topPages.some(p => p.trustFlow != null) ? '<th class="num">Trust Flow</th>' : '') + '</tr>',
+    ? tbl('<tr><th>Page</th><th class="num">Referring domains</th><th class="num">Backlinks</th><th class="num">Follow</th><th class="num">Live status</th>' + (bp.topPages.some(p => p.trustFlow != null) ? '<th class="num">Trust Flow</th>' : '') + '</tr>',
         bp.topPages.map(p => `<tr><td class="url" title="${esc(p.url)}">${esc(p.url)}</td><td class="num">${fmtNum(p.referringDomains)}</td><td class="num">${fmtNum(p.backlinks)}</td><td class="num">${fmtNum(p.dofollow)}</td><td class="num">${p.status == null ? 'unchecked' : statusBadge(p.status)}</td>${bp.topPages.some(q => q.trustFlow != null) ? `<td class="num">${p.trustFlow ?? '–'}</td>` : ''}</tr>`).join(''))
     : nc('Backlinked pages');
   const brokenHtml = bp.brokenPages.length
     ? `<div class="hint">${bp.brokenPages.length} backlinked page${bp.brokenPages.length === 1 ? '' : 's'} answer${bp.brokenPages.length === 1 ? 's' : ''} 4xx/5xx - equity arriving at a dead end. Ask Claude to map the 301 redirects; the audit flags these as broken backlinks.</div>` +
-      tbl('<tr><th>Page</th><th class="num">Status</th><th class="num">Ref. domains</th><th class="num">Backlinks</th></tr>',
+      tbl('<tr><th>Page</th><th class="num">Status</th><th class="num">Referring domains</th><th class="num">Backlinks</th></tr>',
         bp.brokenPages.map(p => `<tr><td class="url" title="${esc(p.url)}">${esc(p.url)}</td><td class="num">${statusBadge(p.status)}</td><td class="num">${fmtNum(p.referringDomains)}</td><td class="num">${fmtNum(p.backlinks)}</td></tr>`).join(''))
     : `<div class="hint">${bp.pagesTotal ? `No backlinked page answers 4xx/5xx${bp.pagesUnchecked ? ` (${fmtNum(bp.pagesUnchecked)} unchecked)` : ''}.` : 'Not collected.'}</div>`;
   detail.innerHTML = `<div class="chart-card"><h2>Referring domains</h2>${rdHtml}</div>

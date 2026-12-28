@@ -7,7 +7,7 @@
 import { DEAD_BAND_PCT } from '../../core/summaryVerdict.js';
 import { icons } from './icons.js';
 import { fmtNum } from './h.js';
-import { countChange, rankChange, SMALL_BASE_MIN } from '../../core/displayRules.js';
+import { countChange, rankChange, RANK_STEADY, SMALL_BASE_MIN } from '../../core/displayRules.js';
 
 export interface StatBlockOpts {
   label: string;
@@ -39,10 +39,10 @@ export function sparkline(series: number[], lowerIsBetter = false, domain?: [num
 /** The change cell when the prior period isn't held (the payload sends null): no comparison, never "up from 0". */
 export const NO_PRIOR_HTML = `<span class="chg flat" title="The prior period is not fully held in the synced Search Console history, so there is nothing to compare with.">no prior</span>`;
 
-export function countDelta(current: number, prior: number | null, unit = 'click', lowerIsBetter = false): string {
+export function countDelta(current: number, prior: number | null, unit = 'click', lowerIsBetter = false, steady = false): string {
   if (prior == null) return NO_PRIOR_HTML;
   const c = countChange(current, prior);
-  if (c.mode === 'pct') return delta(c.value, lowerIsBetter);
+  if (c.mode === 'pct') return steady && Math.abs(c.value) >= DEAD_BAND_PCT ? `<span class="chg flat" title="Steady: a page swings this much from month to month">${Math.abs(Math.round(c.value))}% ${c.value > 0 ? 'up' : 'down'}</span>` : delta(c.value, lowerIsBetter);
   if (!c.diff) return `<span class="chg flat" title="${fmtNum(prior)} → ${fmtNum(current)}">flat</span>`;
   const better = lowerIsBetter ? c.diff < 0 : c.diff > 0;
   const n = Math.abs(c.diff);
@@ -60,6 +60,7 @@ export function rankDelta(current: number, prior: number | null, opts: { short?:
   const title = `Average position ${prior.toFixed(1)} → ${current.toFixed(1)}: ${r.flat ? 'no change' : `${r.positions.toFixed(1)} position${r.positions === 1 ? '' : 's'} ${r.better ? 'better' : 'worse'}`} (lower is better).`;
   if (r.flat) return `<span class="chg flat" title="${title}">flat</span>`;
   const unit = opts.short ? '' : ` position${r.positions === 1 ? '' : 's'}`;
+  if (r.positions < RANK_STEADY) return `<span class="chg flat" title="${title} Too small to call.">${r.positions.toFixed(1)} ${r.better ? 'better' : 'worse'}</span>`;
   return `<span class="chg ${r.better ? 'up' : 'down'}" title="${title}">${r.better ? icons.triangleUp : icons.triangleDown} ${r.positions.toFixed(1)}${unit}</span>`;
 }
 

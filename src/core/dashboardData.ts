@@ -255,7 +255,7 @@ interface Totals { clicks: number; impressions: number; position: number }
 // 31: auditDeltas[].excluded and findings.byCategory[].regrouped (regrouped checks left out of the counts).
 // 32: segmentsLastDate + breakdownWindowStart (the device / country panels' empty state, the coverage chip).
 // 33: page/site totals read GSC page totals (date × page, #118); pageTotalsSource names the source.
-const PAYLOAD_VERSION = '43'; // 43: the kind of evidence behind each check. 42: agent advice as written now. 41: pages found beyond the 500 kept. 40: full link lists. 39: drift size jump. 38: why clicks moved, comparable crawls, cluster positions. 37: jump links left out. 36: aiSearch. 34: link quality, gained and lost domain lists
+const PAYLOAD_VERSION = '44'; // 44: a page is falling from 15% down. 43: the kind of evidence behind each check. 42: agent advice as written now. 41: pages found beyond the 500 kept. 40: full link lists. 39: drift size jump. 38: why clicks moved, comparable crawls, cluster positions. 37: jump links left out. 36: aiSearch. 34: link quality, gained and lost domain lists
 
 /** Build the dashboard payload for a property from its synced GSC history. */
 /** The Search Console window lengths the dashboard offers; 28 is the default and the only one cached. */
@@ -1253,16 +1253,16 @@ function templateBucket(urlKey: string): string {
   } catch { return 'other'; }
 }
 
-/** Categorise a page by period-over-period performance (per the agency-report idiom). */
-function pageCategory(cur: { clicks: number; impressions: number }, prev: { clicks: number; impressions: number }): string {
+/** What a page's clicks did against the period before. Up and down start at the same 15%, so no loss that content decay lists (20%) can read "stable". */
+export function pageCategory(cur: { clicks: number; impressions: number }, prev: { clicks: number; impressions: number }): string {
   if (Math.max(cur.clicks, prev.clicks) < SMALL_BASE_MIN) return 'few clicks';
   const pct = prev.clicks ? ((cur.clicks - prev.clicks) / prev.clicks) * 100 : (cur.clicks > 0 ? 100 : 0);
   if (pct >= 15) return 'growing';
-  if (pct <= -30) return 'falling';
+  if (pct <= -15) return 'falling';
   if (prev.impressions && ((cur.impressions - prev.impressions) / prev.impressions) * 100 <= -20) return 'declining visibility';
   const curCtr = cur.impressions ? cur.clicks / cur.impressions : 0;
   const prevCtr = prev.impressions ? prev.clicks / prev.impressions : 0;
-  if (prevCtr && curCtr < prevCtr * 0.85) return 'improve CTR';
+  if (prevCtr && curCtr < prevCtr * 0.85) return 'improve click rate';
   return 'stable';
 }
 
@@ -1287,7 +1287,7 @@ function reconcileRanges(
     ? { start: rankHistory[0].period, end: rankHistory[rankHistory.length - 1].period }
     : null;
   if (!dfs) return { gsc, dataforseo: null, overlap: null, note: 'No DataForSEO rank history yet - ask Claude to track rankings to add the over-time sequence.' };
-  if (!gsc) return { gsc: null, dataforseo: dfs, overlap: null, note: 'No Search Console data yet - click Sync search data in Actions.' };
+  if (!gsc) return { gsc: null, dataforseo: dfs, overlap: null, note: 'No Search Console data yet.' };
   const gsM = gsc.start.slice(0, 7);
   const geM = gsc.end.slice(0, 7);
   const oStart = gsM > dfs.start ? gsM : dfs.start;

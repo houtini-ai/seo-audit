@@ -8,10 +8,11 @@
 // sidebar actions start free jobs (crawl, Search Console sync, URL inspection, audit, agent
 // readiness) and show their progress. Paid DataForSEO work starts in one place only, Research, after
 // its price is shown; everything else paid runs from chat, where it is quoted first.
-import { esc } from './lib/h.js';
+import { esc, showInMenu } from './lib/h.js';
 import { domainPickerOptions, pickerHref, type DomainPickerLists } from '../core/domainPicker.js';
 import { mountPortfolio, refreshPortfolioView } from './portfolio-view.js';
 import { renderDomainOverview } from './portfolio-domain.js';
+import { toast } from './lib/host-io.js';
 import { showSettings } from './settings.js';
 import { showResearch } from './research.js';
 
@@ -32,7 +33,7 @@ let markSite: (() => void) | null = null;
 /** Research and Settings can change the property they are for: the sidebar and the links follow. */
 export function pageSite(boot: WebBoot, siteUrl: string): void {
   if (!siteUrl) return;
-  boot.forSite = siteUrl; markSite?.(); setupAppNav(boot);
+  boot.forSite = siteUrl; markSite?.(); setupAppNav(boot); siteMenu(boot);
 }
 
 /**
@@ -83,6 +84,17 @@ export async function buildDomainPicker(boot: WebBoot, callServer: CallServer): 
 
 // ---------- Views without a property ----------
 
+/** Research and Settings keep the site's own menu: each item opens that report. */
+function siteMenu(boot: WebBoot): void {
+  const nav = document.getElementById('tabs'), site = boot.forSite ?? (boot.properties?.length === 1 ? boot.properties[0] : '');
+  if (!nav || !boot.view || !site) return;
+  nav.hidden = false;
+  nav.querySelectorAll<HTMLButtonElement>('.tab-btn').forEach(b => {
+    b.classList.remove('active'); b.removeAttribute('aria-current');
+    b.onclick = (): void => { location.href = `/dashboard?${new URLSearchParams({ siteUrl: site, ...(b.dataset.panel === 'summary' ? {} : { tab: b.dataset.panel! }) })}`; };
+  });
+}
+
 /** Hide the property tabs and show a full-width view in their place. */
 function propertyChrome(show: boolean): HTMLElement {
   const nav = document.getElementById('tabs');
@@ -126,24 +138,24 @@ export function setupAppNav(boot: WebBoot): void {
   const nav = document.getElementById('appNav');
   if (!nav) return;
   nav.hidden = false;
-  // Both open on the property the reader came from, and lead back to its reports.
+  // Both open on the property the reader came from.
   const site = boot.siteUrl || boot.forSite;
   if (site) nav.querySelectorAll<HTMLAnchorElement>('[data-view]').forEach(a => { a.href = `/${a.dataset.view}?siteUrl=${encodeURIComponent(site)}`; });
-  const back = document.getElementById('backToReports') as HTMLAnchorElement | null;
-  if (back && boot.view && site) { back.hidden = false; back.href = `/dashboard?siteUrl=${encodeURIComponent(site)}`; }
-  const here = boot.view ? nav.querySelector(`[data-view="${boot.view}"]`) : null;
+  const here = boot.view ? nav.querySelector<HTMLElement>(`[data-view="${boot.view}"]`) : null;
   here?.classList.add('active');
   here?.setAttribute('aria-current', 'page');
+  if (here) requestAnimationFrame(() => showInMenu(here));
 }
 
 export function showSettingsView(boot: WebBoot, callServer: CallServer): void {
   const view = propertyChrome(false);
-  setTitle('Settings');
+  setTitle('Settings'); siteMenu(boot);
   void showSettings(view, callServer, boot.properties ?? [], boot.forSite, s => pageSite(boot, s));
 }
 
 export function showResearchView(boot: WebBoot, callServer: CallServer, downloadCsv: (name: string, rows: unknown[][]) => Promise<void>): void {
-  void showResearch({ root: propertyChrome(false), call: callServer, downloadCsv, setTitle, forSite: boot.forSite, onSite: s => pageSite(boot, s) });
+  const root = propertyChrome(false); siteMenu(boot);
+  void showResearch({ root, call: callServer, downloadCsv, setTitle, forSite: boot.forSite, onSite: s => pageSite(boot, s) });
 }
 
 /** The properties the user hid, each with a way to show it again. */
@@ -176,7 +188,7 @@ export async function showWatchedDomain(domain: string, callServer: CallServer, 
   try {
     const o = sc(await callServer('get_domain_overview', { domain, ...(locationCode ? { locationCode } : {}) }));
     if (!o || o.notFound) throw new Error(`${domain} is not in the portfolio`);
-    const paint = (): void => renderDomainOverview(root, o, { onBack: () => { location.href = '/?all=1'; }, backLabel: 'All domains' });
+    const paint = (): void => renderDomainOverview(root, o, { onBack: () => { location.href = '/?all=1'; }, backLabel: 'All domains', named: true });
     paint();
     repaintMarket = paint;
   } catch (e) {
@@ -295,19 +307,19 @@ export function setupActions(siteUrl: string, callServer: CallServer, onAvailabi
     const now = liveJobs[0];
     const state = now ? `${JOB_LABEL[now.type] ?? now.type} ${STATE_LABEL[now.state] ?? now.state}${now.pct != null ? ` ${now.pct}%` : ''}` : msg?.text ?? 'Audit, crawl, sync';
     box.innerHTML = `<div class="sa-title">Actions</div>
-      <button class="sa-toggle" type="button" data-toggle aria-expanded="${open}" aria-controls="saBody"><b>Actions</b><span class="sa-state">${esc(state)}</span></button>
+      <button class="sa-toggle${now ? ' live' : ''}" type="button" data-toggle aria-expanded="${open}" aria-controls="saBody" title="${esc(state)}"><b>Actions</b><span class="sa-state">${esc(state)}</span></button>
       <div class="sa-body" id="saBody">
       ${button('audit', 'Run audit', crawling ? wait : 'Run the checks against the stored data (free)', crawling, 'sa-primary')}
       <div class="sa-row">
         ${button('crawl', 'Crawl', crawling ? wait : 'Crawl the site into the local database (free)', crawling)}
+        ${button('readiness', 'Check AI access', 'Agent readiness: probe the site for AI-agent signals (free)', false)}
         ${button('sync', 'Sync search data', noGsc ? gscTitle : 'Pull the latest Search Console data (free)', live.has('sync') || crawling || noGsc)}
         ${button('inspect', 'Check indexing', noGsc ? gscTitle : 'URL Inspection: index coverage and canonicals (free, Google quota applies)', live.has('inspect') || crawling || noGsc)}
-        ${button('readiness', 'Check AI access', 'Agent readiness: probe the site for AI-agent signals (free)', false)}
+        ${noGsc ? '<div class="sa-msg">These two need Search Console. <a href="/settings">Set it up</a></div>' : crawling ? `<div class="sa-msg">${esc(wait)}.</div>` : ''}
       </div>
       ${liveJobs.map(jobCard).join('')}
       ${msg ? `<div class="sa-msg ${msg.err ? 'err' : ''}">${esc(msg.text)}${msg.reload ? ' <button class="link-btn" type="button" data-reload>Reload</button>' : ''}</div>` : ''}
       ${pastJobs.length ? `<div class="sa-jobs">${pastJobs.map(pastLine).join('')}</div>` : ''}
-      ${noGsc ? '<div class="sa-msg">Search Console jobs need its credentials, or the job runner.</div>' : ''}
       <button type="button" class="sa-hide" data-hide title="Leave this property out of the domain list and the portfolio. Its data is kept, and All domains can show it again.">Hide this property</button>
       </div>`;
   };
@@ -362,6 +374,7 @@ export function setupActions(siteUrl: string, callServer: CallServer, onAvailabi
       msg = { text: errText(e), err: true };
     } finally {
       busy = null;
+      if (msg && document.querySelector('[data-asked]')) { document.querySelector('[data-asked]')!.removeAttribute('data-asked'); toast(msg.text, msg.err ? 'warn' : 'ok'); } // started from an empty card, away from this box
       void poll();
     }
   };

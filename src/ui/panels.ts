@@ -14,7 +14,7 @@ import { shareText, sharePct, sourceFreshness, freshnessDot, shortDay } from '..
 
 const fmt = fmtNum;
 import type { DashboardData } from './dashboard.js';
-import { clickCta, clickText, actionTo, actionPhrase } from './askClaude.js';
+import { clickCta, actionTo, actionPhrase, ctaButton } from './askClaude.js';
 // The payload type lives in dashboard.ts (local view types, so core's node-only deps stay out of
 // the bundle). Fields this module reads that the view type doesn't declare are accessed via `x`.
 type Dash = DashboardData;
@@ -87,12 +87,12 @@ function trendMultiples(d: Dash, ctx: OverviewCtx): void {
   const { col } = ctx;
   const t = d.rankTrend ?? [];
   if (!document.getElementById('spTrendChart')) return;
-  if (!t.length) { ctx.wrap('spTrendChart').setEmpty(clickText('sync', 'No Search Console data yet.'), col); return; }
+  if (!t.length) { ctx.wrap('spTrendChart').setEmpty('No Search Console data yet.', col, ctaButton('sync')); return; }
   const dates = t.map((x: any) => x.date);
   const series = [
     { name: 'Clicks', data: t.map((x: any) => x.clicks), color: col.main, inverse: false, fmtV: (v: number) => fmtCompact(v) },
     { name: 'Impressions', data: t.map((x: any) => x.impressions), color: col.categorical[1], inverse: false, fmtV: (v: number) => fmtCompact(v) },
-    { name: 'Avg position', data: t.map((x: any) => (x.position > 0 ? Math.round(x.position * 10) / 10 : null)), color: col.categorical[2], inverse: true, fmtV: (v: number) => v.toFixed(1) },
+    { name: 'Average position', data: t.map((x: any) => (x.position > 0 ? Math.round(x.position * 10) / 10 : null)), color: col.categorical[2], inverse: true, fmtV: (v: number) => v.toFixed(1) },
   ];
   const H = 23, GAP = 9, TOP = 7;
   const ax = axisDefaults(col, { numeric: true });
@@ -124,7 +124,7 @@ function trendMultiples(d: Dash, ctx: OverviewCtx): void {
   const sum = document.getElementById('spTrendSummary');
   if (sum) sum.textContent = `${t.length} days of Search Console data; latest day ${fmt(last.clicks)} clicks, ${fmt(last.impressions)} impressions, average position ${last.position ? last.position.toFixed(1) : 'n/a'}.`;
   const src = document.getElementById('spTrendSrc');
-  if (src) src.textContent = `GSC · ${t.length}d`;
+  if (src) src.textContent = `Search Console, ${t.length} days`;
 }
 
 // ── Crawl health summary: 100% status mix + leak rows ──
@@ -164,7 +164,7 @@ function crawlCard(d: Dash): string {
 export function drawNetwork(d: Dash, ctx: OverviewCtx, id: string, opts: { compact: boolean }): boolean {
   const sg = d.structureGraph;
   const { col } = ctx;
-  if (!sg?.nodes?.length) { ctx.wrap(id).setEmpty(actionTo('crawl', 'to map the internal link network'), col); return false; }
+  if (!sg?.nodes?.length) { ctx.wrap(id).setEmpty('Not crawled yet.', col, ctaButton('crawl')); return false; }
   // Pages with no in-content link inside the map have nothing to be placed by: the card lists them below.
   const loose = new Set<string>((sg.isolated ?? []).map((n: any) => n.id));
   const linked = sg.nodes.filter((n: any) => !loose.has(n.id));
@@ -213,14 +213,14 @@ function kwTable(d: Dash): string {
   const rows = kw.map((k: any) => {
     return `<tr><td class="q" title="${esc(k.query)}">${esc(k.query)}</td><td class="num">${fmt(k.clicks)}</td><td class="num">${countDelta(k.clicks, k.prevClicks)}</td><td class="num">${Number(k.position).toFixed(1)}</td></tr>`;
   }).join('');
-  return `<table><thead><tr><th>Query</th><th class="num">Clicks</th><th class="num">Change</th><th class="num">Pos</th></tr></thead><tbody>${rows}</tbody></table>`;
+  return `<table><thead><tr><th>Query</th><th class="num">Clicks</th><th class="num">Change</th><th class="num">Position</th></tr></thead><tbody>${rows}</tbody></table>`;
 }
 function pageTable(d: Dash, ctx: OverviewCtx): string {
   const pp = (d.pagePerformance ?? []).slice().sort((a: any, b: any) => b.clicks - a.clicks).slice(0, 8);
   if (!pp.length) return `<div class="empty-state">${d.summary ? `No page appears in Search Console in the last ${d.dateRange?.days ?? 28} days.` : clickCta('sync', 'No page data yet.')}</div>`;
   const rows = pp.map((p: any) =>
     `<tr><td class="url" title="${esc(p.urlKey)}">${esc(ctx.shortPath(p.urlKey, 40))}</td><td class="num">${fmt(p.clicks)}</td><td class="num">${countDelta(p.clicks, p.prevClicks)}</td><td class="num">${Number(p.position).toFixed(1)}</td></tr>`).join('');
-  return `<table><thead><tr><th>Page</th><th class="num">Clicks</th><th class="num">Change</th><th class="num">Pos</th></tr></thead><tbody>${rows}</tbody></table>`;
+  return `<table><thead><tr><th>Page</th><th class="num">Clicks</th><th class="num">Change</th><th class="num">Position</th></tr></thead><tbody>${rows}</tbody></table>`;
 }
 
 /** How recent the data is, once, under the domain on every page. Details and the rule behind "out of date" are in the tooltip. */
@@ -279,7 +279,7 @@ export function renderHealthTop(d: Dash, ctx: OverviewCtx): void {
     { label: 'Indexable', value: fmt(idx), sub: share(idx), color: 'var(--intent-success)' },
     { label: 'Errors', value: fmt(errors), sub: `${share(errors)}${notFetched ? ` · ${fmt(notFetched)} not fetched` : ''}`, color: errors ? 'var(--intent-danger)' : '' },
     { label: 'Redirects', value: fmt(redirects), sub: 'addresses, beside the pages' },
-    { label: 'Avg crawl depth', value: depthAvg ? depthAvg.toFixed(1) : '–', sub: 'from the start URL (6+ as 6)' },
+    { label: 'Average crawl depth', value: depthAvg ? depthAvg.toFixed(1) : '–', sub: 'from the start URL (6+ as 6)' },
   ] as Tile[]).map(tile).join('');
   if (flowCard) flowCard.style.display = flow.length ? '' : 'none';
   if (flowEl && flow.length) {
