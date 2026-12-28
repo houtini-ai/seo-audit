@@ -11,22 +11,15 @@ import { registerProject, stepFor } from '../MerchantClient.js';
 import { randomBytes } from 'node:crypto';
 import type { DataForSeoClient } from '../DataForSeoClient.js';
 import { itemsOf } from '../dfsTypes.js';
-import { geminiReader, type Reader } from '../factCheck.js';
-import { localScorer } from './coverage.js';
-import { fetchPlainPage } from '../reconResearch.js';
-import { embed } from '../embeddings.js';
-import { politeReader } from '../politeReader.js';
-import { sourcesFor } from '../sources/SourceClient.js';
+import type { Reader } from '../factCheck.js';
 import { suggestPaid, suggestPrice } from './audience.js';
 import { corePhrases, suggestFree, varied } from './audienceTerms.js';
 import { addContacts, deleteOutreach, editOutreach, outreachList, outreachLists, type ContactEdit, withoutNever } from './outreach.js';
-import { optionalSecret } from '../secrets.js';
 import { decidePaid, readBudget, withLedger, type Budget } from '../paidGate.js';
 import { DEFAULT_LOCATION_CODE, LOCATION_LABEL, PortfolioStore } from '../PortfolioStore.js';
 import { addNote, deleteNote } from './history.js';
 import { saveSections, siteSections } from '../siteSections.js';
-import { botList, fetchOwn } from '../ownFetch.js';
-import { postIndexNow, readKeyFile, sendIndexNow, speedKey, speedTest } from './connections.js';
+import { postIndexNow, readKeyFile, sendIndexNow } from './connections.js';
 import { dropUpload, uploadPath } from '../uploads.js';
 import { targetForProperty } from '../portfolioTarget.js';
 import { getSiteProfile } from '../siteProfile.js';
@@ -38,6 +31,7 @@ import { ResearchStore, type KeywordMetrics } from './store.js';
 import { languageFor, type Payload } from './types.js';
 import { fetchMetrics, getSerp, keywordData, metricsPrice, plainSerpPrice, type Ask, type PlanLine, type RunCtx, type View } from './base.js';
 import { VIEWS } from './views.js';
+import { paidOpts, realCtx, runView } from './viewRunner.js';
 import { alerts, deleteAlert, saveAlert, send, webhookArg } from './alerts.js';
 
 /**
@@ -56,6 +50,14 @@ export interface ResearchDeps { dataDir: () => string; dfs?: () => DataForSeoCli
 
 export function researchHandlers(deps: ResearchDeps): WebCallHandlers {
   const { dataDir } = deps;
+  /** Tests replace the outside world with functions, which can't be passed to another thread: their reports run on this one. */
+  const standIns = (): Partial<RunCtx> | null => {
+    const o: Partial<RunCtx> = {
+      ...(deps.reader && { reader: deps.reader() }), ...(deps.google && { google: deps.google(), merchant: deps.google() }), ...(deps.sources && { sources: deps.sources() }), ...(deps.visit && { visit: deps.visit, visitOwn: deps.visit }),
+      ...(deps.readPage && { readPage: deps.readPage }), ...(deps.score && { score: deps.score }), ...(deps.embed && { embed: deps.embed }), ...(deps.speed && { speed: deps.speed }), ...(deps.fetchOwn && { fetchOwn: deps.fetchOwn }), ...(deps.botList && { botList: deps.botList }),
+    };
+    return Object.keys(o).length ? o : null;
+  };
   const quotes = new Map<string, Quote>(), runs = new Map<string, Run>();
   let store: ResearchStore | null = null, storeDir = '';
   const db = (): ResearchStore => { const d = dataDir(); if (!store || storeDir !== d) { store?.close(); store = new ResearchStore(d); storeDir = d; } return store; };
@@ -103,21 +105,20 @@ export function researchHandlers(deps: ResearchDeps): WebCallHandlers {
     const run = runs.get(runId)!;
     const dfs = q.usd > 0 ? deps.dfs?.() ?? null : null;
     const go = async (spend: (cost: number, cached: boolean) => void): Promise<void> => {
-      const key = optionalSecret('GEMINI_API_KEY');
+      const paid: RunCtx['paid'] = async (step, call) => {
+        // A lookup that wasn't in the quote is a fault in the view, never a silent charge.
+        if (!dfs) throw new Error('This needed a paid lookup that was not in the quote, so it was stopped.');
+        // A quote is the most a run should cost. A little over is rounding; more means the prices have changed.
+        if (run.spentUsd > q.usd * 1.1 + 0.01) throw new Error('This cost more than its quote, so it was stopped. What was read is kept and is not paid for again.');
+        run.step = step;
+        const r = await call(dfs, paidOpts(q.fresh ? 0 : SERP_DAYS));
+        spend(r.cost, r.cached); if (!r.cached) run.spentUsd += r.cost || 0;
+        return r;
+      };
+      const say = (step: string): void => { run.step = step; };
       const ctx: RunCtx = {
-        dataDir: dataDir(), store: db(), maxSerpAgeDays: q.fresh ? 0 : SERP_DAYS, say: step => { run.step = step; },
-        reader: deps.reader ? deps.reader() : key ? geminiReader(key) : null, readPage: deps.readPage ?? fetchPlainPage, score: deps.score ?? localScorer, embed: deps.embed ?? embed,
-        visit: deps.visit ?? politeReader(), visitOwn: deps.visit ?? politeReader({ own: true }), speed: deps.speed ?? speedTest(speedKey()), fetchOwn: deps.fetchOwn ?? fetchOwn, botList: deps.botList ?? botList, sources: deps.sources?.() ?? sourcesFor(dataDir()), google: deps.google ? deps.google() : googleFromEnv(), merchant: deps.google ? deps.google() : merchantGoogle(),
-        paid: async (step, call) => {
-          // A lookup that wasn't in the quote is a fault in the view, never a silent charge.
-          if (!dfs) throw new Error('This needed a paid lookup that was not in the quote, so it was stopped.');
-          // A quote is the most a run should cost. A little over is rounding; more means the prices have changed.
-          if (run.spentUsd > q.usd * 1.1 + 0.01) throw new Error('This cost more than its quote, so it was stopped. What was read is kept and is not paid for again.');
-          run.step = step;
-          const r = await call(dfs, { timeoutMs: 120000, ...(q.fresh ? { maxAgeDays: 0 } : {}) });
-          spend(r.cost, r.cached); if (!r.cached) run.spentUsd += r.cost || 0;
-          return r;
-        },
+        ...realCtx(dataDir(), db(), q.fresh ? 0 : SERP_DAYS, { say, paid }),
+        ...standIns(),
       };
       Object.assign(run, await q.work(ctx));
       q.files?.forEach(f => dropUpload(dataDir(), f)); // read once, and gone; kept only when the reading failed
@@ -159,7 +160,7 @@ export function researchHandlers(deps: ResearchDeps): WebCallHandlers {
       const lines = v.plan(ask, { store: db(), maxSerpAgeDays: fresh ? 0 : SERP_DAYS });
       const quoted = offer({
         lines, fresh, note: `${v.label}: ${title}`, files: v.fields.filter(f => f.kind === 'file').map(f => String(ask[f.id])),
-        work: async ctx => ({ resultId: db().saveResult(v.id, key, title, ask, await v.run(ask, ctx), 0) }),
+        work: async ctx => ({ resultId: db().saveResult(v.id, key, title, ask, await (standIns() ? v.run(ask, ctx) : runView(v.id, ask, ctx)), 0) }),
         after: (rid, spent) => { db().db.prepare('UPDATE research_result SET cost_usd = ? WHERE id = ?').run(spent, rid); },
       });
       return v.seconds ? { ...quoted, seconds: v.seconds(ask, { store: db(), maxSerpAgeDays: fresh ? 0 : SERP_DAYS }) } : quoted;
