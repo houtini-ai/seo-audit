@@ -4,7 +4,6 @@
  */
 
 import { Worker } from 'node:worker_threads';
-import { embed } from '../embeddings.js';
 import { geminiReader } from '../factCheck.js';
 import { googleFromEnv } from '../googleApi.js';
 import { merchantGoogle } from '../keys.js';
@@ -15,7 +14,7 @@ import { optionalSecret } from '../secrets.js';
 import { sourcesFor } from '../sources/SourceClient.js';
 import type { Ask, RunCtx } from './base.js';
 import { speedKey, speedTest } from './connections.js';
-import { localScorer } from './coverage.js';
+import { embedderFor, scorerFor } from './coverage.js';
 import type { ResearchStore } from './store.js';
 import type { Payload } from './types.js';
 
@@ -31,7 +30,7 @@ export const paidOpts = (maxSerpAgeDays: number): { timeoutMs: number; maxAgeDay
 export function realCtx(dataDir: string, store: ResearchStore, maxSerpAgeDays: number, o: Pick<RunCtx, 'say' | 'paid'>): RunCtx {
   const key = optionalSecret('GEMINI_API_KEY');
   return {
-    dataDir, store, maxSerpAgeDays, ...o, reader: key ? geminiReader(key) : null, readPage: fetchPlainPage, score: localScorer, embed, visit: politeReader(), visitOwn: politeReader({ own: true }),
+    dataDir, store, maxSerpAgeDays, ...o, reader: key ? geminiReader(key) : null, readPage: fetchPlainPage, score: scorerFor(store), embed: embedderFor(store), visit: politeReader(), visitOwn: politeReader({ own: true }),
     speed: speedTest(speedKey()), fetchOwn, botList, sources: sourcesFor(dataDir), google: googleFromEnv(), merchant: merchantGoogle(),
   };
 }

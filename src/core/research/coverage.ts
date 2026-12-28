@@ -3,9 +3,11 @@
  *  SPDX-License-Identifier: LicenseRef-Houtini-SUL-1.0
  */
 
+import type { ResearchStore } from './store.js';
 import { createHash } from 'node:crypto';
 import type { AuditDatabase } from '../AuditDatabase.js';
 import { ModelMissingError } from '../localModel.js';
+import { embed } from '../embeddings.js';
 import { scorePassages } from '../reranker.js';
 import { ownPages, words } from './lists.js';
 
@@ -20,17 +22,27 @@ export const ANSWERED: Record<Answered, string> = { yes: 'Answered', partly: 'Pa
 export const bandOf = (score: number): Answered => (score >= 3 ? 'yes' : score >= 0 ? 'partly' : 'no');
 const PAGES_TRIED = 8;
 
-/** Scores already worked out. The queue and the AI pages ask the same things, and a page rarely changes. */
-const done = new Map<string, number>();
-export const localScorer: Scorer = async (query, passages) => {
-  const keys = passages.map(p => createHash('sha1').update(`${query}\n${p}`).digest('base64')), fresh = keys.flatMap((k, i) => (done.has(k) ? [] : [i]));
+/**
+ * The small model, asked once about each passage: the queue, the site plan and the AI pages ask the same things, and
+ * a page rarely changes. A site of a few hundred pages is twenty thousand passages, and a minute's work, the first time.
+ */
+type Memory = Pick<ResearchStore, 'scores' | 'saveScores' | 'vectors' | 'saveVectors' | 'forgetOldScores'>;
+async function once<T>(keys: Buffer[], known: (k: Buffer[]) => (T | null)[], work: (at: number[]) => Promise<T[]>, save: (l: [Buffer, T][]) => void): Promise<T[]> {
+  const out = known(keys), fresh = out.flatMap((v, i) => (v === null ? [i] : []));
   if (fresh.length) {
-    if (done.size > 200_000) done.clear();
-    const s = await scorePassages(query, fresh.map(i => passages[i]));
-    fresh.forEach((i, n) => done.set(keys[i], s[n]));
+    const got = await work(fresh); fresh.forEach((i, n) => { out[i] = got[n]; });
+    try { save(fresh.map((i, n) => [keys[i], got[n]])); } catch { /* another program is writing: worked out again next time */ }
   }
-  return keys.map(k => done.get(k)!);
-};
+  return out as T[];
+}
+const keyOf = (s: string): Buffer => createHash('sha1').update(s).digest();
+export function scorerFor(store: Memory, model: Scorer = scorePassages): Scorer {
+  try { store.forgetOldScores(); } catch { /* next time */ }
+  return (query, passages) => once(passages.map(p => keyOf(`${query}\n${p}`)), store.scores, at => model(query, at.map(i => passages[i])), l => store.saveScores(l));
+}
+export const embedderFor = (store: Memory, model: (texts: string[]) => Promise<Float32Array[]> = embed) => (texts: string[]): Promise<Float32Array[]> =>
+  once(texts.map(keyOf), store.vectors, at => model(at.map(i => texts[i])), l => store.saveVectors(l));
+export const localScorer: Scorer = scorePassages;
 export type Scorer = (query: string, passages: string[]) => Promise<number[]>;
 interface Passage { heading: string | null; text: string }
 interface Page { page: string; title: string | null; passages: Passage[]; said: Set<string> }

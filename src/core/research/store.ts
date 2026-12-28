@@ -58,6 +58,8 @@ const SCHEMA = `
   CREATE TABLE IF NOT EXISTS outreach_never (key TEXT PRIMARY KEY, name TEXT NOT NULL, added_at TEXT NOT NULL);  -- people who must not be contacted, whatever list they turn up in
   CREATE TABLE IF NOT EXISTS indexnow_key (site_url TEXT PRIMARY KEY, key TEXT NOT NULL);  -- public by design: the site serves it as a file
   CREATE TABLE IF NOT EXISTS key_check (id TEXT PRIMARY KEY, mark TEXT NOT NULL, state TEXT NOT NULL, detail TEXT NOT NULL, checked_at TEXT NOT NULL);  -- the last check of each key. mark is a salted hash, never the key
+  CREATE TABLE IF NOT EXISTS passage_score (key BLOB PRIMARY KEY, score REAL NOT NULL, used_day INTEGER NOT NULL) WITHOUT ROWID;  -- what the small model made of a passage: the same every time
+  CREATE TABLE IF NOT EXISTS text_vector (key BLOB PRIMARY KEY, vector BLOB NOT NULL, used_day INTEGER NOT NULL) WITHOUT ROWID;  -- and what it made of a whole text
   CREATE TABLE IF NOT EXISTS indexnow_sent (site_url TEXT NOT NULL, url TEXT NOT NULL, sent_at TEXT NOT NULL);
   CREATE TABLE IF NOT EXISTS indexing_sent (url TEXT NOT NULL, type TEXT NOT NULL, sent_at TEXT NOT NULL, day TEXT NOT NULL);  -- job pages Google was told about; day is California's, which is how Google counts
   CREATE TABLE IF NOT EXISTS google_links (id INTEGER PRIMARY KEY, site_url TEXT NOT NULL, kind TEXT NOT NULL, taken_at TEXT NOT NULL);  -- links exports the user added from Search Console
@@ -106,6 +108,24 @@ export class ResearchStore {
     return this.db.prepare(`SELECT id, view, title, created_at createdAt, cost_usd costUsd FROM research_result ORDER BY created_at DESC LIMIT ?`).all(limit) as SavedResult[];
   }
   deleteResult(id: number): boolean { return this.db.prepare('DELETE FROM research_result WHERE id = ?').run(id).changes > 0; }
+
+  // ── Passage scores ──
+  /** Worked out before, in any report. Kept for 90 days after they were last wanted. */
+  private remembered<T>(table: 'passage_score' | 'text_vector', col: 'score' | 'vector', keys: Buffer[]): (T | null)[] {
+    const day = Math.floor(Date.now() / 86400000), get = this.db.prepare(`SELECT ${col} v, used_day d FROM ${table} WHERE key = ?`), used = this.db.prepare(`UPDATE ${table} SET used_day = ? WHERE key = ?`);
+    const old: Buffer[] = [], out = keys.map(k => { const r = get.get(k) as { v: T; d: number } | undefined; if (r && r.d < day - 7) old.push(k); return r?.v ?? null; });
+    if (old.length) this.db.transaction(() => { for (const k of old) used.run(day, k); })();
+    return out;
+  }
+  scores = (keys: Buffer[]): (number | null)[] => this.remembered<number>('passage_score', 'score', keys);
+  vectors = (keys: Buffer[]): (Float32Array | null)[] => this.remembered<Buffer>('text_vector', 'vector', keys).map(b => (b ? new Float32Array(new Uint8Array(b).buffer) : null));
+  private remember(table: 'passage_score' | 'text_vector', list: [Buffer, number | Buffer][]): void {
+    const day = Math.floor(Date.now() / 86400000), put = this.db.prepare(`INSERT OR REPLACE INTO ${table} VALUES (?,?,?)`);
+    this.db.transaction(() => { for (const [k, v] of list) put.run(k, v, day); })();
+  }
+  saveScores(list: [Buffer, number][]): void { this.remember('passage_score', list); }
+  saveVectors(list: [Buffer, Float32Array][]): void { this.remember('text_vector', list.map(([k, v]) => [k, Buffer.from(v.buffer, v.byteOffset, v.byteLength)])); }
+  forgetOldScores(): void { for (const t of ['passage_score', 'text_vector']) this.db.prepare(`DELETE FROM ${t} WHERE used_day < ?`).run(Math.floor(Date.now() / 86400000) - 90); }
 
   // ── Google results pages ──
   saveSerp(k: SerpKey, data: unknown): void {
