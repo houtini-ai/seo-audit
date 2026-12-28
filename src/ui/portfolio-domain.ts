@@ -503,10 +503,10 @@ export function renderDomainOverview(root: HTMLElement, o: any, opts: { onBack: 
       } else {
         scatter.setOption({
           tooltip: { ...(tooltipDefaults(pal, 'item') as any), formatter: (p: any) => `${esc(p.data.keyword)}<br/>Rank ${p.data.rank}<br/>Cited: ${esc(p.data.cited)}<br/>Impressions: ${fmtNum(p.data.impressions)}` },
-          grid: { left: 60, right: 20, top: 30, bottom: 36 },
-          xAxis: { type: 'value', min: 1, max: 100, inverse: true, name: 'organic rank', nameLocation: 'middle', nameGap: 24, ...(axisDefaults(pal, { numeric: true }) as any) },
-          yAxis: { type: 'value', min: -0.2, max: 1.2, interval: 0.5, ...(axisDefaults(pal) as any),
-            axisLabel: { color: pal.axisText, fontFamily: monoFont(), fontSize: 13, formatter: (v: number) => (v === 0 ? 'not cited' : v === 0.5 ? 'unknown' : v === 1 ? 'cited' : '') } },
+          grid: { left: 80, right: 24, top: 12, bottom: 44 },
+          xAxis: { type: 'value', min: 1, max: 100, inverse: true, name: 'place in Google (1 = top)', nameLocation: 'middle', nameGap: 24, ...(axisDefaults(pal, { numeric: true }) as any) },
+          yAxis: { type: 'value', min: -0.25, max: 1.25, ...(axisDefaults(pal) as any), splitLine: { show: false },
+            axisLabel: { color: pal.axisText, fontSize: 13, customValues: [0, 0.5, 1], formatter: (v: number) => (v === 0 ? 'Not cited' : v === 0.5 ? 'Unknown' : v === 1 ? 'Cited' : '') } },
           series: [{
             type: 'scatter', itemStyle: { color: pal.main, opacity: 0.75 },
             data: rows.map((r, i) => {
@@ -519,12 +519,6 @@ export function renderDomainOverview(root: HTMLElement, o: any, opts: { onBack: 
               };
             }),
           }],
-          graphic: [
-            { type: 'text', left: 70, top: 6, style: { text: 'Cited, not ranking', fill: pal.muted, fontFamily: monoFont(), fontSize: 13 } },
-            { type: 'text', right: 26, top: 6, style: { text: 'Ranks and cited', fill: pal.muted, fontFamily: monoFont(), fontSize: 13 } },
-            { type: 'text', left: 70, bottom: 64, style: { text: 'Neither', fill: pal.muted, fontFamily: monoFont(), fontSize: 13 } },
-            { type: 'text', right: 26, bottom: 64, style: { text: 'Ranks, not cited', fill: pal.muted, fontFamily: monoFont(), fontSize: 13 } },
-          ],
         } as any);
       }
     }
