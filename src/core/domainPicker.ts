@@ -25,6 +25,8 @@ export interface DomainPickerContext {
   locationCode?: number;
   /** The property, when a property dashboard is open. */
   siteUrl: string;
+  /** The property Research or Settings is open for. */
+  forSite?: string;
 }
 export interface DomainPickerOption { value: string; label: string; group: string | null; selected: boolean }
 
@@ -36,7 +38,7 @@ const watchedValue = (w: WatchedEntry, all: WatchedEntry[]): string =>
 /** The value the <select> should show for the current context. */
 export function currentPickerValue(ctx: DomainPickerContext, watched: WatchedEntry[] = []): string {
   if (ctx.view === 'domains') return '__all';
-  if (ctx.view) return '__none';
+  if (ctx.view) return ctx.forSite ? `p:${ctx.forSite}` : '__none';
   if (!ctx.domain) return `p:${ctx.siteUrl}`;
   const rows = watched.filter(w => w.domain === ctx.domain);
   const open = rows.find(w => w.locationCode === ctx.locationCode) ?? rows[0];
@@ -44,8 +46,10 @@ export function currentPickerValue(ctx: DomainPickerContext, watched: WatchedEnt
 }
 
 /** The dashboard address an option's value opens. */
-export function pickerHref(value: string, tab?: string | null): string {
+export function pickerHref(value: string, tab?: string | null, page?: { view: 'research' | 'settings'; screen?: string | null }): string {
   if (value === '__all' || value === '__none') return '/?all=1';
+  // Research and Settings stay open, for the property chosen.
+  if (page && value.startsWith('p:')) return `/${page.view}?${new URLSearchParams({ siteUrl: value.slice(2), ...(page.screen ? { view: page.screen } : {}) })}`;
   if (!value.startsWith('d:')) return `/dashboard?siteUrl=${encodeURIComponent(value.slice(2))}${tab ? `&tab=${encodeURIComponent(tab)}` : ''}`;
   const [domain, loc] = value.slice(2).split('|');
   return `/dashboard?domain=${encodeURIComponent(domain)}${loc ? `&loc=${encodeURIComponent(loc)}` : ''}`;
@@ -57,7 +61,7 @@ export function domainPickerOptions(ctx: DomainPickerContext, lists: DomainPicke
   const watched = lists.watched ?? [];
   const current = currentPickerValue(ctx, watched);
   const options: Omit<DomainPickerOption, 'selected'>[] = [
-    // A page that belongs to no domain shows that nothing is chosen, so picking any option opens it.
+    // A page open for no domain shows that nothing is chosen, so picking any option opens it.
     ...(current === '__none' ? [{ value: '__none', label: 'Choose a domain', group: null }] : []),
     { value: '__all', label: 'All domains', group: null }];
   for (const p of lists.properties ?? []) options.push({ value: `p:${p}`, label: p, group: 'Your properties' });

@@ -86,7 +86,8 @@ let currentData: DashboardData | null = null;
 // The full Network force layout is expensive; when its tab is hidden at render time the draw is
 // deferred until the tab is first shown.
 let pendingNetworkDraw: (() => void) | null = null;
-const ARIA = { aria: { enabled: true } }; // ECharts-generated screen-reader description
+// Each chart's holder says what it shows (its aria-label, and a summary beside it). ECharts' own description would
+// replace that with a list of its first points, "NaN" wherever a point is an object.
 
 const app = new App({ name: 'SEO Audit Console', version: '0.1.0' });
 
@@ -727,8 +728,7 @@ function render(data: DashboardData): void {
   if (mm.length) {
     const labels = mm.map(m => m.template).reverse();
     wrap('mismatchChart').setOption({
-      ...ARIA,
-      grid: { left: labelW(120) + 14, right: 24, top: 32, bottom: 30 },
+        grid: { left: labelW(120) + 14, right: 24, top: 32, bottom: 30 },
       legend: { top: 0, type: 'scroll', textStyle: { color: col.text, fontSize: 13 } },
       tooltip: { ...tooltipDefaults(col), axisPointer: { type: 'shadow' }, valueFormatter: (v: number) => v + '%' },
       xAxis: { type: 'value', name: '% share', max: 100, ...axis },
@@ -759,8 +759,7 @@ function render(data: DashboardData): void {
       ...lf.targets.map(t => ({ name: `→ ${t}`, itemStyle: { color: col.categorical[2] } })),
     ];
     wrap('linkFlowsChart').setOption({
-      ...ARIA,
-      tooltip: { ...tooltipDefaults(col), trigger: 'item', valueFormatter: (v: number) => `${v} iPR units` },
+        tooltip: { ...tooltipDefaults(col), trigger: 'item', valueFormatter: (v: number) => `${v} iPR units` },
       series: [{
         type: 'sankey',
         left: 12, right: 110, top: 16, bottom: 16,
@@ -782,8 +781,7 @@ function render(data: DashboardData): void {
   for (const pt of sc) (scGroups[pt.t] ??= []).push({ value: [pt.x, Math.max(1, pt.y)], id: pt.u }); // max(1) keeps the log axis valid
   if (sc.length) {
     wrap('scatterChart').setOption({
-      ...ARIA,
-      grid: { left: 60, right: 24, top: 52, bottom: 48 },
+        grid: { left: 60, right: 24, top: 52, bottom: 48 },
       legend: { top: 0, right: 0, textStyle: { color: col.text, fontSize: 13 } },
       tooltip: { ...tooltipDefaults(col, 'item'), formatter: (p: any) => `${esc(shortPath(p.data.id, 44))}<br/>iPR ${p.value[0]} · ${fmt(p.value[1])} impressions` },
       xAxis: { type: 'value', name: 'internal PageRank', min: 0, max: 100, ...axis },
@@ -836,8 +834,7 @@ function render(data: DashboardData): void {
     const pct = hs.map(h => Math.round((h.present / sec.total) * 100));
     const barColor = (p: number) => p >= 95 ? col.success : p >= 50 ? col.warning : col.danger;
     wrap('securityChart').setOption({
-      ...ARIA,
-      grid: { left: labelW(220) + 12, right: 48, top: 8, bottom: 30 },
+        grid: { left: labelW(220) + 12, right: 48, top: 8, bottom: 30 },
       tooltip: { ...tooltipDefaults(col), axisPointer: { type: 'shadow' }, valueFormatter: (v: number) => `${v}% of pages` },
       xAxis: { type: 'value', max: 100, name: '% of pages', ...axis },
       yAxis: { type: 'category', data: hs.map(h => h.label), ...catAxis(axis, 220) },
@@ -854,8 +851,7 @@ function render(data: DashboardData): void {
   if (sch && sch.types.length) {
     const t = sch.types.slice().reverse();
     wrap('schemaChart').setOption({
-      ...ARIA,
-      grid: { left: labelW(160) + 12, right: 56, top: 8, bottom: 30 },
+        grid: { left: labelW(160) + 12, right: 56, top: 8, bottom: 30 },
       tooltip: { ...tooltipDefaults(col), axisPointer: { type: 'shadow' }, valueFormatter: (v: number) => `${fmt(v)} pages` },
       xAxis: { type: 'value', name: 'pages', ...axisNum },
       yAxis: { type: 'category', data: t.map(x => x.type), ...catAxis(axis, 160) },
@@ -874,8 +870,7 @@ function render(data: DashboardData): void {
     const stateColor = (st: string) => (/indexed/i.test(st) && !/not indexed/i.test(st)) ? col.success
       : /redirect|error|not found|excluded|noindex|not indexed|blocked|soft 404/i.test(st) ? col.danger : col.warning;
     wrap('indexCoverageChart').setOption({
-      ...ARIA,
-      grid: { left: labelW(290) + 12, right: 56, top: 8, bottom: 30 },
+        grid: { left: labelW(290) + 12, right: 56, top: 8, bottom: 30 },
       tooltip: { ...tooltipDefaults(col), axisPointer: { type: 'shadow' }, valueFormatter: (v: number) => `${fmt(v)} URLs` },
       xAxis: { type: 'value', name: 'URLs', ...axisNum },
       yAxis: { type: 'category', data: s.map(x => x.state), ...catAxis(axis, 290) },
@@ -901,7 +896,7 @@ function render(data: DashboardData): void {
   const cwvCard = document.getElementById('cwvCard');
   if (cwvCard) cwvCard.style.display = cwv && cwv.worst.length ? '' : 'none';
   if (cwv && cwv.worst.length) {
-    const rows = cwv.worst.map(w => `<tr><td class="url">${esc(shortPath(w.url, 42))}</td><td class="num">${w.perf}</td><td class="num">${(w.lcpMs / 1000).toFixed(1)} s</td><td class="num">${w.cls.toFixed(3)}</td><td class="num">${fmt(w.tbtMs)} ms</td></tr>`);
+    const rows = cwv.worst.map(w => `<tr><td class="url" title="${esc(w.url)}">${esc(shortPath(w.url, 42))}</td><td class="num">${w.perf}</td><td class="num">${(w.lcpMs / 1000).toFixed(1)} s</td><td class="num">${w.cls.toFixed(3)}</td><td class="num">${fmt(w.tbtMs)} ms</td></tr>`);
     $('cwvTable').innerHTML = tableHtml(['Page', 'Perf', 'LCP', 'CLS', 'TBT'], rows);
     $('cwvSummary').textContent = `${fmt(cwv.pages)} pages measured. Passing: LCP ${sharePct(cwv.passLcp, cwv.pages)}, CLS ${sharePct(cwv.passCls, cwv.pages)}, TBT ${sharePct(cwv.passTbt, cwv.pages)}.`;
   }
@@ -913,8 +908,7 @@ function render(data: DashboardData): void {
   if (hl && hl.langs.length) {
     const l = hl.langs.slice().reverse();
     wrap('hreflangChart').setOption({
-      ...ARIA,
-      grid: { left: labelW(90) + 12, right: 56, top: 8, bottom: 30 },
+        grid: { left: labelW(90) + 12, right: 56, top: 8, bottom: 30 },
       tooltip: { ...tooltipDefaults(col), axisPointer: { type: 'shadow' }, valueFormatter: (v: number) => `${fmt(v)} pages` },
       xAxis: { type: 'value', name: 'pages', ...axisNum },
       yAxis: { type: 'category', data: l.map(x => x.lang), ...catAxis(axis, 90) },
@@ -928,7 +922,7 @@ function render(data: DashboardData): void {
   const ansCard = document.getElementById('answerabilityCard');
   if (ansCard) ansCard.style.display = ans && ans.pages.length ? '' : 'none';
   if (ans && ans.pages.length) {
-    const rows = ans.pages.map(p => `<tr><td class="url">${esc(shortPath(p.url, 38))}</td><td>${esc(p.query ?? '-')}</td><td class="num" style="color:${p.score < 3 ? 'var(--intent-danger)' : 'var(--intent-success)'}">${p.score.toFixed(2)}</td><td class="num">${fmt(p.impr)}</td></tr>`);
+    const rows = ans.pages.map(p => `<tr><td class="url" title="${esc(p.url)}">${esc(shortPath(p.url, 38))}</td><td>${esc(p.query ?? '-')}</td><td class="num" style="color:${p.score < 3 ? 'var(--intent-danger)' : 'var(--intent-success)'}">${p.score.toFixed(2)}</td><td class="num">${fmt(p.impr)}</td></tr>`);
     $('answerabilityTable').innerHTML = tableHtml(['Page', 'Top query', 'Passage score', 'Impr'], rows);
     $('answerabilitySummary').textContent = `${fmt(ans.scored)} pages scored; ${fmt(ans.weak)} weak (score under 3: no passage answers the query plainly).`;
   }
@@ -942,8 +936,7 @@ function render(data: DashboardData): void {
     const gnodes = eg.nodes.map(n => ({ id: n.qid, name: n.label, symbolSize: 8 + Math.round((n.pages / maxP) * 24), value: n.pages,
       label: n.pages >= Math.max(2, maxP * 0.5) ? { show: true, formatter: n.label, color: col.muted, fontSize: 13 } : { show: false } }));
     wrap('entitiesChart').setOption({
-      ...ARIA,
-      tooltip: { ...tooltipDefaults(col, 'item'), formatter: (p: any) => p.dataType === 'edge' ? '' : `${esc(p.data.name)}<br/>${fmt(p.data.value)} pages` },
+        tooltip: { ...tooltipDefaults(col, 'item'), formatter: (p: any) => p.dataType === 'edge' ? '' : `${esc(p.data.name)}<br/>${fmt(p.data.value)} pages` },
       series: [{
         type: 'graph', layout: 'force', roam: true,
         force: { repulsion: 120, edgeLength: [40, 140], gravity: 0.06 },
@@ -1016,8 +1009,7 @@ function render(data: DashboardData): void {
         data: weeks.map(w => maps[ui].get(w) ?? null),
       }));
       wrap('cannChart').setOption({
-        ...ARIA,
-        grid: { left: 48, right: 16, top: 60, bottom: 30 },
+            grid: { left: 48, right: 16, top: 60, bottom: 30 },
         legend: { top: 0, type: 'scroll', textStyle: { color: col.text, fontSize: 13 } },
         tooltip: tooltipDefaults(col),
         xAxis: { type: 'category', data: weeks, boundaryGap: false, ...axis, axisLabel: { ...axis.axisLabel, formatter: (v: string) => fmtWeek(v), hideOverlap: true } },
@@ -1073,8 +1065,7 @@ function render(data: DashboardData): void {
       el.style.height = `${rev.reduce((h, r) => h + (wraps(r.label) ? 38 : 26), 0) + 12}px`;
       const pctOf = (n: number): string => shareText(n, base);
       wrap(id).setOption({
-        ...ARIA,
-        grid: { left: 8, right: 96, top: 6, bottom: 6, containLabel: true },
+            grid: { left: 8, right: 96, top: 6, bottom: 6, containLabel: true },
         tooltip: { ...tooltipDefaults(col, 'item'), formatter: (p: any) => `${esc(String(rev[p.dataIndex].label))}: ${fmt(p.value)} (${pctOf(p.value)}%)` },
         xAxis: { type: 'value', max: base, show: false },
         yAxis: {
@@ -1135,7 +1126,6 @@ function render(data: DashboardData): void {
   // 'ts' group: echarts.connect() unifies crosshair/tooltip across the daily
   // time-series stack (ranking distribution + rank & clicks share the x domain).
   wrap('distChart', 'ts').setOption({
-    ...ARIA,
     grid: { left: 52, right: 16, top: 36, bottom: 30 },
     legend: { top: 0, type: 'scroll', textStyle: { color: col.text, fontSize: 13 } },
     tooltip: tooltipDefaults(col),
@@ -1161,8 +1151,7 @@ function render(data: DashboardData): void {
       { key: 'pos_21_100' as const, name: 'Pos 21–100', color: rbc[3] },
     ];
     wrap('rankHistChart').setOption({
-      ...ARIA,
-      axisPointer: { link: [{ xAxisIndex: 'all' }] },
+        axisPointer: { link: [{ xAxisIndex: 'all' }] },
       grid: [{ left: 52, right: 16, top: 54, height: '46%' }, { left: 52, right: 16, top: '76%', bottom: 26 }],
       legend: { top: 0, type: 'scroll', textStyle: { color: col.text, fontSize: 13 } },
       tooltip: tooltipDefaults(col),
@@ -1199,7 +1188,6 @@ function render(data: DashboardData): void {
   // 2) Rank + clicks over time - two small multiples on one shared x (dataviz: never dual-axis).
   const trend = data.rankTrend ?? [];
   wrap('rankChart', 'ts').setOption({
-    ...ARIA,
     axisPointer: { link: [{ xAxisIndex: 'all' }] },
     tooltip: tooltipDefaults(col),
     grid: [{ left: 52, right: 16, top: 26, height: '34%' }, { left: 52, right: 16, top: '62%', bottom: 30 }],
@@ -1235,8 +1223,7 @@ function render(data: DashboardData): void {
       data: qw.filter(q => q.type === type).map(q => [q.position, q.ctr, q.impressions, q.expectedCtr, q.potential, q.query, q.type]),
     });
     wrap('quickWinsChart').setOption({
-      ...ARIA,
-      grid: { left: 56, right: 24, top: 40, bottom: 52 },
+        grid: { left: 56, right: 24, top: 40, bottom: 52 },
       legend: { top: 0, type: 'scroll', textStyle: { color: col.text, fontSize: 13 }, data: [SER_NAME.striking, SER_NAME.snippet, SER_NAME.serp, SER_NAME.ok, 'Expected CTR'] },
       tooltip: { ...tooltipDefaults(col, 'item'), formatter: (p: any) => Array.isArray(p.value) ? `${esc(String(p.value[5]))}<br/>pos ${p.value[0]} · CTR ${p.value[1]}% (expected ${p.value[3]}%)<br/>${fmt(p.value[2])} impressions${p.value[6] === 'serp' ? '<br/><em>near-zero CTR - likely a SERP feature or cannibalisation; verify before rewriting</em>' : ` · ~${fmt(p.value[4])} clicks recoverable`}` : '' },
       xAxis: { type: 'value', name: 'average position', nameLocation: 'middle', nameGap: 28, min: 0, max: 21, ...axis },
@@ -1291,8 +1278,7 @@ function render(data: DashboardData): void {
     const clusters = [...ms.clusters].reverse(); // biggest topic at the top of the y axis
     const palette = [col.green, col.blue, col.amber, col.red, col.muted];
     wrap('marketSizingChart').setOption({
-      ...ARIA,
-      grid: { left: labelW(190) + 12, right: 30, top: 30, bottom: 34 },
+        grid: { left: labelW(190) + 12, right: 30, top: 30, bottom: 34 },
       legend: { top: 0, type: 'scroll', textStyle: { color: col.text, fontSize: 13 } },
       tooltip: { ...tooltipDefaults(col), valueFormatter: (v: number) => `${v}% share of voice` },
       xAxis: { type: 'value', max: 100, name: '% share of voice (ETV)', nameLocation: 'middle', nameGap: 24, ...axisNum },
@@ -1322,8 +1308,7 @@ function render(data: DashboardData): void {
     const owned = feats.map(f => r1(f.volumeSharePct * f.page1SharePct / 100));
     const exposed = feats.map(f => r1(f.volumeSharePct * (100 - f.page1SharePct) / 100));
     wrap('serpFeaturesChart').setOption({
-      ...ARIA,
-      grid: { left: labelW(150) + 12, right: 40, top: 30, bottom: 34 },
+        grid: { left: labelW(150) + 12, right: 40, top: 30, bottom: 34 },
       legend: { top: 0, type: 'scroll', textStyle: { color: col.text, fontSize: 13 } },
       tooltip: { ...tooltipDefaults(col), valueFormatter: (v: number) => `${v}% of sampled volume` },
       xAxis: { type: 'value', name: '% of sampled search volume', nameLocation: 'middle', nameGap: 24, ...axisNum },
@@ -1363,7 +1348,6 @@ function render(data: DashboardData): void {
   const kw = (data.topKeywords ?? []).slice().reverse(); // horizontal bar reads top-down
   const kwWrap = wrap('kwChart');
   kwWrap.setOption({
-    ...ARIA,
     grid: { left: 16, right: 44, top: 10, bottom: 24, containLabel: true },
     tooltip: { ...tooltipDefaults(col, 'item'), formatter: (pa: any) => `${esc(String(pa.name))}<br/>Δ clicks: ${pa.value >= 0 ? '+' : ''}${pa.value} (now ${kw[pa.dataIndex].clicks})` },
     xAxis: { type: 'value', ...axisNum, splitNumber: 4, axisLabel: { ...axisNum.axisLabel, hideOverlap: true } },
@@ -1765,8 +1749,7 @@ function renderAiSearch(data: DashboardData): void {
   if (a.daily.length) {
     const col = palette(), axis = axisDefaults(col);
     wrap('aiSearchChart').setOption({
-      ...ARIA,
-      grid: { left: 48, right: 16, top: 56, bottom: 28 },
+        grid: { left: 48, right: 16, top: 56, bottom: 28 },
       legend: { top: 0, left: 0, itemWidth: 14, itemHeight: 10, textStyle: { color: col.text, fontSize: 13 } },
       tooltip: { ...tooltipDefaults(col), axisPointer: { type: 'shadow' } },
       xAxis: { type: 'category', data: a.daily.map(d => d.date), ...axis },
@@ -1784,7 +1767,7 @@ function renderAiSearch(data: DashboardData): void {
       const out = x.webImpressions != null && x.webClicks != null && x.webImpressions > x.aiImpressions ? pc(Math.max(0, x.webClicks - x.aiClicks), x.webImpressions - x.aiImpressions, 1) : '–';
       const ch = x.prevAiImpressions != null && x.prevAiImpressions >= 50 ? `${x.aiImpressions >= x.prevAiImpressions ? '+' : ''}${Math.round((x.aiImpressions - x.prevAiImpressions) / x.prevAiImpressions * 100)}%` : '–';
       let path = x.url; try { path = new URL(x.url).pathname; } catch { /* keep the URL */ }
-      return `<tr><td class="url"><a href="${esc(x.url)}" target="_blank" rel="noopener">${esc(path)}</a></td><td class="num">${fmt(x.aiImpressions)}</td><td class="num">${ch}</td><td class="num">${share}</td><td class="num">${fmt(x.aiClicks)}</td><td class="num">${pc(x.aiClicks, x.aiImpressions, 1)}</td><td class="num">${out}</td><td>${askButton(aiPagePrompt(p, { url: x.url, aiImpressions: x.aiImpressions, aiClicks: x.aiClicks, aiShare: share, ctrOutside: out, days: a.days }), 'Ask Claude')}</td></tr>`;
+      return `<tr><td class="url" title="${esc(x.url)}"><a href="${esc(x.url)}" target="_blank" rel="noopener">${esc(path)}</a></td><td class="num">${fmt(x.aiImpressions)}</td><td class="num">${ch}</td><td class="num">${share}</td><td class="num">${fmt(x.aiClicks)}</td><td class="num">${pc(x.aiClicks, x.aiImpressions, 1)}</td><td class="num">${out}</td><td>${askButton(aiPagePrompt(p, { url: x.url, aiImpressions: x.aiImpressions, aiClicks: x.aiClicks, aiShare: share, ctrOutside: out, days: a.days }), 'Ask Claude')}</td></tr>`;
     }).join('')}</tbody></table></div>` : '<p class="muted">Google showed no pages from this site in its AI features in this window.</p>';
 }
 
@@ -1824,8 +1807,7 @@ function renderBacklinkProfile(data: DashboardData): void {
     const col = palette(), axis = axisDefaults(col);
     (document.getElementById('backlinkTrendHint') as HTMLElement).textContent = `${months.length} months of history (pulled ${bp.history?.fetchedAt ? String(bp.history.fetchedAt).slice(0, 10) : 'unknown date'}); a partial first or last month covers only the days DataForSEO reported.`;
     wrap('backlinkTrendChart').setOption({
-      ...ARIA,
-      grid: { left: 48, right: 16, top: 56, bottom: 28 },
+        grid: { left: 48, right: 16, top: 56, bottom: 28 },
       legend: { top: 0, left: 0, itemWidth: 14, itemHeight: 10, textStyle: { color: col.text, fontSize: 13 } },
       tooltip: { ...tooltipDefaults(col), axisPointer: { type: 'shadow' } },
       xAxis: { type: 'category', data: months.map(m => m.month), ...axis },
@@ -1878,12 +1860,12 @@ function renderBacklinkProfile(data: DashboardData): void {
     : nc('Anchor mix');
   const pagesHtml = bp.topPages.length
     ? tbl('<tr><th>Page</th><th class="num">Ref. domains</th><th class="num">Backlinks</th><th class="num">Follow</th><th class="num">Live status</th>' + (bp.topPages.some(p => p.trustFlow != null) ? '<th class="num">Trust Flow</th>' : '') + '</tr>',
-        bp.topPages.map(p => `<tr><td class="url">${esc(p.url)}</td><td class="num">${fmtNum(p.referringDomains)}</td><td class="num">${fmtNum(p.backlinks)}</td><td class="num">${fmtNum(p.dofollow)}</td><td class="num">${p.status == null ? 'unchecked' : statusBadge(p.status)}</td>${bp.topPages.some(q => q.trustFlow != null) ? `<td class="num">${p.trustFlow ?? '–'}</td>` : ''}</tr>`).join(''))
+        bp.topPages.map(p => `<tr><td class="url" title="${esc(p.url)}">${esc(p.url)}</td><td class="num">${fmtNum(p.referringDomains)}</td><td class="num">${fmtNum(p.backlinks)}</td><td class="num">${fmtNum(p.dofollow)}</td><td class="num">${p.status == null ? 'unchecked' : statusBadge(p.status)}</td>${bp.topPages.some(q => q.trustFlow != null) ? `<td class="num">${p.trustFlow ?? '–'}</td>` : ''}</tr>`).join(''))
     : nc('Backlinked pages');
   const brokenHtml = bp.brokenPages.length
     ? `<div class="hint">${bp.brokenPages.length} backlinked page${bp.brokenPages.length === 1 ? '' : 's'} answer${bp.brokenPages.length === 1 ? 's' : ''} 4xx/5xx - equity arriving at a dead end. Ask Claude to map the 301 redirects; the audit flags these as broken backlinks.</div>` +
       tbl('<tr><th>Page</th><th class="num">Status</th><th class="num">Ref. domains</th><th class="num">Backlinks</th></tr>',
-        bp.brokenPages.map(p => `<tr><td class="url">${esc(p.url)}</td><td class="num">${statusBadge(p.status)}</td><td class="num">${fmtNum(p.referringDomains)}</td><td class="num">${fmtNum(p.backlinks)}</td></tr>`).join(''))
+        bp.brokenPages.map(p => `<tr><td class="url" title="${esc(p.url)}">${esc(p.url)}</td><td class="num">${statusBadge(p.status)}</td><td class="num">${fmtNum(p.referringDomains)}</td><td class="num">${fmtNum(p.backlinks)}</td></tr>`).join(''))
     : `<div class="hint">${bp.pagesTotal ? `No backlinked page answers 4xx/5xx${bp.pagesUnchecked ? ` (${fmtNum(bp.pagesUnchecked)} unchecked)` : ''}.` : 'Not collected.'}</div>`;
   detail.innerHTML = `<div class="chart-card"><h2>Referring domains</h2>${rdHtml}</div>
     <div class="chart-card"><h2>Broken backlinked pages</h2>${brokenHtml}</div>

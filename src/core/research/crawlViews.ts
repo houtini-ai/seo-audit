@@ -110,7 +110,7 @@ export const pullData: View = {
   id: 'pull-data', group: 'Crawl', label: 'Pull data from pages', question: 'What does each of my pages say for price, author, date or anything else?',
   free: true, needsSite: true,
   fields: [
-    { id: 'pulls', kind: 'lines', what: 'address', max: 20, label: 'What to pull out, one a line', example: 'Price = .product-price\nAuthor = meta[name=author] @content\nReviews = .review @count', help: 'A name, then a CSS selector. Add @ and an attribute to read that instead of the text, or @count to count them. A pattern between slashes searches the page\'s HTML.' },
+    { id: 'pulls', kind: 'lines', must: true, what: 'address', max: 20, label: 'What to pull out, one a line', example: 'Price = .product-price\nAuthor = meta[name=author] @content\nReviews = .review @count', help: 'A name, then a CSS selector. Add @ and an attribute to read that instead of the text, or @count to count them. A pattern between slashes searches the page\'s HTML.' },
     { id: 'pages', kind: 'lines', what: 'address', max: 200, label: 'Only these pages (optional)', example: '/products/*' },
     { id: 'most', kind: 'choice', label: 'Read up to', options: rows(50, 200, 1000, 3000).map(o => ({ ...o, label: `${o.label} pages` })) },
   ],
@@ -235,7 +235,7 @@ export const staging: View = {
   id: 'staging', group: 'Crawl', label: 'Staging against live', question: 'Will the new version of my site lose anything Google relies on?',
   free: true, needsSite: true,
   fields: [
-    { id: 'staging', kind: 'text', what: 'address', label: 'Address of your staging site', example: 'https://staging.example.com', help: 'A copy on this computer works too, such as http://localhost:3000. If it asks for a password, let this computer\'s address in first.' },
+    { id: 'staging', kind: 'text', must: true, what: 'address', label: 'Address of your staging site', example: 'https://staging.example.com', help: 'A copy on this computer works too, such as http://localhost:3000. If it asks for a password, let this computer\'s address in first.' },
     { id: 'pages', kind: 'lines', what: 'address', max: 200, label: 'Only these pages (optional)', example: '/products/*' },
     { id: 'most', kind: 'choice', label: 'Compare up to', options: rows(50, 200, 500).map(o => ({ ...o, label: `${o.label} pages` })) },
   ],

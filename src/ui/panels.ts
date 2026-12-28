@@ -97,7 +97,6 @@ function trendMultiples(d: Dash, ctx: OverviewCtx): void {
   const H = 23, GAP = 9, TOP = 7;
   const ax = axisDefaults(col, { numeric: true });
   ctx.wrap('spTrendChart').setOption({
-    aria: { enabled: true },
     animation: false,
     axisPointer: { link: [{ xAxisIndex: 'all' }], lineStyle: { color: col.border } },
     tooltip: { ...tooltipDefaults(col), trigger: 'axis' },
@@ -182,7 +181,6 @@ export function drawNetwork(d: Dash, ctx: OverviewCtx, id: string, opts: { compa
   }));
   const edgeColor = getComputedStyle(document.documentElement).getPropertyValue('--chart-edge').trim() || col.border;
   ctx.wrap(id).setOption({
-    aria: { enabled: true },
     tooltip: { ...tooltipDefaults(col, 'item'), formatter: (p: any) => p.dataType === 'edge' ? '' : `${esc(ctx.shortPath(p.data.id, 48))}<br/>iPR ${p.data.value} · status ${p.data._s ?? '-'} · depth ${p.data._d ?? '-'}` },
     // No in-canvas legend: force-placed nodes ignore the layout box and ran under it. The card's
     // hint names the three colours.
