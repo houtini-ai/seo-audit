@@ -16,6 +16,7 @@
  */
 import type { DashboardData } from './dashboardData.js';
 import type { PortfolioPayload } from './portfolioData.js';
+import { criticalOpen, healthWord } from './displayRules.js';
 import { buildVerdict } from './summaryVerdict.js';
 import { CHECKS } from '../audit/checks.js';
 import { WORKSTREAMS, workstreamOf } from '../audit/workstreams.js';
@@ -130,9 +131,9 @@ function tiles(d: DashboardData, row: Row | null): string {
     const ch = pct(cw.current, cw.prior);
     out.push(`<div class="tile"><div class="v">${num(cw.current)}</div><div class="l">Search Console clicks, last 28 days${ch ? ` (${ch} vs the prior 28)` : ''}</div></div>`);
   }
-  if (d.healthScore) out.push(`<div class="tile"><div class="v">${num(d.healthScore.score)}<span style="font-size:10pt">/100</span></div><div class="l">Site health (${clean(d.healthScore.band)}): ${num(d.healthScore.errorPages)} of ${num(d.healthScore.totalPages)} pages have a critical or high issue</div></div>`);
+  if (d.healthScore) out.push(`<div class="tile"><div class="v">${num(d.healthScore.score)}<span style="font-size:10pt">/100</span></div><div class="l">Site health${healthWord(d.healthScore.band, criticalOpen(d.findings)).word ? ` (${clean(d.healthScore.band)})` : ''}: ${num(d.healthScore.errorPages)} of ${num(d.healthScore.totalPages)} pages have a critical or high issue</div></div>`);
   if (d.findings) {
-    const crit = d.findings.byCheck.filter(b => b.severity === 'crit').reduce((s, b) => s + b.count, 0);
+    const crit = criticalOpen(d.findings);
     const high = d.findings.byCheck.filter(b => b.severity === 'high').reduce((s, b) => s + b.count, 0);
     out.push(`<div class="tile"><div class="v ${crit ? 'bad' : 'good'}">${num(crit)}</div><div class="l">Critical findings open (${num(high)} high), audit of ${dateLabel(d.findings.finishedAt)}</div></div>`);
   }

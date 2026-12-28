@@ -92,6 +92,15 @@ export function capHealth(score: number, errorPages: number | null | undefined):
   return (errorPages ?? 0) > 0 && score >= 100 ? 99 : score;
 }
 
+/** What to say beside the score. No praise while a critical issue is open: a high share of clean pages can hide one. */
+export function healthWord(band: string, criticalOpen: number): { word: string; tone: 'good' | 'warn' | 'bad' | 'plain' } {
+  const good = band === 'Excellent' || band === 'Good';
+  if (good && criticalOpen > 0) return { word: '', tone: 'plain' };
+  return { word: band, tone: good ? 'good' : band === 'Fair' ? 'warn' : 'bad' };
+}
+/** Critical findings in the latest audit. */
+export const criticalOpen = (f: { byCheck?: { severity: string; count: number }[] } | null | undefined): number => (f?.byCheck ?? []).filter(c => c.severity === 'crit').reduce((s, c) => s + c.count, 0);
+
 // ── Rank changes ─────────────────────────────────────────────────────────────────────────────
 export interface RankChange {
   /** Positions moved, always >= 0, one decimal. */
