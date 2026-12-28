@@ -459,7 +459,7 @@ Built with [better-sqlite3](https://github.com/WiseLibs/better-sqlite3), [cheeri
 
 ## Contributing
 
-Issues and PRs welcome. The check registry (`src/audit/checks.ts`) is built to be extended - each check is a pure read over the joined data that returns findings with evidence, so adding one is fairly self-contained. There's an end-to-end smoke test (`npm run smoke`) and per-feature probes (`npm run probe:*`) to keep you honest. By submitting a PR you keep your copyright and grant Houtini Ltd the right to use and relicense your contribution, as set out in section 5 of the [LICENSE](./LICENSE).
+Issues and PRs welcome. The check registry (`src/audit/checks.ts`) is built to be extended - each check is a pure read over the joined data that returns findings with evidence, so adding one is fairly self-contained. `npm test` runs the unit tests, the per-feature probes and the MCP server tests, and `npm run test:browser` opens every page of the dashboard: [tests/README.md](./tests/README.md) says how to run one of them. By submitting a PR you keep your copyright and grant Houtini Ltd the right to use and relicense your contribution, as set out in section 5 of the [LICENSE](./LICENSE).
 
 ## License
 

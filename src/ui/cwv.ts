@@ -194,7 +194,7 @@ export function renderFieldCwv(d: any, ctx: CwvCtx): void {
   const toUnit = (m: string, v: number | null): number | null => (v == null ? null : m === 'lcp' ? Math.round(v / 10) / 100 : m === 'cls' ? v : Math.round(v));
   const unit: Record<string, string> = { lcp: 's', inp: 'ms', cls: '' };
   ctx.wrap('fieldCwvTrend').setOption({
-    aria: { enabled: true }, animation: false,
+    animation: false,
     legend: { top: 0, right: 0, itemWidth: 12, itemHeight: 8, textStyle: { color: col.text, fontSize: 13 }, data: ffs.map(f => FF_LABEL[f]) },
     tooltip: ctx.redacted ? { show: false } : { ...tooltipDefaults(col), trigger: 'axis' },
     axisPointer: { link: [{ xAxisIndex: 'all' }] },

@@ -32,7 +32,7 @@
 //     synthetic but derived from the crawl so they agree with it.
 //   - The AUDIT is genuine: runAudit runs every check over the result.
 //
-// Run:  npm run build && npm run demo:property -- [--out <dir>] [--end YYYY-MM-DD] [--no-ml]
+// Run:  npm run build && npm run demo:property -- [--out <dir>] [--end YYYY-MM-DD] [--no-ml] [--quick]
 // Then: SAC_DATA_DIR=<dir> node dist/dashboard.js   (or scripts/demo-screenshots.mjs)
 // Never commit the generated .db (*.db is gitignored).
 import { createRequire } from 'node:module';
@@ -51,6 +51,7 @@ const DAY = 86_400_000;
 const isoDate = (ms) => new Date(ms).toISOString().slice(0, 10);
 const END = arg('--end') ?? isoDate(Date.now() - 2 * DAY);
 const NO_ML = argv.includes('--no-ml');
+const QUICK = argv.includes('--quick'); // for tests: device and country detail for the last 60 days only, and a site that answers ten times as fast
 const DAYS = 500;       // ~16 months of GSC: the Summary's monthly trend + year-on-year
 const STORY_DAYS = 120; // the decay / fade / drift stories play out over the last 120 days
 const VOL_SCALE = 0.55; // overall demand: ~40k clicks per 28 days
@@ -468,7 +469,7 @@ function handle(req, res) {
     const gz = /text\/html/.test(headers['content-type'] ?? '') && buf.length ? zlib.gzipSync(buf) : buf;
     res.writeHead(status, { ...headers, ...(gz !== buf ? { 'content-encoding': 'gzip' } : {}), 'content-length': gz.length });
     res.end(req.method === 'HEAD' ? undefined : gz);
-  }, delay);
+  }, QUICK ? delay / 10 : delay);
   if (u.pathname === '/robots.txt') return send(200, { 'content-type': 'text/plain' }, ROBOTS);
   if (u.pathname === '/sitemap.xml') return send(200, { 'content-type': 'application/xml' }, sitemapXml());
   if (u.pathname === '/llms.txt') return send(200, { 'content-type': 'text/plain' }, LLMS);
@@ -585,9 +586,9 @@ const startMs = endMs - (DAYS - 1) * DAY;
         if (pr.story === 'braid') pos += (Math.floor(d / 7) % 2 === 0 ? -2.4 : 2.6);
         const impr = poisson(vol);
         if (!impr) continue;
-        const date = isoDate(ms);
-        for (const [dev, dp, doff] of DEVICES) {
-          for (const [cty, cp, coff] of COUNTRIES) {
+        const date = isoDate(ms), whole = QUICK && d < DAYS - 60;
+        for (const [dev, dp, doff] of whole ? [['MOBILE', 1, 0]] : DEVICES) {
+          for (const [cty, cp, coff] of whole ? [['gbr', 1, 0]] : COUNTRIES) {
             const ci = poisson(impr * dp * cp);
             if (!ci) continue;
             const cpos = Math.max(1, pos + (doff + coff) * Math.min(1, pr.pos / 6) + gauss() * 0.4); // brand terms rank #1 everywhere

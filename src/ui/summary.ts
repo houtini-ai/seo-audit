@@ -244,7 +244,6 @@ function trend(d: any, ctx: SummaryCtx): void {
   const ax = axisDefaults(col, { numeric: true });
   const evColor = { crawl: col.categorical[0], audit: col.categorical[1] } as const;
   ctx.wrap('sumTrendChart').setOption({
-    aria: { enabled: true },
     animation: false,
     tooltip: ctx.redacted ? { show: false } : {
       ...tooltipDefaults(col), trigger: 'axis', axisPointer: { type: 'shadow' },
@@ -337,7 +336,7 @@ function health(d: any, ctx: SummaryCtx): void {
   const ax = axisDefaults(col);
   const xLabel = { color: col.axisText, fontSize: 13, fontFamily: monoFont(), hideOverlap: true };
   ctx.wrap('sumHealthChart').setOption({
-    aria: { enabled: true }, animation: false,
+    animation: false,
     tooltip: ctx.redacted ? { show: false } : {
       ...tooltipDefaults(col), trigger: 'axis',
       formatter: (ps: any[]) => {

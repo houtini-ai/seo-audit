@@ -69,7 +69,7 @@ export function compare(test: PageSums[], rest: PageSums[], what = 'clicks'): { 
 const BEFORE_WEEKS = 8, AFTER_WEEKS = 12;
 export const changeTest: View = {
   id: 'change-test', group: 'Search Console', label: 'Did a change work?', question: 'Did the pages I changed do better than the ones I left alone?', free: true, needsSite: true,
-  fields: [{ id: 'pages', kind: 'lines', what: 'address', max: 500, label: 'Pages you changed, one per line', example: '/guides/boiler-care\n/guides/*', help: 'A star at the end means everything in that folder.' }, { id: 'date', kind: 'text', what: 'address', label: 'Day of the change', example: '2026-11-30' },
+  fields: [{ id: 'pages', kind: 'lines', must: true, what: 'address', max: 500, label: 'Pages you changed, one per line', example: '/guides/boiler-care\n/guides/*', help: 'A star at the end means everything in that folder.' }, { id: 'date', kind: 'text', what: 'address', label: 'Day of the change', example: '2026-11-30' },
     { id: 'against', kind: 'choice', label: 'Compare with', options: [{ value: 'folder', label: 'Pages in the same folder, if there are enough' }, { value: 'all', label: 'All your other pages' }] }],
   title: a => `Change on ${dateArg(a.date, 'day of the change')}`, plan: a => { dateArg(a.date, 'day of the change'); if (!(a.pages as string[] | null)?.length) throw new Error('Type the pages you changed.'); return []; },
   run: async (a, ctx) => {
