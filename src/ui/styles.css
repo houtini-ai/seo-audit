@@ -1060,7 +1060,7 @@ select, select.sel, #cannSelect {
 @media (max-width: 760px) { .net-iso ul { columns: 1; } }
 .side-actions .sa-btn { padding: 6px 4px; }
 /* A table wider than its card fades at the edge that has more to see. */
-.findings-table { background: linear-gradient(to right, var(--bg-surface) 30%, transparent) left / 28px 100% no-repeat local, linear-gradient(to left, var(--bg-surface) 30%, transparent) right / 28px 100% no-repeat local, linear-gradient(to right, var(--chart-edge), transparent) left / 12px 100% no-repeat scroll, linear-gradient(to left, var(--chart-edge), transparent) right / 12px 100% no-repeat scroll; }
+.findings-table { background: linear-gradient(to right, var(--bg-surface) 50%, transparent) left / 28px 100% no-repeat local, linear-gradient(to left, var(--bg-surface) 50%, transparent) right / 28px 100% no-repeat local, linear-gradient(to right, var(--chart-edge), transparent) left / 12px 100% no-repeat scroll, linear-gradient(to left, var(--chart-edge), transparent) right / 12px 100% no-repeat scroll; }
 .net-iso li span:first-child { flex: 1 1 45%; }
 @media (max-width: 760px) { .net-iso li { flex-direction: column; gap: 0; } .net-iso li span:first-child { white-space: normal; overflow-wrap: anywhere; } }
 /* On a phone the row's name stays put while its numbers scroll. */
@@ -1310,3 +1310,5 @@ textarea.field-in { resize: vertical; line-height: 1.5; }
 @media (max-width: 900px) and (min-width: 561px) { .brand { flex: 0 0 auto; margin-right: 12px; } .side-actions .sa-toggle { margin-right: 170px; } }
 /* The sort arrow stands in the margin, so a right-hand heading lines up with its figures. */
 .sortable-th.num::after, .sortable-th.n::after { margin-right: -18px; }
+/* The last column has room for its arrow, or every table would be a few pixels too wide and scroll. */
+.findings-table tr > .num:last-child, .findings-table tr > .n:last-child { padding-right: 20px; }

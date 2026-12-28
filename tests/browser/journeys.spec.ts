@@ -101,3 +101,16 @@ test('the boxes of the add-a-domain form stand in one line', async ({ page }) =>
   await page.goto(at('/', { all: '1' })); await expect(page.locator('.add-domain select')).toBeVisible(); const y = await page.locator('.add-domain input:visible, .add-domain select:visible').evaluateAll(l => l.map(e => { const b = e.getBoundingClientRect(); return [Math.round(b.top), Math.round(b.bottom)].join(); }));
   expect(y.length).toBe(3); expect(new Set(y).size).toBe(1);
 });
+test('a table is shaded at its edge only when there is more to scroll to', async ({ page }) => {
+  const edge = async (sel: string): Promise<{ more: boolean; marks: number }> => {
+    const box = page.locator(sel); await box.evaluate(e => e.scrollIntoView({ block: 'center' })); const more = await box.evaluate(e => e.scrollWidth > e.clientWidth), b = (await box.boundingBox())!;
+    // The strip under the last row or beside it: hide the words, keep the box's own background.
+    await box.evaluate(e => { for (const c of e.children) (c as HTMLElement).style.opacity = '0'; });
+    const png = (await page.screenshot({ clip: { x: b.x + b.width - 14, y: Math.max(b.y + 8, 400), width: 13, height: 20 } })).toString('base64');
+    const marks = await page.evaluate(async d => { const i = new Image(); i.src = `data:image/png;base64,${d}`; await i.decode(); const c = document.createElement('canvas'); c.width = i.width; c.height = i.height; const x = c.getContext('2d')!; x.drawImage(i, 0, 0); const p = x.getImageData(0, 0, i.width, i.height).data, l = new Set<string>(); for (let n = 0; n < p.length; n += 4) l.add([p[n], p[n + 1], p[n + 2]].join()); return l.size; }, png);
+    return { more, marks };
+  };
+  await page.setViewportSize({ width: 1440, height: 900 }); await page.goto(at('/dashboard', { siteUrl, tab: 'search' })); await settled(page);
+  for (const id of ['#spKeywords', '#spPages']) { const e = await edge(id); expect(e, id).toEqual({ more: false, marks: 1 }); }
+  await page.setViewportSize({ width: 390, height: 844 }); await page.goto(at('/dashboard', { siteUrl, tab: 'search' })); await settled(page); const e = await edge('#pagePerfTable'); expect(e.more).toBe(true); expect(e.marks).toBeGreaterThan(1);
+});

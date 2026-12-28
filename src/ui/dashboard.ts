@@ -4,6 +4,7 @@
  */
 
 import { showInMenu } from './lib/h.js';
+import { chartFonts } from './lib/echart.js';
 import { App, applyDocumentTheme, applyHostStyleVariables, type McpUiStyles } from '@modelcontextprotocol/ext-apps';
 import {
   esc, fmtNum, fmtCompact, fmtDate, fmtMonth, fmtWeek, icons, sevBadge, statusBadge, badge, kpiGrid, filterGroup,
@@ -1744,7 +1745,7 @@ function renderAiSearch(data: DashboardData): void {
     });
   }
   const p = promptTarget(data.siteUrl);
-  pagesEl.innerHTML = a.pages.length ? `<h3>Pages Google's AI features show most</h3><div class="findings-table"><table><thead><tr><th>Page</th><th class="num">AI impressions</th><th class="num">Change</th><th class="num" title="Share of the page's web impressions that were in AI features">Share in AI</th><th class="num">AI clicks</th><th class="num" title="Clicks divided by impressions, in AI features">Click rate (CTR)</th><th class="num" title="Click rate in the rest of web search">Elsewhere</th><th><span class="sr-only">Action</span></th></tr></thead><tbody>${
+  pagesEl.innerHTML = a.pages.length ? `<h3>Pages Google's AI features show most</h3><div class="findings-table"><table><thead><tr><th>Page</th><th class="num">AI impressions</th><th class="num">Change</th><th class="num" title="Share of the page's web impressions that were in AI features">Share of all impressions</th><th class="num">AI clicks</th><th class="num" title="Clicks divided by impressions, in AI features">Click rate (CTR)</th><th class="num" title="Click rate in the rest of web search">Click rate outside AI</th><th><span class="sr-only">Action</span></th></tr></thead><tbody>${
     a.pages.slice(0, 25).map(x => {
       const share = x.webImpressions ? pc(Math.min(x.aiImpressions, x.webImpressions), x.webImpressions) : '–';
       const out = x.webImpressions != null && x.webClicks != null && x.webImpressions > x.aiImpressions ? pc(Math.max(0, x.webClicks - x.aiClicks), x.webImpressions - x.aiImpressions, 1) : '–';
@@ -2064,6 +2065,8 @@ function setupThemeToggle(): void {
 // definition (incl. SEV_ORDER/renderFindings) is initialised before render() runs.
 const __fixture = (window as any).__DASH_FIXTURE__;
 wireAskClaude(); // every page has Copy buttons, Settings and Research too
+// The first chart waits for the typeface: a canvas keeps the font it was drawn in.
+void chartFonts().then(() => {
 if (__fixture) {
   applyHostContext({ theme: (window as any).__DASH_THEME__ ?? 'light' });
   // The web server serves the page with no fixture; a fixture without it is an exported report,
@@ -2102,6 +2105,7 @@ if (__fixture) {
   routeLinksThroughHost(app);
   app.connect().then(() => applyHostContext(app.getHostContext() as any));
 }
+});
 
 // The brand links to the web server's "All domains" page: only that server has it.
 if (!__sacWeb) document.getElementById('brandHome')?.removeAttribute('href');

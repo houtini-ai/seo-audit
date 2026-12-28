@@ -7,6 +7,11 @@ export const test = base.extend<{ faults: string[] }>({
   faults: [async ({ page, context }, use) => {
     const l: string[] = [], outside = (u: string): boolean => /^https?:/.test(u) && !/^https?:\/\/(127\.0\.0\.1|localhost)[:/]/.test(u);
     await context.route(u => outside(u.href), r => { l.push(`asked for ${r.request().url()}`); return r.abort(); });
+    // What typeface each word on a canvas was drawn in, and whether it had arrived by then.
+    await page.addInitScript(() => {
+      const seen = new Set<string>(), draw = CanvasRenderingContext2D.prototype.fillText; (window as unknown as { canvasFonts: Set<string> }).canvasFonts = seen;
+      CanvasRenderingContext2D.prototype.fillText = function (this: CanvasRenderingContext2D, ...a: Parameters<typeof draw>) { if (this.canvas.isConnected && String(a[0]).trim()) seen.add(`${document.fonts.check(this.font, 'Aa0') ? '' : 'before it arrived: '}${this.font.replace(/^.*?px (\/ ?\S+ )?/, '').split(',')[0].replaceAll('"', '')}`); return draw.apply(this, a); };
+    });
     page.on('pageerror', e => l.push(`script error: ${e.message}`));
     page.on('console', m => { if (m.type() === 'error' && !/Failed to load resource/.test(m.text())) l.push(`console: ${m.text()}`); });
     page.on('response', r => { if (r.status() >= 400) l.push(`HTTP ${r.status()} ${r.request().postData() ?? r.url()}`.slice(0, 300)); });

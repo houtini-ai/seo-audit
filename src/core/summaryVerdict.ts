@@ -8,8 +8,7 @@
 // omitted, never rendered as zero. Pure and dependency-free, so the UI bundles it and the probe
 // tests it over every empty state.
 
-/** The ±5% dead band for "flat": a stated product rule, shown in the verdict's tooltip. */
-export const DEAD_BAND_PCT = 5;
+import { DEAD_BAND_PCT, isSmallPct } from './displayRules.js';
 
 export interface VerdictInput {
   /** Last 28 days vs the prior 28 (absent with no GSC). `prior` null = the prior 28 days aren't held. */
@@ -36,7 +35,7 @@ export interface Verdict { segments: Segment[]; chips: VerdictChip[]; tooltip: s
 export function direction(current: number, prior: number): { dir: Direction; pct: number | null } {
   if (!prior) return { dir: current > 0 ? 'up' : 'flat', pct: null };
   const pct = ((current - prior) / prior) * 100;
-  return { dir: Math.abs(pct) < DEAD_BAND_PCT ? 'flat' : pct > 0 ? 'up' : 'down', pct };
+  return { dir: isSmallPct(pct) ? 'flat' : pct > 0 ? 'up' : 'down', pct };
 }
 
 const fmt = (n: number): string => Math.round(n).toLocaleString('en-GB');
@@ -66,7 +65,7 @@ export function buildVerdict(v: VerdictInput): Verdict {
     }
     clauses.push(seg);
     chips.push({ key: 'clicks', label: d.dir === 'flat' ? 'Clicks flat' : d.pct == null ? 'Clicks up' : `Clicks ${d.dir === 'up' ? '+' : '-'}${Math.abs(Math.round(d.pct))}%`, direction: d.dir });
-    tips.push(`"Flat" means within ±${DEAD_BAND_PCT}% (a stated product rule, not a benchmark).`);
+    tips.push(`"Flat" means a change under ${DEAD_BAND_PCT}% (a stated product rule, not a benchmark).`);
   }
 
   if (v.criticalOpen != null) {

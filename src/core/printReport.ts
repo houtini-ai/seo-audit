@@ -16,7 +16,7 @@
  */
 import type { DashboardData } from './dashboardData.js';
 import type { PortfolioPayload } from './portfolioData.js';
-import { criticalOpen, healthWord } from './displayRules.js';
+import { criticalOpen, healthWord, wholePct } from './displayRules.js';
 import { buildVerdict } from './summaryVerdict.js';
 import { CHECKS } from '../audit/checks.js';
 import { WORKSTREAMS, workstreamOf } from '../audit/workstreams.js';
@@ -31,7 +31,7 @@ const num = (n: number | null | undefined): string => (n == null || !Number.isFi
 const pct = (cur: number, prior: number | null | undefined): string | null => {
   if (prior == null || prior <= 0) return null;
   const p = ((cur - prior) / prior) * 100;
-  return `${p >= 0 ? '+' : ''}${Math.round(p)}%`;
+  return `${p >= 0 ? '+' : ''}${wholePct(p)}%`;
 };
 const monthLabel = (ym: string): string => {
   const [y, m] = ym.split('-').map(Number);

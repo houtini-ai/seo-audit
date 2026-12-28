@@ -4,10 +4,9 @@
  */
 
 // StatBlock + KpiGrid - label + tabular number + delta + optional sparkline.
-import { DEAD_BAND_PCT } from '../../core/summaryVerdict.js';
 import { icons } from './icons.js';
 import { fmtNum } from './h.js';
-import { countChange, rankChange, RANK_STEADY, SMALL_BASE_MIN } from '../../core/displayRules.js';
+import { countChange, DEAD_BAND_PCT, isSmallPct, pctText, rankChange, RANK_STEADY, SMALL_BASE_MIN } from '../../core/displayRules.js';
 
 export interface StatBlockOpts {
   label: string;
@@ -42,7 +41,7 @@ export const NO_PRIOR_HTML = `<span class="chg flat" title="The prior period is 
 export function countDelta(current: number, prior: number | null, unit = 'click', lowerIsBetter = false, steady = false): string {
   if (prior == null) return NO_PRIOR_HTML;
   const c = countChange(current, prior);
-  if (c.mode === 'pct') return steady && Math.abs(c.value) >= DEAD_BAND_PCT ? `<span class="chg flat" title="Steady: a page swings this much from month to month">${Math.abs(Math.round(c.value))}% ${c.value > 0 ? 'up' : 'down'}</span>` : delta(c.value, lowerIsBetter);
+  if (c.mode === 'pct') return steady && !isSmallPct(c.value) ? `<span class="chg flat" title="Steady: a page swings this much from month to month">${pctText(c.value)} ${c.value > 0 ? 'up' : 'down'}</span>` : delta(c.value, lowerIsBetter);
   if (!c.diff) return `<span class="chg flat" title="${fmtNum(prior)} → ${fmtNum(current)}">flat</span>`;
   const better = lowerIsBetter ? c.diff < 0 : c.diff > 0;
   const n = Math.abs(c.diff);
@@ -67,10 +66,10 @@ export function rankDelta(current: number, prior: number | null, opts: { short?:
 /** Signed delta with triangle glyph; colour reflects better/worse, not up/down. A change the Summary calls flat is grey here too. */
 export function delta(change: number, lowerIsBetter = false): string {
   if (!change) return `<span class="chg flat">flat</span>`;
-  if (Math.abs(change) < DEAD_BAND_PCT) return `<span class="chg flat" title="Under ${DEAD_BAND_PCT}%, too small to call a rise or a fall">${Math.abs(change) < 0.5 ? '<1' : Math.abs(Math.round(change))}% ${change > 0 ? 'up' : 'down'}</span>`;
+  if (isSmallPct(change)) return `<span class="chg flat" title="Under ${DEAD_BAND_PCT}%, too small to call a rise or a fall">${pctText(change)} ${change > 0 ? 'up' : 'down'}</span>`;
   const better = lowerIsBetter ? change < 0 : change > 0;
   const arrow = change > 0 ? icons.triangleUp : icons.triangleDown;
-  return `<span class="chg ${better ? 'up' : 'down'}">${arrow} ${Math.abs(change) < 0.5 ? "<1" : Math.abs(Math.round(change))}%</span>`;
+  return `<span class="chg ${better ? 'up' : 'down'}">${arrow} ${pctText(change)}</span>`;
 }
 
 export const statBlock = (o: StatBlockOpts): string =>
