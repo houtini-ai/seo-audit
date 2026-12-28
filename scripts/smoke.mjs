@@ -304,7 +304,7 @@ ok(Array.isArray(dash2?.freshness?.sources) && dash2.freshness.sources.length ==
   const live = computeHealth(h1.db, r1.runId);
   h1.close();
   const ids = row?.check_ids ? JSON.parse(row.check_ids) : [];
-  ok(row?.health_basis === 'audit' && row.health_score === live?.score && row.health_total_pages === live?.totalPages && row.crawl_id === 'c1'
+  ok(row?.health_basis === 'audit-2' && row.health_score === live?.score && row.health_total_pages === live?.totalPages && row.crawl_id === 'c1'
     && Array.isArray(ids) && ids.includes('missing-title') && typeof row.server_version === 'string',
     `runAudit stores health ${row?.health_score} (${row?.health_error_pages}/${row?.health_total_pages}), crawl ${row?.crawl_id}, ${ids.length} check ids, v${row?.server_version}`);
   const dashNow = getDashboardData(dataDir, site);
@@ -347,7 +347,7 @@ ok(Array.isArray(dash2?.freshness?.sources) && dash2.freshness.sources.length ==
 
   const emptyH = getDashboardData(dataDir, hs); // no GSC → the empty payload, but the history still ships
   const hh = new Map((emptyH.healthHistory ?? []).map(p => [p.runId, p]));
-  ok(hh.get('L1')?.score === 75 && hh.get('L1').errorPages === 1 && hh.get('L1').totalPages === 4 && hh.get('L1').basis === 'snapshot:k1',
+  ok(hh.get('L1')?.score === 75 && hh.get('L1').errorPages === 1 && hh.get('L1').totalPages === 4 && hh.get('L1').basis === 'snapshot-2:k1',
     `backfill rebuilds a past run from its crawl's snapshots (${JSON.stringify(hh.get('L1'))})`);
   ok(hh.get('L2')?.score === null && hh.get('L2').basis === 'none:no-snapshot', `backfill leaves NULL when the crawl has no snapshots (${JSON.stringify(hh.get('L2'))})`);
   ok(!hh.has('F1'), 'failed runs are not in the health history');

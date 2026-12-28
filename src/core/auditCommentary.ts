@@ -67,6 +67,7 @@ export function auditBrief(d: DashboardData): string {
   const fixOf = new Map((f?.recommendations ?? []).flatMap(r => r.checks.map(x => [x.checkId, x] as const)));
   out.push('FACTS FOR THE SEO AUDIT');
   if (s?.prior) out.push(`- ${d.dateRange?.days ?? 28} days against the ${d.dateRange?.days ?? 28} before: clicks ${n(s.current.clicks)} (${n(s.prior.clicks)}), times shown ${n(s.current.impressions)} (${n(s.prior.impressions)}), average position ${s.current.position.toFixed(1)} (${s.prior.position.toFixed(1)}).`);
+  else if (s) out.push(`- ${d.dateRange?.days ?? 28} days: clicks ${n(s.current.clicks)}, times shown ${n(s.current.impressions)}, average position ${s.current.position.toFixed(1)}. The days before are not fully held, so there is no comparison: do not say it rose or fell.`);
   const bs = d.brandedSplit;
   if (bs) out.push(`- Where Google names the search: ${n(bs.nonBranded.clicks)} clicks without the brand name${bs.priorNonBrandedClicks != null ? ` (${n(bs.priorNonBrandedClicks)} before)` : ''}, ${n(bs.branded.clicks)} with it. Google hides the search for the other clicks: they are not brand clicks.`);
   if (d.healthScore) out.push(`- Site health ${d.healthScore.score} of 100: ${n(d.healthScore.errorPages)} of ${n(d.healthScore.totalPages)} pages have a critical or high finding.`);

@@ -299,7 +299,7 @@ export const EXPLORER_GROUPS: GroupDef[] = [
   { id: 'urls', label: 'URL format', about: 'Tidy addresses are easier to share and report on. Rarely worth changing on a live page.', cols: ['url', 'clicks', 'urlLen', 'indexable', 'canonical', 'inlinks'], views: [
     v('params', 'Has parameters', 'info', `p.status_code = 200 AND INSTR(p.url, '?') > 0`),
     v('long', 'Over 115 characters', 'info', 'p.status_code = 200 AND LENGTH(p.url) > 115'),
-    v('uppercase', 'Uppercase letters', 'info', `p.status_code = 200 AND ${PATH} GLOB '*[A-Z]*' AND INSTR(p.url, '%') = 0`),
+    v('uppercase', 'Uppercase letters', 'info', `p.status_code = 200 AND (${PATH} GLOB '*[G-Z]*' OR (${PATH} GLOB '*[A-F]*' AND INSTR(p.url, '%') = 0))`),
     v('underscores', 'Underscores', 'info', `p.status_code = 200 AND INSTR(${PATH}, '_') > 0`),
     v('encoded', 'Spaces or non-ASCII characters', 'info', `p.status_code = 200 AND INSTR(${PATH}, '%') > 0`),
     v('slashes', 'Double slashes', 'warn', `p.status_code = 200 AND INSTR(${PATH}, '//') > 0`),

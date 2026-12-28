@@ -752,7 +752,7 @@ export class AuditDatabase {
     ensure('audit_runs', 'health_score', 'health_score INTEGER');
     ensure('audit_runs', 'health_error_pages', 'health_error_pages INTEGER');
     ensure('audit_runs', 'health_total_pages', 'health_total_pages INTEGER');
-    ensure('audit_runs', 'health_basis', 'health_basis TEXT');   // audit | snapshot:<crawlId> | none:<reason>
+    ensure('audit_runs', 'health_basis', 'health_basis TEXT');   // audit-2 | snapshot-2:<crawlId> | none:<reason>
     ensure('audit_runs', 'check_ids', 'check_ids TEXT');         // JSON array of the check ids that ran (sorted); a regrouped check as id@N (its finding grain, history.ts)
     ensure('audit_runs', 'server_version', 'server_version TEXT');
     ensure('audit_runs', 'capped', 'capped TEXT');               // JSON {check id: pages with the issue} where more were found than are kept
@@ -850,6 +850,7 @@ export class AuditDatabase {
     ensure('property_meta', 'total_backlinks', 'total_backlinks INTEGER');
     // How well each page was linked, as each crawl found it (NULL = crawled before 1.6.0).
     ensure('page_snapshots', 'ipr', 'ipr REAL');
+    ensure('pages', 'ipr_share', 'ipr_share REAL'); // the page's part of all internal PageRank (they add up to 1); ipr is its 0-100 log score, which can't be summed
     ensure('page_snapshots', 'click_depth', 'click_depth INTEGER');
     ensure('page_snapshots', 'inlink_count', 'inlink_count INTEGER');
     ensure('property_meta', 'referring_domains', 'referring_domains INTEGER');

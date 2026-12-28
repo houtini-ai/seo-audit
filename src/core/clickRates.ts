@@ -119,7 +119,7 @@ export function ensureClickRateSchema(db: Database.Database): void {
     PRIMARY KEY (gsc_end, ai_group, position)
   )`);
 }
-const RULES = 3, ALL = -1;
+const RULES = 4, ALL = -1;
 const dayBefore = (day: string, n: number): string => new Date(Date.parse(`${day}T00:00:00Z`) - n * 86400000).toISOString().slice(0, 10);
 
 /** What each place earned, for all pages or for each AI group (temp.ai_share holds the pages' shares). */
@@ -130,7 +130,9 @@ function measure(db: Database.Database, end: string, named: boolean, split: bool
       FROM gsc_rows g ${split ? 'LEFT JOIN temp.ai_share a ON a.page_key = g.page_key' : ''}
       WHERE g.query IS NOT NULL AND g.date > date(@end, '-${RATE_DAYS} days') AND g.date <= @end AND g.position < 20.5 ${named ? `AND NOT (${brandPredicate('g.query')})` : ''}
       GROUP BY q, grp, p
-    ), t AS (SELECT grp, p, SUM(i) * ${MOST_SHARE} most FROM s GROUP BY grp, p)
+    ), r AS (SELECT grp, p, i, ROW_NUMBER() OVER w n, SUM(i) OVER w run, SUM(i) OVER (PARTITION BY grp, p) total FROM s WHERE i > 0 WINDOW w AS (PARTITION BY grp, p ORDER BY i DESC ROWS UNBOUNDED PRECEDING))
+    -- The cap holds after capping: with the n biggest held at it, they and the rest make a total it is a share of.
+    , t AS (SELECT grp, p, MAX(MIN(i), MIN(total * ${MOST_SHARE}, MIN(CASE WHEN n * ${MOST_SHARE} < 0.999 THEN (total - run) * ${MOST_SHARE} / (1 - n * ${MOST_SHARE}) ELSE total END))) most FROM r GROUP BY grp, p)
     SELECT s.grp "group", s.p position, COUNT(*) searches, SUM(s.i) impressions, SUM(s.c) clicks, SUM(MIN(s.i, t.most)) evenImpressions, SUM(s.c * MIN(1.0, t.most / s.i)) evenClicks
     FROM s JOIN t ON t.p = s.p AND t.grp = s.grp WHERE s.i > 0 GROUP BY s.grp, s.p ORDER BY s.grp, s.p`).all({ end }) as (Measured & { group: number })[];
 }

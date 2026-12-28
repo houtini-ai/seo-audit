@@ -17,7 +17,7 @@ import { readFileSync } from 'node:fs';
 import type Database from 'better-sqlite3';
 import { capHealth } from '../core/displayRules.js';
 
-export const HEALTH_DEFINITION = 'Share of crawled internal pages with no critical or high finding (never 100 while any page has one).';
+export const HEALTH_DEFINITION = 'Share of working pages with no critical or high finding (never 100 while any page has one). Working pages are those Google may index, plus any other page with such a finding: pages gone, redirected or kept out of Google on purpose are not counted as healthy.';
 
 /** Product-convention bands (not an industry benchmark). */
 export function healthBand(score: number): 'Excellent' | 'Good' | 'Fair' | 'Weak' {
@@ -29,25 +29,27 @@ export interface Health { score: number; errorPages: number; totalPages: number 
 /**
  * Health for one audit run: % of the page set carrying no crit/high finding from that run.
  * `crawlId` given → the page set is that crawl's `page_snapshots`; omitted → the live `pages` table.
- * Returns null when the page set is empty (no score is better than a fake 100).
+ * Only pages Google may index count, plus any page with such a finding: with every address counted, three
+ * domains that redirect elsewhere on every URL scored 91, 97 and 99.
+ * Returns null when Google may index none of them (no score is better than a fake 100).
  */
 export function computeHealth(db: Database.Database, runId: string, crawlId?: string): Health | null {
   const set = crawlId
-    ? { sql: `SELECT url_key FROM page_snapshots WHERE crawl_id = ?`, args: [crawlId] }
-    : { sql: `SELECT url_key FROM pages WHERE is_internal = 1`, args: [] as string[] };
-  const totalPages = (db.prepare(`SELECT COUNT(*) n FROM (${set.sql})`).get(...set.args) as { n: number }).n;
-  if (totalPages <= 0) return null;
+    ? { sql: `SELECT url_key, indexable FROM page_snapshots WHERE crawl_id = ?` }
+    : { sql: `SELECT url_key, indexable FROM pages WHERE is_internal = 1` };
   // Only findings on a page IN the set count, so a check whose url_key is not a crawled page
   // (ghost-pages, backlinks-to-404) can't push errorPages past the total. Pages a crit/high check
   // found past the per-check findings cap are in audit_error_pages: counting stored findings alone
   // made 1,200 pages sharing one title score 58 instead of 0.
   const overflow = db.prepare(`SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'audit_error_pages'`).get()
     ? ` UNION SELECT url_key FROM audit_error_pages WHERE run_id = @run` : '';
-  const errorPages = (db.prepare(
-    `SELECT COUNT(DISTINCT e.k) n FROM (
-       SELECT url_key k FROM findings WHERE run_id = @run AND severity IN ('crit','high') AND url_key IS NOT NULL${overflow}
-     ) e JOIN (${set.sql.replace('?', '@crawl')}) p ON p.url_key = e.k`,
-  ).get({ run: runId, ...(crawlId ? { crawl: crawlId } : {}) }) as { n: number }).n;
+  const { errorPages, totalPages, indexable } = db.prepare(
+    `WITH e AS (SELECT url_key FROM findings WHERE run_id = @run AND severity IN ('crit','high') AND url_key IS NOT NULL${overflow})
+     SELECT COUNT(*) totalPages, COALESCE(SUM(bad), 0) errorPages, COALESCE(SUM(indexable = 1), 0) indexable FROM (
+       SELECT url_key IN (SELECT url_key FROM e) bad, indexable FROM (${set.sql.replace('?', '@crawl')})
+     ) WHERE bad OR indexable = 1`,
+  ).get({ run: runId, ...(crawlId ? { crawl: crawlId } : {}) }) as { errorPages: number; totalPages: number; indexable: number };
+  if (indexable <= 0) return null;
   // Never 100 while any page carries a crit/high finding (1 of 495 rounds to 100 otherwise):
   // capHealth is the one display rule the dashboard applies to stored scores too.
   const score = capHealth(Math.max(0, Math.min(100, Math.round((1 - errorPages / totalPages) * 100))), errorPages);
@@ -211,18 +213,19 @@ const COMPLETED_SQL = `(status = 'completed' OR (status IS NULL AND finished_at 
  *               start, because it could have written `pages` before the run read it.
  * (A crawl that started BEFORE the candidate can't be on screen: the candidate wipes `pages` on its
  * first write.) The score is then rebuilt from that crawl's `page_snapshots`; with no snapshot, NULL.
- * Never estimated. `check_ids` stays NULL for past runs: the check set wasn't recorded.
+ * Scores from before `audit-2` counted every address, so they are worked out again too: one line on the
+ * chart, one definition. Never estimated. `check_ids` stays NULL for past runs: the check set wasn't recorded.
  */
 export function backfillAuditHealth(db: Database.Database): { visited: number; scored: number } {
   const runs = db.prepare(
-    `SELECT run_id, crawl_id, started_at FROM audit_runs WHERE health_basis IS NULL AND ${COMPLETED_SQL}`,
-  ).all() as { run_id: string; crawl_id: string | null; started_at: string | null }[];
+    `SELECT run_id, crawl_id, started_at, finding_count n FROM audit_runs WHERE (health_basis IS NULL OR health_basis = 'audit' OR health_basis LIKE 'snapshot:%') AND ${COMPLETED_SQL}`,
+  ).all() as { run_id: string; crawl_id: string | null; started_at: string | null; n: number | null }[];
   if (!runs.length) return { visited: 0, scored: 0 };
   const crawls = db.prepare(
     `SELECT crawl_id, status, julianday(started_at) s, julianday(finished_at) f FROM crawl_metadata`,
   ).all() as { crawl_id: string; status: string | null; s: number | null; f: number | null }[];
   const hasSnap = db.prepare(`SELECT 1 FROM page_snapshots WHERE crawl_id = ? LIMIT 1`);
-  const jd = db.prepare(`SELECT julianday(?) j`);
+  const jd = db.prepare(`SELECT julianday(?) j`), hasFindings = db.prepare(`SELECT 1 FROM findings WHERE run_id = ? LIMIT 1`);
   const write = db.prepare(
     `UPDATE audit_runs SET health_score=?, health_error_pages=?, health_total_pages=?, health_basis=? WHERE run_id=?`,
   );
@@ -241,8 +244,10 @@ export function backfillAuditHealth(db: Database.Database): { visited: number; s
         crawlId = cand.crawl_id;
       }
       if (!hasSnap.get(crawlId)) { write.run(null, null, null, 'none:no-snapshot', r.run_id); continue; }
+      // Findings of old runs can be pruned: with none left to count, the score would come out as 100.
+      if (r.n && !hasFindings.get(r.run_id)) { write.run(null, null, null, 'none:findings-pruned', r.run_id); continue; }
       const h = computeHealth(db, r.run_id, crawlId);
-      write.run(h?.score ?? null, h?.errorPages ?? null, h?.totalPages ?? null, h ? `snapshot:${crawlId}` : 'none:no-pages', r.run_id);
+      write.run(h?.score ?? null, h?.errorPages ?? null, h?.totalPages ?? null, h ? `snapshot-2:${crawlId}` : 'none:no-pages', r.run_id);
       if (h) scored++;
     }
   })();
@@ -251,7 +256,7 @@ export function backfillAuditHealth(db: Database.Database): { visited: number; s
 
 export interface HealthPoint {
   runId: string; at: string | null; score: number | null; errorPages: number | null; totalPages: number | null;
-  /** 'audit' = written by runAudit; 'snapshot:<crawlId>' = rebuilt from snapshots; 'none:<reason>' = not computable. */
+  /** 'audit-2' = written by runAudit; 'snapshot-2:<crawlId>' = rebuilt from snapshots; 'none:<reason>' = not computable. */
   basis: string | null;
 }
 export type DeltaSkip = 'different-scope' | 'check-set-changed' | 'check-set-unknown' | `run-${string}`;

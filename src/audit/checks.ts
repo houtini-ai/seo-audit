@@ -1092,7 +1092,7 @@ export const CHECKS: CheckDef[] = [
         const dm = newestSchemaDate(x.jl); if (!dm) continue;
         const ageDays = (Date.parse(d) - Date.parse(dm)) / 86400000;
         if (!(ageDays >= 365)) continue; // only genuinely stale pages (>12 months since last schema date)
-        out.push({ urlKey: x.url, evidence: { url: x.url, dateModified: dm.slice(0, 10), clicksYoY: `${x.pyC}→${x.curC} (-${Math.round((1 - x.curC / x.pyC) * 100)}%)`, impressionsYoY: `${x.pyI}→${x.curI}`, clicks: x.pyC - x.curC, impressions: x.pyI } });
+        out.push({ urlKey: x.url, evidence: { url: x.url, dateModified: dm.slice(0, 10), clicksYoY: `${x.pyC}→${x.curC} (-${Math.round((1 - x.curC / x.pyC) * 100)}%)`, impressionsYoY: `${x.pyI}→${x.curI}`, /* a month's worth of the 90 days lost: priority counts in months */ clicks: Math.round(((x.pyC - x.curC) * 28) / 90), impressions: x.pyI } });
       }
       return out;
     },
@@ -1317,7 +1317,9 @@ export const CHECKS: CheckDef[] = [
       WHERE p.canonical_key IS NOT NULL AND p.status_code = 200
         AND ((p.canonical_key != p.url_key AND (t.status_code != 200 OR t.noindex = 1
             OR (t.canonical_key IS NOT NULL AND t.canonical_key != t.url_key)))
-          OR (p.url LIKE 'https://%' AND p.canonical_url LIKE 'http://%'))`)
+          OR (p.url LIKE 'https://%' AND p.canonical_url LIKE 'http://%'))
+      UNION ALL SELECT p.url_key, p.canonical_url, p.canonical_key, r.status, 0, NULL FROM pages p JOIN redirect_sources r ON r.url_key = p.canonical_key
+        WHERE p.status_code = 200 AND p.canonical_key != p.url_key AND p.canonical_key NOT IN (SELECT url_key FROM pages)`)
       .map(r => {
         const self = r.ck === r.urlKey; // only the https -> http downgrade reaches here self-canonical
         const reason = self ? 'HTTPS page canonicalises to an HTTP URL'
@@ -1490,7 +1492,8 @@ export const CHECKS: CheckDef[] = [
     title: 'Sitemap lists non-indexable URLs', fix: 'Remove URLs from the XML sitemap that are 4xx/5xx, redirected, noindex, canonicalised or robots-blocked - the sitemap should list only canonical, indexable pages, or Google loses trust in it.',
     run: (c) => {
       if (!sitemapHasRows(c)) return [];
-      return rows(c, `SELECT s.url_key urlKey, p.indexable_reason reason, p.status_code st FROM sitemap_urls s JOIN pages p ON p.url_key = s.url_key WHERE p.indexable = 0 AND COALESCE(p.indexable_reason,'') != 'non-html'`) // a PDF or feed in the sitemap is a legitimate entry
+      return rows(c, `SELECT s.url_key urlKey, p.indexable_reason reason, p.status_code st FROM sitemap_urls s JOIN pages p ON p.url_key = s.url_key WHERE p.indexable = 0 AND COALESCE(p.indexable_reason,'') != 'non-html'
+        UNION ALL SELECT s.url_key, 'redirected', r.status FROM sitemap_urls s JOIN redirect_sources r ON r.url_key = s.url_key WHERE s.url_key NOT IN (SELECT url_key FROM pages)`) // a PDF or feed in the sitemap is a legitimate entry
         .map(r => ({ urlKey: r.urlKey, evidence: { reason: r.reason ?? 'not-indexable', status: r.st } }));
     },
   },

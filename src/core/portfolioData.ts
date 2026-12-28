@@ -3,6 +3,7 @@
  *  SPDX-License-Identifier: LicenseRef-Houtini-SUL-1.0
  */
 
+import { gscFreshness } from './gscFreshness.js';
 import { pageRowsFor } from './gscPageTotals.js';
 import Database from 'better-sqlite3';
 import path from 'node:path';
@@ -285,11 +286,8 @@ interface OwnedReads {
   tls: string[];
 }
 
-/** GSC finalises ~2-3 days late: windows end 3 days before the newest stored day (indexed MAX, cheap). */
-const gscWindowEnd = (db: Database.Database): string | null => {
-  const max = (db.prepare(`SELECT MAX(date) d FROM search_analytics`).get() as { d: string | null }).d;
-  return max ? new Date(Date.parse(max) - 3 * 86400000).toISOString().slice(0, 10) : null;
-};
+/** Where the 28 days end: the same day as on every other page, or two tabs show two totals for one site. */
+const gscWindowEnd = (db: Database.Database): string | null => gscFreshness(db).effectiveMax;
 
 /** Cheap reads from the property DB(s) behind an owned domain: the first property with data wins. */
 function readOwned(dataDir: string, files: Map<string, string>, siteUrls: string[]): OwnedReads | null {

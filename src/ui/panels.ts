@@ -279,7 +279,7 @@ export function renderHealthTop(d: Dash, ctx: OverviewCtx): void {
     { label: 'Indexable', value: fmt(idx), sub: share(idx), color: 'var(--intent-success)' },
     { label: 'Errors', value: fmt(errors), sub: `${share(errors)}${notFetched ? ` · ${fmt(notFetched)} not fetched` : ''}`, color: errors ? 'var(--intent-danger)' : '' },
     { label: 'Redirects', value: fmt(redirects), sub: 'addresses, beside the pages' },
-    { label: 'Average crawl depth', value: depthAvg ? depthAvg.toFixed(1) : '–', sub: 'from the start URL (6+ as 6)' },
+    { label: 'Average crawl depth', value: depthAvg ? depthAvg.toFixed(1) : '–', sub: 'clicks from the homepage, linked pages only (6+ as 6)' },
   ] as Tile[]).map(tile).join('');
   if (flowCard) flowCard.style.display = flow.length ? '' : 'none';
   if (flowEl && flow.length) {

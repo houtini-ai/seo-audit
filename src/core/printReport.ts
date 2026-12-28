@@ -16,7 +16,7 @@
  */
 import type { DashboardData } from './dashboardData.js';
 import type { PortfolioPayload } from './portfolioData.js';
-import { criticalOpen, healthWord, wholePct } from './displayRules.js';
+import { SMALL_BASE_MIN, criticalOpen, healthWord, wholePct } from './displayRules.js';
 import { buildVerdict } from './summaryVerdict.js';
 import { CHECKS } from '../audit/checks.js';
 import { firstFindings, WORKSTREAMS, workstreamOf } from '../audit/workstreams.js';
@@ -33,6 +33,7 @@ const clean = (s: unknown): string => esc(String(s ?? '').replace(/[–—]/g, '
 const num = (n: number | null | undefined): string => (n == null || !Number.isFinite(n) ? '-' : Math.round(n).toLocaleString('en-GB'));
 const pct = (cur: number, prior: number | null | undefined): string | null => {
   if (prior == null || prior <= 0) return null;
+  if (prior < SMALL_BASE_MIN) return `${cur >= prior ? '+' : ''}${num(cur - prior)}`; // 7 to 0 is 7 fewer, not "-100%"
   const p = ((cur - prior) / prior) * 100;
   return `${p >= 0 ? '+' : ''}${wholePct(p)}%`;
 };
@@ -205,7 +206,7 @@ function sectionsBlock(t: ResultTable | null | undefined): string {
 }
 /** Searches where a small move up would bring a page into view. */
 function nearly(d: DashboardData): string {
-  const l = (d.strikingDistance ?? []).filter(q => q.position > 10 && q.position <= 20).slice(0, 8); if (!l.length) return '';
+  const l = (d.strikingDistance ?? []).slice(0, 8); if (!l.length) return '';
   return `<div class="block"><h3>Searches just off the first page</h3><table><thead><tr><th>Search</th><th class="n">Average position</th><th class="n">Times shown</th><th class="n">Clicks</th></tr></thead><tbody>${l.map(q => `<tr><td>${clean(q.query)}</td><td class="n">${(Math.round(q.position * 10) / 10).toFixed(1)}</td><td class="n">${num(q.impressions)}</td><td class="n">${num(q.clicks)}</td></tr>`).join('')}</tbody></table><div class="src">Source: Google Search Console, the dashboard's current window. Average position 11 to 20, the most shown first.</div></div>`;
 }
 

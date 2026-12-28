@@ -267,7 +267,7 @@ interface Totals { clicks: number; impressions: number; position: number }
 // 31: auditDeltas[].excluded and findings.byCategory[].regrouped (regrouped checks left out of the counts).
 // 32: segmentsLastDate + breakdownWindowStart (the device / country panels' empty state, the coverage chip).
 // 33: page/site totals read GSC page totals (date × page, #118); pageTotalsSource names the source.
-const PAYLOAD_VERSION = '48'; // 48: speedCauses. 47: click rates from the site's own results. 46: 46: thresholds decided on the printed number. 45: which of Google's surfaces were measured. 44: a page is falling from 15% down. 43: the kind of evidence behind each check. 42: agent advice as written now. 41: pages found beyond the 500 kept. 40: full link lists. 39: drift size jump. 38: why clicks moved, comparable crawls, cluster positions. 37: jump links left out. 36: aiSearch. 34: link quality, gained and lost domain lists
+const PAYLOAD_VERSION = '49'; // 49: striking distance by average, movement over two 28-day periods. 48: speedCauses. 47: click rates from the site's own results. 46: 46: thresholds decided on the printed number. 45: which of Google's surfaces were measured. 44: a page is falling from 15% down. 43: the kind of evidence behind each check. 42: agent advice as written now. 41: pages found beyond the 500 kept. 40: full link lists. 39: drift size jump. 38: why clicks moved, comparable crawls, cluster positions. 37: jump links left out. 36: aiSearch. 34: link quality, gained and lost domain lists
 
 /** Build the dashboard payload for a property from its synced GSC history. */
 /** The Search Console window lengths the dashboard offers; 28 is the default and the only one cached. */
@@ -457,12 +457,13 @@ export function getDashboardData(dataDir: string, siteUrl: string, opts: { days?
       )
       .all(maxDate) as { date: string; b1: number; b2: number; b3: number; b4: number }[];
 
-    // Striking-distance queries (avg position 11–20, current period) — flagship #2
+    // Striking-distance queries (avg position 11–20, current period) — flagship #2. HAVING repeats the
+    // average: a bare `position` there is the column of some one row, not the alias above it.
     const strikingDistance = (db.db
       .prepare(
         `SELECT query, SUM(position*impressions)*1.0/NULLIF(SUM(impressions),0) position, SUM(impressions) impressions, SUM(clicks) clicks
          FROM gsc_rows WHERE query IS NOT NULL AND ${UB} AND date > date(?, '${W1}')
-         GROUP BY query HAVING position > 10 AND position <= 20 AND SUM(impressions) > 0
+         GROUP BY query HAVING SUM(position*impressions)*1.0/NULLIF(SUM(impressions),0) > 10 AND SUM(position*impressions)*1.0/NULLIF(SUM(impressions),0) <= 20
          ORDER BY SUM(impressions) DESC LIMIT 40`,
       )
       .all(maxDate) as { query: string; position: number; impressions: number; clicks: number }[])
@@ -536,7 +537,8 @@ export function getDashboardData(dataDir: string, siteUrl: string, opts: { days?
     // Content decay & refresh ROI — pages that earned ≥10 clicks last period and have since fallen
     // ≥20%, ranked by clicks lost (the recoverable upside from a content refresh). Fact-based: every
     // row is a real page with a measured before/after over matched 28-day windows.
-    const contentDecay = (db.db.prepare(
+    // Not against a part-held period: its missing days would read as clicks won or lost.
+    const contentDecay = !hasPrior ? [] : (db.db.prepare(
       `WITH cur AS (SELECT page_key, SUM(clicks) c, SUM(impressions) i, SUM(position*impressions)*1.0/NULLIF(SUM(impressions),0) pos
                     FROM ${PTT} WHERE page_key IS NOT NULL AND ${UB} AND date > date(?, '${W1}') GROUP BY page_key),
             prev AS (SELECT page_key, SUM(clicks) c, SUM(position*impressions)*1.0/NULLIF(SUM(impressions),0) pos FROM ${PTT} WHERE page_key IS NOT NULL AND date > date(?, '${W2}') AND date <= date(?, '${W1}') GROUP BY page_key)
@@ -546,15 +548,13 @@ export function getDashboardData(dataDir: string, siteUrl: string, opts: { days?
        ORDER BY (prev.c - COALESCE(cur.c,0)) DESC LIMIT 30`).all(maxDate, maxDate, maxDate) as { url: string; prevC: number; curC: number; curI: number; pos: number; prevPos: number | null }[])
       .map(r => ({ urlKey: r.url, prevClicks: r.prevC, clicks: r.curC, lost: r.prevC - r.curC, dropPct: Math.round((1 - r.curC / r.prevC) * 100), impressions: r.curI, position: Math.round(r.pos * 10) / 10, prevPosition: r.prevPos == null ? null : Math.round(r.prevPos * 10) / 10 }));
 
-    // Keyword ranking movement (first-seen vs last-seen position over 90d)
+    // Keyword ranking movement: average position in the first and the last 28 days of the 90. It compared
+    // single days before, and most of those rested on a search shown once or twice that day.
     const keywordMovement = (db.db.prepare(
-      `WITH q AS (SELECT query, MIN(date) fd, MAX(date) ld FROM gsc_rows WHERE query IS NOT NULL AND ${UB} AND date > date(?, '-90 days') GROUP BY query HAVING SUM(impressions) >= 50 AND MIN(date) < MAX(date))
-       SELECT q.query,
-         (SELECT SUM(s.position*s.impressions)*1.0/NULLIF(SUM(s.impressions),0) FROM gsc_rows s WHERE s.query=q.query AND s.date=q.fd AND s.impressions>0) firstPos,
-         (SELECT SUM(s.position*s.impressions)*1.0/NULLIF(SUM(s.impressions),0) FROM gsc_rows s WHERE s.query=q.query AND s.date=q.ld AND s.impressions>0) lastPos,
-         q.fd firstDate, q.ld lastDate
-       FROM q`,
-    ).all(maxDate) as any[])
+      `WITH m AS (SELECT query, date > date(@end, '-28 days') late, SUM(impressions) i, SUM(position*impressions)*1.0/NULLIF(SUM(impressions),0) pos
+         FROM gsc_rows WHERE query IS NOT NULL AND date <= @end AND date > date(@end, '-90 days') AND (date > date(@end, '-28 days') OR date <= date(@end, '-62 days')) GROUP BY query, late HAVING SUM(impressions) >= 25)
+       SELECT a.query, a.pos firstPos, b.pos lastPos, date(@end, '-62 days') firstDate, @end lastDate FROM m a JOIN m b ON b.query = a.query AND b.late = 1 WHERE a.late = 0`,
+    ).all({ end: maxDate }) as any[])
       .filter(r => r.firstPos != null && r.lastPos != null)
       .map(r => ({ query: r.query, firstPos: Math.round(r.firstPos * 10) / 10, lastPos: Math.round(r.lastPos * 10) / 10, delta: Math.round((r.firstPos - r.lastPos) * 10) / 10, firstDate: r.firstDate, lastDate: r.lastDate, category: movementCategory(r.firstPos, r.lastPos) }))
       .filter(r => r.category !== 'stable')
@@ -565,11 +565,13 @@ export function getDashboardData(dataDir: string, siteUrl: string, opts: { days?
     // its history, index coverage, agent readiness, drift, AI Overview, coverage and event ticks.
     const side = crawlSide(db.db, maxDate);
     const totalInternalPages = side.coverage!.crawlPages;
+    // "N of M pages" about markup: M is the pages that hold any, not the addresses gone or the PDFs.
+    const workingPages = (db.db.prepare(`SELECT COUNT(*) n FROM pages WHERE is_internal=1 AND status_code=200 AND ${HTML_CT}`).get() as { n: number }).n;
 
     // Security / HTTPS coverage (V2 view): share of 200 internal pages carrying each header.
     let securityCoverage: DashboardData['securityCoverage'] = null;
     {
-      const secRows = db.db.prepare(`SELECT security_headers FROM pages WHERE is_internal=1 AND status_code=200 AND security_headers IS NOT NULL AND security_headers NOT IN ('','{}')`).all() as { security_headers: string }[];
+      const secRows = db.db.prepare(`SELECT security_headers FROM pages WHERE is_internal=1 AND status_code=200 AND security_headers IS NOT NULL AND security_headers <> ''`).all() as { security_headers: string }[];
       if (secRows.length) {
         const keys = [
           { key: 'hsts', label: 'HSTS (Strict-Transport-Security)' },
@@ -593,23 +595,24 @@ export function getDashboardData(dataDir: string, siteUrl: string, opts: { days?
     // JSON strings; each parses to an object with an @graph of nodes, and @type can be a string or array.
     let schemaCoverage: DashboardData['schemaCoverage'] = null;
     {
-      const schemaRows = db.db.prepare(`SELECT json_ld FROM pages WHERE is_internal=1 AND status_code=200 AND json_ld IS NOT NULL AND json_ld NOT IN ('','[]')`).all() as { json_ld: string }[];
+      const schemaRows = db.db.prepare(`SELECT json_ld FROM pages WHERE is_internal=1 AND status_code=200 AND ${HTML_CT} AND json_ld IS NOT NULL AND json_ld NOT IN ('','[]')`).all() as { json_ld: string }[];
       if (schemaRows.length) {
         const typeCount = new Map<string, number>();
         for (const r of schemaRows) {
           const types = new Set<string>();
-          try {
-            const blocks = JSON.parse(r.json_ld) as unknown[];
-            for (const b of blocks) {
+          let blocks: unknown[] = [];
+          try { blocks = JSON.parse(r.json_ld) as unknown[]; } catch { /* nothing readable */ }
+          for (const b of blocks) {
+            try { // one broken block must not hide the page's other types
               const obj = (typeof b === 'string' ? JSON.parse(b) : b) as any;
               const nodes = Array.isArray(obj) ? obj : (Array.isArray(obj['@graph']) ? obj['@graph'] : [obj]);
               for (const n of nodes) { const t = n?.['@type']; if (Array.isArray(t)) t.forEach((x: unknown) => typeof x === 'string' && types.add(x)); else if (typeof t === 'string') types.add(t); }
-            }
-          } catch { /* skip unparseable */ }
+            } catch { /* skip unparseable */ }
+          }
           for (const t of types) typeCount.set(t, (typeCount.get(t) ?? 0) + 1);
         }
         const types = [...typeCount.entries()].map(([type, pages]) => ({ type, pages })).sort((a, b) => b.pages - a.pages).slice(0, 12);
-        if (types.length) schemaCoverage = { pagesWithSchema: schemaRows.length, totalPages: totalInternalPages, types };
+        if (types.length) schemaCoverage = { pagesWithSchema: schemaRows.length, totalPages: workingPages, types };
       }
     }
 
@@ -622,7 +625,7 @@ export function getDashboardData(dataDir: string, siteUrl: string, opts: { days?
         for (const r of rcRows) {
           try {
             const hopsArr = JSON.parse(r.redirects) as { from: string; to: string; status: number }[];
-            if (Array.isArray(hopsArr) && hopsArr.length) chains.push({ from: hopsArr[0].from ?? r.url, to: hopsArr[hopsArr.length - 1].to, status: hopsArr[0].status, hops: hopsArr.length });
+            if (Array.isArray(hopsArr) && hopsArr.length > 1) chains.push({ from: hopsArr[0].from ?? r.url, to: hopsArr[hopsArr.length - 1].to, status: hopsArr[0].status, hops: hopsArr.length });
           } catch { /* skip */ }
         }
         chains.sort((a, b) => b.hops - a.hops);
@@ -654,7 +657,7 @@ export function getDashboardData(dataDir: string, siteUrl: string, opts: { days?
     // Hreflang / international (V2 view): languages declared across crawled pages.
     let hreflangCoverage: DashboardData['hreflangCoverage'] = null;
     {
-      const hlRows = db.db.prepare(`SELECT hreflang FROM pages WHERE is_internal=1 AND hreflang IS NOT NULL AND hreflang NOT IN ('','[]','{}')`).all() as { hreflang: string }[];
+      const hlRows = db.db.prepare(`SELECT hreflang FROM pages WHERE is_internal=1 AND status_code=200 AND ${HTML_CT} AND hreflang IS NOT NULL AND hreflang NOT IN ('','[]','{}')`).all() as { hreflang: string }[];
       if (hlRows.length) {
         const langCount = new Map<string, number>();
         for (const r of hlRows) {
@@ -667,7 +670,7 @@ export function getDashboardData(dataDir: string, siteUrl: string, opts: { days?
           for (const l of langs) langCount.set(l, (langCount.get(l) ?? 0) + 1);
         }
         const langs = [...langCount.entries()].map(([lang, pages]) => ({ lang, pages })).sort((a, b) => b.pages - a.pages).slice(0, 15);
-        if (langs.length) hreflangCoverage = { pagesWithHreflang: hlRows.length, totalPages: totalInternalPages, langs };
+        if (langs.length) hreflangCoverage = { pagesWithHreflang: hlRows.length, totalPages: workingPages, langs };
       }
     }
 
@@ -698,7 +701,7 @@ export function getDashboardData(dataDir: string, siteUrl: string, opts: { days?
     // (Needs a crawl — pages.ipr is populated post-crawl. Empty if crawl-free.)
     let equityScatter: DashboardData['equityScatter'];
     let templateMismatch: DashboardData['templateMismatch'];
-    const pageRows = db.db.prepare(`SELECT url_key, COALESCE(ipr,0) ipr FROM pages WHERE status_code=200 AND indexable=1`).all() as { url_key: string; ipr: number }[];
+    const pageRows = db.db.prepare(`SELECT url_key, COALESCE(ipr,0) ipr, COALESCE(ipr_share,0) share FROM pages WHERE status_code=200 AND indexable=1`).all() as { url_key: string; ipr: number; share: number }[];
     if (pageRows.length) {
       const g28 = new Map<string, { clicks: number; impr: number }>();
       for (const r of db.db.prepare(`SELECT page_key, SUM(clicks) c, SUM(impressions) i FROM ${PTT} WHERE page_key IS NOT NULL AND ${UB} AND date > date(?, '${W1}') GROUP BY page_key`).all(maxDate) as any[]) g28.set(r.page_key, { clicks: r.c, impr: r.i });
@@ -708,13 +711,13 @@ export function getDashboardData(dataDir: string, siteUrl: string, opts: { days?
         const t = templateBucket(p.url_key);
         const gg = g28.get(p.url_key) ?? { clicks: 0, impr: 0 };
         const a = agg.get(t) ?? { ipr: 0, clicks: 0, n: 0 };
-        a.ipr += p.ipr; a.clicks += gg.clicks; a.n += 1; agg.set(t, a);
+        a.ipr += p.share; a.clicks += gg.clicks; a.n += 1; agg.set(t, a);
         if (p.ipr >= 15 || gg.impr >= 5) scatter.push({ x: Math.round(p.ipr), y: gg.impr, t: ['content', 'category', 'homepage'].includes(t) ? t : 'other', u: p.url_key });
       }
       equityScatter = scatter.sort((a, b) => b.y - a.y).slice(0, 500);
-      const tIpr = [...agg.values()].reduce((s, a) => s + a.ipr, 0) || 1;
+      const tIpr = [...agg.values()].reduce((s, a) => s + a.ipr, 0);
       const tClk = [...agg.values()].reduce((s, a) => s + a.clicks, 0) || 1;
-      templateMismatch = [...agg.entries()].map(([template, a]) => ({ template, pages: a.n, iprPct: Math.round(a.ipr / tIpr * 1000) / 10, trafficPct: Math.round(a.clicks / tClk * 1000) / 10 }))
+      if (tIpr > 0) templateMismatch = [...agg.entries()].map(([template, a]) => ({ template, pages: a.n, iprPct: Math.round(a.ipr / tIpr * 1000) / 10, trafficPct: Math.round(a.clicks / tClk * 1000) / 10 }))
         .sort((x, y) => y.iprPct - x.iprPct).slice(0, 8);
     }
 
@@ -724,7 +727,7 @@ export function getDashboardData(dataDir: string, siteUrl: string, opts: { days?
     let linkFlows: DashboardData['linkFlows'];
     {
       const iprMap = new Map<string, number>();
-      for (const p of db.db.prepare(`SELECT url_key, COALESCE(ipr,0) ipr FROM pages WHERE is_internal=1`).all() as { url_key: string; ipr: number }[]) iprMap.set(p.url_key, p.ipr);
+      for (const p of db.db.prepare(`SELECT url_key, COALESCE(ipr_share,0) * 100 ipr FROM pages WHERE is_internal=1`).all() as { url_key: string; ipr: number }[]) iprMap.set(p.url_key, p.ipr);
       const edges = db.db.prepare(
         `SELECT source_key s, target_key t, COUNT(*) n FROM links WHERE is_internal=1 AND placement='body' AND source_key <> target_key GROUP BY source_key, target_key`,
       ).all() as { s: string; t: string; n: number }[];
@@ -741,7 +744,7 @@ export function getDashboardData(dataDir: string, siteUrl: string, opts: { days?
           const k = `${sf}|${tf}`;
           flow.set(k, (flow.get(k) ?? 0) + (ipr * e.n) / od);
         }
-        const pairs = [...flow.entries()].map(([k, v]) => { const [source, target] = k.split('|'); return { source, target, value: Math.round(v * 10) / 10 }; })
+        const pairs = [...flow.entries()].map(([k, v]) => { const [source, target] = k.split('|'); return { source, target, value: Math.round(v * 100) / 100 }; })
           .filter(p => p.value > 0).sort((a, b) => b.value - a.value).slice(0, 24);
         if (pairs.length) {
           const sources = [...new Set(pairs.map(p => p.source))];
@@ -876,7 +879,7 @@ export function getDashboardData(dataDir: string, siteUrl: string, opts: { days?
         ]);
         const depth = stats((db.db.prepare(
           `SELECT CASE WHEN depth >= 6 THEN '6+' ELSE CAST(depth AS TEXT) END label, COUNT(*) count
-           FROM pages WHERE depth IS NOT NULL GROUP BY label ORDER BY MIN(depth)`).all() as Stat[])
+           FROM pages WHERE depth IS NOT NULL AND status_code=200 GROUP BY label ORDER BY MIN(depth)`).all() as Stat[])
           .map(r => ({ label: `Depth ${r.label}`, count: r.count })));
         const titles = stats([
           { label: 'Missing', count: num(g2.tMissing), tone: 'warn' },

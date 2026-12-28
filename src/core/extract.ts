@@ -116,7 +116,7 @@ export interface ExtractedPage {
   imagesWithoutAlt: number;        // <img> with NO alt attribute
   imagesEmptyAlt: number;          // <img alt=""> (correct for decorative images, often wrong for content images) (#21)
   imagesEmptyAltContent: number;   // the subset of imagesEmptyAlt inside <main>/<article>/<figure>, outside nav/header/footer
-  imagesMissingDimensions: number; // <img> lacking both width & height (CLS)
+  imagesMissingDimensions: number; // <img> lacking a width or a height (CLS)
   canonicalCount: number;
   canonicalRelative: boolean;
   h2Count: number;
@@ -212,7 +212,8 @@ export const CHUNK_CHARS = 1500;
 export const MAX_CHUNKS = 40;
 
 const BREAKS = new Set(('address article aside blockquote br button caption dd details div dl dt fieldset figcaption figure footer form '
-  + 'h1 h2 h3 h4 h5 h6 header hr li main nav ol option p pre section select summary table tbody td tfoot th thead tr ul').split(' '));
+  + 'h1 h2 h3 h4 h5 h6 header hr li main nav ol option p pre section select summary table tbody td tfoot th thead tr ul legend '
+  + 'text title desc').split(' ')); // the last three: labels in a drawn chart, each its own
 /** An element's text as a reader sees it: a space where a line or a block ends ("Racing<br>Rigs" is two words). */
 function visibleText(el: any): string {
   let out = '';
@@ -556,7 +557,7 @@ export function extractPage(
   }
 
   // Images: count those lacking a non-empty alt (decorative alt="" is intentional, not flagged),
-  // and those lacking both width & height attributes (a deterministic CLS signal).
+  // and those lacking a width or a height attribute (a deterministic CLS signal).
   const imgEls = $('img');
   let imagesWithoutAlt = 0;
   let imagesEmptyAlt = 0;
@@ -570,7 +571,7 @@ export function extractPage(
       imagesEmptyAlt++;
       if ($e.closest('main, article, figure').length && !$e.closest('nav, header, footer').length) imagesEmptyAltContent++;
     }
-    if ($e.attr('width') === undefined && $e.attr('height') === undefined) imagesMissingDimensions++;
+    if (!$e.attr('width')?.trim() || !$e.attr('height')?.trim()) imagesMissingDimensions++; // the browser needs both to hold the space
   });
 
   // ── Subresource inventory (#37): what the page loads, from the parse already happening. ──────

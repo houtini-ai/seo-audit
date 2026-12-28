@@ -180,8 +180,8 @@ export function runAudit(dataDir: string, siteUrl: string, opts: AuditOptions = 
       const cr = db.db.prepare('SELECT crawl_id FROM pages LIMIT 1').get() as { crawl_id: string } | undefined;
       crawlId = cr?.crawl_id ?? null;
       if (cr) {
-        const g = db.db.prepare('SELECT MAX(ipr) mi, MAX(inlink_count) mc FROM pages WHERE crawl_id=?').get(cr.crawl_id) as { mi: number | null; mc: number | null };
-        if ((g.mi ?? 0) === 0 && (g.mc ?? 0) === 0) finalizeLinkGraph(db.db, cr.crawl_id, null);
+        const g = db.db.prepare('SELECT MAX(ipr) mi, MAX(inlink_count) mc, MAX(ipr_share) ms FROM pages WHERE crawl_id=?').get(cr.crawl_id) as { mi: number | null; mc: number | null; ms: number | null };
+        if (g.ms == null || ((g.mi ?? 0) === 0 && (g.mc ?? 0) === 0)) finalizeLinkGraph(db.db, cr.crawl_id, null);
         // Drift snapshot (idempotent per crawl) so change-detection has cross-crawl history: a
         // self-heal for a completed crawl that never got one. Only a COMPLETED crawl: the snapshot is
         // taken once per crawl, so an audit run while the crawl was still filling `pages` (or after
@@ -352,7 +352,7 @@ export function runAudit(dataDir: string, siteUrl: string, opts: AuditOptions = 
          health_score=?, health_error_pages=?, health_total_pages=?, health_basis=?, check_ids=?, server_version=?, capped=?
        WHERE run_id=?`,
     ).run(total, crawlId, health?.score ?? null, health?.errorPages ?? null, health?.totalPages ?? null,
-      health ? 'audit' : 'none:no-pages', checkIdsWithGrain(db.db, runId, checks.map(c => c.id), { pageTotals: pageSrc.source === 'page-totals' }), serverVersion(), JSON.stringify(cappedPages), runId);
+      health ? 'audit-2' : 'none:no-pages', checkIdsWithGrain(db.db, runId, checks.map(c => c.id), { pageTotals: pageSrc.source === 'page-totals' }), serverVersion(), JSON.stringify(cappedPages), runId);
     startedRunId = null;
 
     // Stored counts, annotated with the true total wherever the per-check cap bit — a bare

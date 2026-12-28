@@ -155,7 +155,9 @@ export interface WindowSearch { impressions: number; position: number | null }
 export interface ClickWindows { current: number; prior: number | null; search?: { current: WindowSearch; prior: WindowSearch | null }; currentDays: number; priorDays: number; window: { start: string; end: string }; priorWindow: { start: string; end: string } }
 export function clickWindows(db: Database.Database, maxDate: string): ClickWindows {
   const start = iso(ms(maxDate) - 27 * DAY), pEnd = iso(ms(maxDate) - 28 * DAY), pStart = iso(ms(maxDate) - 55 * DAY);
-  const src = pageRowsFor(db, maxDate, 56).table; // site totals (#118), one source for both windows
+  // Site totals (#118), one source for both windows. Only the current one must be covered: asking for
+  // both sent a site with 41 days held to the query rows, a fifth of its clicks (dashboardData does the same).
+  const src = pageRowsFor(db, maxDate, 28).table;
   const cur = clicksBetween(db, src, start, maxDate), prior = clicksBetween(db, src, pStart, pEnd);
   const minDate = (db.prepare(`SELECT MIN(date) d FROM ${src}`).get() as { d: string | null }).d;
   const search = (from: string, to: string): WindowSearch => db.prepare(`SELECT COALESCE(SUM(impressions), 0) impressions, SUM(position * impressions) / NULLIF(SUM(impressions), 0) position FROM ${src} WHERE date BETWEEN ? AND ?`).get(from, to) as WindowSearch;
@@ -365,21 +367,23 @@ export function aiOverviewSummary(db: Database.Database): AiOverviewSummary | nu
 // ── Panel 7: gaining and losing pages ─────────────────────────────────────────────────────────
 
 export interface PageMove { urlKey: string; clicks: number; prevClicks: number; change: number }
-export interface PageMovers { gaining: PageMove[]; losing: PageMove[]; minPriorClicks: number; eligible: number }
+export interface PageMovers { gaining: PageMove[]; losing: PageMove[]; minPriorClicks: number; eligible: number; /** False = the 28 days before are not fully held, so nothing is compared. */ priorHeld: boolean }
 /** The stated rule: only pages with at least this many clicks in the prior 28 days are ranked. */
 export const MOVER_MIN_PRIOR = SMALL_BASE_MIN;
 
 /** Largest absolute click changes, last 28 days vs the prior 28, across ALL pages (not a top-N subset). */
 export function pageMovers(db: Database.Database, maxDate: string, limit = 3): PageMovers {
+  if (clickWindows(db, maxDate).prior == null) return { gaining: [], losing: [], minPriorClicks: MOVER_MIN_PRIOR, eligible: 0, priorHeld: false };
+  const src = pageRowsFor(db, maxDate, 28).table;
   const rows = db.prepare(
-    `WITH cur AS (SELECT page_key, SUM(clicks) c FROM ${pageRowsFor(db, maxDate, 56).table} WHERE page_key IS NOT NULL AND date <= @max AND date > date(@max, '-28 days') GROUP BY page_key),
-          prev AS (SELECT page_key, SUM(clicks) c FROM ${pageRowsFor(db, maxDate, 56).table} WHERE page_key IS NOT NULL AND date > date(@max, '-56 days') AND date <= date(@max, '-28 days') GROUP BY page_key)
+    `WITH cur AS (SELECT page_key, SUM(clicks) c FROM ${src} WHERE page_key IS NOT NULL AND date <= @max AND date > date(@max, '-28 days') GROUP BY page_key),
+          prev AS (SELECT page_key, SUM(clicks) c FROM ${src} WHERE page_key IS NOT NULL AND date > date(@max, '-56 days') AND date <= date(@max, '-28 days') GROUP BY page_key)
      SELECT prev.page_key urlKey, COALESCE(cur.c,0) clicks, prev.c prevClicks, COALESCE(cur.c,0) - prev.c change
      FROM prev LEFT JOIN cur ON cur.page_key = prev.page_key WHERE prev.c >= @min`,
   ).all({ max: maxDate, min: MOVER_MIN_PRIOR }) as PageMove[];
   const gaining = rows.filter(r => r.change > 0).sort((a, b) => b.change - a.change).slice(0, limit);
   const losing = rows.filter(r => r.change < 0).sort((a, b) => a.change - b.change).slice(0, limit);
-  return { gaining, losing, minPriorClicks: MOVER_MIN_PRIOR, eligible: rows.length };
+  return { gaining, losing, minPriorClicks: MOVER_MIN_PRIOR, eligible: rows.length, priorHeld: true };
 }
 
 // ── Panel 9: data coverage ────────────────────────────────────────────────────────────────────

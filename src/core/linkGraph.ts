@@ -11,14 +11,16 @@ import type Database from 'better-sqlite3';
  *    normalised to 0–100. Surfaces where internal authority concentrates (research/14 §1).
  *  - **click_depth** — shortest path from the homepage following BODY links only (the
  *    "honest" depth; nav/footer would make everything depth-1). null = unreachable via body.
- * Writes both back to pages.ipr / pages.click_depth for the crawl.
+ *  - **depth** — shortest path from the homepage over ALL links, null = no link path. The crawler stores
+ *    how it found each page, and one found in the sitemap or Search Console was never "1 click away".
+ * Writes them to pages.ipr / ipr_share / click_depth / depth for the crawl.
  */
 /**
  * Full post-crawl link-graph finalization for a crawl: in-degree (inlink_count) from the
  * `links` table, then iPR + click_depth. Idempotent — safe to re-run. Used by the crawler at
  * the end of a crawl AND by the audit as a self-heal when a crawl's link-graph was left
  * unpopulated (e.g. the crawl process was killed before it could finalize). When seedKey is
- * null the homepage is inferred as the highest-in-degree page (computed first, above).
+ * null the crawl's own start page is used (depth 0): the most-linked page was the wrong one on 5 sites of 5.
  */
 export function finalizeLinkGraph(db: Database.Database, crawlId: string, seedKey: string | null): void {
   db.prepare(
@@ -38,12 +40,9 @@ export function finalizeLinkGraph(db: Database.Database, crawlId: string, seedKe
   }
   const add = db.prepare('UPDATE pages SET inlink_count = inlink_count + ? WHERE crawl_id = ? AND url_key = ?');
   db.transaction(() => { for (const [to, n] of via) add.run(n, crawlId, to); })();
-  let seed = seedKey;
-  if (!seed) {
-    const r = db.prepare(`SELECT url_key FROM pages WHERE crawl_id=? ORDER BY inlink_count DESC LIMIT 1`).get(crawlId) as { url_key: string } | undefined;
-    seed = r?.url_key ?? null;
-  }
-  computeLinkGraph(db, crawlId, seed);
+  // The page the crawl started on, as it was typed or as it is keyed.
+  const from = (): string | null => (db.prepare(`SELECT p.url_key k FROM crawl_metadata m JOIN pages p ON p.crawl_id = m.crawl_id AND (p.url = m.base_url OR p.url_key = m.base_url) WHERE m.crawl_id = ? LIMIT 1`).get(crawlId) as { k: string } | undefined)?.k ?? null;
+  computeLinkGraph(db, crawlId, seedKey ?? from());
 }
 
 /** Addresses that stand for another crawled page: a redirect's source, and a page canonicalised to another. */
@@ -123,17 +122,18 @@ export function computeLinkGraph(db: Database.Database, crawlId: string, seedKey
     const root = db.prepare('SELECT url_key FROM pages WHERE crawl_id=? ORDER BY depth ASC, inlink_count DESC LIMIT 1').get(crawlId) as { url_key: string } | undefined;
     if (root) start = idx.get(root.url_key);
   }
-  if (start !== undefined) {
-    depth[start] = 0;
+  const anyDepth = new Int32Array(N).fill(-1);
+  const walk = (out: Int32Array, next: (u: number) => Iterable<number>): void => {
+    if (start === undefined) return;
+    out[start] = 0;
     const q = [start];
-    for (let h = 0; h < q.length; h++) {
-      const u = q[h];
-      for (const v of bodyAdj[u]) if (depth[v] === -1) { depth[v] = depth[u] + 1; q.push(v); }
-    }
-  }
+    for (let h = 0; h < q.length; h++) for (const v of next(q[h])) if (out[v] === -1) { out[v] = out[q[h]] + 1; q.push(v); }
+  };
+  walk(depth, u => bodyAdj[u]);
+  walk(anyDepth, u => adj[u].map(e => e.t));
 
-  const upd = db.prepare('UPDATE pages SET ipr=?, click_depth=? WHERE crawl_id=? AND url_key=?');
+  const upd = db.prepare('UPDATE pages SET ipr=?, ipr_share=?, click_depth=?, depth=? WHERE crawl_id=? AND url_key=?');
   db.transaction(() => {
-    for (let i = 0; i < N; i++) upd.run(ipr[i], depth[i] < 0 ? null : depth[i], crawlId, nodes[i]);
+    for (let i = 0; i < N; i++) upd.run(ipr[i], pr[i], depth[i] < 0 ? null : depth[i], anyDepth[i] < 0 ? null : anyDepth[i], crawlId, nodes[i]);
   })();
 }

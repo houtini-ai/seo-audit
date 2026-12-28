@@ -8,7 +8,7 @@
 // omitted, never rendered as zero. Pure and dependency-free, so the UI bundles it and the probe
 // tests it over every empty state.
 
-import { DEAD_BAND_PCT, isSmallPct } from './displayRules.js';
+import { DEAD_BAND_PCT, SMALL_BASE_MIN, isSmallPct } from './displayRules.js';
 
 export interface VerdictInput {
   /** Last 28 days vs the prior 28 (absent with no GSC). `prior` null = the prior 28 days aren't held. */
@@ -55,16 +55,18 @@ export function buildVerdict(v: VerdictInput): Verdict {
     const seg: Segment[] = [];
     if (d.dir === 'flat') seg.push({ text: 'Organic clicks are flat on the prior 28 days' });
     else if (d.pct == null) seg.push({ text: 'Organic clicks are up from none in the prior 28 days' });
+    else if (v.clicks.prior < SMALL_BASE_MIN) seg.push({ text: `Organic clicks ${d.dir === 'up' ? 'rose' : 'fell'} from ` }, { text: fmt(v.clicks.prior), n: true }, { text: ' to ' }, { text: fmt(v.clicks.current), n: true }, { text: ' in 28 days' });
     else seg.push({ text: `Organic clicks are ${d.dir} ` }, { text: `${Math.abs(Math.round(d.pct))}%`, n: true }, { text: ' on the prior 28 days' });
     if (v.nonBrand && v.nonBrand.prior != null) {
       const nb = direction(v.nonBrand.current, v.nonBrand.prior);
       if (nb.dir === 'flat') seg.push({ text: ' (non-brand flat)' });
       else if (nb.pct == null) seg.push({ text: ' (non-brand up from none)' }); // prior 0, current > 0: no percentage to give
+      else if (v.nonBrand.prior < SMALL_BASE_MIN) seg.push({ text: ' (non-brand ' }, { text: fmt(v.nonBrand.prior), n: true }, { text: ' to ' }, { text: fmt(v.nonBrand.current), n: true }, { text: ')' });
       else seg.push({ text: ` (non-brand ${nb.dir} ` }, { text: `${Math.abs(Math.round(nb.pct))}%`, n: true }, { text: ')' });
       tips.push(`Non-brand = queries that don't spell the brand "${v.nonBrand.brand}" in whole words (spaced spellings count), detected from the domain (a heuristic).`);
     }
     clauses.push(seg);
-    chips.push({ key: 'clicks', label: d.dir === 'flat' ? 'Clicks flat' : d.pct == null ? 'Clicks up' : `Clicks ${d.dir === 'up' ? '+' : '-'}${Math.abs(Math.round(d.pct))}%`, direction: d.dir });
+    chips.push({ key: 'clicks', label: d.dir === 'flat' ? 'Clicks flat' : d.pct == null || v.clicks.prior < SMALL_BASE_MIN ? `Clicks ${d.dir}` : `Clicks ${d.dir === 'up' ? '+' : '-'}${Math.abs(Math.round(d.pct))}%`, direction: d.dir });
     tips.push(`"Flat" means a change under ${DEAD_BAND_PCT}% (a stated product rule, not a benchmark).`);
   }
 
