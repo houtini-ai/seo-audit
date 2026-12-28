@@ -28,7 +28,7 @@ const row = (r: KeyRow): string => `<tr data-key="${r.id}">
 
 export const keysCard = (keys: KeyRow[]): string => `<div class="chart-card" id="setKeys"><div class="sp-head"><div><h2>Keys</h2>
     <div class="hint">Each check is one free call to that service, made only when you press the button. A key is never shown here or sent to this page. Only Search Console is needed: the rest are extras.</div></div>
-    <button type="button" class="btn btn-primary" data-check-all ${keys.some(k => k.canCheck) ? '' : 'disabled'}>Check all</button></div>
+    <span class="sp-foot"><button type="button" class="btn btn-primary" data-check-all ${keys.some(k => k.canCheck) ? '' : 'disabled'}>Check all</button>${keys.some(k => k.canCheck) ? '' : '<span class="muted">No key to check yet: add one first.</span>'}</span></div>
   <div class="set-error" role="status" aria-live="polite" data-key-say></div>
   <div class="findings-table"><table class="data-grid"><thead><tr><th>Service</th><th>Status</th><th>What it is for</th><th>Cost</th><th>Last checked</th><th data-nosort>Action</th></tr></thead><tbody>${keys.map(row).join('')}</tbody></table></div></div>`;
 

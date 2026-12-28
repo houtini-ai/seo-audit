@@ -15,13 +15,13 @@
 //     numeric axes and tooltips when redacted.
 import { pagesText } from '../core/issueText.js';
 import { esc, fmtNum, fmtCompact, countDelta, axisDefaults, tooltipDefaults, monoFont, type ChartPalette, type EChartWrapper } from './lib/index.js';
-import { shareText, capHealth, criticalOpen, healthWord, runLabels, categoryLabel, shortDay } from '../core/displayRules.js';
+import { RANK_STEADY, shareText, capHealth, criticalOpen, healthWord, runLabels, categoryLabel, shortDay } from '../core/displayRules.js';
 import { buildVerdict, direction } from '../core/summaryVerdict.js';
 import { ago, SEV_LABEL } from './panels.js';
 import { speedTile, cwvCoverage } from './cwv.js';
 import { PLAIN_TITLES } from '../audit/plainTitles.js';
 import { WORKSTREAMS, workstreamOf } from '../audit/workstreams.js';
-import { clickCta, clickText, askChip, askClaudePrompt, promptTarget, actionTo, actionPhrase, getCtaMode } from './askClaude.js';
+import { clickCta, ctaButton, askChip, askClaudePrompt, promptTarget, actionTo, actionPhrase, getCtaMode } from './askClaude.js';
 
 const fmt = fmtNum;
 
@@ -68,7 +68,7 @@ const clicks28 = (d: any): { current: number; prior: number | null } | null =>
 // ── Anything wrong with the data itself. How recent it is stands under the domain, on every page (panels.ts).
 function problems(d: any): string {
   const LABEL: Record<string, string> = { sync: 'Search Console', crawl: 'Crawl', audit: 'Audit', inspect: 'URL inspection', ranks: 'Ranks' }, src: any[] = d.freshness?.sources ?? [];
-  if (!src.length) return empty(getCtaMode() === 'actions' ? 'No data sources recorded yet. Use Crawl and Sync search data in the Actions panel.' : getCtaMode() === 'ask' ? 'No data sources recorded yet. Ask Claude to crawl the site and sync Search Console.' : 'No data sources recorded yet.');
+  if (!src.length) return empty(getCtaMode() === 'actions' ? 'No data yet. Crawl the site and sync its search data to begin.' : getCtaMode() === 'ask' ? 'No data sources recorded yet. Ask Claude to crawl the site and sync Search Console.' : 'No data sources recorded yet.');
   const errors = src.filter(s => s.error && LABEL[s.kind]).map(s => `<div class="sf-err"><b>${esc(LABEL[s.kind])}:</b> ${esc(String(s.error).slice(0, 160))}</div>`);
   const sh = d.gscShape;
   const shapeNote = sh ? `<div class="sf-warn">Search Console history holds two row shapes (${esc((sh.shapes ?? ['all-country', 'per-country']).join(' and '))} rows) on <span class="n">${fmt(sh.mixedDays)}</span> days, ${esc(dayLabel(sh.from))} to ${esc(dayLabel(sh.to))}. Every figure in the dashboard reads one shape per day (the fuller one), so each of those days counts once.</div>` : '';
@@ -95,7 +95,7 @@ function whyMoved(d: any): string {
   const byClicked = `${part(clicked)} from a ${clicked > 0 ? 'higher' : 'lower'} share of people clicking (${then.toFixed(2)}% to ${now.toFixed(2)}%)`;
   const lead = (up ? shown > clicked : shown < clicked) ? [byShown, byClicked] : [byClicked, byShown];
   const move = s.current.position != null && s.prior.position != null ? s.prior.position - s.current.position : null;
-  const rank = move == null ? '' : Math.abs(move) < 0.3 ? ` Rankings held at about position <span class="n">${s.current.position.toFixed(1)}</span>.`
+  const rank = move == null ? '' : Math.abs(move) < RANK_STEADY ? ` Rankings held at about position <span class="n">${s.current.position.toFixed(1)}</span>.`
     : ` Average position ${move > 0 ? 'improved' : 'slipped'} from <span class="n">${s.prior.position.toFixed(1)}</span> to <span class="n">${s.current.position.toFixed(1)}</span>.`;
   return `<p class="verdict-why">Why: ${lead.join(', ')}.${rank}</p>`;
 }
@@ -113,7 +113,7 @@ function verdict(d: any): string {
     resolvedNote: lastDelta && !lastDelta.skipped ? lastDelta.excluded?.note ?? null : null,
     pagesChanged: dr?.counts && !dr.staleness ? dr.counts.pagesChanged : null,
   });
-  if (v.empty) return empty(getCtaMode() === 'actions' ? 'Nothing to summarise yet. Sync Search Console, then run a crawl and an audit, from the Actions panel.' : getCtaMode() === 'ask' ? 'Nothing to summarise yet. Ask Claude to sync Search Console, then crawl and audit the site.' : 'Nothing to summarise yet.');
+  if (v.empty) return empty(getCtaMode() === 'actions' ? 'Nothing to summarise yet. Sync Search Console, then crawl and audit the site.' : getCtaMode() === 'ask' ? 'Nothing to summarise yet. Ask Claude to sync Search Console, then crawl and audit the site.' : 'Nothing to summarise yet.');
   const sentence = v.segments.map(s => (s.n ? `<b class="n">${esc(s.text)}</b>` : esc(s.text))).join('');
   return `<p class="verdict-text" title="${esc(v.tooltip)}">${sentence}</p>${whyMoved(d)}`;
 }
@@ -126,7 +126,7 @@ const NONE = '<span class="kpi-none">Not measured</span>';
 
 function clicksTile(d: any): string {
   const c28 = d.summary ? clicks28(d) : null;
-  if (!c28) return tile({ label: 'Clicks', value: NONE, line: esc(actionTo('sync', 'to see traffic and trends.')) });
+  if (!c28) return tile({ label: 'Clicks', value: NONE, line: ctaButton('sync') || 'Needs a Search Console sync' });
   const { current: c, prior: p } = c28, yoy = d.yoy;
   let line = '';
   if (yoy?.available) {
@@ -142,7 +142,7 @@ function clicksTile(d: any): string {
 }
 function healthTile(d: any): string {
   const hs = d.healthScore, hist = (d.healthHistory ?? []).filter((h: any) => h.score != null).map((h: any) => capHealth(h.score, h.errorPages));
-  if (!hs) return tile({ label: 'Site health', value: NONE, line: (d.coverage?.crawlPages ?? 0) > 0 ? esc(actionPhrase('audit')) : getCtaMode() === 'actions' ? 'Crawl, then Run audit, in Actions' : `${esc(actionPhrase('crawl'))}, then an audit` });
+  if (!hs) return tile({ label: 'Site health', value: NONE, line: ctaButton((d.coverage?.crawlPages ?? 0) > 0 ? 'audit' : 'crawl') || 'Needs a crawl and an audit' });
   const say = healthWord(hs.band, criticalOpen(d.findings)), tone = { good: 'var(--intent-success)', warn: 'var(--intent-warning)', bad: 'var(--intent-danger)', plain: 'var(--text-primary)' }[say.tone];
   const capNote = hs.errorPages > 0 ? ` Never shown as 100 while any page carries a critical or high issue: ${hs.errorPages} of ${hs.totalPages} ${hs.errorPages === 1 ? 'page does' : 'pages do'}${(1 - hs.errorPages / hs.totalPages) * 100 >= 99.5 ? ', so the score is capped at 99 rather than rounded up to 100' : ''}.` : '';
   return tile({
@@ -155,7 +155,7 @@ function tiles(d: any): string {
   const ic = d.indexCoverage;
   return clicksTile(d) + healthTile(d) + (ic
     ? tile({ label: 'Pages in Google', value: `<span class="n">${fmt(ic.indexed)}</span> <span class="kpi-of">of <span class="n">${fmt(ic.total)}</span> checked</span>`, line: ic.total > ic.indexed ? `<span class="n">${fmt(ic.total - ic.indexed)}</span> left out or not there yet` : 'Every page checked is there', title: 'From URL Inspection, which is quota-bound: a sample of URLs, never a share of the whole site.' })
-    : tile({ label: 'Pages in Google', value: NONE, line: esc(actionPhrase('inspect')) })) + tile(speedTile(d) ?? { label: 'Speed on phones', value: NONE, line: 'Ask Claude to pull real-visitor speed' });
+    : tile({ label: 'Pages in Google', value: NONE, line: ctaButton('inspect') || 'Needs URL inspection' })) + tile(speedTile(d) ?? { label: 'Speed on phones', value: NONE, line: 'Ask Claude to pull real-visitor speed' });
 }
 
 // ── Panel 3a: 16-month trend with event ticks ─────────────────────────────────────────────────
@@ -164,9 +164,9 @@ function trend(d: any, ctx: SummaryCtx): void {
   const { col } = ctx;
   if (!m?.months?.length) {
     show('sumTrendLegend', false);
-    set('sumTrendNote', d.summary ? '' : `Connect Search Console: ${actionPhrase('sync')} to see up to 16 months of clicks.`);
+    set('sumTrendNote', '');
     set('sumTrendSrc', '');
-    ctx.wrap('sumTrendChart').setEmpty(d.summary ? 'No monthly data yet' : 'No Search Console data', col);
+    ctx.wrap('sumTrendChart').setEmpty(d.summary ? 'No monthly data yet.' : 'No Search Console data yet. It shows up to 16 months of clicks.', col, d.summary ? '' : ctaButton('sync'));
     return;
   }
   show('sumTrendLegend', true);
@@ -268,7 +268,7 @@ function health(d: any, ctx: SummaryCtx): void {
   // The same cap as the tile: never 100 while a page carries a critical or high issue.
   const hist = histAll.slice(-MAX).map(h => ({ ...h, score: h.score == null ? null : capHealth(h.score, h.errorPages) }));
   if (!hist.length) {
-    ctx.wrap('sumHealthChart').setEmpty((d.coverage?.crawlPages ?? 0) > 0 ? clickText('audit', 'No audit yet.') : clickText('crawl', 'No audit yet.'), col);
+    ctx.wrap('sumHealthChart').setEmpty('No audit yet.', col, ctaButton((d.coverage?.crawlPages ?? 0) > 0 ? 'audit' : 'crawl'));
     set('sumHealthNotes', ''); set('sumHealthSrc', '');
     return;
   }
@@ -406,7 +406,7 @@ function actions(d: any, ctx: SummaryCtx): string {
 function drift(d: any, ctx: SummaryCtx): string {
   const dr = d.drift;
   if (!dr || dr.snapshots === 0) return empty(clickCta('crawl', 'No crawl yet.'));
-  if (dr.staleness) return `<div class="sum-banner">This comparison isn't current: a newer crawl (${esc(dayLabel(dr.staleness.newestCrawlAt))}) has no snapshot. ${esc(actionTo('audit', 'to snapshot it.'))}</div>`;
+  if (dr.staleness) return `<div class="sum-banner">This comparison isn't current: a newer crawl (${esc(dayLabel(dr.staleness.newestCrawlAt))}) has no snapshot. ${ctaButton('audit')}</div>`;
   const j = dr.sizeJump;
   const jump = j ? `<div class="sum-banner">The crawl went from <b class="n">${fmt(j.from)}</b> pages (${esc(dayLabel(j.fromAt))}) to <b class="n">${fmt(j.to)}</b> (${esc(dayLabel(j.toAt))}), too different to compare page by page. ${j.to < j.from ? 'If neither crawl was limited or stopped early, pages have dropped out of the site: check the menus and robots.txt first.' : 'The earlier crawl was probably limited or stopped early.'}</div>` : '';
   if (!dr.counts) return jump || empty('Needs two crawls to show change. Crawl again on another day.');
@@ -475,7 +475,7 @@ export function aiSignalsHtml(d: any): string {
   let botsHtml: string;
   const bots: any[] | null = ar?.bots ?? null;
   if (!ar) botsHtml = empty(clickCta('readiness', 'Not checked yet.'));
-  else if (!bots) botsHtml = empty(`Per-bot access needs a fresh agent check (${actionPhrase('readiness')}), or the site has no robots.txt.`);
+  else if (!bots) botsHtml = empty(clickCta('readiness', 'Not known for each crawler: the last check is an old one, or the site has no robots.txt.'));
   else {
     const pill = (b: any): string => {
       const blocked = b.verdict === 'blocked' || (b.verdict === 'not-stated' && b.inherits === 'blocked');

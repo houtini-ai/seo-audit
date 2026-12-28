@@ -89,6 +89,7 @@ export class EChartWrapper {
 
   /** (Re)build the chart with a full option. Re-init keeps theme-change simple. */
   setOption(option: echarts.EChartsCoreOption): void {
+    this.el.querySelector('.chart-empty')?.remove();
     this.el.classList.remove('chart-is-empty');
     this.chart?.dispose();
     this.chart = echarts.init(this.el);
@@ -104,11 +105,13 @@ export class EChartWrapper {
   }
 
   /** Centered muted message for the no-data case (chart canvas kept for layout). */
-  setEmpty(text: string, col: ChartPalette): void {
-    this.setOption({
+  /** `button`: HTML of the control that fills the chart, shown under the words. */
+  setEmpty(text: string, col: ChartPalette, button = ''): void {
+    this.setOption(button ? {} : {
       title: { text, left: 'center', top: 'center', textStyle: { color: col.muted, fontSize: 13, fontWeight: 'normal', width: Math.min(640, (this.el.clientWidth || window.innerWidth - 80) - 48), overflow: 'break', lineHeight: 19 } },
     });
     this.el.classList.add('chart-is-empty');
+    if (button) { const d = document.createElement('div'); d.className = 'chart-empty'; d.innerHTML = '<p></p>'; d.firstElementChild!.textContent = text; d.insertAdjacentHTML('beforeend', button); this.el.append(d); }
   }
 
   on(event: string, handler: (p: any) => void): void {

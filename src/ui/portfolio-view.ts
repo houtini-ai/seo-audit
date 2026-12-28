@@ -224,7 +224,7 @@ function domainCell(row: PortfolioRow): string {
       <span class="country-chip" title="${attr(row.countryName)}">${esc(row.country)}</span>
     </div>
     <div class="domain-badges">
-      <span class="badge ${row.kind === 'owned' ? 'gsc' : 'watched'}">${row.kind === 'owned' ? 'GSC' : 'Watched'}</span>
+      <span class="badge ${row.kind === 'owned' ? 'gsc' : 'watched'}">${row.kind === 'owned' ? 'Yours' : 'Watched'}</span>
       ${row.group ? `<span class="group-label">${esc(clean(row.group))}</span>` : ''}
       ${countryPicker(row)}
       ${remove}
@@ -346,7 +346,7 @@ function renderTable(el: HTMLElement): void {
   el.innerHTML = `
     <div class="page-header">
       <div class="heading">
-        <h1>Domains</h1>
+        <h2 class="pf-h">Domains</h2>
         <div class="subline">${p.counts.owned} owned &middot; ${p.counts.watched} watched</div>
         <div class="caption">${esc(comparing)}</div>
       </div>
@@ -356,8 +356,8 @@ function renderTable(el: HTMLElement): void {
           <button type="button" data-mode="year" class="${periodMode === 'year' ? 'active' : ''}" aria-pressed="${periodMode === 'year'}">Year</button>
         </div>
         <label class="checkbox"><input type="checkbox" id="show-paid" ${showPaid ? 'checked' : ''}> Show paid</label>
-        ${canExcel() ? `<button class="btn" type="button" id="export-xl" ${p.empty ? 'disabled' : ''}>Excel: this table</button><button class="btn" type="button" id="export-xl-all" ${p.empty ? 'disabled' : ''}>Excel: everything</button>` : ''}
-        <button class="btn" type="button" id="export-csv" ${p.empty ? 'disabled' : ''}>Export CSV</button>
+        ${canExcel() ? `<button class="btn" type="button" id="export-xl" ${p.empty ? 'disabled title="No domains to export yet"' : ''}>Excel: this table</button><button class="btn" type="button" id="export-xl-all" ${p.empty ? 'disabled title="No domains to export yet"' : ''}>Excel: everything</button>` : ''}
+        <button class="btn" type="button" id="export-csv" ${p.empty ? 'disabled title="No domains to export yet"' : ''}>Export CSV</button>
       </div>
     </div>
     <div class="refresh-strip">
@@ -474,6 +474,11 @@ function renderTable(el: HTMLElement): void {
   const sp = el.querySelector<HTMLInputElement>('#show-paid');
   sp?.addEventListener('change', () => { showPaid = sp.checked; rerender(); });
   el.querySelector('#export-csv')?.addEventListener('click', exportCSV);
+  const wide = el.querySelector<HTMLElement>('.table-scroll');
+  if (wide) {
+    const more = (): void => { wide.parentElement!.classList.toggle('runs-on', wide.scrollWidth - wide.clientWidth - wide.scrollLeft > 2); };
+    wide.addEventListener('scroll', more, { passive: true }); new ResizeObserver(more).observe(wide); more();
+  }
   el.querySelector('#export-xl')?.addEventListener('click', e => void excelTable(e.currentTarget as HTMLButtonElement, () => ({ title: 'All domains', source: 'DataForSEO; Search Console for your own clicks', basis: 'Clicks measured; the rest estimated', tables: [{ name: 'Domains', about: 'The table as filtered on the page.', columns: EXCEL_HEAD, rows: tableRows() }] })));
   el.querySelector('#export-xl-all')?.addEventListener('click', e => void excelStored(e.currentTarget as HTMLButtonElement, 'domains', 0));
   el.querySelector<HTMLButtonElement>('#copy-prompt')?.addEventListener('click', e => void copyRefreshPrompt(e.currentTarget as HTMLButtonElement));

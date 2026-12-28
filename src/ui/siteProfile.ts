@@ -50,7 +50,7 @@ export async function showSiteProfile(root: HTMLElement, call: Call, properties:
         ${LISTS.map(l => `<div class="sp-field"><label for="sp-${l.key}">${l.label}</label><span class="sp-help">${esc(l.help)}</span>
           <div class="sp-chips">${p[l.key].map(x => chip(l.key, x)).join('')}</div>
           <div class="sp-add"><input class="field-in" id="sp-${l.key}" data-add="${l.key}" placeholder="${esc(l.example)}" autocomplete="off"><button type="button" class="btn" data-add-btn="${l.key}">Add</button></div></div>`).join('')}
-      </div><div class="sp-foot"><button type="submit" class="btn-primary"${changed ? '' : ' disabled'}>Save profile</button><span role="status" class="${note?.err ? 'set-error' : 'muted'}">${esc(note?.text ?? (changed ? 'Not saved yet' : ''))}</span></div></form>`;
+      </div><div class="sp-foot"><button type="submit" class="btn-primary"${changed ? '' : ' disabled'}>Save profile</button><span role="status" class="${note?.err ? 'set-error' : 'muted'}">${esc(note?.text ?? (changed ? 'Not saved yet.' : 'Nothing to save yet.'))}</span></div></form>`;
     wire();
     if (focus) root.querySelector<HTMLElement>(focus)?.focus();
   };
