@@ -71,3 +71,18 @@ test('Settings are saved', async ({ page }) => {
   await type.selectOption(other); await page.locator('#setProfile').getByRole('button', { name: /^Save/ }).click(); await settled(page);
   await page.reload(); await expect(type).toHaveValue(other);
 });
+test('a report that needs the add-on gives its command to copy, with nothing after it', async ({ page }) => {
+  const command = 'npm install --prefix "C:\\Users\\you\\.seo-audit-console\\model" @huggingface/transformers@4.3.1';
+  await page.addInitScript(() => { Object.defineProperty(navigator, 'clipboard', { value: { writeText: async (t: string) => { (window as unknown as { took: string }).took = t; } } }); });
+  await page.route('**/api/call', async r => {
+    if (r.request().postDataJSON()?.name !== 'research_progress') return r.fallback();
+    return r.fulfill({ json: { structuredContent: { state: 'failed', step: '', error: `This needs the add-on. To add it, run this in a terminal and try again: ${command}`, spentUsd: 0 } } });
+  });
+  await page.goto(at('/research', { siteUrl, view: 'site-plan' })); await expect(page.locator('.key-code pre')).toHaveText(command, { timeout: 30_000 }); await expect(page.getByText('Nothing was spent.')).toHaveCount(1);
+  await page.locator('.key-code button').click(); expect(await page.evaluate(() => (window as unknown as { took: string }).took)).toBe(command);
+});
+test('the Copy buttons on Settings copy', async ({ page }) => {
+  await page.addInitScript(() => { Object.defineProperty(navigator, 'clipboard', { value: { writeText: async (t: string) => { (window as unknown as { took: string }).took = t; } } }); });
+  await page.goto(at('/settings', { siteUrl })); await settled(page); const b = page.locator('[data-ask-copy]:visible').first(), text = await b.getAttribute('data-ask-copy');
+  await b.click(); await expect.poll(() => page.evaluate(() => (window as unknown as { took: string }).took)).toBe(text);
+});

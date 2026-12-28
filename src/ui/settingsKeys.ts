@@ -6,6 +6,7 @@
 // The keys table on the Settings page, and where to add a key. Nothing is checked until a button is
 // pressed, and no key can be typed in here: the page only says which file it goes in.
 import { esc, fmtDate } from './lib/index.js';
+import { codeBox } from './lib/h.js';
 import type { ConfigFile } from '../core/configFiles.js';
 import type { KeyRow } from '../core/keys.js';
 
@@ -33,7 +34,6 @@ export const keysCard = (keys: KeyRow[]): string => `<div class="chart-card" id=
   <div class="findings-table"><table class="data-grid"><thead><tr><th>Service</th><th>Status</th><th>What it is for</th><th>Cost</th><th>Last checked</th><th data-nosort>Action</th></tr></thead><tbody>${keys.map(row).join('')}</tbody></table></div></div>`;
 
 const snippet = (r: KeyRow): string => Object.entries(r.example).map(([k, v]) => `${JSON.stringify(k)}: ${JSON.stringify(v)}`).join(',\n');
-const codeBox = (text: string): string => `<div class="key-code"><pre tabindex="0">${esc(text)}</pre>${copy(text)}</div>`;
 const found = (f: ConfigFile): string => f.unreadable ? "This file is there, but it isn't valid JSON, so Claude can't read it either. Look for a missing comma or quote."
   : !f.exists ? 'Not on this computer yet.' : !f.entries.length ? 'It has no SEO Audit entry.' : '';
 const files = (list: ConfigFile[]): string => list.map(f => `<div class="key-file"><div class="key-path"><code>${esc(f.file)}</code>${copy(f.file, 'Copy path')}</div><div class="muted">${esc(found(f))}</div>

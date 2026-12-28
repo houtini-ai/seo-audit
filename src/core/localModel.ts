@@ -13,7 +13,7 @@ import path from 'node:path';
 const PACKAGE = '@huggingface/transformers', VERSION = '4.3.1';
 export const modelDir = (): string => path.join(homedir(), '.seo-audit-console', 'model');
 export const modelInstall = (): string => `npm install --prefix "${modelDir()}" ${PACKAGE}@${VERSION}`;
-/** What to tell someone who asked for something only the model can do. */
+/** What to tell someone who asked for something only the model can do. The command comes last, and nothing may follow it: people copy to the end. */
 export class ModelMissingError extends Error {
   constructor(why = 'This needs the add-on that reads text on your own computer, which is not installed.') {
     super(`${why} To add it (free, about 470 MB), run this in a terminal and try again: ${modelInstall()}`); this.name = 'ModelMissingError';

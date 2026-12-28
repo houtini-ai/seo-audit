@@ -128,7 +128,7 @@ const day = n => new Date(Date.now() - n * 86400000).toISOString().slice(0, 10),
     ok('a search no passage is about is not answered', n.state === 'no', n);
     { const q = await own.best('quantum physics lecture'); ok('a search nothing comes near is not answered, and no page is named for it', q?.state === 'no' && q.page === null && q.score === null, q); }
     ok('the bands are the audit\'s', bandOf(3) === 'yes' && bandOf(0) === 'partly' && bandOf(-0.1) === 'no');
-    ok('a model that will not load stops the run before anything is paid', /Nothing was spent/.test(await err(modelReady(async () => { throw new Error('offline'); }))) && await err(modelReady(score)) === '');
+    ok('a model that will not load stops the run before anything is paid', /could not be loaded/.test(await err(modelReady(async () => { throw new Error('offline'); }))) && await err(modelReady(score)) === '');
     const p = pagesToCheck(a);
     ok('pages to check hold a fact that changes, and what the writer did is left out', p.length === 1 && p[0].page === U('/trail') && p[0].claims.length === 1 && p[0].claims[0].kinds.includes('price') && p[0].dated === '2024-01-10', p);
     const s = sourcesOf(a, U('/trail'), 'myshoes.test', 'The Acme Trail 3 costs $149');
