@@ -1051,7 +1051,7 @@ function render(data: DashboardData): void {
       // Long labels wrap onto two lines (the row grows to fit) instead of being cut off.
       const lw = labelW(190);
       const wraps = (l: string): boolean => l.length * 6.6 > lw;
-      el.style.height = `${rev.reduce((h, r) => h + (wraps(r.label) ? 38 : 26), 0) + 12}px`;
+      el.style.height = `${rev.reduce((h, r) => h + (wraps(r.label) ? 38 : 26), 0) + 32}px`;
       const pctOf = (n: number): string => shareText(n, base);
       wrap(id).setOption({
             grid: { left: 8, right: 96, top: 6, bottom: 6, containLabel: true },
@@ -1227,7 +1227,7 @@ function render(data: DashboardData): void {
       ],
     });
   } else {
-    wrap('quickWinsChart').setEmpty(quickWinsEmptyReason({ hasGsc: !!data.summary, plotted: 0, wins: 0 })!, col);
+    wrap('quickWinsChart').setEmpty(quickWinsEmptyReason({ hasGsc: !!data.summary, plotted: 0, wins: 0 })!, col, data.summary ? '' : ctaButton('sync'));
   }
 
   // Biggest quick wins table - ranked by recoverable clicks
