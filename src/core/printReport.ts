@@ -21,6 +21,7 @@ import { CHECKS } from '../audit/checks.js';
 import { WORKSTREAMS, workstreamOf } from '../audit/workstreams.js';
 import type { ResultTable } from './research/types.js';
 import { generatorString } from './provenance.js';
+import { licenceHtml } from './licenceLine.js';
 
 const esc = (s: unknown): string => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!));
 // House rule: no en or em dashes in anything we render, including stored text.
@@ -115,6 +116,7 @@ td.n, th.n { text-align: right; font-family: 'JetBrains Mono', ui-monospace, mon
 .sev.crit { color: var(--crit); } .sev.high { color: var(--warn); }
 .note { background: var(--wash); border-left: 3px solid var(--accent); padding: 8px 10px; font-size: 9.5pt; break-inside: avoid; }
 ul.att { margin: 4px 0 0; padding-left: 16px; } ul.att li { margin: 2px 0; }
+p.licence { margin: 6px 0 0; font-size: 9.75pt; line-height: 1.35; color: var(--muted); } p.licence a { color: inherit; }
 footer.colophon { margin: 0; padding: 6px 9px; border: 1px solid var(--hair); background: #FAFAF8; font: 7.5pt 'JetBrains Mono', ui-monospace, monospace; color: var(--muted); }
 @media screen { body { background: #ECEBE6; } .wrap { background: #fff; padding: 16mm 15mm; margin: 24px auto; box-shadow: 0 1px 3px rgba(0,0,0,.08); } }
 `;
@@ -254,7 +256,7 @@ function marketSection(p: PortfolioPayload | null, domain: string): string {
 function colophon(d: DashboardData, version: string, now: Date): string {
   const LABEL: Record<string, string> = { sync: 'Search Console', crawl: 'Crawl', audit: 'Audit', inspect: 'URL inspection', ranks: 'Ranks', sitemap: 'Sitemap' };
   const list = (d.freshness?.sources ?? []).filter(s => s.at && s.state === 'completed').map(s => `${LABEL[s.kind] ?? clean(s.kind)} ${dateLabel(s.at)}`).join(', ');
-  return `<footer class="colophon">Generated ${dateLabel(now.toISOString())} by SEO Audit Console ${esc(version)} (houtini.com).${list ? ` Data as of: ${list}.` : ''} Deterministic findings cite the bytes or rows they come from; estimates are labelled as estimates.</footer>`;
+  return `<footer class="colophon">Generated ${dateLabel(now.toISOString())} by SEO Audit Console ${esc(version)} (houtini.com).${list ? ` Data as of: ${list}.` : ''} Deterministic findings cite the bytes or rows they come from; estimates are labelled as estimates.</footer><p class="licence">${licenceHtml()}</p>`;
 }
 
 /** The report as one HTML document. */

@@ -21,6 +21,9 @@ Each release is tagged `vX.Y.Z` on the release commit (tagging lapsed between 0.
 - **Sitemaps and robots.txt on another host are read again.** On current versions of Node, a sitemap kept on a separate host, or a robots.txt that redirects to one, was reported as not responding.
 - **Pages with extreme nesting no longer hold up a crawl.** They are read the way Chrome reads them, to 512 levels.
 
+### Changed
+- **The licence is named on every page.** The foot of each dashboard page and the A4 report say it is a single user licence, with an address for agency enquiries.
+
 ### Tests
 - **A test suite.** Unit tests, the probes run several at a time with every failure listed, tests of the MCP server, and a real browser that opens every page at two widths in light and dark. See `tests/README.md`.
 

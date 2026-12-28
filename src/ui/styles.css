@@ -598,6 +598,7 @@ select, select.sel, #cannSelect {
   transition: color .14s var(--ease);
 }
 .app-footer a:hover { color: var(--accent); }
+#licenceLine { margin-left: 12px; } #licenceLine a { font-weight: 400; text-decoration: underline; }
 
 /* Phase 2 — Overview report hub */
 
