@@ -191,7 +191,7 @@ for (const prop of properties()) {
   for (const g of o.groups) for (const w of g.views) {
     if (w.count == null) continue;
     const rows = [], byUrl = !/^(links\.(to-broken|nofollow|no-text|vague-text|all)|files\..*)$/.test(w.id);
-    for (let k = 0; k <= 60000; k += 1000) { const p = crawlExplorer(DATA, site, { view: w.id, offset: k, limit: 1000 }); eq('crawl tab: total above a list', p.total, w.count); rows.push(...p.rows); if (p.rows.length < 1000) break; }
+    for (let k = 0; k < Math.max(1, w.count); k += 1000) { const p = crawlExplorer(DATA, site, { view: w.id, offset: k, limit: 1000 }); eq('crawl tab: total above a list', p.total, w.count); rows.push(...p.rows); if (p.rows.length < 1000) break; }
     if (rows.length <= 60000) eq('crawl tab: rows behind a count', rows.length, w.count);
     if (byUrl) eq('crawl tab: no row twice', new Set(rows.map(x => x[0])).size, rows.length);
     const want = RULE[w.id]?.(); if (want == null) continue;
