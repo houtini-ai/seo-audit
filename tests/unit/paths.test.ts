@@ -1,4 +1,5 @@
 import Database from 'better-sqlite3';
+import { rmSync } from 'node:fs';
 import path from 'node:path';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { _resetDbPathCache, dbPathFor, jobScopeFor, sanitizeProperty } from '../../src/core/paths.js';
@@ -24,4 +25,13 @@ describe('a property has a database of its own', () => {
     expect(name(b, 'sc-domain:example.com')).toBe('example.com.db');
   });
   it('jobs are filed under the database name, so two programs agree', () => expect(jobScopeFor(root, 'https://example.com/')).toBe('example.com_https.db'));
+});
+describe('the list of properties', () => {
+  it('is right at once after a site is added, synced, renamed or removed', async () => {
+    const { listLocalProperties } = await import('../../src/core/properties.js'), dir = tmpDir('list'), names = (): string[] => listLocalProperties(dir).map(p => `${p.siteUrl} ${p.gsc}`);
+    const put = (file: string, sql: string): void => { const db = new Database(path.join(dir, file)); db.exec(sql); db.close(); };
+    put('a.db', "CREATE TABLE property_meta (id INTEGER PRIMARY KEY, site_url TEXT, last_synced_at TEXT); INSERT INTO property_meta (site_url) VALUES ('sc-domain:a.test')"); expect(names()).toEqual(['sc-domain:a.test false']);
+    put('a.db', "UPDATE property_meta SET last_synced_at = '2026-01-01'"); expect(names()).toEqual(['sc-domain:a.test true']); expect(names()).toEqual(['sc-domain:a.test true']);
+    put('a.db', "UPDATE property_meta SET site_url = 'sc-domain:b.test'"); expect(names()).toEqual(['sc-domain:b.test true']); rmSync(path.join(dir, 'a.db')); expect(names()).toEqual([]);
+  });
 });

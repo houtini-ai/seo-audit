@@ -53,13 +53,15 @@ function load(): Promise<Loaded> {
 export async function scorePassages(query: string, passages: string[]): Promise<number[]> {
   if (!passages.length || !query.trim()) return [];
   const { tokenizer, model } = await load();
-  const out: number[] = [];
+  const out: number[] = new Array(passages.length);
   const BATCH = 16; // bound peak memory
-  for (let i = 0; i < passages.length; i += BATCH) {
-    const batch = passages.slice(i, i + BATCH);
+  // A batch is padded to its longest passage, so passages go in with others of their length.
+  const order = passages.map((_, i) => i).sort((a, b) => passages[a].length - passages[b].length);
+  for (let i = 0; i < order.length; i += BATCH) {
+    const at = order.slice(i, i + BATCH), batch = at.map(n => passages[n]);
     const inputs = tokenizer(Array(batch.length).fill(query), { text_pair: batch, padding: true, truncation: true });
     const { logits } = await model(inputs);
-    for (const row of logits.tolist() as number[][]) out.push(row[0]);
+    (logits.tolist() as number[][]).forEach((row, n) => { out[at[n]] = row[0]; });
   }
   return out;
 }
