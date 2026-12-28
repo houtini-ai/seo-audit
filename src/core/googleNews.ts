@@ -4,7 +4,7 @@
  */
 
 import type { SourceClient } from './sources/SourceClient.js';
-import * as cheerio from 'cheerio';
+import * as cheerio from '../vendor/cheerio.js';
 
 /**
  * Google News — the free, keyless source for news_discovery. Google's old News API was

@@ -39,6 +39,9 @@ mcpb-dist/
 /test-results/
 /playwright-report/
 
+# Built from package-lock.json by every build (vendor/cheerio/build.mjs)
+/src/vendor/cheerio.js
+
 # OS
 .DS_Store
 Thumbs.db
