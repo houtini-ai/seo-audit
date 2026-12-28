@@ -299,6 +299,14 @@ Built from source instead? Swap the two launch lines for `"command": "node"` and
 
 `GOOGLE_APPLICATION_CREDENTIALS` gets you the whole core audit. DataForSEO adds the market layer, `MAJESTIC_API_KEY` adds the Trust Flow re-sort to `link_intersect`, and `CRUX_API_KEY` (optional: field Core Web Vitals, a free Google API key restricted to the Chrome UX Report API) adds real-user LCP, INP and CLS. Line-by-line, including the advanced ones you'll probably never need (the reranker device, the Majestic sandbox host, and the dashboard server's bind, port and auto-start): [getting-started.md](manual/getting-started.md#environment-variables).
 
+**One add-on, only if you want it.** Scoring passages, finding near-duplicate pages, `draft_content` and the Research reports that compare what your pages say use two small language models on your own computer. The package that runs them is about 470 MB, so it isn't part of the install. Anything that needs it gives you the exact command, and so does *"SEO audit help"*. On a Mac or Linux it is:
+
+```
+npm install --prefix ~/.seo-audit-console/model @huggingface/transformers@4.3.1
+```
+
+On Windows, use `"%USERPROFILE%\.seo-audit-console\model"` (Command Prompt) or `"$HOME\.seo-audit-console\model"` (PowerShell) for the folder. It stays there when the console updates.
+
 Then: *"list properties"* to check it's connected, *"refresh"*, *"run an SEO audit"*.
 
 ### Upgrading to 0.16.0
