@@ -55,9 +55,11 @@ export async function getClickstream(sources: SourceClient, lang: string, say: (
   throw new Error('Wikipedia has not published reader paths for this language lately.');
 }
 
+/** How many people came to each article in the month: from search engines, and in all. */
+export type Visits = Map<string, { search: number; all: number }>;
 export interface Hop { article: string; other: string; to: number; from: number }
 /** Every move between the given articles and others, both ways. Streamed: the file is far larger than memory allows. */
-export async function readerPaths(file: string, articles: string[], say: (s: string) => void): Promise<Hop[]> {
+export async function readerPaths(file: string, articles: string[], say: (s: string) => void, visits?: Visits): Promise<Hop[]> {
   const want = new Set(articles.map(a => a.replace(/ /g, '_'))), hops = new Map<string, Hop>();
   const add = (article: string, other: string, n: number, dir: 'to' | 'from'): void => { const k = `${article}\t${other}`, h = hops.get(k) ?? { article, other, to: 0, from: 0 }; h[dir] += n; hops.set(k, h); };
   const input = createReadStream(file), size = statSync(file).size;
@@ -74,6 +76,7 @@ export async function readerPaths(file: string, articles: string[], say: (s: str
       const prev = line.slice(0, a), curr = line.slice(a + 1, b), p = want.has(prev), c = want.has(curr);
       if (!p && !c) continue;
       const [type, n] = line.slice(b + 1).split('\t');
+      if (c && visits) { const name = curr.replace(/_/g, ' '), v = visits.get(name) ?? { search: 0, all: 0 }; v.all += Number(n) || 0; if (prev === 'other-search') v.search += Number(n) || 0; visits.set(name, v); }
       if (type === 'external' || prev.startsWith('other-') || curr === 'Main_Page' || prev === 'Main_Page') continue;
       if (p) add(prev, curr, Number(n) || 0, 'to');
       if (c) add(curr, prev, Number(n) || 0, 'from');

@@ -6,7 +6,8 @@
 // A table held whole in the page: text and number filters, sorting over every row, 100 rows at a
 // time, ticked rows and a CSV of what the filters leave. Research tables and keyword lists use it.
 import { showSort, type SortChange, type SortDir } from './lib/data-grid.js';
-import { esc, fmtNum } from './lib/index.js';
+import { delta, esc, fmtNum } from './lib/index.js';
+import { explain } from './explain.js';
 import { sectionMatcher, type Section } from '../core/segments.js';
 import { canExcel, excelTable, type PageWorkbook } from './lib/excel.js';
 import type { Cell, Column, ResultTable } from '../core/research/types.js';
@@ -74,7 +75,7 @@ export function drawTable(root: HTMLElement, t: ResultTable, o: TableOpts): void
       ${t.keywords && t.id !== 'asked' && t.id !== 'searches' ? `<label class="rt-tick"><input type="checkbox" data-f="q"> Questions only</label>` : ''}`}
       <span class="rt-dl">${canExcel() ? '<button type="button" class="link-btn rt-xl">Download Excel</button><button type="button" class="link-btn rt-xl-all" hidden></button>' : ''}<button type="button" class="link-btn rt-csv">Download CSV</button></span></div>
     ${o.bar ? `<div class="rt-bar"><span class="rt-n" role="status"></span>${o.bar.html}</div>` : ''}
-    <div class="findings-table"><table id="${id}"><thead><tr>${o.bar ? '<th data-nosort class="rt-c"><input type="checkbox" aria-label="Choose every row shown by the filters"></th>' : ''}${drawn.map(i => t.columns[i]).map(c => `<th${numeric(c) ? ' class="num"' : ''}>${esc(c.label)}</th>`).join('')}</tr></thead><tbody></tbody></table></div><div class="fi-count"></div>`;
+    <div class="findings-table"><table id="${id}"><thead><tr>${o.bar ? '<th data-nosort class="rt-c"><input type="checkbox" aria-label="Choose every row shown by the filters"></th>' : ''}${drawn.map(i => t.columns[i]).map(c => `<th${numeric(c) ? ' class="num"' : ''}>${esc(c.label)}${c.explain ? explain(c.label, c.explain) : ''}</th>`).join('')}</tr></thead><tbody></tbody></table></div><div class="fi-count"></div>`;
   const table = root.querySelector('table')!, body = table.tBodies[0], foot = root.querySelector<HTMLElement>('.fi-count')!, off = o.bar ? 1 : 0;
   const ticked = new Set<Cell[]>();
   let view = t.rows, shown = 0, sort: { c: number; dir: SortDir } | null = null;
@@ -82,6 +83,7 @@ export function drawTable(root: HTMLElement, t: ResultTable, o: TableOpts): void
   const oneSite = new Set(t.columns.map((c, i) => (c.kind === 'url' && t.rows.length > 1 && new Set(t.rows.filter(r => r[i] != null).map(r => parse(r[i])?.hostname ?? '')).size === 1 ? i : -1)));
   const cell = (v: Cell, c: Column, i: number): string => {
     if (v == null || v === '') return `<td${numeric(c) ? ' class="num"' : ''}><span class="cell-null">-</span></td>`;
+    if (c.kind === 'change' && typeof v === 'number') return `<td class="num">${delta(v)}</td>`;
     if (numeric(c)) return `<td class="num${typeof v === 'number' ? '' : ' rt-word'}">${esc(cellText(v, c))}</td>`;
     const s = String(v);
     if (i === 0 && t.opens && o.onOpen) return `<td><button type="button" class="link-btn" data-open="${esc(s)}">${esc(s)}</button></td>`;

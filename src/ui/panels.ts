@@ -9,7 +9,7 @@
 // the Summary tab (summary.ts) replaced the Overview as the landing view and they moved to the tabs
 // they belong to. Pure HTML-string + ECharts builders; dashboard.ts owns the data load, the chart
 // registry and the tab shell, and passes them in.
-import { esc, fmtNum, fmtCompact, fmtDate, countDelta, axisDefaults, tooltipDefaults, monoFont, type ChartPalette, type EChartWrapper } from './lib/index.js';
+import { esc, fmtNum, fmtCompact, fmtDate, countDelta, placeMoved, axisDefaults, tooltipDefaults, monoFont, type ChartPalette, type EChartWrapper } from './lib/index.js';
 import { shareText, sharePct, sourceFreshness, freshnessDot, shortDay } from '../core/displayRules.js';
 
 const fmt = fmtNum;
@@ -211,7 +211,7 @@ function kwTable(d: Dash): string {
   const kw = (d.topKeywords ?? []).slice().sort((a: any, b: any) => b.clicks - a.clicks).slice(0, 8);
   if (!kw.length) return `<div class="empty-state">${d.summary ? `No query appears in Search Console in the last ${d.dateRange?.days ?? 28} days.` : clickCta('sync', 'No keyword data yet.')}</div>`;
   const rows = kw.map((k: any) => {
-    return `<tr><td class="q" title="${esc(k.query)}">${esc(k.query)}</td><td class="num">${fmt(k.clicks)}</td><td class="num">${countDelta(k.clicks, k.prevClicks)}</td><td class="num">${Number(k.position).toFixed(1)}</td></tr>`;
+    return `<tr><td class="q" title="${esc(k.query)}">${esc(k.query)}</td><td class="num">${fmt(k.clicks)}</td><td class="num">${countDelta(k.clicks, k.prevClicks)}</td><td class="num" data-sort="${k.position}">${placeMoved(k.position, k.prevPosition)}</td></tr>`;
   }).join('');
   return `<table><thead><tr><th>Query</th><th class="num">Clicks</th><th class="num">Change</th><th class="num">Position</th></tr></thead><tbody>${rows}</tbody></table>`;
 }
@@ -219,7 +219,7 @@ function pageTable(d: Dash, ctx: OverviewCtx): string {
   const pp = (d.pagePerformance ?? []).slice().sort((a: any, b: any) => b.clicks - a.clicks).slice(0, 8);
   if (!pp.length) return `<div class="empty-state">${d.summary ? `No page appears in Search Console in the last ${d.dateRange?.days ?? 28} days.` : clickCta('sync', 'No page data yet.')}</div>`;
   const rows = pp.map((p: any) =>
-    `<tr><td class="url" title="${esc(p.urlKey)}">${esc(ctx.shortPath(p.urlKey, 40))}</td><td class="num">${fmt(p.clicks)}</td><td class="num">${countDelta(p.clicks, p.prevClicks)}</td><td class="num">${Number(p.position).toFixed(1)}</td></tr>`).join('');
+    `<tr><td class="url" title="${esc(p.urlKey)}">${esc(ctx.shortPath(p.urlKey, 40))}</td><td class="num">${fmt(p.clicks)}</td><td class="num">${countDelta(p.clicks, p.prevClicks)}</td><td class="num" data-sort="${p.position}">${placeMoved(p.position, p.prevPosition)}</td></tr>`).join('');
   return `<table><thead><tr><th>Page</th><th class="num">Clicks</th><th class="num">Change</th><th class="num">Position</th></tr></thead><tbody>${rows}</tbody></table>`;
 }
 

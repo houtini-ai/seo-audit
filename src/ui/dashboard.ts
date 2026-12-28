@@ -9,7 +9,7 @@ import { App, applyDocumentTheme, applyHostStyleVariables, type McpUiStyles } fr
 import {
   esc, fmtNum, fmtCompact, fmtDate, fmtMonth, fmtWeek, icons, sevBadge, statusBadge, badge, kpiGrid, filterGroup,
   sortableTables, showSort, type SortChange, accordionItem, accordionSection, accordionControls,
-  EChartWrapper, chartPalette, axisDefaults, tooltipDefaults, emptyState, countDelta, rankDelta, NO_PRIOR_HTML,
+  EChartWrapper, chartPalette, axisDefaults, tooltipDefaults, emptyState, countDelta, rankDelta, placeMoved, countMoved, NO_PRIOR_HTML,
 } from './lib/index.js';
 import { shareText, sharePct, quickWinsEmptyReason, trappedEmptyReason, CATEGORY_LABEL, categoryLabel, breakdownsEmptyReason as emptyBreakdowns } from '../core/displayRules.js';
 import { toCsv } from '../core/csv.js';
@@ -25,6 +25,8 @@ import { renderJobs } from './issues.js';
 import { rememberSection, sectionPicker } from './sectionPicker.js';
 import type { SectionIssues } from '../core/findingsQuery.js';
 import { buildDomainPicker, showDomainsView, showWatchedDomain, showSettingsView, showResearchView, setupAppNav, setupOverviewTabs, setupActions, repaintDomainViews, type WebBoot } from './shell.js';
+import { explain, wireExplain } from './explain.js';
+import { AI_TEXT, gainText, usualRateText, WIKI_TEXT } from '../core/estimates.js';
 import { clickCta, askChip, askButton, askClaudePrompt, promptTarget, actionTo, actionPhrase, setCtaContext, getCtaMode, ctaButton } from './askClaude.js';
 import { diagnosePrompt, lostLinksPrompt, aiPagePrompt } from '../core/prompts.js';
 
@@ -1203,10 +1205,10 @@ function render(data: DashboardData): void {
   // 3b) Quick-wins matrix - CTR vs position against the expected-CTR curve, coloured by opportunity
   const qw = data.quickWins ?? [];
   if (qw.length) {
-    // Expected-CTR curve derived from the data points (server's model) - no client-side duplication.
-    const curveMap = new Map<number, number>();
-    for (const q of qw) { const rp = Math.round(q.position); if (rp >= 1 && rp <= 10 && !curveMap.has(rp)) curveMap.set(rp, q.expectedCtr); }
-    const curve = [...curveMap.entries()].sort((a, b) => a[0] - b[0]);
+    // The server's click rates by place. Where Google's AI splits them, the two ends are drawn as well.
+    const rates = data.clickRates, line = (l: { position: number; rate: number }[] | undefined): [number, number][] => (l ?? []).map(p => [p.position === 11 ? 15 : p.position, Math.round(p.rate * 1000) / 10]);
+    const curve = line(rates?.points), split = (rates?.byAi ?? []).filter(g => g.points[0].measured), ends = split.length > 1 ? [split[0], split[split.length - 1]] : [];
+    const endName = (g: { group: number }): string => `Usual, ${g.group ? 'mostly' : 'rarely'} in AI`;
     const bub = (v: any) => Math.max(5, Math.min(26, 5 + Math.sqrt(v[2]) * 1.2));
     const SER_NAME: Record<string, string> = { striking: 'Striking distance', snippet: 'Under-clicked', serp: 'Verify (SERP/cannibalisation)', ok: 'On track' };
     const ser = (type: string, color: string, opacity: number) => ({
@@ -1214,8 +1216,8 @@ function render(data: DashboardData): void {
       data: qw.filter(q => q.type === type).map(q => [q.position, q.ctr, q.impressions, q.expectedCtr, q.potential, q.query, q.type]),
     });
     wrap('quickWinsChart').setOption({
-        grid: { left: 56, right: 24, top: 40, bottom: 52 },
-      legend: { top: 0, type: 'scroll', textStyle: { color: col.text, fontSize: 13 }, data: [SER_NAME.striking, SER_NAME.snippet, SER_NAME.serp, SER_NAME.ok, 'Usual click rate'] },
+        grid: { left: 56, right: 24, top: 68, bottom: 52 },
+      legend: { top: 0, type: 'scroll', textStyle: { color: col.text, fontSize: 13 }, data: [SER_NAME.striking, SER_NAME.snippet, SER_NAME.serp, SER_NAME.ok, 'Usual click rate', ...ends.map(endName)] },
       tooltip: { ...tooltipDefaults(col, 'item'), formatter: (p: any) => Array.isArray(p.value) ? `${esc(String(p.value[5]))}<br/>position ${p.value[0]} · ${p.value[1]}% click rate (usual ${p.value[3]}%)<br/>${fmt(p.value[2])} impressions${p.value[6] === 'serp' ? '<br/><em>near-zero CTR - likely a SERP feature or cannibalisation; verify before rewriting</em>' : ` · ~${fmt(p.value[4])} clicks recoverable`}` : '' },
       xAxis: { type: 'value', name: 'average position', nameLocation: 'middle', nameGap: 28, min: 0, max: 21, ...axis },
       // A little headroom below 0 so bubbles sitting at 0% CTR don't cover the x-axis labels.
@@ -1226,6 +1228,7 @@ function render(data: DashboardData): void {
         ser('striking', col.main, 0.7),
         ser('snippet', col.teal, 0.7),
         { name: 'Usual click rate', type: 'line', data: curve, lineStyle: { color: col.text, type: 'dashed', width: 1.5, opacity: 0.5 }, symbol: 'none', tooltip: { show: false }, z: 1 },
+        ...ends.map((g, i) => ({ name: endName(g), type: 'line' as const, data: line(g.points), lineStyle: { color: col.categorical[i ? 3 : 1], type: 'dotted' as const, width: 1.5 }, itemStyle: { color: col.categorical[i ? 3 : 1] }, symbol: 'none', tooltip: { show: false }, z: 1 })),
       ],
     });
   } else {
@@ -1235,15 +1238,25 @@ function render(data: DashboardData): void {
   // Biggest quick wins table - ranked by recoverable clicks
   const qwTop = qw.filter(q => q.type !== 'ok' && q.potential > 0).slice(0, 20);
   const QW: [string, string][] = [['striking', 'Just off page one: improve the page that ranks'], ['snippet', 'On page one, but few people click: rewrite the title and description']];
+  const hasAi = qwTop.some(q => q.aiShare != null || q.aiSeen != null);
   const qwTable = (type: string, title: string): string => {
     const l = qwTop.filter(q => q.type === type);
-    return l.length ? `<h3 class="tbl-title">${esc(title)} <span class="muted">${l.length}</span></h3><table><thead><tr><th>Search</th><th class="num">Position</th><th class="num">Impressions</th><th class="num">Click rate (CTR)</th><th class="num" title="What a result in this position usually gets">Usual click rate</th><th class="num" title="Clicks to gain in this window if it did as well as is usual, or reached page one">Clicks to gain</th></tr></thead><tbody>${l.map(q => `<tr><td>${esc(q.query)}</td><td class="num">${q.position.toFixed(1)}</td><td class="num">${fmt(q.impressions)}</td><td class="num">${q.ctr.toFixed(1)}%</td><td class="num">${q.expectedCtr.toFixed(1)}%</td><td class="num">${fmt(q.potential)}</td></tr>`).join('')}</tbody></table>` : '';
+    return l.length ? `<h3 class="tbl-title">${esc(title)} <span class="muted">${l.length}</span></h3><table><thead><tr><th>Search</th><th class="num">Position</th><th class="num">Impressions</th><th class="num">Click rate (CTR)</th>${hasAi ? `<th class="num">In Google's AI answers${explain('the AI share', AI_TEXT)}</th>` : ''}<th class="num">Usual click rate${explain('the usual click rate', usualRateText(data.clickRates))}</th><th class="num">Clicks to gain${explain('clicks to gain', gainText(winDays))}</th></tr></thead><tbody>${l.map(q => `<tr><td>${esc(q.query)}</td><td class="num" data-sort="${q.position}">${placeMoved(q.position, q.prevPosition)}</td><td class="num">${fmt(q.impressions)}</td><td class="num">${q.ctr.toFixed(1)}%</td>${hasAi ? `<td class="num" data-sort="${q.aiShare ?? ''}">${q.aiShare == null ? '-' : `${q.aiShare}%`}${q.aiSeen ? ' <span class="muted">seen</span>' : ''}</td>` : ''}<td class="num">${q.expectedCtr.toFixed(1)}%</td><td class="num">${fmt(q.potential)}</td></tr>`).join('')}</tbody></table>` : '';
   };
   // With nothing plotted the matrix's empty state already gives the reason: don't repeat it here.
   $('quickWinsTableCard').style.display = qw.length ? '' : 'none';
   $('quickWinsTable').innerHTML = qwTop.length
     ? QW.map(([k, h]) => qwTable(k, h)).join('') + QW.reduce((l, [k]) => l.filter(q => q.type !== k), qwTop).map(q => q.type).filter((x, i, l) => l.indexOf(x) === i).map(x => qwTable(x, x)).join('')
     : `<p class="muted">${esc(quickWinsEmptyReason({ hasGsc: !!data.summary, plotted: qw.length, wins: 0 }) ?? '')}</p>`;
+
+  // Wikipedia: how many people go there from a search engine for this site's subjects
+  const wi = data.wikiInterest ?? [], wikiCard = document.getElementById('wikiCard');
+  if (wikiCard) {
+    const run = getCtaMode() === 'actions' ? `<a class="btn" href="/research?${new URLSearchParams({ siteUrl: data.siteUrl, view: 'wiki-clicks' })}">${wi.length ? 'Open the report' : 'Run the free report'}</a>` : '';
+    wikiCard.hidden = !wi.length && !run;
+    $('wikiTable').innerHTML = (wi.length ? tableHtml(['Subject', `Visits from search engines a month${explain('visits from search engines', WIKI_TEXT.visits)}`, `What they click next${explain('the next clicks', WIKI_TEXT.next)}`, 'Month'], wi.slice(0, 10).map(x =>
+      `<tr><td>${esc(x.topic)}</td><td class="num" data-sort="${x.search}">${countMoved(x.search, x.was?.search, 'visit')}</td><td>${x.next.slice(0, 3).map(n => `${esc(n.name)} <span class="muted">${fmt(n.clicks)}</span>`).join(', ') || '-'}</td><td>${esc(x.month)}</td></tr>`)) : '<p class="muted">Not looked up yet. It reads Wikipedia\'s own published figures for the subjects you choose.</p>') + (run ? `<p>${run}</p>` : '');
+  }
 
   // Content decay - pages to refresh, ranked by clicks lost
   const decay = data.contentDecay ?? [];
@@ -1252,7 +1265,7 @@ function render(data: DashboardData): void {
     return `<tr><td class="url" title="${esc(d.urlKey || '')}">${path}</td>` +
       `<td class="num">${fmt(d.prevClicks)}</td><td class="num">${fmt(d.clicks)}</td>` +
       `<td class="num"><span class="impact ${d.dropPct >= 50 ? 'impact-xl' : 'impact-l'}">−${d.dropPct}%</span></td>` +
-      `<td class="num">${fmt(d.lost)}</td><td class="num">${fmt(d.impressions)}</td><td class="num">${d.position ? d.position.toFixed(1) : '–'}</td></tr>`;
+      `<td class="num">${fmt(d.lost)}</td><td class="num">${fmt(d.impressions)}</td><td class="num" data-sort="${d.position || ''}">${d.position ? placeMoved(d.position, d.prevPosition) : '–'}</td></tr>`;
   }).join('');
   $('contentDecayTable').innerHTML = decay.length
     ? `<table><thead><tr><th>Page</th><th class="num">Was</th><th class="num">Now</th><th class="num">Drop</th><th class="num">Clicks lost</th><th class="num">Impressions</th><th class="num">Position</th></tr></thead><tbody>${decayRows}</tbody></table>`
@@ -1357,7 +1370,7 @@ function render(data: DashboardData): void {
   const pp = data.pagePerformance ?? [];
   const compared = pp.some(p => p.prevClicks != null); // no earlier period stored: no trend to show
   $('pagePerfTable').innerHTML = pp.length
-    ? tableHtml([...(compared ? ['Trend'] : []), 'Page', 'Clicks', ...(compared ? ['Clicks change'] : []), 'Impressions', 'Position'], pp.map(p => `<tr>${compared ? `<td><span class="cat ${catClass(p.category)}">${p.category}</span></td>` : ''}<td class="url" title="${esc(p.urlKey)}">${esc(shortPath(p.urlKey))}</td><td class="num" data-sort="${p.clicks}">${fmt(p.clicks)}</td>${compared ? `<td class="num" data-sort="${p.clicks - (p.prevClicks ?? 0)}">${countDelta(p.clicks, p.prevClicks, 'click', false, p.category === 'stable')}</td>` : ''}<td class="num" data-sort="${p.impressions}">${fmt(p.impressions)}</td><td class="num">${Number(p.position).toFixed(1)}</td></tr>`))
+    ? tableHtml([...(compared ? ['Trend'] : []), 'Page', 'Clicks', ...(compared ? ['Clicks change'] : []), 'Impressions', 'Position'], pp.map(p => `<tr>${compared ? `<td><span class="cat ${catClass(p.category)}">${p.category}</span></td>` : ''}<td class="url" title="${esc(p.urlKey)}">${esc(shortPath(p.urlKey))}</td><td class="num" data-sort="${p.clicks}">${fmt(p.clicks)}</td>${compared ? `<td class="num" data-sort="${p.clicks - (p.prevClicks ?? 0)}">${countDelta(p.clicks, p.prevClicks, 'click', false, p.category === 'stable')}</td>` : ''}<td class="num" data-sort="${p.impressions}">${fmt(p.impressions)}</td><td class="num" data-sort="${p.position}">${placeMoved(p.position, p.prevPosition)}</td></tr>`))
     : `<div class="hint">No page appears in Search Console in the last ${winDays} days.</div>`;
   $('pagePerfSummary').textContent = `${pp.length} pages categorised by ${winDays}-day trend.`;
 
@@ -1369,7 +1382,7 @@ function render(data: DashboardData): void {
 
   const dv = data.deviceBreakdown ?? [];
   $('deviceTable').innerHTML = dv.length
-    ? tableHtml(['Device', 'Clicks', 'Clicks before', 'Click rate (CTR)', 'Position'], dv.map(d => `<tr><td>${esc(d.device.charAt(0) + d.device.slice(1).toLowerCase())}</td><td class="num" data-sort="${d.clicks}">${fmt(d.clicks)}</td><td class="num" data-sort="${d.prevClicks ?? ''}">${d.prevClicks == null ? '-' : fmt(d.prevClicks)}</td><td class="num">${(d.ctr * 100).toFixed(1)}%</td><td class="num">${Number(d.position).toFixed(1)}</td></tr>`))
+    ? tableHtml(['Device', 'Clicks', 'Clicks before', 'Click rate (CTR)', 'Position'], dv.map(d => `<tr><td>${esc(d.device.charAt(0) + d.device.slice(1).toLowerCase())}</td><td class="num" data-sort="${d.clicks}">${fmt(d.clicks)}</td><td class="num" data-sort="${d.prevClicks ?? ''}">${d.prevClicks == null ? '-' : fmt(d.prevClicks)}</td><td class="num">${(d.ctr * 100).toFixed(1)}%</td><td class="num" data-sort="${d.position}">${placeMoved(d.position, d.prevPosition)}</td></tr>`))
     : '<div class="hint">-</div>';
 
   const ct = data.countryBreakdown ?? [];
@@ -1934,7 +1947,7 @@ async function runResearch(kind: string, keyword: string, out: HTMLElement): Pro
     } else {
       // source 'google' = the free Google News feed only. Without it the chat tool also runs the paid
       // DataForSEO news search when a key is set (the browser's handler is free whatever is sent).
-      const news = ((await callServer('news_discovery', { keyword, source: 'google' })) as any)?.structuredContent;
+      const news = ((await callServer('news_discovery', { keyword, source: 'google', siteUrl: currentData?.siteUrl })) as any)?.structuredContent;
       const arts: any[] = news?.articles ?? [], from: string | null = news?.staleFrom ?? null;
       if (!arts.length && news?.googleError) throw new Error(news.googleError);
       out.innerHTML = (from ? `<p class="hint">Google News is not answering, so these are from ${esc(String(from).slice(0, 16).replace('T', ' '))} UTC.</p>` : '') + (arts.length ? tbl('<tr><th>Article</th><th>Source</th><th>When</th></tr>', arts.slice(0, 20).map(a => `<tr><td><a class="rec-url" href="${esc(a.url ?? '#')}" target="_blank" rel="noopener">${esc(a.title ?? '(untitled)')}</a></td><td>${esc(a.source ?? '–')}</td><td>${esc(a.timestamp ?? '–')}</td></tr>`).join('')) : `<div class="empty-state">No news for “${esc(keyword)}”.</div>`);
@@ -2064,6 +2077,7 @@ function setupThemeToggle(): void {
 // set window.__DASH_FIXTURE__ to render real data with no host. Placed last so every
 // definition (incl. SEV_ORDER/renderFindings) is initialised before render() runs.
 const __fixture = (window as any).__DASH_FIXTURE__;
+wireExplain();
 wireAskClaude(); // every page has Copy buttons, Settings and Research too
 // The first chart waits for the typeface: a canvas keeps the font it was drawn in.
 void chartFonts().then(() => {

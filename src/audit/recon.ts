@@ -6,7 +6,7 @@
 import type Database from 'better-sqlite3';
 import type { OwnPageView } from '../core/reconFetch.js';
 import type { SerpReconResult, ReconVerdict } from '../core/serpRecon.js';
-import { expectedCtr } from '../core/ctrModel.js';
+import { PUBLISHED, type ClickRates } from '../core/clickRates.js';
 
 /**
  * Content recon core: pick the pages worth a deep competitive look, and turn what we can
@@ -157,13 +157,13 @@ export interface PriorityBasis {
 }
 
 export function opportunityBasis(
-  impressions: number, organicRank: number | null, gscPosition: number, verdict: string,
+  impressions: number, organicRank: number | null, gscPosition: number, verdict: string, rates: ClickRates = PUBLISHED, aiGroup: number | null = null,
 ): PriorityBasis {
   const position = Math.max(1, organicRank ?? gscPosition);
   const targetPosition = position <= 3 ? 1 : position <= 10 ? 3 : 8;
-  const opportunityClicks = Math.max(0, impressions * (expectedCtr(targetPosition) - expectedCtr(position)));
+  const opportunityClicks = Math.max(0, impressions * (rates.at(targetPosition, aiGroup) - rates.at(position, aiGroup)));
   return {
-    model: 'impressions x (expectedCtr(target) - expectedCtr(current)) x verdictFactor x typeWeight',
+    model: `impressions x (click rate at target - click rate now) x verdictFactor x typeWeight; click rates: ${rates.source === 'own' ? `this site's own, last 90 days${aiGroup == null ? '' : ', allowing for AI answers'}` : 'the published curve'}`,
     impressions, position: Math.round(position * 10) / 10,
     positionSource: organicRank != null ? 'live-serp' : 'gsc-average',
     targetPosition,
@@ -250,10 +250,10 @@ export function deterministicTodos(
   serp: SerpReconResult,
   verdict: { verdict: ReconVerdict; note: string },
   todayIso: string,
-  ctx: { state?: PageState; cluster?: ClusterCannibalisation } = {},
+  ctx: { state?: PageState; cluster?: ClusterCannibalisation; rates?: ClickRates } = {},
 ): DraftTodo[] {
   const out: DraftTodo[] = [];
-  const basis = opportunityBasis(target.impressions, serp.ourOrganicRank, target.position, verdict.verdict);
+  const basis = opportunityBasis(target.impressions, serp.ourOrganicRank, target.position, verdict.verdict, ctx.rates, ctx.rates?.groupOf(target.urlKey, serp.aioPresent));
   const w = (type: string) => Math.max(1, Math.round(basis.opportunityClicks * basis.verdictFactor * (TYPE_WEIGHT[type] ?? 0.5)));
 
   // A URL that cannot rank gets ONE to-do: resolve it. Everything downstream (schema, freshness,

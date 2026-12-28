@@ -34,6 +34,7 @@ import { linksToAdd } from './linksToAdd.js';
 import { lostPages } from './lostPages.js';
 import { seasons } from './seasons.js';
 import { topicCover } from './topicCover.js';
+import { wikiClicks } from './wikiClicks.js';
 import { sitePlan } from './sitePlan.js';
 import { rivalCoverage } from './rivalCoverage.js';
 import { stories } from './stories.js';
@@ -373,4 +374,4 @@ const topics: View = {
   },
 };
 
-export const VIEWS: View[] = [overview, ideas, questions, serp, gap, features, domain, competitors, pages, topics, audience, compareAudiences, stories, cited, beatable, pitchable, calendar, rivalCoverage, linkChanges, linkedPages, mentions, googleLinks, sectionsView, serverLog, staging, pullData, changeTest, timeline, indexWatch, forecastView, afterClick, speed, bing, tellBing, sitePlan, linksToAdd, topicCover, seasons, lostPages, filterPages, brandCheck, merchant, jobsView, trafficTypes, byline, airules, next, facts, aipages, followups, aigaps];
+export const VIEWS: View[] = [overview, ideas, questions, serp, gap, features, domain, competitors, pages, topics, audience, compareAudiences, stories, cited, beatable, pitchable, calendar, rivalCoverage, linkChanges, linkedPages, mentions, googleLinks, sectionsView, serverLog, staging, pullData, changeTest, timeline, indexWatch, forecastView, afterClick, speed, bing, tellBing, sitePlan, linksToAdd, topicCover, wikiClicks, seasons, lostPages, filterPages, brandCheck, merchant, jobsView, trafficTypes, byline, airules, next, facts, aipages, followups, aigaps];

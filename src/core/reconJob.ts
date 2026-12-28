@@ -3,6 +3,7 @@
  *  SPDX-License-Identifier: LicenseRef-Houtini-SUL-1.0
  */
 
+import { clickRates } from './clickRates.js';
 import { AuditDatabase } from './AuditDatabase.js';
 import { dbPathFor } from './paths.js';
 import { urlKey, hostFormForProperty } from './url-key.js';
@@ -79,6 +80,7 @@ export async function runReconJob(
     }
     if (!targets.length) return { siteUrl, targets: [], note: `No recon targets (declining/striking pages, position 3-15, ${minImpressions ?? 300}+ impressions). Lower minImpressions or pass urls.` };
 
+    const rates = clickRates(db.db, siteUrl);
     const results: any[] = [];
     const failed: { urlKey: string; query: string; error: string }[] = [];
     let cost = 0;
@@ -104,7 +106,7 @@ export async function runReconJob(
       const serpVerdict = reconVerdict(serp);
       const verdict = crawlRealityOverride(serpVerdict, state) ?? serpVerdict;
       const cluster = clusterCannibalisation(db.db, t.query, fresh.effectiveMax);
-      const basis = opportunityBasis(t.impressions, serp.ourOrganicRank, t.position, verdict.verdict);
+      const basis = opportunityBasis(t.impressions, serp.ourOrganicRank, t.position, verdict.verdict, rates, rates.groupOf(t.urlKey, serp.aioPresent));
       const baseline = { organicRank: serp.ourOrganicRank, serpDepth: SERP_DEPTH, aioCitesUs: serp.aioCitesUs, restoredFromWeb: serp.restoredFromWeb, location: location ?? null, gscPosition: t.position, gscImpressions: t.impressions, window: gscWindow, at: today };
       persistReconPage(db.db, {
         urlKey: t.urlKey, query: t.query, verdict: verdict.verdict, verdictNote: verdict.note,
@@ -113,7 +115,7 @@ export async function runReconJob(
         hasProductSchema: own?.hasProductOrReview ?? false, schemaTypes: own?.jsonLdTypes ?? [],
         competitors: { organicAbove: serp.organicAbove, aioReferences: serp.aioReferences, videoItems: serp.videoItems },
       });
-      const todos = own ? deterministicTodos(t, own, serp, verdict, today, { state, cluster }) : [];
+      const todos = own ? deterministicTodos(t, own, serp, verdict, today, { state, cluster, rates }) : [];
       const inserted = todos.length ? insertTodos(db.db, t.urlKey, t.query, todos, baseline, 'auto') : 0;
 
       let competitorContent: any = undefined;

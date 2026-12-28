@@ -6,7 +6,8 @@
 import type { AuditDatabase } from '../AuditDatabase.js';
 import { runSingleCheck } from '../../audit/engine.js';
 import { suggestPages } from '../../audit/opportunities.js';
-import { expectedCtr } from '../ctrModel.js';
+import { usualRateText } from '../estimates.js';
+import { clickRates, PUBLISHED, type ClickRates } from '../clickRates.js';
 import { gscFreshness } from '../gscFreshness.js';
 import { pageRowsFor } from '../gscPageTotals.js';
 import { hasGscRows } from '../gscRows.js';
@@ -25,7 +26,7 @@ import type { Cell, Column } from './types.js';
  */
 export type Job = 'Create' | 'Extend' | 'Fill an AI gap' | 'Update' | 'Merge';
 export interface QueueRow { type: Job; what: string; /** The subject of a page to create. */ term?: string; /** Every page a merge is about. */ pages?: string[]; why: string; page: string | null; /** A month; null = no fair estimate. */ clicks: number | null; sure: number; hours: number; evidence: string; from: string; score: number | null }
-export interface Queue { rows: QueueRow[]; /** Under one click a month each. */ small: QueueRow[]; waiting: { what: string; needs: string; from: string }[]; left: { page: string; why: string; numbers: string }[]; tested: number; notes: string[] }
+export interface Queue { rows: QueueRow[]; /** How the clicks were estimated. */ how: string; /** Under one click a month each. */ small: QueueRow[]; waiting: { what: string; needs: string; from: string }[]; left: { page: string; why: string; numbers: string }[]; tested: number; notes: string[] }
 
 const DAYS = 28;
 /** What each kind of work takes, in hours. Said on the screen: they are our assumption, not a measurement. */
@@ -57,9 +58,9 @@ export function notAQuestion(query: string): boolean {
  * How this site's clicks compare with the usual for the places it holds (1 = the same, never more).
  * Google's own answers now take many of them, so the usual figures alone would promise too much.
  */
-export function earns(shown: { impressions: number; clicks: number; position: number }[]): number {
+export function earns(shown: { impressions: number; clicks: number; position: number }[], rates: ClickRates = PUBLISHED): number {
   let clicks = 0, usual = 0;
-  for (const s of shown) { clicks += s.clicks; usual += s.impressions * expectedCtr(s.position); }
+  for (const s of shown) { clicks += s.clicks; usual += s.impressions * rates.at(s.position); }
   return usual > 0 ? Math.min(1, clicks / usual) : 1;
 }
 /** Why a page's clicks fell: only a lost place in the results is something its content can win back. */
@@ -77,9 +78,10 @@ export async function buildQueue(dataDir: string, siteUrl: string, store: Resear
     let tested = 0;
     if (end) {
       const range = `${DAYS} days to ${day(end)}`;
-      const usual = earns(adb.db.prepare(`SELECT SUM(impressions) impressions, SUM(clicks) clicks, SUM(position * impressions) * 1.0 / NULLIF(SUM(impressions), 0) position FROM gsc_rows WHERE query IS NOT NULL AND page_key IS NOT NULL AND date > date(@end, '-${DAYS} days') AND date <= @end GROUP BY query, page_key HAVING SUM(impressions) >= 10`).all({ end }) as Shown[]);
-      if (usual < 1) said.push(`The clicks are scaled to what your results really earn: ${Math.round(usual * 100)}% of the usual for the places you hold.`);
-      const gain = (impressions: number, from: number, to: number): number => Math.max(0, impressions * (expectedCtr(to) - expectedCtr(from))) * usual;
+      const rates = clickRates(adb.db, siteUrl), usual = earns(adb.db.prepare(`SELECT SUM(impressions) impressions, SUM(clicks) clicks, SUM(position * impressions) * 1.0 / NULLIF(SUM(impressions), 0) position FROM gsc_rows WHERE query IS NOT NULL AND page_key IS NOT NULL AND date > date(@end, '-${DAYS} days') AND date <= @end GROUP BY query, page_key HAVING SUM(impressions) >= 10`).all({ end }) as Shown[], rates);
+      if (rates.source === 'own') said.push('The clicks use your own click rates for each place, from your last 90 days, with the effect of Google\'s AI answers in them.');
+      else if (usual < 1) said.push(`The clicks are scaled to what your results really earn: ${Math.round(usual * 100)}% of the usual for the places you hold.`);
+      const gain = (impressions: number, from: number, to: number, page?: string | null): number => { const g = rates.groupOf(page); return Math.max(0, impressions * (rates.at(to, g) - rates.at(from, g))) * usual; };
       // ── Create, or extend the page that comes nearest ──
       const plan = suggestPages(adb.db, { minImpressions: 40, maxProposals: 25 });
       if (plan.crawlInProgress) said.push('A crawl is running, so new pages are not suggested until it ends: a page could look missing only because it has not been read yet.');
@@ -89,7 +91,7 @@ export async function buildQueue(dataDir: string, siteUrl: string, store: Resear
         const c = await own.best(p.headTerm, p.nearestExistingPage ? [p.nearestExistingPage] : []); tested++;
         if (!c || c.state === 'yes') continue; // answered already: a ranking problem, not a missing page
         planned.push(words(p.headTerm));
-        const clicks = gain(p.totalImpressions, p.bestPosition, TARGET), many = p.queries.length > 1 ? ` and ${p.queries.length - 1} like it` : '';
+        const clicks = gain(p.totalImpressions, p.bestPosition, TARGET, p.nearestExistingPage), many = p.queries.length > 1 ? ` and ${p.queries.length - 1} like it` : '';
         const evidence = `Shown ${short(p.totalImpressions)} times for "${p.headTerm}"${many}, best place ${n1(p.bestPosition)}, ${range}`;
         rows.push(c.state === 'no'
           ? { type: 'Create', what: `Write a page about "${p.headTerm}"`, term: p.headTerm, why: 'People search for it, you are not on page one, and no passage on your site answers it.', page: null, clicks, sure: 0.4, hours: HOURS.Create, evidence, from: 'Search Console and your crawl' }
@@ -103,7 +105,7 @@ export async function buildQueue(dataDir: string, siteUrl: string, store: Resear
         if (i % 5 === 0) o.say?.(`Checking what your pages answer: ${i + 1} of ${test.length}`);
         const top = g[0], c = await own.best(top.query, [top.page]); tested++;
         if (!c || c.state === 'yes' || planned.some(w => wordOverlap(w, top.w) >= 0.6)) continue;
-        const clicks = g.reduce((s, x) => s + gain(x.impressions, x.position, x.position > 10 ? TARGET : 3), 0), impressions = g.reduce((s, x) => s + x.impressions, 0);
+        const clicks = g.reduce((s, x) => s + gain(x.impressions, x.position, x.position > 10 ? TARGET : 3, x.page), 0), impressions = g.reduce((s, x) => s + x.impressions, 0);
         rows.push({ type: 'Extend', what: `Add a section that answers "${top.query}"`, why: c.state === 'no' ? 'Google shows this page for it, and no passage on your site answers it.' : `Google shows this page for it, and the nearest passage${c.heading ? `, under "${c.heading}",` : ''} only touches on it.`, page: top.page, clicks, sure: 0.5, hours: HOURS.Extend,
           evidence: `Shown ${short(impressions)} times${g.length > 1 ? ` for ${g.length} searches like it` : ''}, average place ${n1(top.position)}, ${range}`, from: 'Search Console and your crawl' });
       }
@@ -133,7 +135,7 @@ export async function buildQueue(dataDir: string, siteUrl: string, store: Resear
         const e = f.evidence as { query: string; clicks: number; impressions: number; urls: { url: string; position: number; impressions: number }[] }, urls = e.urls.map(u => u.url), key = [...urls].sort().join(' ');
         const best = Math.min(...e.urls.map(u => u.position)), p = pairs.get(key) ?? pairs.set(key, { urls, queries: [], clicks: 0, impressions: 0 }).get(key)!;
         p.queries.push(e.query); p.impressions += e.impressions; // What the split costs: the weaker pages' views, at the stronger page's place.
-        p.clicks += e.urls.reduce((s, u) => s + gain(u.impressions, u.position, best), 0);
+        p.clicks += e.urls.reduce((s, u) => s + gain(u.impressions, u.position, best, u.url), 0);
       }
       for (const p of pairs.values()) rows.push({ type: 'Merge', pages: p.urls, what: p.urls.length > 2 ? `Choose one of ${p.urls.length} pages for "${p.queries[0]}"` : `Choose between two pages for "${p.queries[0]}"`, why: `Google splits this search between ${p.urls.map(pathOf).join(' and ')}. Give each its own job, or fold the weaker into the stronger and redirect it.`, page: p.urls[0], clicks: p.clicks, sure: 0.6, hours: HOURS.Merge, evidence: `${p.queries.length > 1 ? `${p.queries.length} searches, shown` : 'Shown'} ${short(p.impressions)} times between them, ${range}`, from: 'Search Console' });
       for (const f of runSingleCheck(dataDir, siteUrl, 'near-duplicate-content', 40).findings) {
@@ -149,7 +151,7 @@ export async function buildQueue(dataDir: string, siteUrl: string, store: Resear
       for (const g of gaps) {
         if (g.needs) { waiting.push({ what: g.what, needs: g.needs, from: from(g) }); continue; }
         if (g.kind === 'fact') { const c = (clicksOf.get(g.page, end, `-${DAYS} days`, end) as { c: number | null }).c ?? 0; rows.push({ type: 'Update', what: g.what, why: g.why, page: g.page, clicks: c * WRONG_FACT, sure: 0.9, hours: 1, evidence: `${g.seen} of ${g.of} facts checked. The page had ${short(c)} clicks in ${range}`, from: `Facts to check, ${day(g.foundAt)}` }); continue; }
-        if (g.kind === 'followup') rows.push({ type: 'Extend', what: g.what, why: g.why, page: g.page, clicks: g.volume == null ? null : g.volume * expectedCtr(TARGET) * usual, sure: 0.4, hours: HOURS.Extend, evidence: `In ${g.seen} of ${g.of} ChatGPT answers. "${g.query}": ${g.volume == null ? 'searches not measured' : `${short(g.volume)} searches a month`}`, from: from(g) });
+        if (g.kind === 'followup') rows.push({ type: 'Extend', what: g.what, why: g.why, page: g.page, clicks: g.volume == null ? null : g.volume * (end ? clickRates(adb.db, siteUrl) : PUBLISHED).at(TARGET) * usual, sure: 0.4, hours: HOURS.Extend, evidence: `In ${g.seen} of ${g.of} ChatGPT answers. "${g.query}": ${g.volume == null ? 'searches not measured' : `${short(g.volume)} searches a month`}`, from: from(g) });
         else rows.push({ type: 'Fill an AI gap', what: g.what, why: g.why, page: g.page, clicks: g.volume == null || rate == null ? null : g.volume * rate, sure: 0.3, hours: HOURS['Fill an AI gap'], evidence: `In ${g.seen} of ${g.of} readings of Google's answer. "${g.query}": ${g.volume == null ? 'searches not measured' : `${short(g.volume)} searches a month`}`, from: from(g) });
       }
       if (rate == null && gaps.some(g => g.kind === 'ai')) said.push("There is too little of your own data on clicks from Google's AI answers to say what filling a gap is worth.");
@@ -160,7 +162,7 @@ export async function buildQueue(dataDir: string, siteUrl: string, store: Resear
     // Less than a click a month isn't worth hours of work. A job with no fair estimate can't be judged by one.
     const rank = out.filter(r => r.clicks == null || r.clicks >= 1), small = out.filter(r => !rank.includes(r));
     if (!gaps.length) said.push('Run "AI follow-up searches" and "Gaps in AI Overviews" to add what AI answers leave open.');
-    return { rows: rank, small, waiting, left, tested, notes: notes(...said) };
+    return { rows: rank, how: `Times shown, multiplied by the click rate at a place you could reach, less the rate where you are now. ${usualRateText(end ? clickRates(adb.db, siteUrl) : null)}`, small, waiting, left, tested, notes: notes(...said) };
   });
 }
 
@@ -172,7 +174,7 @@ export const next: View = {
   run: async (a, ctx) => {
     const q = await buildQueue(ctx.dataDir, a.siteUrl!, ctx.store, { say: ctx.say, score: ctx.score });
     if (!q) throw new Error('This site has no data here yet. Sync and crawl it first.');
-    const columns: Column[] = [{ key: 'type', label: 'Job', kind: 'text' }, { key: 'what', label: 'What to do', kind: 'text' }, { key: 'why', label: 'Why', kind: 'text' }, { key: 'page', label: 'On this page', kind: 'url' }, { key: 'clicks', label: 'Clicks a month it could add', kind: 'num' }, { key: 'sure', label: 'How sure', kind: 'text' }, { key: 'hours', label: 'Hours of work', kind: 'num' }, { key: 'evidence', label: 'Evidence', kind: 'text' }, { key: 'from', label: 'Where it comes from', kind: 'text' }];
+    const columns: Column[] = [{ key: 'type', label: 'Job', kind: 'text' }, { key: 'what', label: 'What to do', kind: 'text' }, { key: 'why', label: 'Why', kind: 'text' }, { key: 'page', label: 'On this page', kind: 'url' }, { key: 'clicks', label: 'Clicks a month it could add', kind: 'num', explain: q.how }, { key: 'sure', label: 'How sure', kind: 'text' }, { key: 'hours', label: 'Hours of work', kind: 'num' }, { key: 'evidence', label: 'Evidence', kind: 'text' }, { key: 'from', label: 'Where it comes from', kind: 'text' }];
     const cells = (r: QueueRow): Cell[] => [r.type, r.what, r.why, r.page, r.clicks == null ? null : r.clicks < 1 ? r.clicks : Math.round(r.clicks), surely(r.sure), r.hours, r.evidence, r.from];
     const of = (t: Job): number => q.rows.filter(r => r.type === t).length, first = q.rows[0];
     return {

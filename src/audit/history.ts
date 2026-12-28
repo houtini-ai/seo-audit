@@ -115,7 +115,7 @@ export const REGROUPED_CHECKS: Record<string, { grain: number; since: string; ar
     'high-yield-cwv-fail', 'impressions-rising-clicks-flat', 'index-bloat', 'indexed-junk-url', 'noindex-with-traffic',
     'orphan-with-impressions', 'rising-pages', 'robots-blocked-with-traffic', 'stale-content', 'traffic-decay',
     'traffic-to-dead-url', 'underlinked-editorial', 'underlinked-high-demand', 'site-wide-indexing-alarm', 'ai-search-bot-blocked',
-  ].map(id => [id, { grain: 4, since: '1.2.0', area: 'search-traffic', basis: 'page' as const }])),
+  ].map(id => [id, { grain: id === 'ctr-below-expected' ? 6 : 4, since: id === 'ctr-below-expected' ? '1.6.0' : '1.2.0', area: 'search-traffic', basis: 'page' as const }])),
   ...Object.fromEntries([
     'striking-distance', 'keyword-cannibalisation', 'lost-queries', 'position-slipping', 'h1-missing-top-query',
     'body-missing-top-query', 'rag-answer-gap', 'anchor-text-incoherent', 'weak-passage-answer', 'answer-not-front-loaded',
@@ -150,7 +150,8 @@ export function checkIdsWithGrain(db: Database.Database, runId: string, ids: str
   return checkIdsJson(ids.map(id => {
     if (!REGROUPED_CHECKS[id]) return id;
     const basis = REGROUPED_CHECKS[id].basis;
-    if (basis) return `${id}@${basis === 'page' && opts.pageTotals ? 4 : 3}`;
+    // 1.6.0: the usual click rate comes from the site's own results, so this check raises other pages.
+    if (basis) return `${id}@${(basis === 'page' && opts.pageTotals ? 4 : 3) + (id === 'ctr-below-expected' ? 2 : 0)}`;
     const g = findingsGrain(db, runId, id);
     return g && g > 1 ? `${id}@${g}` : id;
   }));

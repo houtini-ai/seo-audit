@@ -30,6 +30,7 @@ import { setPropertyHidden } from './hiddenProperties.js';
 import { probeUrls } from './probeUrls.js';
 import type { DataForSeoClient } from './DataForSeoClient.js';
 import { researchHandlers } from './research/service.js';
+import { keepLookup } from './resultHistory.js';
 
 /**
  * The web UI's server-side call handlers (POST /api/call allowlist), factored out so BOTH
@@ -93,6 +94,11 @@ export function buildWebCallHandlers(deps: WebHandlerDeps): WebCallHandlers {
     const want = String(a.siteUrl ?? '');
     if (!listLocalProperties(dataDir()).some(p => p.siteUrl === want)) throw new Error(`unknown property ${want}`);
     return want;
+  };
+  /** Keeps a dashboard lookup that has no table of its own. */
+  const keep = (siteUrl: string, kind: Parameters<typeof keepLookup>[1], key: string, data: unknown): void => {
+    const adb = new AuditDatabase(dbPathFor(dataDir(), siteUrl));
+    try { keepLookup(adb.db, kind, key, data); } finally { adb.close(); }
   };
   const withStore = <T>(fn: (s: PortfolioStore) => T): T => {
     const store = new PortfolioStore(dataDir());
@@ -226,9 +232,11 @@ export function buildWebCallHandlers(deps: WebHandlerDeps): WebCallHandlers {
       const siteUrl = requireProperty(a);
       const seed = siteUrl.startsWith('sc-domain:') ? `https://${siteUrl.slice('sc-domain:'.length)}/` : siteUrl;
       const [r] = await probeUrls([{ url: String(a.url ?? '') }], new URL(seed).hostname, { budgetMs: 20000 });
-      return { url: r.url, status: r.status, finalUrl: r.finalUrl, finalStatus: r.finalStatus, redirects: r.redirectChain.length,
+      const seen = { url: r.url, status: r.status, finalUrl: r.finalUrl, finalStatus: r.finalStatus, redirects: r.redirectChain.length,
         canonical: r.canonical, metaRobots: r.metaRobots, xRobotsTag: r.xRobotsTag, title: r.title, ms: r.ms, fetchedAs: r.fetchedAs,
-        error: r.error ?? null, rateLimited: !!r.rateLimited } as unknown as Record<string, unknown>;
+        error: r.error ?? null, rateLimited: !!r.rateLimited };
+      keep(siteUrl, 'Live address check', r.url, seen);
+      return seen as unknown as Record<string, unknown>;
     },
     check_agent_readiness: async (a) => {
       requireJobs();
@@ -276,6 +284,7 @@ export function buildWebCallHandlers(deps: WebHandlerDeps): WebCallHandlers {
     news_discovery: async (a) => {
       const kw = String(a.keyword ?? '');
       const g = await fetchGoogleNews(sourcesFor(dataDir()), kw, { limit: 20 });
+      if (a.siteUrl && g.articles.length) keep(requireProperty(a), 'News lookup', kw.trim().toLowerCase(), g.articles);
       return { articles: g.articles.map(x => ({ ...x, via: 'google-news' })), staleFrom: g.staleFrom } as unknown as Record<string, unknown>;
     },
   };

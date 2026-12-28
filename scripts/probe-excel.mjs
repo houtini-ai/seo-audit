@@ -15,6 +15,8 @@ import { ensurePageTotalsSchema } from '../dist/core/gscPageTotals.js';
 import { ensureSurfaceSchema } from '../dist/core/gscSurfaces.js';
 import { ensureMarketTable } from '../dist/core/marketSizing.js';
 import { ensureRobotsTxtSchema } from '../dist/core/robotsStore.js';
+import { ensureClickRateSchema } from '../dist/core/clickRates.js';
+import { ensureWikiSchema } from '../dist/core/research/wikiClicks.js';
 import { ensureFootprintTable } from '../dist/core/serpFootprint.js';
 import { ensureTlsSchema } from '../dist/core/tlsProbe.js';
 import { PortfolioStore } from '../dist/core/PortfolioStore.js';
@@ -63,7 +65,7 @@ const COVER = {
     findings: 'Findings', audit_runs: 'Audit history', url_inspection: 'Google index status', inspection_change: 'Changes at Google', rank_history: 'Rankings by month', crux_metrics: 'Field speed', crux_fractions: 'Field speed details', page_cwv: 'Page speed tests',
     referring_domains: 'Referring domains', page_backlinks: 'Backlinks by page', backlink_anchors: 'Backlink anchors', backlink_history: 'Backlinks by month', link_prospects: 'Link prospects',
     recon_page: 'Content studied', recon_todo: 'Content to-dos', keyword_intent: 'Search intent', near_duplicates: 'Similar pages', render_audit: 'Pages after scripts run', page_entity: 'Pages by topic', entity_edge: 'Topic links', agent_readiness: 'Ready for AI agents',
-    serp_footprint: 'Search features', market_sizing: 'Market size', site_profile: 'Site profile', site_section: 'Site sections',
+    click_rate: 'Usual click rates', wiki_interest: 'Wikipedia clicks', result_history: 'Earlier results', serp_footprint: 'Search features', market_sizing: 'Market size', site_profile: 'Site profile', site_section: 'Site sections',
     property_meta: NO('settings of the property'), dashboard_cache: NO('a copy of figures held elsewhere'), audit_error_pages: NO('working rows behind the health score'), crux_targets: NO('a log of what was asked'), fts_meta: NO('search index'), sa_queries: NO('search index'),
     gsc_appearance_state: NO('sync log'), gsc_day_shape: NO('sync log'), gsc_day_shape_state: NO('sync log'), gsc_storage_state: NO('sync log'), gsc_surface_state: NO('sync log'),
   },
@@ -80,7 +82,7 @@ const COVER = {
     tracked_keyword: NO('a setting: its checks are in Tracked keywords'), keyword_check: NO('a log of the checks'), portfolio_domain_property: NO('settings'), portfolio_fetch: NO('a log of what was asked'), portfolio_schedule: NO('settings'),
   },
 };
-const ELSEWHERE = new Set(['dataforseo_cache', 'majestic_metrics', 'jobs', 'runners']); // vendor caches and the job list: other files, never a site's data
+const ELSEWHERE = new Set(['dataforseo_cache', 'dataforseo_archive', 'majestic_metrics', 'jobs', 'runners']); // vendor caches and the job list: other files, never a site's data
 const known = new Set([...Object.values(COVER).flatMap(x => Object.keys(x)), ...ELSEWHERE]);
 const srcFiles = d => readdirSync(d, { withFileTypes: true }).flatMap(e => (e.isDirectory() ? srcFiles(path.join(d, e.name)) : /\.ts$/.test(e.name) ? [path.join(d, e.name)] : []));
 const made = new Set(srcFiles('src').flatMap(f => [...readFileSync(f, 'utf8').matchAll(/CREATE TABLE IF NOT EXISTS (\w+)/g)].map(m => m[1])));
@@ -92,7 +94,7 @@ check('a table nobody thought of would be caught', ![...made, 'brand_new_data'].
 
 // ── One row in every table ──
 const adb = new AuditDatabase(dbPathFor(dir, site)), db = adb.db;
-for (const make of [ensureCruxSchema, ensureExternalSchema, ensureAppearanceSchema, ensurePageTotalsSchema, ensureSurfaceSchema, ensureMarketTable, ensureRobotsTxtSchema, ensureFootprintTable, ensureTlsSchema]) make(db);
+for (const make of [ensureCruxSchema, ensureExternalSchema, ensureAppearanceSchema, ensurePageTotalsSchema, ensureSurfaceSchema, ensureMarketTable, ensureRobotsTxtSchema, ensureFootprintTable, ensureTlsSchema, ensureClickRateSchema, ensureWikiSchema]) make(db);
 const day = new Date(Date.now() - 4 * 864e5).toISOString().slice(0, 10);
 /** Fills a table's columns: what the test names, else something of the right kind. */
 function seed(d, table, over = {}) {
@@ -102,6 +104,7 @@ function seed(d, table, over = {}) {
 }
 db.pragma('foreign_keys = OFF');
 const J = JSON.stringify, special = {
+  wiki_interest: { next: J([{ name: 'Tea', clicks: 12, search: 40 }]) }, result_history: { data: J({ score: 40, level: 'Fair' }) },
   search_analytics: { query: '=HYPERLINK("http://bad.test")', device: null, country: null, date: day, page: `https://${host}/a`, page_key: `https://${host}/a`, clicks: 5, impressions: 50, ctr: 0.1, position: 4, search_type: 'web', search_appearance: null },
   search_analytics_segments: { country: 'usa', device: null, date: day, query: 'q', search_type: 'web', search_appearance: null }, gsc_page_totals: { date: day, page: `https://${host}/a`, search_type: 'web', clicks: 7, impressions: 90 },
   gsc_surface_totals: { surface: 'discover', date: day }, gsc_appearance_totals: { appearance: 'VIDEO' }, audit_runs: { status: 'completed', run_id: 'r1', error: null, scope: 'full' }, findings: { run_id: 'r1', check_id: 'missing-title', severity: 'high', evidence: '{"n":1}', recommendation: '{"title":"t","text":"Write one"}', labels: '["D"]', category: 'on-page', traffic_at_risk: '{}' },

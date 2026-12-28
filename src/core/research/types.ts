@@ -6,7 +6,7 @@
 /** What a Research view gives back: shared by the server, the page and the CSV. */
 export type Cell = string | number | null;
 export type ColumnKind = 'keyword' | 'text' | 'num' | 'money' | 'pct' | 'change' | 'position' | 'url' | 'domain';
-export interface Column { key: string; label: string; kind: ColumnKind }
+export interface Column { key: string; label: string; kind: ColumnKind; /** For an estimate: how it was worked out, shown beside its heading. */ explain?: string }
 export interface ResultTable {
   id: string; label: string; about?: string; columns: Column[]; rows: Cell[][];
   /** Its sentences are the point: they wrap in full instead of being cut at the cell's edge. */

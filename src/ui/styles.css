@@ -1312,3 +1312,10 @@ textarea.field-in { resize: vertical; line-height: 1.5; }
 .sortable-th.num::after, .sortable-th.n::after { margin-right: -18px; }
 /* The last column has room for its arrow, or every table would be a few pixels too wide and scroll. */
 .findings-table tr > .num:last-child, .findings-table tr > .n:last-child { padding-right: 20px; }
+
+/* The "i" beside an estimate, and what it says. */
+.xp { display: inline-flex; align-items: center; justify-content: center; width: 18px; height: 18px; margin-left: 5px; padding: 0; border: 1px solid var(--text-muted); border-radius: 50%; background: none; color: var(--text-muted); font-family: inherit; font-size: 13px; font-weight: 600; line-height: 1; text-transform: none; letter-spacing: 0; vertical-align: middle; cursor: help; }
+.xp:hover, .xp:focus-visible { color: var(--accent); border-color: var(--accent); }
+.xp-box { position: fixed; z-index: 1000; width: max-content; max-width: min(360px, calc(100vw - 16px)); padding: 10px 12px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); color: var(--text); box-shadow: 0 6px 24px rgb(0 0 0 / .16); font-size: 14px; line-height: 1.5; text-align: left; white-space: normal; }
+td .chg { margin-left: 2px; }
+@media print { .xp { display: none; } }
