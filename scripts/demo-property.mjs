@@ -601,6 +601,10 @@ const startMs = endMs - (DAYS - 1) * DAY;
     }
   })();
   settleGscTotals(adb.db, isoDate(startMs), END, true);
+  // Page totals: every click, with the searches Google keeps to itself. More than the rows above, as on a real site.
+  if (!QUICK) adb.db.exec(`INSERT OR REPLACE INTO gsc_page_totals (date, page, page_key, clicks, impressions, ctr, position)
+    SELECT date, page, MIN(page_key), CAST(ROUND(SUM(clicks) * 1.3) AS INT), CAST(ROUND(SUM(impressions) * 1.25) AS INT), ROUND(SUM(clicks) * 1.3) / ROUND(SUM(impressions) * 1.25), SUM(position * impressions) / SUM(impressions)
+    FROM search_analytics GROUP BY date, page`);
   adb.db.prepare('UPDATE property_meta SET last_synced_at=? WHERE site_url=?').run(sqlTs(nowMs - 26 * 3600_000), SITE);
   adb.close();
   log(`GSC: ${pairs.length} query/page pairs, ${rows.toLocaleString()} rows, ${totC.toLocaleString()} clicks / ${totI.toLocaleString()} impressions over ${DAYS} days to ${END}`);
@@ -914,5 +918,19 @@ server.close();
 backdate(crawlC, null, nowMs - 25 * 3600_000);
 await scorePassages();
 audit('C');
+// Google's AI features, invented: guides are shown there most, and more each month. The tests' quick shop has no
+// Discover or Lens figures, so "Not measured yet" is tested; the full shop, for pictures, has them all.
+{
+  const { ensureSurfaceSchema, AI_DATA_START } = await import('../dist/core/gscSurfaces.js'), own = new AuditDatabase(dbPath), d = own.db; ensureSurfaceSchema(d);
+  const put = d.prepare(`INSERT OR REPLACE INTO gsc_surface_totals (surface, date, page, page_key, clicks, impressions) VALUES (?, ?, ?, ?, ?, ?)`), t0 = Date.parse(AI_DATA_START), whole = x => Math.floor(x + rand(0, 1)); // a small page's part of a click counts now and then, not never
+  d.transaction(() => {
+    for (const r of d.prepare('SELECT date, page, MIN(page_key) k, SUM(impressions) i FROM search_analytics WHERE date >= ? GROUP BY date, page').all(AI_DATA_START)) {
+      const seed = [...r.page].reduce((n, c) => (n * 31 + c.charCodeAt(0)) % 997, 7) / 997, days = (Date.parse(r.date) - t0) / DAY;
+      const shown = Math.round(r.i * (/\/guides\//.test(r.page) ? 0.22 : 0.05) * (0.6 + seed * 0.8) * (1 + (seed - 0.3) * days / 180)); if (shown > 0) put.run('ai_web', r.date, r.page, r.k, whole(shown * 0.045 * (0.5 + seed)), shown);
+      if (!QUICK) for (const [id, part, rate] of [['discover', /\/guides\//.test(r.page) ? 0.3 : 0, 0.04], ['visual', /\/products\//.test(r.page) ? 0.08 : 0, 0.02], ['ai_discover', /\/guides\//.test(r.page) ? 0.03 : 0, 0.02], ['ai_visual', /\/products\//.test(r.page) ? 0.01 : 0, 0.02]]) { const n = Math.round(r.i * part * (0.6 + seed * 0.8)); if (n) put.run(id, r.date, r.page, r.k, whole(n * rate * (0.5 + seed)), n); }
+    }
+    for (const id of QUICK ? ['ai_web'] : ['ai_web', 'ai_visual', 'ai_discover', 'visual', 'discover']) d.prepare(`INSERT OR REPLACE INTO gsc_surface_state VALUES (?, datetime('now'))`).run(id);
+  })(); own.close();
+}
 console.log(OUT);
 process.exit(0);

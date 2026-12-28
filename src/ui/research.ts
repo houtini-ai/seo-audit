@@ -6,6 +6,7 @@
 // Research: any keyword or site, whether or not it is yours. A landing page, one form per view with its
 // price before it runs, the saved result, and keyword lists grouped with a page for each group.
 import { esc, fmtDate, fmtNum } from './lib/index.js';
+import { failureHtml } from './lib/h.js';
 import { copyText, toast } from './lib/host-io.js';
 import { askChip, askClaudePrompt } from './askClaude.js';
 import { cellText, drawTable } from './result-table.js';
@@ -264,18 +265,18 @@ export async function showResearch(ctx: ResearchCtx): Promise<void> {
   }
   async function runQuote(el: HTMLElement, q: Quote, done: (r: any) => Promise<void>, here: () => boolean, over = false): Promise<void> {
     const say = (t: string): void => { el.innerHTML = `<p class="r-run"><span class="r-spin" aria-hidden="true"></span>${esc(t)}</p>`; };
-    say('Starting...');
+    say('Starting...'); let spent = '';
     try {
       const r = await call('research_run', { quoteId: q.quoteId, ...(over ? { overBudget: true } : {}) });
       if (r.overBudget) { showQuote(el, q, done, here, true); return; }
       for (;;) {
         await wait(700);
         const p = await call('research_progress', { runId: r.runId });
-        if (p.state === 'failed') throw new Error(`${p.error}${p.spentUsd ? ` ${usd(p.spentUsd)} was spent before it stopped.` : ' Nothing was spent.'}`);
+        if (p.state === 'failed') { spent = p.spentUsd ? `${usd(p.spentUsd)} was spent before it stopped.` : 'Nothing was spent.'; throw new Error(p.error); }
         if (p.state === 'done') { if (p.note) toast(p.note, 'warn'); el.innerHTML = ''; await done(p); return; }
         if (here()) say(`${p.step}...`);
       }
-    } catch (e) { if (here()) el.innerHTML = `<p class="set-error" role="alert">${esc(errText(e))}</p>`; else toast(errText(e), 'warn'); }
+    } catch (e) { if (here()) el.innerHTML = failureHtml(errText(e), spent); else toast(errText(e), 'warn'); }
   }
 
   const fact = (f: Payload['facts'][number]): string => `<div class="metric-card"><div class="label">${esc(f.label)}</div><div class="value${typeof f.value === 'string' ? ' r-word' : ''}">${esc(f.value == null ? 'Not measured' : cellText(f.value, { key: '', label: '', kind: f.kind }))}</div>${f.note ? `<div class="metric-sub">${esc(f.note)}</div>` : ''}</div>`.replace('class="value">Not measured', 'class="value r-word">Not measured');

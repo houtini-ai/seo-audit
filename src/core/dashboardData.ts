@@ -15,7 +15,7 @@ import { gscFreshness } from './gscFreshness.js';
 import { expectedCtr } from './ctrModel.js';
 import { loadBrandQueries, brandPredicate } from './brand.js';
 import { TITLE_MAX_CHARS, TITLE_MIN_CHARS, META_DESC_MAX_CHARS, META_DESC_MIN_CHARS, HEAVY_IMAGE_BYTES } from './onPageLimits.js';
-import { indexReasonLabel, SMALL_BASE_MIN, QUICK_WIN_MIN_IMPRESSIONS, QUICK_WIN_MAX_POSITION, TRAPPED_MIN_REF_DOMAINS, TRAPPED_MIN_DEPTH } from './displayRules.js';
+import { indexReasonLabel, SMALL_BASE_MIN, wholePct, QUICK_WIN_MIN_IMPRESSIONS, QUICK_WIN_MAX_POSITION, TRAPPED_MIN_REF_DOMAINS, TRAPPED_MIN_DEPTH } from './displayRules.js';
 import { HTML_CT } from './sql.js';
 import { gscMixedShape, segmentsMaxDate } from './gscRows.js';
 import { latestSerpFootprint, ensureFootprintTable, type SerpFootprint } from './serpFootprint.js';
@@ -255,7 +255,7 @@ interface Totals { clicks: number; impressions: number; position: number }
 // 31: auditDeltas[].excluded and findings.byCategory[].regrouped (regrouped checks left out of the counts).
 // 32: segmentsLastDate + breakdownWindowStart (the device / country panels' empty state, the coverage chip).
 // 33: page/site totals read GSC page totals (date × page, #118); pageTotalsSource names the source.
-const PAYLOAD_VERSION = '44'; // 44: a page is falling from 15% down. 43: the kind of evidence behind each check. 42: agent advice as written now. 41: pages found beyond the 500 kept. 40: full link lists. 39: drift size jump. 38: why clicks moved, comparable crawls, cluster positions. 37: jump links left out. 36: aiSearch. 34: link quality, gained and lost domain lists
+const PAYLOAD_VERSION = '46'; // 46: thresholds decided on the printed number. 45: which of Google's surfaces were measured. 44: a page is falling from 15% down. 43: the kind of evidence behind each check. 42: agent advice as written now. 41: pages found beyond the 500 kept. 40: full link lists. 39: drift size jump. 38: why clicks moved, comparable crawls, cluster positions. 37: jump links left out. 36: aiSearch. 34: link quality, gained and lost domain lists
 
 /** Build the dashboard payload for a property from its synced GSC history. */
 /** The Search Console window lengths the dashboard offers; 28 is the default and the only one cached. */
@@ -511,7 +511,7 @@ export function getDashboardData(dataDir: string, siteUrl: string, opts: { days?
     const pagePerformance = (db.db.prepare(`SELECT page_key, SUM(clicks) clicks, SUM(impressions) impressions, SUM(position*impressions)*1.0/NULLIF(SUM(impressions),0) position FROM ${PTT} WHERE page_key IS NOT NULL AND ${UB} AND date > date(?, '${W1}') GROUP BY page_key ORDER BY clicks DESC LIMIT 40`).all(maxDate) as any[]).map(p => {
       const prev = (pagePrior.get(p.page_key) as any) ?? { clicks: 0, impressions: 0 };
       // The small-base rule (displayRules): no % on a prior under SMALL_BASE_MIN clicks (0 -> 1 is not +100%).
-      const pct = prev.clicks >= SMALL_BASE_MIN ? Math.round(((p.clicks - prev.clicks) / prev.clicks) * 100) : null;
+      const pct = prev.clicks >= SMALL_BASE_MIN ? wholePct(((p.clicks - prev.clicks) / prev.clicks) * 100) : null;
       return { urlKey: p.page_key, clicks: p.clicks, prevClicks: hasPrior ? prev.clicks : null, clicksChangePct: hasPrior ? pct : null, impressions: p.impressions, position: Math.round(p.position * 10) / 10, category: hasPrior ? pageCategory(p, prev) : 'no earlier period' };
     });
 
@@ -524,7 +524,7 @@ export function getDashboardData(dataDir: string, siteUrl: string, opts: { days?
             prev AS (SELECT page_key, SUM(clicks) c FROM ${PTT} WHERE page_key IS NOT NULL AND date > date(?, '${W2}') AND date <= date(?, '${W1}') GROUP BY page_key)
        SELECT prev.page_key url, prev.c prevC, COALESCE(cur.c,0) curC, COALESCE(cur.i,0) curI, COALESCE(cur.pos,0) pos
        FROM prev LEFT JOIN cur ON cur.page_key=prev.page_key
-       WHERE prev.c >= 10 AND COALESCE(cur.c,0) < prev.c * 0.8
+       WHERE prev.c >= 10 AND ROUND((prev.c - COALESCE(cur.c,0)) * 100.0 / prev.c) >= 20
        ORDER BY (prev.c - COALESCE(cur.c,0)) DESC LIMIT 30`).all(maxDate, maxDate, maxDate) as { url: string; prevC: number; curC: number; curI: number; pos: number }[])
       .map(r => ({ urlKey: r.url, prevClicks: r.prevC, clicks: r.curC, lost: r.prevC - r.curC, dropPct: Math.round((1 - r.curC / r.prevC) * 100), impressions: r.curI, position: Math.round(r.pos * 10) / 10 }));
 
@@ -1256,7 +1256,7 @@ function templateBucket(urlKey: string): string {
 /** What a page's clicks did against the period before. Up and down start at the same 15%, so no loss that content decay lists (20%) can read "stable". */
 export function pageCategory(cur: { clicks: number; impressions: number }, prev: { clicks: number; impressions: number }): string {
   if (Math.max(cur.clicks, prev.clicks) < SMALL_BASE_MIN) return 'few clicks';
-  const pct = prev.clicks ? ((cur.clicks - prev.clicks) / prev.clicks) * 100 : (cur.clicks > 0 ? 100 : 0);
+  const pct = prev.clicks ? wholePct(((cur.clicks - prev.clicks) / prev.clicks) * 100) : (cur.clicks > 0 ? 100 : 0);
   if (pct >= 15) return 'growing';
   if (pct <= -15) return 'falling';
   if (prev.impressions && ((cur.impressions - prev.impressions) / prev.impressions) * 100 <= -20) return 'declining visibility';

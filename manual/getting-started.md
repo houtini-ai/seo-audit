@@ -222,6 +222,24 @@ A few more exist for people who need them, and you almost certainly don't:
 
 Each optional key only affects its own tier, and none of those services is called until you ask a question that needs it. **Leave a key blank to disable its tier.** A value that's still a placeholder - `your-majestic-api-key`, `<your key>`, `changeme`, `xxx`, anything containing `example`, or an unsubstituted `${...}` from your MCP host - counts as blank too: the tier stays off and the server writes one line to its log, e.g. `MAJESTIC_API_KEY looks like a placeholder; Majestic tier disabled.` So if a tier you expected is off, check the log for that line.
 
+### The text-model add-on
+
+Scoring passages, finding near-duplicate pages, `draft_content` and the Research reports that compare what your pages say use two small language models that run on your own computer. The package that runs them is about 470 MB, so it isn't part of the install. Everything else works without it.
+
+To add it, once, on a Mac or Linux:
+
+```
+npm install --prefix ~/.seo-audit-console/model @huggingface/transformers@4.3.1
+```
+
+On Windows, in PowerShell:
+
+```
+npm install --prefix "$HOME\.seo-audit-console\model" @huggingface/transformers@4.3.1
+```
+
+There's no need to restart anything. It stays there when the console updates, and *"SEO audit help"* says whether it is on. If you ask for something that needs it and it isn't there, the answer ends with the command for your computer.
+
 ### Where to add a key
 
 You can add a key at any time. The dashboard's **Settings** page has a table of every key: which are set, which are working, and a link to get each one that is missing. Under it, **Where to add a key** shows the settings files on your own computer and the exact line to paste. The console never changes those files, and the page never receives a key.

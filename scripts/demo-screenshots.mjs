@@ -11,6 +11,7 @@
 //   npm run demo:property -- --out <dir>
 //   node scripts/demo-screenshots.mjs --data <dir> [--out assets] [--theme light|dark] [--only name,name]
 //   node scripts/demo-screenshots.mjs --data <dir> --qa <out-dir> [--theme light|dark]
+//   node scripts/demo-screenshots.mjs --data <dir> --site <out-dir>     (first screens at 2x, for a website or a post)
 //
 // Serves the built dashboard in-process against <dir> (which must hold ONLY the demo database),
 // drives it with Playwright at 1440px wide (the Summary also at 390, the phone layout), and writes
@@ -35,9 +36,10 @@ const OUT = path.resolve(arg('--out') ?? path.join(root, 'assets'));
 const THEME = arg('--theme') ?? 'light';
 const ONLY = arg('--only')?.split(',');
 const QA = arg('--qa') ? path.resolve(arg('--qa')) : null;
+const SITE = arg('--site') ? path.resolve(arg('--site')) : null;
 const WIDTH = 1440;
 
-const dbs = readdirSync(DATA).filter(f => f.endsWith('.db') && !/cache/.test(f));
+const dbs = readdirSync(DATA).filter(f => f.endsWith('.db') && !/cache|^_/.test(f));
 if (dbs.length !== 1 || !/larchmere/.test(dbs[0])) {
   console.error(`[shots] ${DATA} must hold only the demo property database (found: ${dbs.join(', ') || 'none'})`);
   process.exit(1);
@@ -65,7 +67,10 @@ const fixtures = {
   keyword_volume: async () => ({ keywords: [{ keyword: 'waterproof jackets', searchVolume: 40500, cpc: 0.62, competition: 1 }] }),
 };
 
-const base = buildWebCallHandlers({ dataDir: () => DATA, dfs: null, apiKeys: () => ({ dataforseo: true, majestic: true }) });
+// A stand-in vendor with invented answers, so Research shows as it does with an account connected. Nothing is looked up.
+const { DataForSeoClient } = await import('../dist/core/DataForSeoClient.js'), { fakeDataForSeo } = await import('./fixtures/research/fake-dataforseo.mjs');
+const vendor = SITE ? new DataForSeoClient('made-up', 'made-up', path.join(DATA, 'dataforseo-cache.db'), 20, { fetchImpl: fakeDataForSeo().fetchImpl }) : null;
+const base = buildWebCallHandlers({ dataDir: () => DATA, dfs: vendor && (() => vendor), apiKeys: () => ({ dataforseo: true, majestic: true }) });
 const uiHtml = () => readFileSync(path.join(root, 'dist', 'src', 'ui', 'dashboard.html'), 'utf8');
 const { url } = await startDashboardServer({ dataDir: () => DATA, uiHtml, call: { ...base, ...fixtures } });
 const siteUrl = 'sc-domain:larchmere.example';
@@ -75,7 +80,7 @@ console.error(`[shots] serving ${pageUrl}`);
 let chromium;
 try { ({ chromium } = await import('playwright')); } catch { console.error('[shots] playwright is not installed: npm i -D playwright (or npx playwright install chromium)'); process.exit(1); }
 const browser = await chromium.launch({ channel: process.env.SHOTS_CHANNEL ?? 'chrome' }).catch(() => chromium.launch());
-const ctx = await browser.newContext({ viewport: { width: WIDTH, height: 1000 }, deviceScaleFactor: 1, colorScheme: THEME });
+const ctx = await browser.newContext({ viewport: { width: WIDTH, height: 1000 }, deviceScaleFactor: SITE ? 2 : 1, colorScheme: THEME });
 const page = await ctx.newPage();
 const consoleErrors = [];
 page.on('console', m => { if (m.type() === 'error' && !/favicon\.ico/.test(m.location()?.url ?? '')) consoleErrors.push(`${m.text()} ${m.location()?.url ?? ''}`); });
@@ -85,11 +90,12 @@ page.on('response', r => { if (r.status() >= 400) consoleErrors.push(`HTTP ${r.s
 let sharp = null;
 try { sharp = (await import('sharp')).default; } catch { console.error('[shots] sharp not available - writing unoptimised PNGs'); }
 
-async function open(tab, height, width = WIDTH) {
+async function open(tab, height, width = WIDTH, theme = THEME, path = null) {
   // The sidebar is viewport-tall and sticky, so size the viewport to the capture rather than
   // stitching a full-page screenshot (which would leave the sidebar short).
   await page.setViewportSize({ width, height: height === 'auto' ? 1000 : height });
-  await page.goto(pageUrl, { waitUntil: 'networkidle' });
+  if (path) { await page.goto(`${url}${path}&theme=${theme}`, { waitUntil: 'networkidle' }); await page.waitForTimeout(1500); return height; }
+  await page.goto(pageUrl.replace(/theme=\w+$/, `theme=${theme}`), { waitUntil: 'networkidle' });
   await page.waitForSelector('#sumTrendChart canvas', { timeout: 30_000 });
   if (tab !== 'summary') await page.click(`.nav-item[data-panel="${tab}"]`);
   await page.waitForTimeout(tab === 'architecture' ? 6000 : 2200); // force-layout graphs need to settle
@@ -111,7 +117,7 @@ const SHOTS = [
   { name: 'network', tab: 'architecture', height: 1700 },
   { name: 'tab-network', tab: 'architecture', height: 1000, selector: '[data-panel="architecture"] .chart-card:has(#scatterChart)', extend: 1 },
   { name: 'search-performance', tab: 'search', height: 1250 },
-  { name: 'tab-opps', tab: 'opportunities', height: 1000, selector: '[data-panel="opportunities"] .chart-card:has(#quickWinsChart)', extend: 3, cap: 1900 },
+  { name: 'tab-opps', tab: 'opportunities', height: 1000, selector: '#quickWinsTableCard', extend: 1, cap: 1900 },
   { name: 'content-architecture', tab: 'opportunities', height: 1000, selector: '#topicClustersCard', cap: 1150 },
   { name: 'links', tab: 'links', height: 1210 },
   { name: 'research', tab: 'research', height: 640, before: researchQuery },
@@ -127,14 +133,29 @@ const QA_SHOTS = TABS.flatMap(tab => [
   { name: `${tab}-light-390`, tab, height: 'auto', width: 390, lightOnly: true, fixedName: true, before: tab === 'research' ? researchQuery : undefined },
 ]);
 
-const DEST = QA ?? OUT;
+// The first screen of each page, twice the pixels. `at` brings a card to the top of the picture.
+const FIRST = 900;
+const SITE_SHOTS = [
+  { name: 'summary', tab: 'summary' }, { name: 'summary-dark', tab: 'summary', theme: 'dark' }, { name: 'issues-by-job', tab: 'issues' }, { name: 'crawl', tab: 'health' },
+  { name: 'site-structure', tab: 'architecture' }, { name: 'search-performance', tab: 'search' }, { name: 'ai-visibility', tab: 'ai' },
+  { name: 'research', path: `/research?siteUrl=${encodeURIComponent(siteUrl)}` },
+].map(s => ({ ...s, height: FIRST, fixedName: true }));
+// What a published picture may not hold: a key, a folder on this computer, an email, a real site. Reads the page's words,
+// its form values and its tooltips. Our own name and address are in the footer of every page.
+const OURS = new Set(['houtini.com', 'hello@houtini.com', 'example.com', 'rival.com', 'agentskills.io' /* the standard the advice names */]);
+async function private_() {
+  const words = await page.evaluate(() => [document.body.innerText, ...[...document.querySelectorAll('input,textarea,select')].flatMap(e => [e.value, e.placeholder ?? '']), ...[...document.querySelectorAll('[title]')].map(e => e.title)].join('\n'));
+  const bad = [/[A-Z]:\\[^\s]+/g, /\/(?:Users|home)\/\S+/g, /[\w.+-]+@[\w-]+\.[\w.-]*\w/g, /\b(?:sk-|AIza|ghp_|xox)[\w-]{8,}/g, /-----BEGIN/g, /\b[a-f0-9]{32,}\b/gi, /\b(?:[a-z0-9-]+\.)+(?:com|co|uk|gg|net|org|io|dev|ai|shop|store)\b/gi].flatMap(r => words.match(r) ?? []);
+  return { bad: [...new Set(bad.map(b => b.toLowerCase()))].filter(b => !OURS.has(b)), stale: await page.evaluate(() => [...document.querySelectorAll('.fr-flag')].map(e => e.textContent).join(' ')) };
+}
+const DEST = SITE ?? QA ?? OUT;
 mkdirSync(DEST, { recursive: true });
 const report = [];
-for (const s of QA ? QA_SHOTS : SHOTS) {
+for (const s of SITE ? SITE_SHOTS : QA ? QA_SHOTS : SHOTS) {
   if (ONLY && !ONLY.includes(s.name)) continue;
   if (s.lightOnly && THEME !== 'light') continue;
   const width = s.width ?? WIDTH;
-  let height = await open(s.tab, s.height, width);
+  let height = await open(s.tab, s.height, width, s.theme, s.path);
   if (s.before) {
     await s.before();
     if (s.height === 'auto') { // the step added content: re-measure the page
@@ -143,10 +164,13 @@ for (const s of QA ? QA_SHOTS : SHOTS) {
       await page.waitForTimeout(800);
     }
   }
+  const seen = await private_(); if (seen.bad.length) consoleErrors.push(`${s.name}: ${seen.bad.join(', ')}`); if (seen.stale) consoleErrors.push(`${s.name}: something is out of date: ${seen.stale.trim().slice(0, 160)}`);
   const overflowX = await page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth);
   let clip;
   if (s.selector) {
     const el = page.locator(s.selector).first();
+    await el.evaluate(n => { const d = n.closest('details'); if (d) d.open = true; }); // folded away under "More"
+    await page.waitForTimeout(800);
     await el.scrollIntoViewIfNeeded();
     await page.waitForTimeout(800);
     // Document coordinates of the card (plus `extend` following visible sibling cards).

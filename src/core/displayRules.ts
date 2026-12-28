@@ -46,6 +46,15 @@ export function breakdownsEmptyReason(o: { devices: number; countries: number; s
   return null;
 }
 
+// ── Changes too small to call ────────────────────────────────────────────────────────────────
+/** A change under this many percent is "flat", and grey: a stated product rule. */
+export const DEAD_BAND_PCT = 5;
+/** The whole number the page prints. Rules are decided on it, so what people read never disagrees with the rule. */
+export const wholePct = (pct: number): number => Math.sign(pct) * Math.round(Math.abs(pct));
+export const isSmallPct = (pct: number): boolean => Math.abs(wholePct(pct)) < DEAD_BAND_PCT;
+/** A change in percent as it is printed: "<1%", "12%". */
+export const pctText = (pct: number): string => `${Math.abs(pct) < 0.5 ? '<1' : Math.abs(wholePct(pct))}%`;
+
 // ── Small-base changes ───────────────────────────────────────────────────────────────────────
 /**
  * Below this prior value a change is shown in absolute terms ("+1 click"), never as a percentage:

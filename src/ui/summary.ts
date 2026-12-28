@@ -15,7 +15,7 @@
 //     numeric axes and tooltips when redacted.
 import { pagesText } from '../core/issueText.js';
 import { esc, fmtNum, fmtCompact, countDelta, axisDefaults, tooltipDefaults, monoFont, type ChartPalette, type EChartWrapper } from './lib/index.js';
-import { RANK_STEADY, shareText, capHealth, criticalOpen, healthWord, runLabels, categoryLabel, shortDay } from '../core/displayRules.js';
+import { isSmallPct, rankChange, RANK_STEADY, shareText, capHealth, criticalOpen, healthWord, runLabels, categoryLabel, shortDay } from '../core/displayRules.js';
 import { buildVerdict, direction } from '../core/summaryVerdict.js';
 import { ago, SEV_LABEL } from './panels.js';
 import { speedTile, cwvCoverage } from './cwv.js';
@@ -77,13 +77,13 @@ function problems(d: any): string {
 
 // ── Panel 1: verdict line ─────────────────────────────────────────────────────────────────────
 /**
- * Why clicks moved, as arithmetic: clicks are times shown x the share who click, so the change splits
+ * Why clicks moved, as arithmetic: clicks are times shown x the click rate, so the change splits
  * exactly between the two. Average position says whether rankings moved with it. Nothing under 5%.
  */
 function whyMoved(d: any): string {
   const w = d.clickWindows, s = w?.search;
   if (!s?.prior || !w.prior || !w.current || !s.prior.impressions || !s.current.impressions) return '';
-  if (Math.abs(w.current - w.prior) / w.prior < 0.05) return '';
+  if (isSmallPct((w.current - w.prior) / w.prior * 100)) return '';
   const rate = (c: number, i: number): number => (c / i) * 100;
   const now = rate(w.current, s.current.impressions), then = rate(w.prior, s.prior.impressions);
   // Split evenly over the order the two changed in, so the parts add up to the whole.
@@ -91,11 +91,12 @@ function whyMoved(d: any): string {
   const clicked = (now - then) * (s.current.impressions + s.prior.impressions) / 200;
   const up = w.current > w.prior;
   const part = (n: number): string => `<b class="n">${n > 0 ? '+' : '−'}${fmt(Math.abs(Math.round(n)))}</b>`;
-  const byShown = `${part(shown)} from being shown ${shown > 0 ? 'more' : 'less'} often (${fmtCompact(s.prior.impressions)} to ${fmtCompact(s.current.impressions)} impressions)`;
-  const byClicked = `${part(clicked)} from a ${clicked > 0 ? 'higher' : 'lower'} share of people clicking (${then.toFixed(2)}% to ${now.toFixed(2)}%)`;
+  const from = s.prior.impressions, to = s.current.impressions, short = fmtCompact(from) !== fmtCompact(to) ? fmtCompact : fmt; // never "1.2m to 1.2m"
+  const byShown = `${part(shown)} from being shown ${shown > 0 ? 'more' : 'less'} often (${short(from)} to ${short(to)} impressions)`;
+  const byClicked = `${part(clicked)} from a ${clicked > 0 ? 'higher' : 'lower'} click rate (${then.toFixed(2)}% to ${now.toFixed(2)}%)`;
   const lead = (up ? shown > clicked : shown < clicked) ? [byShown, byClicked] : [byClicked, byShown];
   const move = s.current.position != null && s.prior.position != null ? s.prior.position - s.current.position : null;
-  const rank = move == null ? '' : Math.abs(move) < RANK_STEADY ? ` Rankings held at about position <span class="n">${s.current.position.toFixed(1)}</span>.`
+  const rank = move == null ? '' : rankChange(s.current.position, s.prior.position).positions < RANK_STEADY ? ` Rankings held at about position <span class="n">${s.current.position.toFixed(1)}</span>.`
     : ` Average position ${move > 0 ? 'improved' : 'slipped'} from <span class="n">${s.prior.position.toFixed(1)}</span> to <span class="n">${s.current.position.toFixed(1)}</span>.`;
   return `<p class="verdict-why">Why: ${lead.join(', ')}.${rank}</p>`;
 }

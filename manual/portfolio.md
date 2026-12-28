@@ -41,12 +41,12 @@ Click a domain for its overview, including joins only your own data allows:
 - **Search (estimated) beside Search Console (measured):** the two never blend. Traffic share is shown among the domain's group, or among the portfolio.
 - **AI search:**
   - per platform (AI Overviews, ChatGPT): mentions, AI search volume and cited pages, over 15 months;
-  - for owned sites, a **rank and citation** table and quadrant from content recon. It shows which keywords show an AI Overview, whether your page is cited (yes / no / unknown, never "no" for unknown), and your organic rank;
+  - for owned sites, a **rank and citation** table and chart from content recon. It shows which keywords show an AI Overview, whether your page is cited (yes / no / unknown, never "no" for unknown), and your organic rank;
   - **Top cited pages**, joined to your crawl status and Search Console clicks;
   - **Sources cited alongside**: sources, not competitors;
   - **AI prompt panel** (once you have one): per engine (ChatGPT, Claude, Gemini, Perplexity, Google AI Mode), how many of your prompts' answers mention the domain and how many cite it, the model that answered and the run month, then one row per prompt;
   - not measured by the mentions data: AI Mode, Gemini and Perplexity. The page says so for each until the prompt panel has measured it, then states the panel result instead. There is no 0 to 100 "visibility score".
-- **Traffic trend:** estimated traffic plus measured Search Console clicks on their own axis.
+- **Traffic trend:** estimated traffic and measured Search Console clicks, a chart each.
 - **Keyword positions** in five bands (1-3, 4-10, 11-20, 21-50, 51-100), the search-results mix (organic, AI Overview references, featured snippets, local pack), countries, and new and lost referring domains.
 - **Top pages by traffic and by links:** for owned sites each URL carries our crawl status, so a heavily linked page that 404s is flagged.
 - **Tracked keywords:** the domain's position on each keyword you track in its country, the change since the previous check, the ranking page, and when it was checked. "Not in top 100" means just that; nothing is known below it.

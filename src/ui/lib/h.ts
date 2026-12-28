@@ -10,6 +10,15 @@
 export const esc = (s: string): string =>
   s.replace(/[&<>"]/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch] as string));
 
+/** Text to copy, in its own box with a button. Selecting it by hand takes nothing else with it. */
+export const codeBox = (text: string, said = 'Copied'): string => `<div class="key-code"><pre tabindex="0">${esc(text)}</pre><button type="button" class="ask-copy" data-ask-copy="${esc(text)}" data-said="${esc(said)}">Copy</button></div>`;
+/** What went wrong. When the message holds an install command, the command gets its own box. `after` is said last. */
+export function failureHtml(text: string, after = ''): string {
+  const m = /npm install --prefix "[^"]+" \S+@\d+\.\d+\.\d+/.exec(text), p = (t: string, cls: string): string => (t.trim() ? `<p class="${cls}">${esc(t.trim())}</p>` : '');
+  if (!m) return `<div role="alert">${p(`${text} ${after}`, 'set-error')}</div>`;
+  return `<div role="alert">${p(text.slice(0, m.index), 'set-error')}${codeBox(m[0], 'Copied - paste into a terminal')}${p(`${text.slice(m.index + m[0].length)} ${after}`, 'muted')}</div>`;
+}
+
 /** Element factory: h('button', { class: 'btn', onclick: fn }, 'Label'). */
 export function h<K extends keyof HTMLElementTagNameMap>(
   tag: K,

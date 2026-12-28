@@ -22,7 +22,7 @@ test('change domain and come back', async ({ page }) => {
 test('Research keeps the site: in the address, the links, the sidebar and after a reload', async ({ page }) => {
   await page.goto(at('/research', { siteUrl })); await expect(box(page)).toHaveValue(`p:${siteUrl}`);
   await page.locator('#rFind').fill('google updates'); await expect(page.locator('.r-sect .r-card:visible')).toHaveCount(1); await page.locator('.r-card:visible', { hasText: 'What happened when' }).click(); await expect(page).toHaveURL(/view=timeline/);
-  await settled(page); expect(param(page, 'siteUrl')).toBe(siteUrl); expect(param(page, 'id')).toBeTruthy();
+  await expect.poll(() => param(page, 'id'), { timeout: 60_000 }).toBeTruthy(); await settled(page); expect(param(page, 'siteUrl')).toBe(siteUrl);
   await page.reload(); await expect(page.locator('#rSite')).toHaveValue(siteUrl); await expect(box(page)).toHaveValue(`p:${siteUrl}`);
   await page.locator('#pageBack').click(); await expect(page.locator('#rFound')).toHaveText(/^\d+ reports, \d+ of them free$/);
   await page.locator('#tabs .tab-btn', { hasText: 'Links' }).click(); await expect(page).toHaveURL(/\/dashboard\?siteUrl=sc-domain%3Alarchmere\.example&tab=links/);
@@ -71,6 +71,25 @@ test('Settings are saved', async ({ page }) => {
   await type.selectOption(other); await page.locator('#setProfile').getByRole('button', { name: /^Save/ }).click(); await settled(page);
   await page.reload(); await expect(type).toHaveValue(other);
 });
+test('a report that needs the add-on gives its command to copy, with nothing after it', async ({ page }) => {
+  const command = 'npm install --prefix "C:\\Users\\you\\.seo-audit-console\\model" @huggingface/transformers@4.3.1';
+  await page.addInitScript(() => { Object.defineProperty(navigator, 'clipboard', { value: { writeText: async (t: string) => { (window as unknown as { took: string }).took = t; } } }); });
+  await page.route('**/api/call', async r => {
+    if (r.request().postDataJSON()?.name !== 'research_progress') return r.fallback();
+    return r.fulfill({ json: { structuredContent: { state: 'failed', step: '', error: `This needs the add-on. To add it, run this in a terminal and try again: ${command}`, spentUsd: 0 } } });
+  });
+  await page.goto(at('/research', { siteUrl, view: 'site-plan' })); await expect(page.locator('.key-code pre')).toHaveText(command, { timeout: 30_000 }); await expect(page.getByText('Nothing was spent.')).toHaveCount(1);
+  await page.locator('.key-code button').click(); expect(await page.evaluate(() => (window as unknown as { took: string }).took)).toBe(command);
+});
+test('the Copy buttons on Settings copy', async ({ page }) => {
+  await page.addInitScript(() => { Object.defineProperty(navigator, 'clipboard', { value: { writeText: async (t: string) => { (window as unknown as { took: string }).took = t; } } }); });
+  await page.goto(at('/settings', { siteUrl })); await settled(page); const b = page.locator('[data-ask-copy]:visible').first(), text = await b.getAttribute('data-ask-copy');
+  await b.click(); await expect.poll(() => page.evaluate(() => (window as unknown as { took: string }).took)).toBe(text);
+});
+test('AI visibility: a surface Google has not answered for is not measured, never zero', async ({ page }) => {
+  await page.goto(at('/dashboard', { siteUrl, tab: 'ai' })); await settled(page); const tile = (l: string) => page.locator('#aiSearchTiles .note-tile', { hasText: l });
+  await expect(tile('Discover clicks')).toContainText('Not measured yet'); await expect(tile('Impressions in AI features').locator('.nt-v')).toHaveText(/^[\d,]+$/); 
+});
 test('no page is both losing clicks in Opportunities and stable in Search performance', async ({ request }) => {
   for (const days of [7, 28, 90]) {
     const r = await request.post(`${s.url}/api/call`, { headers: { origin: s.url }, data: { name: 'get_dashboard_data', arguments: { siteUrl, days } } }), j = await r.json(), d = j.structuredContent ?? j.result?.structuredContent ?? j;
@@ -81,4 +100,17 @@ test('no page is both losing clicks in Opportunities and stable in Search perfor
 test('the boxes of the add-a-domain form stand in one line', async ({ page }) => {
   await page.goto(at('/', { all: '1' })); await expect(page.locator('.add-domain select')).toBeVisible(); const y = await page.locator('.add-domain input:visible, .add-domain select:visible').evaluateAll(l => l.map(e => { const b = e.getBoundingClientRect(); return [Math.round(b.top), Math.round(b.bottom)].join(); }));
   expect(y.length).toBe(3); expect(new Set(y).size).toBe(1);
+});
+test('a table is shaded at its edge only when there is more to scroll to', async ({ page }) => {
+  const edge = async (sel: string): Promise<{ more: boolean; marks: number }> => {
+    const box = page.locator(sel); await box.evaluate(e => e.scrollIntoView({ block: 'center' })); const more = await box.evaluate(e => e.scrollWidth > e.clientWidth), b = (await box.boundingBox())!;
+    // The strip under the last row or beside it: hide the words, keep the box's own background.
+    await box.evaluate(e => { for (const c of e.children) (c as HTMLElement).style.opacity = '0'; });
+    const png = (await page.screenshot({ clip: { x: b.x + b.width - 14, y: Math.max(b.y + 8, 400), width: 13, height: 20 } })).toString('base64');
+    const marks = await page.evaluate(async d => { const i = new Image(); i.src = `data:image/png;base64,${d}`; await i.decode(); const c = document.createElement('canvas'); c.width = i.width; c.height = i.height; const x = c.getContext('2d')!; x.drawImage(i, 0, 0); const p = x.getImageData(0, 0, i.width, i.height).data, l = new Set<string>(); for (let n = 0; n < p.length; n += 4) l.add([p[n], p[n + 1], p[n + 2]].join()); return l.size; }, png);
+    return { more, marks };
+  };
+  await page.setViewportSize({ width: 1440, height: 900 }); await page.goto(at('/dashboard', { siteUrl, tab: 'search' })); await settled(page);
+  for (const id of ['#spKeywords', '#spPages']) { const e = await edge(id); expect(e, id).toEqual({ more: false, marks: 1 }); }
+  await page.setViewportSize({ width: 390, height: 844 }); await page.goto(at('/dashboard', { siteUrl, tab: 'search' })); await settled(page); const e = await edge('#pagePerfTable'); expect(e.more).toBe(true); expect(e.marks).toBeGreaterThan(1);
 });
