@@ -3,16 +3,12 @@
  *  SPDX-License-Identifier: LicenseRef-Houtini-SUL-1.0
  */
 
-import { env, pipeline } from '@huggingface/transformers';
-import { homedir } from 'node:os';
-import path from 'node:path';
+import { notFetched, transformers } from './localModel.js';
 
 // Sentence embeddings (all-MiniLM-L6-v2, 384-dim) run locally via transformers.js / ONNX — pure Node,
 // no Python. A bi-encoder: it maps text → a vector so cosine similarity measures semantic closeness.
 // It does not generate text. Model downloaded once from the HF hub and cached on disk (shared cache
 // dir with the reranker; persists across npm reinstalls).
-env.cacheDir = path.join(homedir(), '.cache', 'seo-audit-console-models');
-env.allowLocalModels = false;
 
 const MODEL = 'Xenova/all-MiniLM-L6-v2';
 // Same device policy as the reranker: prefer the DirectML GPU, fall back to CPU. Override with
@@ -24,6 +20,7 @@ let loading: Promise<any> | null = null;
 function load(): Promise<any> {
   if (!loading) {
     loading = (async () => {
+      const { pipeline } = await transformers();
       for (let i = 0; i < DEVICE_ORDER.length; i++) {
         const device = DEVICE_ORDER[i];
         try {
@@ -33,11 +30,12 @@ function load(): Promise<any> {
         } catch (e) {
           const last = i === DEVICE_ORDER.length - 1;
           console.error(`[embeddings] device '${device}' unavailable${last ? '' : ', falling back'}: ${e instanceof Error ? e.message.slice(0, 100) : e}`);
-          if (last) throw e;
+          if (last) throw notFetched(e);
         }
       }
       throw new Error('embeddings: no usable device');
     })();
+    loading.catch(() => { loading = null; }); // installed or online by the next time, perhaps
   }
   return loading;
 }
