@@ -2,7 +2,7 @@
 // served from this computer. `--add-model` also runs the add-on's own install command (about 470 MB) and uses it.
 import { execSync, spawnSync } from 'node:child_process';
 import http from 'node:http';
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
@@ -15,7 +15,10 @@ let failed = 0; const ok = (name, good, detail = '') => { if (!good) failed++; c
 const size = d => readdirSync(d, { withFileTypes: true }).reduce((n, e) => { const p = path.join(d, e.name); return n + (e.isDirectory() ? size(p) : e.isFile() ? statSync(p).size : 0); }, 0);
 try {
   for (const d of [app, home, data]) mkdirSync(d);
-  const [{ filename }] = JSON.parse(execSync(`npm pack --json --ignore-scripts --pack-destination "${base}"`, { cwd: ROOT, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }));
+  const [{ filename, files }] = JSON.parse(execSync(`npm pack --json --ignore-scripts --pack-destination "${base}"`, { cwd: ROOT, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }));
+  const odd = files.map(f => f.path).filter(f => !/^(dist\/.+|LICENSE|LICENSE-APACHE-2\.0|README\.md|package\.json|server\.json)$/.test(f) || /\.map$|\.test\.|\.spec\.|\.db\b/.test(f)); ok('only the program, its licences and its readme are in the package', !odd.length, odd.join(', '));
+  const kept = execSync('git ls-files', { cwd: ROOT, encoding: 'utf8' }).split('\n').filter(Boolean), output = kept.filter(f => /^(test-results|playwright-report|design|plan|research|\.preview|\.secrets|\.claude)\/|\.db(-wal|-shm)?$|trace\.zip$|\.cpuprofile$|\.webm$/.test(f)); ok('the repo holds no test output, database or private notes', !output.length, output.join(', '));
+  const named = kept.filter(f => /\.(ts|js|mjs|json|md|yml|html|css)$/.test(f)).filter(f => existsSync(path.join(ROOT, f)) && /(?:[A-Z]:[\\/]+Users[\\/]+|\/(?:Users|home)\/)(?!you\b|me\b|x\b|user\b|runner\b|node\b)[A-Za-z][\w ~]+[\\/]/.test(readFileSync(path.join(ROOT, f), 'utf8'))); ok('and nobody\'s home folder', !named.length, named.join(', '));
   writeFileSync(path.join(app, 'package.json'), '{"private":true}');
   execSync(`npm install "${path.join(base, filename)}" --no-audit --no-fund`, { cwd: app, stdio: ['ignore', 'ignore', 'inherit'] });
   const mb = Math.round(size(path.join(app, 'node_modules')) / 1048576); console.log(`installed: ${mb} MB`);
