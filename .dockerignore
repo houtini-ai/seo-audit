@@ -34,6 +34,11 @@ service-account*.json
 
 # Not needed to build or run the server
 scripts
+tests
+test-results
+playwright-report
+vitest.config.ts
+design
 research
 plan
 manual
