@@ -4,7 +4,7 @@
  */
 
 // The property databases in the data folder. On its own so that anything may read it.
-import { readdirSync } from 'node:fs';
+import { readdirSync, statSync } from 'node:fs';
 import path from 'node:path';
 import Database from 'better-sqlite3';
 import { hiddenProperties } from './hiddenProperties.js';
@@ -30,6 +30,11 @@ export const isGscProperty = (siteUrl: string): boolean => /^(sc-domain:|https?:
 export const isOwnedGscProperty = (siteUrl: string, lastSyncedAt: string | null): boolean =>
   isGscProperty(siteUrl) && !!lastSyncedAt;
 
+// Every page asks for this list, and opening twenty databases takes a third of a second in which nothing else is
+// answered. A synced property stays one, so what its file said is kept for a minute, or until the file changes.
+const seen = new Map<string, { mark: string; at: number; siteUrl: string }>();
+const markOf = (file: string): string => [file, `${file}-wal`].map(f => { const s = statSync(f, { throwIfNoEntry: false }); return s ? `${s.size}:${s.mtimeMs}` : ''; }).join('|');
+
 /** Enumerate properties that have a local DB (property_meta.site_url is the source of truth).
  * `gsc` is false for a database named by a bare domain (see isGscProperty); `hidden` is the user's
  * hide flag (hiddenProperties.ts): left out of the dropdown and the portfolio, still served by URL. */
@@ -41,12 +46,15 @@ export function listLocalProperties(dataDir: string): { siteUrl: string; file: s
   for (const file of files.sort()) {
     let db: Database.Database | null = null;
     try {
-      db = new Database(path.join(dataDir, file), { readonly: true, fileMustExist: true });
+      const full = path.join(dataDir, file), mark = markOf(full), had = seen.get(full);
+      if (had && had.mark === mark && Date.now() - had.at < 60_000) { out.push({ siteUrl: had.siteUrl, file, gsc: true, hidden: hidden.has(had.siteUrl) }); continue; }
+      db = new Database(full, { readonly: true, fileMustExist: true });
       // Legacy collided databases hold a row per property; the ACTIVE one (most recently synced)
       // owns the data, so ordering by id would name the wrong property in the switcher.
       const meta = db.prepare(
         `SELECT site_url, last_synced_at FROM property_meta ORDER BY COALESCE(last_synced_at,'') DESC, id ASC LIMIT 1`,
       ).get() as { site_url: string; last_synced_at: string | null } | undefined;
+      if (meta?.site_url && isOwnedGscProperty(meta.site_url, meta.last_synced_at)) seen.set(full, { mark, at: Date.now(), siteUrl: meta.site_url }); else seen.delete(full);
       if (meta?.site_url) out.push({ siteUrl: meta.site_url, file, gsc: isOwnedGscProperty(meta.site_url, meta.last_synced_at), hidden: hidden.has(meta.site_url) });
     } catch { /* not a property DB */ } finally { db?.close(); }
   }
