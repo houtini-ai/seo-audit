@@ -39,8 +39,8 @@ const LIVE_CRAWL_HOURS = 3;
 /**
  * The crawl that is filling `pages` right now, if any. A crawl clears `pages` at its first write
  * and refills it as it goes, so mid-crawl the table holds part of the site and the "a page already
- * covers this query" subtraction fails OPEN: it proposes pages that exist (myminingrig dev
- * channel, BUG-3: "avalon nano 3" proposed with nearestExistingPage null while its page existed).
+ * covers this query" subtraction fails OPEN: it proposes pages that exist (user
+ * report: "avalon nano 3" proposed with nearestExistingPage null while its page existed).
  */
 export function liveCrawl(db: Database.Database): { crawlId: string; startedAt: string } | null {
   try {

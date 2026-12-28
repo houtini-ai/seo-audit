@@ -1700,7 +1700,7 @@ function buildExportBar(data: DashboardData): void {
 }
 
 // ── Phase 2: the Overview report hub + the two key-gated tabs (Links, Content research) ──
-// Affiliate links for the upsell states (Richard's).
+// Affiliate links for the upsell states.
 const AFFILIATE: Record<string, string> = {
   dataforseo: 'https://dataforseo.com/?aff=5a26ffe8-1cee-437e-ac44-b612ed76e955',
   majestic: 'https://majestic.com/plans-pricing',

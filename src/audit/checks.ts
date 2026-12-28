@@ -385,7 +385,7 @@ export const CHECKS: CheckDef[] = [
     // the target site's HOMEPAGE usually means the product or doc was removed — flagged per item.
     id: 'external-redirected', category: 'onpage', severity: 'low', labels: ['D'], certainty: 0.9, effortBase: 1, fixType: 'per-page',
     title: 'Outbound links that permanently redirect', fix: 'Update each link to its final URL. Where a deep link now lands on the site\'s homepage, the page it pointed at is probably gone: find the replacement or remove the link. Affiliate tracking links (an affiliate-network host such as sjv.io or awin1.com, or a link carrying its destination in u= or url=) redirect by design and are not reported; each page notes how many were left out.',
-    // OBS-4 (myminingrig dev channel): affiliate hops must stay, so they are left out, and counted.
+    // User report: affiliate hops must stay, so they are left out, and counted.
     run: (c) => externalByPage(c, `s.verdict = 'redirected' AND s.permanent = 1`).map(p => {
       const items = p.items.filter(i => !isAffiliateRedirect(i.target, i.finalUrl));
       const affiliate = p.items.length - items.length;
@@ -513,7 +513,7 @@ export const CHECKS: CheckDef[] = [
     // thing, with no Review or rating markup anywhere in its JSON-LD. Review snippets (stars) need a
     // Review with reviewRating on the item reviewed. Roundups ("best", "top 10") and comparisons
     // ("vs") are left out: review snippets are for a single item. Validated on simracingcockpit.gg
-    // (42 single-product reviews marked up as BlogPosting only) with myminingrig.com as the negative
+    // (42 single-product reviews marked up as BlogPosting only) with another review site as the negative
     // control (its review pages already carry Product.review). FAQPage and HowTo are deliberately
     // not suggested: Google no longer shows either result (How-to since 2023, FAQ since 7 May 2026).
     id: 'review-markup-opportunity', category: 'schema', severity: 'low', labels: ['N'], certainty: 0.6, effortBase: 3, fixType: 'per-page',
@@ -579,7 +579,7 @@ export const CHECKS: CheckDef[] = [
     id: 'canonical-conflict', category: 'indexation', severity: 'high', labels: ['G'], certainty: 1, effortBase: 3, fixType: 'per-page',
     title: 'Google chose a different canonical', fix: 'Align your declared canonical with the page Google actually indexes. Google\'s choice comes from URL Inspection and reflects its LAST crawl of the page (googleLastCrawled): after a fix it keeps showing until Google re-crawls, so where the evidence says liveState "fixed", request indexing in Search Console rather than changing the site again.',
     // Google's canonical is its last-crawled view (URL Inspection), so it lags a fix on the site
-    // (myminingrig dev channel, OBS-3). Each finding says when Google last crawled the page, and
+    // (user report). Each finding says when Google last crawled the page, and
     // when the latest crawl shows the page declaring the expected canonical while Google's choice
     // is only its www/apex or http/https twin, and the twin host no longer serves a duplicate (the
     // crawl's site probes), it is marked fixed-on-site, awaiting Google's re-crawl.
@@ -988,7 +988,7 @@ export const CHECKS: CheckDef[] = [
         WHERE s.rn = 1 AND p.indexable = 1 AND s.impr >= 100`);
       // Pool only GENUINE editorial anchors. "Chrome" (nav/footer/breadcrumb/CTA) is detected
       // STRUCTURALLY, not via an English word-list: an anchor text reused across a large share of
-      // the site's pages is templated boilerplate — e.g. the shop homepage's 2,940 inbound "Home"
+      // the site's pages is templated boilerplate — e.g. a shop homepage's thousands of inbound "Home"
       // breadcrumb links — and that holds in any language ("Startseite", "Accueil"…). We also drop
       // self-links and anchors with no letters ("(0)", page numbers, arrows). Editorial in-content
       // anchors recur on only a handful of pages, so they survive.

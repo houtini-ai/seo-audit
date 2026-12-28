@@ -9,7 +9,7 @@
  * Content, Bot-Access-Control, Capabilities. Each check is a cheap HTTP probe of a fixed path or
  * header (deterministic — cite the bytes). Returns a 0–100 score, a level, and a per-check
  * checklist with copy-paste-ready fixes. The agentic-SEO/GEO frontier — almost no audit tool
- * does this. (Reference impl of the SERVING side: c:\dev\yubnub.)
+ * does this.
  */
 
 export type AgentCategory = 'Discoverability' | 'Content' | 'Bot access control' | 'Capabilities';

@@ -379,7 +379,7 @@ export function getDashboardData(dataDir: string, siteUrl: string, opts: { days?
 
     // Branded vs non-branded. The brand is the domain stem; a query is branded when a run of its
     // whole words spells it ("sim racing cockpit", "simracingcockpit.gg" for simracingcockpit.gg),
-    // so "shop" never matches "vehicle" (core/brand.ts). The matched spellings ship with the split
+    // so "cle" never matches "vehicle" (core/brand.ts). The matched spellings ship with the split
     // so the UI can show what was counted: on a descriptive domain the spaced spelling is also the
     // generic search.
     const brand = loadBrandQueries(db.db, siteUrl); // shared with the audit's brandExcl

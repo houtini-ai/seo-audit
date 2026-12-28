@@ -1,5 +1,5 @@
 // Schema parsing: nested typed nodes, Organization subtypes, case-insensitive matching.
-// Guards the law-firm.example false positive (reported 2026-11-03): a homepage whose Organization
+// Guards the law-firm false positive (reported 2026-11-03): a homepage whose Organization
 // (as Corporation under mainEntity) and WebSite (as "Website" under isPartOf) are nested and used
 // subtypes, which the old top-level/exact-case check missed.
 //   node scripts/probe-schema-parsing.mjs
@@ -15,12 +15,12 @@ const col = (...objs) => JSON.stringify(objs.map(o => JSON.stringify(o)));
 let pass = 0, fail = 0;
 const t = (name, cond) => { console.log(`${cond ? 'PASS' : 'FAIL'}  ${name}`); cond ? pass++ : fail++; };
 
-// The real law-firm.example structure, confirmed live in the browser:
+// The real law-firm structure, confirmed live in the browser:
 //   WebPage > isPartOf > "Website"   (note the lowercase 's')
 //   WebPage > mainEntity > Corporation > department > LegalService x3
 const LAW_FIRM = col(
   { '@context': 'https://schema.org', '@type': 'WebPage',
-    isPartOf: { '@type': 'Website', name: 'law firm' },
+    isPartOf: { '@type': 'Website', name: 'Example Solicitors' },
     mainEntity: { '@type': 'Corporation', name: 'Example Solicitors',
       department: [{ '@type': 'LegalService' }, { '@type': 'LegalService' }] },
     speakable: { '@type': 'SpeakableSpecification' } },

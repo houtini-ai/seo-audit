@@ -130,7 +130,7 @@ export function parseSerpForRecon(resp: DfsResponse, ownDomain: string, serpDept
 }
 
 /**
- * The deterministic verdict from organic rank x AIO citation (Richard's rule):
+ * The deterministic verdict from organic rank x AIO citation:
  * strong organic but NOT in the AIO = a data-accuracy/freshness problem — Google ranks
  * us but won't quote us.
  */

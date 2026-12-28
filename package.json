@@ -2,7 +2,7 @@
   "name": "@houtini/seo-audit-console",
   "version": "1.6.0",
   "mcpName": "io.github.houtini-ai/seo-audit-console",
-  "description": "The complete technical SEO audit at conversation speed: Google Search Console history + a first-party crawl + on-demand DataForSEO, merged into one prioritised audit inside Claude - 196 checks ranked by recoverable clicks, with paste-ready fixes, keyword and content-gap research, and AI-search readiness.",
+  "description": "SEO console for Claude: audits with 196 checks, content planning, keyword and link research, AI visibility.",
   "type": "module",
   "main": "dist/index.js",
   "bin": {

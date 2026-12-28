@@ -10,6 +10,8 @@ Each release is tagged `vX.Y.Z` on the release commit (tagging lapsed between 0.
 
 ## [Unreleased]
 
+- The repo is tidier: setup pictures live with the other pictures, and test data names no real shops or firms.
+
 ## [1.6.0] — 2026-12-28
 
 ### Click rates from your own results
@@ -398,12 +400,12 @@ Three checks for missing Open Graph and structured data (157 in all). They read 
 
 ### Added
 - **`og-incomplete`** (low): the page sets some Open Graph tags but is missing `og:title`, `og:description` or `og:image`, the three that link previews read. Pages with no social tags at all stay with `missing-social-tags`.
-- **`product-schema-missing`** (medium): the page declares itself a product in its Open Graph tags but has no Product JSON-LD, so it can't get product snippets or merchant listings. Found live on 36 example.com.au product pages carrying only BreadcrumbList.
+- **`product-schema-missing`** (medium): the page declares itself a product in its Open Graph tags but has no Product JSON-LD, so it can't get product snippets or merchant listings. Found on a live shop whose product pages carried only BreadcrumbList.
 - **`review-markup-opportunity`** (low, judgement): a single-item review page with no Review or rating markup, so no review stars. Roundups and comparisons are skipped. Found on 42 simracingcockpit.gg reviews marked up as BlogPosting only. FAQPage and HowTo are deliberately not suggested.
 
 ## [1.0.4] — 2026-11-11
 
-More fixes from the MyMiningRig dev channel.
+More fixes from the same live user report.
 
 ### Fixed
 - **`suggest_pages` and `content_opportunities` no longer propose pages that exist while a crawl is running.** A crawl clears the page list and refills it as it goes, so mid-crawl the "a page already covers this query" step couldn't see pages not yet re-crawled: "avalon nano 3" was proposed with no nearest page while its own page existed. Both tools now withhold new-page proposals during a live crawl and say why (`crawlInProgress`, `writeNextWithheld`). A crawl still marked running after 3 hours is treated as killed.
@@ -414,7 +416,7 @@ More fixes from the MyMiningRig dev channel.
 
 ## [1.0.3] — 2026-11-11
 
-Fixes from the first live user report (the MyMiningRig dev channel, 2026-11-11), plus layout fixes to the new A4 report. The reporter verified about 13 checks against the live site and raw tables and found no false positives in detection; the fixes below cover what it did find.
+Fixes from the first live user report (2026-11-11), plus layout fixes to the new A4 report. The reporter verified about 13 checks against the live site and raw tables and found no false positives in detection; the fixes below cover what it did find.
 
 ### Fixed
 - **`query_audit` no longer blanks evidence when `columns` matches no evidence key.** `external-broken` nests its detail under `examples[]`, so `columns:["target","status"]` returned every finding as `{}`, which read as missing data. Now it returns the full evidence with a `columnsNote` naming the check's real keys, and a partial match names the columns it left out.
@@ -471,7 +473,7 @@ Ten new checks (153 in all), a printable A4 report, and fixes from a full code r
 ## [1.0.1] — 2026-11-03
 
 ### Fixed
-- **`homepage-missing-org-schema` no longer false-flags nested or subtype schema.** On a homepage whose Organization and WebSite are real but **nested** (e.g. `WebPage > mainEntity > Corporation`, `WebPage > isPartOf > WebSite`) or a **subtype** (LegalService, Store, Restaurant…), the check wrongly reported them missing: it read only top-level / `@graph` nodes against a five-type, exact-case list. New `src/audit/schemaTypes.ts` walks the whole JSON-LD tree (`collectTypedNodes`), matches the full Organization + LocalBusiness subtree, and compares case-insensitively (so `"Website"` matches `"WebSite"`). `breadcrumb-schema-inconsistent` uses it too. Regression probe `scripts/probe-schema-parsing.mjs` (in `npm test`). Reported from live use on law-firm.example.
+- **`homepage-missing-org-schema` no longer false-flags nested or subtype schema.** On a homepage whose Organization and WebSite are real but **nested** (e.g. `WebPage > mainEntity > Corporation`, `WebPage > isPartOf > WebSite`) or a **subtype** (LegalService, Store, Restaurant…), the check wrongly reported them missing: it read only top-level / `@graph` nodes against a five-type, exact-case list. New `src/audit/schemaTypes.ts` walks the whole JSON-LD tree (`collectTypedNodes`), matches the full Organization + LocalBusiness subtree, and compares case-insensitively (so `"Website"` matches `"WebSite"`). `breadcrumb-schema-inconsistent` uses it too. Regression probe `scripts/probe-schema-parsing.mjs` (in `npm test`). Reported from live use.
 
 ## [1.0.0] — 2026-10-31
 
@@ -727,9 +729,9 @@ Fixes and features from the 0.13.1 code review and the first field test (issues 
 ## [0.12.2] — 2026-10-11
 
 ### Fixed
-- **Crawled titles / meta descriptions / H1s now whitespace-normalised.** A multi-line `<title>` in the source (e.g. Shopify's `…2500kg\n – example.com.au`) was stored with the embedded newline intact - the title read with a stray gap in reports and its `title_length` over-counted by a character or two (which could tip the >60-char check). Title, meta description and H1 are now collapsed to single spaces and trimmed, the way a browser renders them, so every length / duplicate / keyword-in-title measurement is computed on the clean string.
+- **Crawled titles / meta descriptions / H1s now whitespace-normalised.** A multi-line `<title>` in the source (e.g. Shopify's `…2500kg\n – Example.com.au`) was stored with the embedded newline intact - the title read with a stray gap in reports and its `title_length` over-counted by a character or two (which could tip the >60-char check). Title, meta description and H1 are now collapsed to single spaces and trimmed, the way a browser renders them, so every length / duplicate / keyword-in-title measurement is computed on the clean string.
 - **Crawler honours the response charset (decode once).** HTML bodies were read with `res.text()`, which always decodes UTF-8 regardless of the declared charset - correct for a UTF-8 site but mojibake for a page served as ISO-8859-1 / Windows-1252. Bodies are now decoded once via the declared charset (Content-Type → `<meta charset>` → UTF-8 fallback, invalid label → UTF-8), so non-UTF-8 pages no longer corrupt. New regression test: `npm run probe:charset`.
-- **Shopify 429 back-off now pauses the whole crawl, not just the one request.** A 429/503 retry backed off only the request that hit it while the other workers kept hammering the rate-limited host, so pages could still be recorded as 429 (56 of them on a recent example.com.au crawl, including top content pages). A shared throttle gate now makes every worker respect the cooldown after any 429/503, the retry budget is raised (4 → 6) and `Retry-After` is honoured up to 30s. Only the final status after retries is recorded.
+- **Shopify 429 back-off now pauses the whole crawl, not just the one request.** A 429/503 retry backed off only the request that hit it while the other workers kept hammering the rate-limited host, so pages could still be recorded as 429 (seen on a live shop, including top content pages). A shared throttle gate now makes every worker respect the cooldown after any 429/503, the retry budget is raised (4 → 6) and `Retry-After` is honoured up to 30s. Only the final status after retries is recorded.
 
 ### Notes
 - **No data-migration is run, by design.** The mojibake reported against stored titles (`â\x80\x93` for "–") was a *display* artifact of the viewer, not the stored bytes: direct inspection of the crawl database showed the en dash stored correctly as UTF-8 (`E2 80 93`) in 2,099 titles and **zero** Latin-1-mojibake rows. A Latin-1→UTF-8 "repair" would therefore have corrupted correct data. Existing rows are repaired simply by re-crawling (the crawler replaces the `pages` snapshot), which also recovers the pages that had been recorded as 429.

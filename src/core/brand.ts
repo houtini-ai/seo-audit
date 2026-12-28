@@ -17,7 +17,7 @@
  *
  * So "sim racing cockpit", "simracing cockpit", "simracingcockpit.gg" and "best sim-racing cockpit"
  * are branded; "sim racing cockpits" is not (the run would need to end inside a word), and
- * "vehicle" never matches the brand "shop" (no run of whole words spells it). It is deterministic:
+ * "vehicle" never matches the brand "cle" (no run of whole words spells it). It is deterministic:
  * no dictionary and no guessing where the word boundaries go - the boundaries come from the
  * queries people actually typed, so only spellings that occur are ever matched.
  *
