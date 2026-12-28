@@ -68,6 +68,7 @@ import { ftsIndexFor, pendingBackfills, INLINE_BACKFILL_MAX_ROWS, type FtsIndex 
 import { storageSummary, pruneProperty, fmtBytes } from './core/dataStorage.js';
 import { parseSqliteUtc } from './core/sqliteTime.js';
 import { scoreSitePassages } from './core/passageScore.js';
+import { transformers } from './core/localModel.js';
 import { buildDraftBrief } from './core/draftBrief.js';
 
 import { urlKey, hostFormForProperty, assertPropertyId } from './core/url-key.js';
@@ -968,6 +969,7 @@ Ask the user in chat whether to ${action} ${prune.siteUrl}, and only if they say
       inputSchema: { siteUrl: z.string(), threshold: z.number().min(0.5).max(1).optional(), limit: z.number().int().min(2).max(2000).optional() },
     },
     async ({ siteUrl, threshold, limit }) => {
+      if (jobRunnerModeFromEnv() !== 'external') await transformers(); // say what is missing now, not when the job fails
       // Async job: the first run downloads the model and embedding up to `limit` pages (CPU, cold
       // cache, large sites) can exceed the ~60s tool ceiling — return a jobId and poll.
       const jobId = startFor(siteUrl, 'duplicates', { siteUrl, threshold, limit });

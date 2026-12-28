@@ -3,15 +3,11 @@
  *  SPDX-License-Identifier: LicenseRef-Houtini-SUL-1.0
  */
 
-import { env, AutoTokenizer, AutoModelForSequenceClassification } from '@huggingface/transformers';
-import { homedir } from 'node:os';
-import path from 'node:path';
+import { notFetched, transformers } from './localModel.js';
 
 // Cross-encoder reranker (ms-marco-MiniLM-L-6-v2) run locally via transformers.js / ONNX — pure Node,
 // no Python. It SCORES (query, passage) relevance; it does not generate text, so it cannot hallucinate.
 // Model is downloaded once from the HF hub and cached on disk (persists across npm reinstalls).
-env.cacheDir = path.join(homedir(), '.cache', 'seo-audit-console-models');
-env.allowLocalModels = false;
 
 const MODEL = 'Xenova/ms-marco-MiniLM-L-6-v2';
 type Loaded = { tokenizer: any; model: any; device: string };
@@ -29,7 +25,8 @@ const DEVICE_ORDER: string[] = process.env.SAC_RERANK_DEVICE
 function load(): Promise<Loaded> {
   if (!loading) {
     loading = (async () => {
-      const tokenizer = await AutoTokenizer.from_pretrained(MODEL);
+      const { AutoTokenizer, AutoModelForSequenceClassification } = await transformers();
+      const tokenizer = await AutoTokenizer.from_pretrained(MODEL).catch((e: unknown) => { throw notFetched(e); });
       for (let i = 0; i < DEVICE_ORDER.length; i++) {
         const device = DEVICE_ORDER[i];
         try {
@@ -42,11 +39,12 @@ function load(): Promise<Loaded> {
           // not news, so it is logged only when asked for (SAC_RERANK_DEVICE) or on Windows.
           const expected = !last && device === 'dml' && process.platform !== 'win32' && !process.env.SAC_RERANK_DEVICE;
           if (!expected) console.error(`[reranker] device '${device}' unavailable${last ? '' : ', falling back'}: ${e instanceof Error ? e.message.slice(0, 100) : e}`);
-          if (last) throw e;
+          if (last) throw notFetched(e);
         }
       }
       throw new Error('reranker: no usable device');
     })();
+    loading.catch(() => { loading = null; }); // installed or online by the next time, perhaps
   }
   return loading;
 }

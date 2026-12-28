@@ -9,15 +9,15 @@
  *   1. wipes mcpb-dist/.staging and copies manifest (mcpb/manifest.json → manifest.json),
  *      dist/, package.json, package-lock.json, README.md, LICENSE, LICENSE-APACHE-2.0 into it
  *   2. runs `npm ci --omit=dev` in the staging dir (production node_modules only;
- *      install scripts DO run — better-sqlite3/onnxruntime need their prebuilds)
+ *      install scripts DO run — better-sqlite3 needs its prebuild)
  *   3. runs `npx @anthropic-ai/mcpb pack` on the staging dir
  *
  * Notes / constraints (researched 2026-08-03, mcpb CLI 2.1.2, manifest_version 0.3):
- *   - Native deps (better-sqlite3 prebuild, onnxruntime-node) make the bundle
+ *   - Native deps (better-sqlite3 prebuild) make the bundle
  *     platform-specific to the machine that builds it; manifest declares
  *     compatibility.platforms accordingly (win32 when built here).
- *   - @huggingface/transformers + onnxruntime dominate the size. The ONNX model
- *     itself is NOT bundled — it downloads on first `score_passages` run.
+ *   - The text-model add-on (@huggingface/transformers, 466 MB) is NOT bundled: whoever
+ *     needs it adds it with one command (src/core/localModel.ts), and the model downloads on first use.
  *
  * DIRECTORY SUBMISSION CHECKLIST (Claude connectors directory, desktop extensions):
  *   Docs:   https://claude.com/docs/connectors/building/submission
