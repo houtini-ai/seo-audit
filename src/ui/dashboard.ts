@@ -11,6 +11,7 @@ import {
 } from './lib/index.js';
 import { shareText, sharePct, quickWinsEmptyReason, trappedEmptyReason, CATEGORY_LABEL, categoryLabel, breakdownsEmptyReason as emptyBreakdowns } from '../core/displayRules.js';
 import { toCsv } from '../core/csv.js';
+import { licenceHtml } from '../core/licenceLine.js';
 import { saveReply } from './lib/excel.js';
 import { toast, copyText, browserDownload, hostDownload, openExternal, routeLinksThroughHost } from './lib/host-io.js';
 import { TITLE_MAX_CHARS, META_DESC_MAX_CHARS } from '../core/onPageLimits.js';
@@ -2132,6 +2133,7 @@ setInterval(() => {
   if (sig?.innerHTML) sig.innerHTML = aiSignalsHtml(currentData);
 }, 60_000);
 
+document.getElementById('licenceLine')!.innerHTML = licenceHtml();
 // Wire the light/dark toggle in every mode (the button is static in dashboard.html).
 setupThemeToggle();
 sortableTables();
