@@ -32,7 +32,8 @@ Everything else works without it. Anything that needs it gives you the command f
 ### The redesign
 - **The Summary starts with the answer.** One sentence, then the five things to do first in plain words, then four numbers, then the charts. How recent the data is now stands once, under the domain, on every page.
 - **One purple.** Purple now means Houtini, or something you can click: buttons, links, what is selected, and the main line of a chart. Green only ever means good. The dark theme and the A4 report match.
-- **Plainer pages everywhere.** Column names are whole words, AI readiness is shown one way, and cards no longer hold boxes inside boxes. Small changes stay grey: under 5%, or under 0.3 of a position.
+- **Plainer pages everywhere.** Column names are whole words, click rate (CTR) has one name, AI readiness is shown one way, and cards no longer hold boxes inside boxes. Small changes stay grey: under 5%, or under 0.3 of a position.
+- **A page that loses 15% of its clicks is "falling".** It took 30% before, so a page 22% down read "stable" on one tab and was listed as losing clicks on another.
 - **What is missing comes with its button.** An empty card says what it needs, with the button or the request for Claude that gets it. A button that is off says why.
 - **Research keeps the main menu**, has a box to find a report, and marks every report as free or paid.
 - **A shorter top on phones.** One row of menu, with the free jobs behind one button.
