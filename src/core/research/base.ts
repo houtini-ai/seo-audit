@@ -56,7 +56,7 @@ export interface RunCtx {
   maxSerpAgeDays: number;
 }
 export type Field =
-  | { id: string; kind: 'text' | 'lines'; label: string; example: string; what: 'keyword' | 'domain' | 'topic' | 'address'; max?: number; help?: string; /** Offers searches for the topic typed above it. */ suggest?: true }
+  | { id: string; kind: 'text' | 'lines'; label: string; example: string; what: 'keyword' | 'domain' | 'topic' | 'address'; max?: number; help?: string; /** Offers searches for the topic typed above it. */ suggest?: true; /** The report cannot start without it, so a free one waits to be asked. */ must?: true }
   | { id: string; kind: 'choice'; label: string; options: { value: string; label: string }[]; help?: string; /** Also offers the saved results of this view. */ saved?: string }
   | { id: string; kind: 'file'; label: string; accept: string; help?: string }
   | { id: string; kind: 'tick'; label: string; on: boolean; help?: string };

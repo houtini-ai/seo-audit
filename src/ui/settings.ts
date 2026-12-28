@@ -26,10 +26,10 @@ function sourceState(s: SourceStatus): string {
   return badge('ok', 'On');
 }
 
-export async function showSettings(page: HTMLElement, call: Call, properties: string[], forSite?: string): Promise<void> {
+export async function showSettings(page: HTMLElement, call: Call, properties: string[], forSite?: string, onSite?: (siteUrl: string) => void): Promise<void> {
   page.innerHTML = '<div class="chart-card" id="setProfile" hidden></div><div class="chart-card" id="setSchedule" hidden></div><div id="setMain"><div class="state">Loading settings...</div></div>';
   const root = document.getElementById('setMain')!;
-  if (properties.length) void showSiteProfile(document.getElementById('setProfile')!, call, properties, forSite && properties.includes(forSite) ? forSite : properties[0]);
+  if (properties.length) void showSiteProfile(document.getElementById('setProfile')!, call, properties, forSite && properties.includes(forSite) ? forSite : properties[0], onSite);
   let d: SettingsData;
   try { d = (await call('settings', {})).structuredContent as SettingsData; } catch (e) {
     root.innerHTML = `<div class="state error-state">Couldn't load the settings: ${esc(e instanceof Error ? e.message : String(e))}</div>`;

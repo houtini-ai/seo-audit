@@ -484,7 +484,7 @@ table.first-25 tbody tr:nth-child(n+26) { display: none; }
 .rec-chev { display: inline-flex; color: var(--text-muted); transition: transform .18s var(--ease); }
 .rec-acc[open] .rec-chev { transform: rotate(90deg); }
 .rec-body { padding: 2px 14px 14px; border-top: 1px solid var(--border-subtle); }
-.rec-fix { font-size: 14px; line-height: 1.55; color: var(--text-secondary); margin-top: 12px; }
+.rec-fix { overflow-wrap: anywhere; font-size: 14px; line-height: 1.55; color: var(--text-secondary); margin-top: 12px; }
 .rec-label { display: inline-block; font-size: 13px; font-weight: 700; color: var(--text-faint); margin-right: 6px; }
 .rec-examples { margin-top: 12px; }
 .rec-ex { font-size: 14px; padding: 6px 0; border-top: 1px solid var(--border-subtle); display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px; }
@@ -872,7 +872,7 @@ select, select.sel, #cannSelect {
 /* Two wide chips leave no room beside them: the LCP sparkline wraps under them instead of
    spilling into the next tile. */
 .metric-card .metric-foot:has(.fc-chips) { flex-wrap: wrap; }
-.fc-chip { font-family: var(--font-mono); font-size: 13px; padding: 1px 6px; border-radius: 4px; background: var(--bg-inset); color: var(--text-secondary); white-space: nowrap; }
+.fc-chip { font-family: var(--font-mono); font-size: 13px; padding: 1px 6px; border-radius: 4px; background: var(--bg-inset); color: var(--text-secondary); }
 .fc-chip.fc-ok { color: var(--intent-success); background: var(--intent-success-bg); }
 .fc-chip.fc-bad { color: var(--intent-danger); background: var(--intent-danger-bg); }
 .fcwv-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 28px; margin-top: 10px; }

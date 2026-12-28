@@ -19,9 +19,7 @@ jobs:
   build-and-test:
     runs-on: ubuntu-latest
     env:
-      # The probe suite never drives a browser (demo-screenshots does, and it is
-      # not part of `npm test`), so don't spend CI time downloading Chromium for
-      # the optional playwright dependency.
+      # Nothing in this job opens a browser: the browser job does.
       PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1'
     steps:
       - uses: actions/checkout@v4
@@ -38,9 +36,62 @@ jobs:
       - name: Build (server + dashboard UI)
         run: npm run build
 
-      - name: Test (full probe suite)
-        run: npm test
+      - name: Unit tests
+        run: npm run typecheck:tests && npm run test:unit
+
+      - name: Probes (several at a time, every failure listed)
+        run: npm run test:probes
+        if: ${{ !cancelled() }}
+
+      - name: MCP tests (the built server over stdio)
+        run: npm run test:mcp
+        if: ${{ !cancelled() }}
 
       - name: Audit production dependencies (informational)
         run: npm audit --omit=dev --audit-level=high
         continue-on-error: true
+
+  browser:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Use Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+
+      - name: Install from the lockfile
+        run: npm ci
+        env:
+          PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1'
+
+      - name: Playwright version
+        id: pw
+        run: echo "version=$(node -p "require('playwright/package.json').version")" >> "$GITHUB_OUTPUT"
+
+      - name: Keep Chromium between runs
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: chromium-${{ runner.os }}-${{ steps.pw.outputs.version }}
+
+      - name: Install Chromium
+        run: npx playwright install --with-deps --no-shell chromium
+
+      - name: Build (server + dashboard UI)
+        run: npm run build
+
+      - name: Browser tests (every page, at two widths, light and dark)
+        run: npm run test:browser
+
+      - name: Keep the screenshots and traces of what failed
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: browser-failures
+          path: |
+            playwright-report/
+            test-results/
+          retention-days: 14

@@ -26,7 +26,7 @@ interface Site { siteUrl: string; domain: string; locationCode: number; competit
 interface Home { views: ViewInfo[]; countries: { code: number; label: string }[]; sites: Site[]; watched: string[]; recent: SavedResult[]; lists: (ListRow & { keywords: number; clusters: number })[]; outreach: OutreachList[]; alerts: Alert[]; connected: boolean; budget: { cap: number | null; spent: number } }
 interface Quote { quoteId: string; usd: number; lines: PlanLine[]; budget: Home['budget']; connected: boolean; seconds?: number }
 type Drawn = SavedResult & { input: Input; payload: Payload; /** Parts of the user's site, to narrow its tables. */ siteSections?: Section[] };
-export interface ResearchCtx { root: HTMLElement; call: Call; downloadCsv: (name: string, rows: unknown[][]) => Promise<void>; setTitle: (t: string) => void; forSite?: string }
+export interface ResearchCtx { root: HTMLElement; call: Call; downloadCsv: (name: string, rows: unknown[][]) => Promise<void>; setTitle: (t: string) => void; forSite?: string; /** Told the property these screens are for, now and when it changes. */ onSite?: (siteUrl: string) => void }
 
 const errText = (e: unknown): string => (e instanceof Error ? e.message : String(e));
 const usd = (v: number): string => (v === 0 ? 'nothing' : v < 0.01 ? 'less than $0.01' : `$${v.toFixed(2)}`);
@@ -45,8 +45,10 @@ export async function showResearch(ctx: ResearchCtx): Promise<void> {
   const site = (): Site | undefined => home.sites.find(s => s.siteUrl === stored) ?? undefined;
   let stored = ctx.forSite ?? (() => { try { return localStorage.getItem(SITE_KEY) ?? ''; } catch { return ''; } })();
   if (!home.sites.some(s => s.siteUrl === stored)) stored = home.sites.length === 1 ? home.sites[0].siteUrl : '';
-  const href = (p: Record<string, string | number>): string => `/research?${new URLSearchParams(Object.entries(p).map(([k, v]) => [k, String(v)]))}`;
+  const href = (p: Record<string, string | number>): string => `/research?${new URLSearchParams(Object.entries({ ...(stored ? { siteUrl: stored } : {}), ...p }).map(([k, v]) => [k, String(v)]))}`;
   const link = (kind: 'keyword' | 'domain', v: string): string => href({ view: kind, [kind]: v });
+
+  if (stored) ctx.onSite?.(stored);
 
   // ── Moving about ──
   const go = (url: string): void => { history.pushState(null, '', url); route(); };
@@ -207,6 +209,9 @@ export async function showResearch(ctx: ResearchCtx): Promise<void> {
       const before = site();
       stored = (e.target as HTMLSelectElement).value;
       try { localStorage.setItem(SITE_KEY, stored); } catch { /* private window */ }
+      // The address and the sidebar name the same site, so a reload or a shared link opens it.
+      const u = new URL(location.href); if (stored) u.searchParams.set('siteUrl', stored); else u.searchParams.delete('siteUrl'); history.replaceState(null, '', u);
+      ctx.onSite?.(stored); drawNav(v.id);
       // Follow the site's own country, and its domain where the form still holds the last site's.
       const now = site(), c = form.querySelector<HTMLSelectElement>('#rCountry'), d = form.querySelector<HTMLInputElement>('#rf-domain'), r = form.querySelector<HTMLTextAreaElement>('#rf-rivals');
       if (!now) return;
@@ -244,7 +249,7 @@ export async function showResearch(ctx: ResearchCtx): Promise<void> {
     form.querySelector('form')!.onsubmit = e => { e.preventDefault(); void ask(false); };
     if (saved) drawResult(out, v, saved, () => { window.scrollTo({ top: 0, behavior: 'smooth' }); void ask(true); });
     else if (!q.get('id')) form.querySelector<HTMLInputElement>('.r-form input')?.focus();
-    if (q.get('from') === 'map' || (v.free && stored && !saved && !q.get('id') && v.id !== 'stories' && v.id !== 'merchant' && !v.fields.some(f => f.kind === 'file' || (f.kind === 'choice' && f.saved)))) void ask(false);
+    if (q.get('from') === 'map' || (v.free && stored && !saved && !q.get('id') && v.id !== 'stories' && v.id !== 'merchant' && !v.fields.some(f => f.kind === 'file' || (f.kind === 'choice' && f.saved) || ('must' in f && f.must && !start[f.id])))) void ask(false);
   }
 
   /** The price, what it is for, and the one button that spends it. */
