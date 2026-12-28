@@ -1545,7 +1545,7 @@ function wireAskClaude(): void {
     const copy = el.closest<HTMLElement>('[data-ask-copy]');
     if (copy) {
       void copyText(copy.getAttribute('data-ask-copy') || '').then(ok =>
-        toast(ok ? 'Copied - paste into Claude' : 'Copy failed - select the text instead', ok ? 'ok' : 'warn'));
+        toast(ok ? copy.dataset.said || 'Copied - paste into Claude' : 'Copy failed - select the text instead', ok ? 'ok' : 'warn'));
       return;
     }
     const cta = el.closest<HTMLElement>('[data-cta-act]');
@@ -1598,7 +1598,6 @@ function startCrawlExplorer(siteUrl: string): void {
 }
 
 function setupTabs(): void {
-  wireAskClaude();
   const resizeVisible = (): void => { for (const w of chartsReg.values()) w.resizeIfVisible(); };
   document.querySelectorAll<HTMLButtonElement>('.tab-btn').forEach(btn => {
     btn.onclick = (ev: MouseEvent): void => {
@@ -2063,6 +2062,7 @@ function setupThemeToggle(): void {
 // set window.__DASH_FIXTURE__ to render real data with no host. Placed last so every
 // definition (incl. SEV_ORDER/renderFindings) is initialised before render() runs.
 const __fixture = (window as any).__DASH_FIXTURE__;
+wireAskClaude(); // every page has Copy buttons, Settings and Research too
 if (__fixture) {
   applyHostContext({ theme: (window as any).__DASH_THEME__ ?? 'light' });
   // The web server serves the page with no fixture; a fixture without it is an exported report,
