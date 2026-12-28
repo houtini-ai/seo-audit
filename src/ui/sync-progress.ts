@@ -249,13 +249,14 @@ function showCard(at: HTMLElement, c: AuditCard, problems: [string, string][], d
   const n = (x: number): string => x.toLocaleString('en-GB'), by = c.clicks?.was ? Math.round(((c.clicks.now - c.clicks.was) / c.clicks.was) * 100) : null;
   const move = by == null || Math.abs(by) < 5 ? '' : `<span class="ac-move ${by > 0 ? 'up' : 'down'}">${by > 0 ? '▲' : '▼'} ${Math.abs(by)}%</span>`;
   const tile = (label: string, value: string, note: string): string => `<div class="ac-tile"><div class="ac-label">${label}</div><div class="ac-value">${value}</div><div class="ac-note">${note}</div></div>`;
+  // Claude folds a card away below about 300 pixels, so the figures, the first jobs and the buttons have to fit in that.
+  const since = c.since ? ` <span class="ac-note">${n(c.since.opened)} new since the last audit, ${n(c.since.resolved)} gone</span>` : '';
   at.innerHTML = `<div class="ac-tiles">${tile('Site health', c.health == null ? '-' : n(c.health), c.health == null ? 'Not scored' : 'out of 100')}
     ${c.clicks ? tile('Google clicks, 28 days', `${n(c.clicks.now)} ${move}`, c.clicks.was == null ? 'No earlier period held' : `${n(c.clicks.was)} in the 28 before`) : tile('Google clicks', '-', 'Search Console is not connected')}
     ${tile('Critical or high', n(c.findings.serious), `of ${n(c.findings.all)} findings`)}</div>
-    ${c.since ? `<p class="summary-note">Since the last audit: ${n(c.since.opened)} new ${c.since.opened === 1 ? 'finding' : 'findings'}, ${n(c.since.resolved)} gone.</p>` : ''}
-    ${c.first.length ? `<h2 class="ac-h">Fix these first</h2><ol class="ac-list">${c.first.map(x => `<li><span>${escapeHtml(x.title)}</span><span class="ac-note">${SEVERITY[x.severity] ?? ''}${x.pages ? `, ${n(x.pages)} ${x.pages === 1 ? 'page' : 'pages'}` : ''}</span></li>`).join('')}</ol>` : '<p class="summary-note">Nothing was found to fix.</p>'}
-    ${problems.length ? `<p class="summary-note">Not everything ran: ${problems.map(([k, v]) => `${escapeHtml(k)} (${escapeHtml(v)})`).join(', ')}.</p>` : ''}
-    <div class="ac-do">${c.first.length ? '<button type="button" id="acFix">Fix the first one with Claude</button>' : ''}${dashboard ? '<button type="button" class="quiet" id="acOpen">Open the dashboard</button>' : ''}</div><p class="summary-note" role="status" id="acSay"></p>`;
+    ${c.first.length ? `<h2 class="ac-h">Fix these first${since}</h2><ol class="ac-list">${c.first.map(x => `<li><span class="ac-job">${escapeHtml(x.title)}</span><span class="ac-note">${SEVERITY[x.severity] ?? ''}${x.pages ? `, ${n(x.pages)} ${x.pages === 1 ? 'page' : 'pages'}` : ''}</span></li>`).join('')}</ol>` : `<p class="summary-note">Nothing was found to fix.${since}</p>`}
+    <div class="ac-do">${c.first.length ? '<button type="button" id="acFix">Fix the first one with Claude</button>' : ''}${dashboard ? '<button type="button" class="quiet" id="acOpen">Open the dashboard</button>' : ''}</div>
+    ${problems.length ? `<p class="summary-note">Not everything ran: ${problems.map(([k, v]) => `${escapeHtml(k)} (${escapeHtml(v)})`).join(', ')}.</p>` : ''}<p class="summary-note" role="status" id="acSay"></p>`;
   const say = (t: string): void => { $('acSay').textContent = t; };
   document.getElementById('acFix')?.addEventListener('click', () => {
     const x = c.first[0];

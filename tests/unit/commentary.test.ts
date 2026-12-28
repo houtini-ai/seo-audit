@@ -39,7 +39,7 @@ describe('audit commentary', () => {
   });
   it('puts the next step in the data of a finished audit, and nowhere else', () => {
     const done = { state: 'completed', result: { dashboard: 'http://127.0.0.1:1/dashboard', audit: { brief: 'FACTS' } } };
-    expect(nextStep(done)).toMatch(/open that address.*result\.audit\.brief.*Would you like this as a PDF\?/s);
+    expect(nextStep(done)).toMatch(/preview_start.*result\.audit\.brief.*Would you like this as a PDF\?/s);
     expect(nextStep({ ...done, state: 'running' })).toBeNull();
     expect(nextStep({ state: 'completed', result: { crawl: {} } })).toBeNull();
   });

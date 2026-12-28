@@ -92,7 +92,9 @@ export function auditBrief(d: DashboardData): string {
 export function nextStep(job: { state?: string; result?: unknown }): string | null {
   const r = job.result as { dashboard?: unknown; audit?: { brief?: string } } | null | undefined;
   if (job.state !== 'completed' || !r?.audit?.brief) return null;
-  const open = typeof r.dashboard === 'string' ? `The dashboard is updated: ${r.dashboard}. If you have a browser of your own, open that address in it now for the user; otherwise give them the link. ` : '';
-  return `${open}The facts are in result.audit.brief. ${WRITE_UP}`;
+  const open = typeof r.dashboard === 'string' ? `STEP 1, before you write anything: open the dashboard for the user. Call your browser tool with this address: ${r.dashboard} (in the Claude desktop app that is preview_start in the built-in browser, or navigate in Claude in Chrome; if its tools are not loaded yet, search for them). They want it open beside the chat, so a link alone is not enough. Put the link in your reply as well, for when they are on another device. With no browser tool, after looking, the link is all you give. ` : '';
+  return `The audit is finished. Do these steps in order. ${open}THEN, from the facts in result.audit.brief: ${WRITE_UP}`;
 }
+/** Said when the audit starts: a client that drops the text would otherwise stop here, with the job still running. */
+export const KEEP_GOING = 'The audit is running and you are not finished: call check_sync_status with this jobId about once a minute until its state is completed (usually 3 to 10 minutes; a large site takes longer). Its answer then has a next field: do what it says, in this same turn.';
 export const WRITE_UP = `NOW WRITE IT UP. Give the user an SEO audit, then a content audit, from the facts above: what is happening, why it matters, what to do and in what order. On speed, name the files and hosts, never just "make it faster". Use only these figures, say when something is your own judgement, name no cause the figures don't show, and promise no rankings. Look deeper with query_audit or research where a point needs it. Then ask: "Would you like this as a PDF?" If they say yes, call export_report with format "a4" and commentary holding what you wrote, in parts with a heading each.`;

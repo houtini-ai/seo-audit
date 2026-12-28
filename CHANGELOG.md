@@ -10,7 +10,8 @@ Each release is tagged `vX.Y.Z` on the release commit (tagging lapsed between 0.
 
 ## [Unreleased]
 
-- **After an audit, Claude Code writes it up without being asked.** The instruction to open the dashboard, write both audits and offer the PDF was in a part of the answer that Claude Code does not pass on.
+- **"Audit my site" now runs to the end in Claude Code.** Claude picks the one-command audit, waits for it, opens the dashboard in its browser, writes both audits and offers the PDF. Part of our answers never reached it before, so it often stopped early or used separate tools.
+- **The finished card shows its buttons without "Show more".**
 
 ## [1.6.2] — 2026-12-28
 
