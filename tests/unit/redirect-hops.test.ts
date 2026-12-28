@@ -8,8 +8,9 @@ import { guardedFetch } from '../../src/core/guardedFetch.js';
 import { allowPrivateAddressesForTests, mayReach, ownSiteAgent } from '../../src/core/netGuard.js';
 import { probeUrls } from '../../src/core/probeUrls.js';
 import { fetchOwnPage } from '../../src/core/reconFetch.js';
-import { closeRenderer, rendererAvailable, renderHtml } from '../../src/core/render.js';
+import { closeRenderer, pdfFromHtml, rendererAvailable, renderHtml } from '../../src/core/render.js';
 import { fetchRobotsTxt } from '../../src/core/robots.js';
+import { tmpDir } from './tmp.js';
 
 // The property is on 127.0.0.1, which the user asked for. `localhost` is another name for this computer, so it
 // stands for a private address that only a redirect, or the page itself, points to.
@@ -62,6 +63,12 @@ describe('a page in the browser', async () => {
     expect(await renderHtml(`${O()}/page`, 'x', 8000).catch(e => String(e))).not.toContain('PRIVATE'); expect(reached).toEqual([]);
   }, 60_000);
   it.skipIf(!can)('the control: it reaches the same address as the property itself', async () => { expect(await renderHtml(`${inner('localhost')}/x`, 'x')).toContain('PRIVATE'); expect(reached.splice(0)).toContain('/x'); }, 60_000);
+  it.skipIf(!can)('a report made into a PDF loads from public sites only', async () => {
+    const out = path.join(tmpDir('pdf'), 'a.pdf'), html = `<link rel=stylesheet href="${inner('localhost')}/font"><p>x</p>`; reached.length = 0;
+    await pdfFromHtml(html, out, 'x'); expect(reached).toEqual([]);
+    allowPrivateAddressesForTests(true); try { await pdfFromHtml(html, out, 'x'); } finally { allowPrivateAddressesForTests(false); } expect(reached.splice(0)).toEqual(['/font']);
+    expect(readFileSync(out).subarray(0, 5).toString()).toBe('%PDF-');
+  }, 60_000);
   it('was checked in a real browser where one is expected', () => { if (process.env.SAC_EXPECT_BROWSER) expect(can).toBe(true); });
 });
 
