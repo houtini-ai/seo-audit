@@ -136,7 +136,7 @@ try {
   fail++; console.log(`  FAIL probe threw :: ${e?.stack ?? e}`);
 } finally {
   server?.kill(); jobs.close();
-  rmSync(dataDir, { recursive: true, force: true });
+  rmSync(dataDir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
 }
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);
