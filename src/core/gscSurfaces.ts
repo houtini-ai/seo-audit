@@ -108,7 +108,8 @@ export async function syncSurfaces(
   return out;
 }
 
-export interface SurfaceTotals { clicks: number; impressions: number; prevClicks: number | null; prevImpressions: number | null }
+/** `known` false: Google has not been asked, or did not answer. Its zeros mean nothing then. */
+export interface SurfaceTotals { known: boolean; clicks: number; impressions: number; prevClicks: number | null; prevImpressions: number | null }
 export interface AiPage {
   url: string; aiClicks: number; aiImpressions: number;
   /** AI impressions the window before; null when that window isn't stored. */
@@ -142,11 +143,12 @@ export function buildAiSearch(db: Database.Database, to: string, days: number, t
   // surface's own first day, not the table's.
   const firstDay = db.prepare(`SELECT MIN(date) d FROM ${SURFACE_TABLE} WHERE surface = ?`);
   const reaches = (id: SurfaceId): boolean => { const d = (firstDay.get(id) as { d: string | null }).d; return !!d && d <= addDays(pFrom, EDGE); };
+  const asked = surfacesSynced(db);
   const totals = (id: SurfaceId): SurfaceTotals => {
     const now = sum.get(id, from, end) as { c: number; i: number };
     const hasPrev = reaches(id);
     const prev = hasPrev ? sum.get(id, pFrom, pTo) as { c: number; i: number } : null;
-    return { clicks: now.c, impressions: now.i, prevClicks: prev?.c ?? null, prevImpressions: prev?.i ?? null };
+    return { known: asked.has(id) || now.i > 0, clicks: now.c, impressions: now.i, prevClicks: prev?.c ?? null, prevImpressions: prev?.i ?? null };
   };
   const pt = pageTotalsRange(db);
   const covered = webCovers(pt, from, end);
