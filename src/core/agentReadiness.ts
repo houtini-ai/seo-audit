@@ -26,6 +26,7 @@ export interface AgentReadiness {
   commerceNote: string;
 }
 
+import { guardedFetch } from './guardedFetch.js';
 import { AGENT_FIXES } from './agentFixes.js';
 import { readCappedText } from './cappedBody.js';
 import { AI_BOTS, AI_BOT_PATTERN, type AiBotGroup } from './aiBots.js';
@@ -38,7 +39,7 @@ const AI_BOT_RULES = AI_BOT_PATTERN;
 interface Probe { ok: boolean; status: number; ct: string; text: string; link: string | null }
 async function probe(url: string, accept = '*/*'): Promise<Probe> {
   try {
-    const res = await fetch(url, { headers: { 'user-agent': UA, accept }, redirect: 'follow', signal: AbortSignal.timeout(8000) });
+    const { res } = await guardedFetch(url, { ownHost: new URL(url).hostname, headers: { 'user-agent': UA, accept }, signal: AbortSignal.timeout(8000) });
     const ct = (res.headers.get('content-type') ?? '').toLowerCase();
     const text = res.ok ? (await readCappedText(res, 20000)).text : '';
     if (!res.ok) { try { await res.body?.cancel(); } catch { /* no body */ } }

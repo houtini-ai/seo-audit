@@ -83,6 +83,11 @@ jobs:
       - name: Build (server + dashboard UI)
         run: npm run build
 
+      - name: What a rendered page may reach
+        run: npx vitest run redirect-hops
+        env:
+          SAC_EXPECT_BROWSER: '1'
+
       - name: Browser tests (every page, at two widths, light and dark)
         run: npm run test:browser
 

@@ -3,6 +3,7 @@
  *  SPDX-License-Identifier: LicenseRef-Houtini-SUL-1.0
  */
 
+import { guardedFetch } from './guardedFetch.js';
 import { readCapped, MAX_HTML_BYTES } from './cappedBody.js';
 import { extractPage, decodeHtmlBody } from './extract.js';
 
@@ -27,7 +28,8 @@ export interface OwnPageView {
 
 export async function fetchOwnPage(url: string, hostForm: 'apex' | 'www' | 'asis' = 'asis', timeoutMs = 20000): Promise<OwnPageView> {
   const host = new URL(url).hostname.replace(/^www\./, '');
-  const res = await fetch(url, {
+  const { res } = await guardedFetch(url, {
+    ownHost: host,
     headers: { 'user-agent': 'seo-audit-console recon (+https://github.com/houtini-ai/seo-audit)' },
     signal: AbortSignal.timeout(timeoutMs),
   });

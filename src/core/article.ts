@@ -4,6 +4,7 @@
  */
 
 import * as cheerio from 'cheerio';
+import { loadHtml } from './safeHtml.js';
 import { kindByName } from './siteKind.js';
 
 /** One article on someone else's site: when, by whom, and what it links to in its own words. */
@@ -47,7 +48,7 @@ export const writerName = (s: string | null, site: string | null = null): string
 };
 
 export function readArticle(html: string, url: string): Article {
-  const $ = cheerio.load(html), ld = ldNodes($).filter(n => /Article|BlogPosting|Report|Review/.test(JSON.stringify(n['@type'] ?? '')));
+  const $ = loadHtml(html), ld = ldNodes($).filter(n => /Article|BlogPosting|Report|Review/.test(JSON.stringify(n['@type'] ?? '')));
   const meta = (n: string): string | null => $(`meta[property="${n}"],meta[name="${n}"]`).first().attr('content')?.trim() || null;
   const date = ld.map(n => isoDay(n.datePublished)).find(Boolean) ?? isoDay(meta('article:published_time')) ?? isoDay(meta('date')) ?? isoDay($('article time[datetime], time[datetime]').first().attr('datetime'));
   const shown = $('[rel=author],[itemprop=author],a[href*="/author/"]').first().text();

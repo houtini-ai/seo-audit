@@ -4,6 +4,7 @@
  */
 
 import * as cheerio from 'cheerio';
+import { loadHtml } from './safeHtml.js';
 import { urlKey, type UrlKeyOptions } from './url-key.js';
 import { extractDetail, type PageDetail } from './pageDetail.js';
 import { metaNoindex, headerNoindex } from './robotsDirectives.js';
@@ -234,7 +235,7 @@ export function extractPage(
   xRobotsTag?: string | null,
   linkHeader?: string | null,
 ): ExtractedPage {
-  const $ = cheerio.load(html);
+  const $ = loadHtml(html);
 
   // Browsers and Googlebot resolve relative URLs against the first <base href> (itself resolved
   // against the page URL), not the page URL. Ignoring it turns a site that pairs a root
@@ -277,7 +278,7 @@ export function extractPage(
   const noindex = metaNoindex(robots) || headerNoindex(xRobotsTag);
 
   // word count excluding script/style/noscript/template (fixes inline-script inflation)
-  const $body = cheerio.load(html);
+  const $body = loadHtml(html);
   $body('script, style, noscript, template').remove();
   const bodyText = visibleText($body('body')[0]);
   const wordCount = bodyText ? bodyText.split(' ').length : 0;
@@ -289,7 +290,7 @@ export function extractPage(
   const passages: string[] = []; // the same text uncut, for readability
   const mainText: string[] = []; // headings and text uncut, for the content fingerprint
   {
-    const $c = cheerio.load(html);
+    const $c = loadHtml(html);
     $c('script, style, noscript, template, nav, footer, aside').remove();
     // Site headers go; an article's own <header> (its H1, standfirst, byline) stays in the content.
     $c('header').filter((_, h) => isSiteHeader($c, h)).remove();

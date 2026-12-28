@@ -4,8 +4,8 @@
  */
 
 import { readCapped, MAX_HTML_BYTES } from './cappedBody.js';
-import { fetch as ufetch, Agent } from 'undici';
-import * as cheerio from 'cheerio';
+import { guardedFetch } from './guardedFetch.js';
+import { loadHtml } from './safeHtml.js';
 import { AuditDatabase } from './AuditDatabase.js';
 import { dbPathFor } from './paths.js';
 import { hostFormForProperty } from './url-key.js';
@@ -56,7 +56,7 @@ export function schemaTypeList(jsonLd: string | null): string[] | null {
  * means JS removed main copy, not that chrome was counted on one side only.
  */
 export function mainWordCount(html: string): number {
-  const $ = cheerio.load(html);
+  const $ = loadHtml(html);
   $('script, style, noscript, template, svg').remove();
   let root = $('main, [role="main"]').first();
   if (!root.length) {
@@ -150,7 +150,6 @@ export async function auditRender(
       ? opts.urls.filter(ownUrl).map(u => ({ url: u })).slice(0, limit)
       : db.db.prepare(`SELECT url FROM pages WHERE status_code=200 AND indexable=1 AND url LIKE 'http%' ORDER BY word_count ASC LIMIT ${limit}`).all() as { url: string }[];
 
-    const dispatcher = new Agent({ allowH2: true, connections: 2 });
     const ua = opts.userAgent ?? DEFAULT_UA;
     const upsert = db.db.prepare(
       `INSERT INTO render_audit (url_key, raw_word_count, rendered_word_count, raw_internal_links, rendered_internal_links,
@@ -184,7 +183,7 @@ export async function auditRender(
         update({ phase: 'render', done: i, total: pages.length, current: url });
         let rawHtml: string, rendered: string, rawStatus: number, xRobotsTag: string | null;
         try {
-          const res = await ufetch(url, { dispatcher, headers: { 'user-agent': ua, 'accept-encoding': 'gzip, deflate, br' }, signal: AbortSignal.timeout(20000) }) as unknown as Response;
+          const { res } = await guardedFetch(url, { ownHost: baseHost, headers: { 'user-agent': ua, 'accept-encoding': 'gzip, deflate, br' }, signal: AbortSignal.timeout(20000) });
           rawStatus = res.status;
           xRobotsTag = res.headers.get('x-robots-tag');
           rawHtml = decodeHtmlBody((await readCapped(res, MAX_HTML_BYTES)).buf, res.headers.get('content-type'));
@@ -221,7 +220,6 @@ export async function auditRender(
       }
     } finally {
       await closeRenderer();
-      await dispatcher.close().catch(() => { /* pool already gone */ });
     }
     const note = failed
       ? `${failed} of ${pages.length} page(s) could not be rendered and were skipped (first: ${firstFailure}).`

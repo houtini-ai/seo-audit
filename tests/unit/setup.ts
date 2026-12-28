@@ -1,3 +1,4 @@
+import '../shared/no-network.mjs';
 import { vi } from 'vitest';
 
 // No unit test may reach the network, and none may find a real key. A request is a failure that names itself.
