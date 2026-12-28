@@ -69,6 +69,7 @@ const COVER = {
   },
   research: {
     research_result: 'Saved research', research_list: 'Keyword lists', research_keyword: 'Keyword lists', research_cluster: 'Keyword groups', research_gap: 'AI answer gaps', chart_note: 'Your timeline notes', google_links: 'Links Google lists', google_link: 'Links Google lists', indexnow_sent: 'Pages Bing was told about', indexing_sent: 'Jobs Google was told about',
+    passage_score: NO('kept so that a report need not work it out again'), text_vector: NO('kept so that a report need not work it out again'),
     research_serp: { own: 'Google results' }, outreach_list: { own: 'Contacts' }, outreach_contact: { own: 'Contacts' },
     outreach_never: NO('people who asked to be left alone'), research_baseline: NO('a sample used for comparison'), indexnow_key: NO('a key'), key_check: NO('about keys'), story_alert: NO('holds a private address'), site_schedule: NO('a setting that holds a private address'),
     source_cache: NO('copies of public feeds'), source_host: NO('when each public feed was last read'), source_state: NO('when each public feed was last read'),

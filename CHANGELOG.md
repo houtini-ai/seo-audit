@@ -22,6 +22,7 @@ Each release is tagged `vX.Y.Z` on the release commit (tagging lapsed between 0.
 - **Pages with extreme nesting no longer hold up a crawl.** They are read the way Chrome reads them, to 512 levels.
 
 ### Changed
+- **Reports that compare what your pages say are much faster after the first time.** What the small model made of each passage is kept, so only new or changed text is read again. On a site with 19,000 passages, AI winners and losers went from 59 to 14 seconds, and Site plan from 44 to 16.
 - **A much smaller install: about 76 MB, down from 526.** The package that runs the text models on your computer is now an add-on. Anything that needs it says so, with the one command that adds it. Before, if that package failed to load, the whole server failed to start.
 - **The licence is named on every page.** The foot of each dashboard page and the A4 report say it is a single user licence, with an address for agency enquiries.
 
