@@ -326,7 +326,7 @@ export function renderDomainOverview(root: HTMLElement, o: any, opts: { onBack: 
     { sel: '#pf-positions-chart', on: full.some(s => s.buckets.pos_1_3 !== null), what: 'keyword positions by month' },
     { sel: '#pf-serpmix-chart', on: !!data.serpMix, what: 'the kinds of result it appears in' },
     { sel: '#pf-countries-body', on: data.countries.length > 0, what: 'traffic by country' },
-    { sel: '#pf-backlinks-chart', on: full.some(s => s.newReferringMainDomains !== null || s.lostReferringMainDomains !== null || s.referringMainDomains !== null), what: 'linking sites won and lost by month' },
+    { sel: '#pf-backlinks-chart', on: full.some(s => s.newReferringMainDomains !== null || s.lostReferringMainDomains !== null || s.referringMainDomains !== null), what: 'referring domains won and lost by month' },
     { sel: '#pf-top-pages-body', on: data.topPages.traffic.length + data.topPages.links.length > 0, what: 'the pages earning most traffic and links' },
   ].filter(m => !m.on);
   for (const m of missing) {

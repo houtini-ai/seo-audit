@@ -15,6 +15,7 @@ Each release is tagged `vX.Y.Z` on the release commit (tagging lapsed between 0.
 
 ### Changed
 - **Plainer pages everywhere.** Column names are whole words, AI readiness is shown one way, and cards no longer hold boxes inside boxes. Small changes stay grey: under 5%, or under 0.3 of a position.
+- **A page that loses 15% of its clicks is "falling".** It took 30% before, so a page 22% down read "stable" on one tab and was listed as losing clicks on another.
 - **What is missing comes with its button.** An empty card says what it needs and has the button for it, and a button that is off says why.
 - **Research keeps the main menu**, has a box to find a report, and marks every report as free or paid.
 - **A shorter top on phones.** One row of menu, with the free jobs behind one button.
