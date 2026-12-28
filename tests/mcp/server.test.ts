@@ -29,7 +29,8 @@ describe('the list of tools', () => {
 const GOOD: Record<string, [Record<string, unknown>, (r: Reply) => void]> = {
   seo_audit_help: [{}, r => expect(r.text).toMatch(/Search Console: off/)],
   composition_cookbook: [{}, r => expect(r.text).toMatch(/url_key/)],
-  list_checks: [{}, r => expect(r.data.checks.length).toBeGreaterThanOrEqual(195)],
+  list_checks: [{}, r => expect(r.data.checks.length).toBeGreaterThanOrEqual(196)],
+  research: [{ action: 'run', report: 'sections', ...S }, r => { expect(r.text).toContain('This was free'); expect(r.data.id).toBeGreaterThan(0); }],
   list_templates: [S, r => { expect(r.data.count).toBeGreaterThan(3); expect(JSON.stringify(r.data.templates)).toContain('/products/'); }],
   query_audit: [{ ...S, check: 'duplicate-title' }, r => { expect(r.data.total).toBeGreaterThan(0); expect(r.data.findings.length).toBeGreaterThan(0); }],
   query_data: [{ ...S, table: 'pages', mode: 'rows', limit: 3 }, r => { expect(r.data.rows).toHaveLength(3); expect(r.data.rowsTotal).toBeGreaterThan(250); }],

@@ -15,6 +15,8 @@ import { z } from 'zod';
 
 import { startDashboardServer, stopDashboardServer, dashboardServerUrl, dashboardReachable, containerDashboardNote, listLocalProperties, type WebServerOptions } from './core/webServer.js';
 import { buildWebCallHandlers } from './core/webHandlers.js';
+import { researchHandlers } from './core/research/service.js';
+import { researchChat } from './core/research/chat.js';
 import { DATAFORSEO_SIGNUP_HINT } from './core/partners.js';
 import { getDashboardDataAsync } from './core/dashboardAsync.js';
 import { listFindings } from './core/findingsQuery.js';
@@ -465,6 +467,33 @@ export function createServer(): { server: McpServer; run: () => Promise<void> } 
     if (/^(0|false|no|off)$/i.test(process.env.SAC_AUTOSERVE ?? '')) return;
     try { await startDashboardServer(buildWebOpts()); } catch { /* dashboard is a convenience, not a dependency */ }
   };
+
+  // The dashboard's Research reports. One tool for all of them: the tools list has a size limit.
+  const research = researchHandlers({ dataDir, dfs: () => dfs });
+  server.registerTool(
+    'research',
+    {
+      title: 'Research reports',
+      description: '[Free, or paid after a quote the user agrees to] About 50 reports: what to do next, keyword ideas and gaps, results pages, site plan, links to add, links won and lost, unlinked mentions, AI answer gaps, Wikipedia clicks, did a change work, audience, news stories. "list" names them, or says what one report needs; "run" answers, or gives a price and quoteId; "status" follows a long run; "result" reads a saved one.',
+      inputSchema: {
+        action: z.enum(['list', 'run', 'status', 'result']),
+        report: z.string().optional(),
+        siteUrl: z.string().optional(),
+        country: z.number().int().optional().describe('Location code'),
+        input: z.record(z.string(), z.any()).optional().describe("The report's own fields"),
+        fresh: z.boolean().optional(),
+        quoteId: z.string().optional(),
+        confirm: z.boolean().optional(),
+        overBudget: z.boolean().optional(),
+        runId: z.string().optional(),
+        id: z.number().int().optional(),
+        table: z.string().optional(),
+        offset: z.number().int().optional(),
+        limit: z.number().int().optional(),
+      },
+    },
+    async (a) => { const r = await researchChat(research, a); return { content: [{ type: 'text' as const, text: r.text }], structuredContent: r.data }; },
+  );
 
   // ── Introspection (no data / creds required) ────────────────────────────
   server.registerTool(

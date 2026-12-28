@@ -11,7 +11,7 @@
 /**
  * HTML read per page: 5 MB. Extraction (cheerio + text chunks) costs roughly 70x the HTML size in
  * memory (5 MB of text measured ~350 MB; 15 MB ~1.4 GB), and the crawler extracts several pages at
- * once, so Googlebot's own 15 MB limit is too much to hold. A larger page is read and extracted up
+ * once, so a page is not held whole. Googlebot itself reads the first 2 MB (html-past-google-limit). A larger page is read and extracted up
  * to 5 MB and recorded as truncated; real pages that size are rare and already a large-html finding.
  */
 export const MAX_HTML_BYTES = 5 * 1024 * 1024;
