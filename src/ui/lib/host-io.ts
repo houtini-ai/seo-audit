@@ -16,7 +16,7 @@ export function toast(msg: string, kind: 'ok' | 'warn' = 'ok'): void {
     'position:fixed;top:16px;left:50%;transform:translateX(-50%);z-index:9999;' +
     'padding:10px 16px;border-radius:8px;font-size:13px;max-width:90%;' +
     'box-shadow:0 4px 16px rgba(0,0,0,.25);color:#fff;' +
-    `background:${kind === 'ok' ? 'var(--color-accent,#2563eb)' : 'var(--color-warning,#b45309)'};`;
+    `background:${kind === 'ok' ? 'var(--accent-button,#6D28D9)' : 'var(--color-warning,#b45309)'};`;
   document.body.appendChild(t);
   setTimeout(() => t.remove(), 4200);
 }

@@ -190,7 +190,7 @@ export function renderFieldCwv(d: any, ctx: CwvCtx): void {
   const H = metrics.length;
   trendEl.style.height = `${50 + H * 96}px`;
   const ax = axisDefaults(col, { numeric: true });
-  const ffColor: Record<FF, string> = { PHONE: col.categorical[0], DESKTOP: col.categorical[2] };
+  const ffColor: Record<FF, string> = { PHONE: col.categorical[0], DESKTOP: col.categorical[1] };
   const toUnit = (m: string, v: number | null): number | null => (v == null ? null : m === 'lcp' ? Math.round(v / 10) / 100 : m === 'cls' ? v : Math.round(v));
   const unit: Record<string, string> = { lcp: 's', inp: 'ms', cls: '' };
   ctx.wrap('fieldCwvTrend').setOption({
