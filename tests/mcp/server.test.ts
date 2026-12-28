@@ -56,7 +56,7 @@ const GOOD: Record<string, [Record<string, unknown>, (r: Reply) => void]> = {
   track_keywords: [{}, r => expect(r.data.keywords).toBe(0)],
   ai_prompt_panel: [{}, r => expect(r.data.prompts).toBe(0)],
 };
-/** Reads the live page, and there is no network here: it says so rather than drafting from nothing. */
+/** Scores the page's passages with a model it would have to download, and there is no network here: it says so. */
 const OFFLINE = { draft_content: { ...S, urlKey: 'https://larchmere.example/guides/leave-no-trace' } };
 /** Read only, but they ask Google or DataForSEO. */
 const NEED_KEYS: Record<string, [Record<string, unknown>, RegExp]> = { list_properties: [{}, /GOOGLE_APPLICATION_CREDENTIALS is not set/], trend_categories: [{ query: 'sport' }, /DATAFORSEO_USERNAME/], keyword_volume: [{ keywords: ['tents'] }, /DATAFORSEO_USERNAME/], ranked_keywords: [{ target: 'larchmere.example' }, /DATAFORSEO_USERNAME/] };
@@ -72,7 +72,7 @@ describe('a wrong question gets a clear answer', () => {
     expect(readdirSync(copy.data).filter(f => f.startsWith('larchmer.'))).toEqual([]);
   });
   it('query_data and get_dashboard: a mistyped property has no data, and nothing is made for it', async () => { expect((await call('query_data', { siteUrl: TYPO, table: 'pages' })).text).toMatch(/No database/); expect((await call('get_dashboard', { siteUrl: TYPO })).text).toMatch(/No synced data/); expect(existsSync(path.join(copy.data, 'larchmer.example.db'))).toBe(false); });
-  for (const [name, args] of Object.entries(OFFLINE)) it(`${name}: a page that cannot be read`, async () => expect(await call(name, args)).toMatchObject({ isError: true, text: expect.stringMatching(/failed/) }));
+  for (const [name, args] of Object.entries(OFFLINE)) it(`${name}: a page that cannot be read`, async () => expect(await call(name, args)).toMatchObject({ isError: true, text: expect.stringMatching(/could not be downloaded/) }));
   it('an unknown check', async () => expect(await call('query_audit', { ...S, check: 'no-such-check' })).toMatchObject({ isError: true, text: expect.stringMatching(/Unknown check: no-such-check\. See list_checks/) }));
   it('an unknown job', async () => expect((await call('check_sync_status', { jobId: 'nope' })).text).toMatch(/No job nope/));
   it('an unknown table', async () => { const r = await call('query_data', { ...S, table: 'sqlite_master' }); expect(r.isError).toBe(true); expect(r.text).toMatch(/expected one of "pages"/); });
