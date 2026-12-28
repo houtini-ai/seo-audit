@@ -53,7 +53,7 @@ async function views(ctx: RunCtx, lang: string, title: string, now: Date): Promi
 
 export const seasons: View = {
   id: 'seasons', group: 'Site plan', label: 'Seasons', question: 'When does interest in my subjects rise each year?', free: true, country: true,
-  fields: [{ id: 'topics', kind: 'lines', what: 'topic', max: 10, label: 'Topics (up to 10, one per line)', example: "father's day\nsunscreen\nskiing", help: 'Subjects Wikipedia has an article on.' }],
+  fields: [{ id: 'topics', kind: 'lines', must: true, what: 'topic', max: 10, label: 'Topics (up to 10, one per line)', example: "father's day\nsunscreen\nskiing", help: 'Subjects Wikipedia has an article on.' }],
   title: a => (a.topics as string[] | null ?? []).map(cleanKeyword).filter(Boolean).slice(0, 3).join(', '),
   plan: a => { if (!(a.topics as string[] | null)?.some(t => cleanKeyword(t))) throw new Error('Add at least one topic.'); return []; },
   run: async (a, ctx) => {

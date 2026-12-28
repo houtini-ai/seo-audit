@@ -18,7 +18,7 @@ const LISTS: { key: ListKey; label: string; help: string; example: string }[] = 
 ];
 const bare = (s: string): string => s.replace(/^sc-domain:/, '');
 
-export async function showSiteProfile(root: HTMLElement, call: Call, properties: string[], siteUrl: string): Promise<void> {
+export async function showSiteProfile(root: HTMLElement, call: Call, properties: string[], siteUrl: string, onSite?: (siteUrl: string) => void): Promise<void> {
   root.hidden = false;
   root.innerHTML = '<h2>Site profile</h2><div class="hint">Loading...</div>';
   let v: View;
@@ -65,8 +65,8 @@ export async function showSiteProfile(root: HTMLElement, call: Call, properties:
     root.querySelector<HTMLSelectElement>('[data-site]')?.addEventListener('change', e => {
       const to = (e.target as HTMLSelectElement).value;
       if (changed && !window.confirm('Leave without saving this profile?')) { paint(); return; }
-      history.replaceState(null, '', `/settings?siteUrl=${encodeURIComponent(to)}`);
-      void showSiteProfile(root, call, properties, to);
+      history.replaceState(null, '', `/settings?siteUrl=${encodeURIComponent(to)}`); onSite?.(to);
+      void showSiteProfile(root, call, properties, to, onSite);
     });
     root.querySelector<HTMLSelectElement>('#spType')!.onchange = e => touch({ siteType: ((e.target as HTMLSelectElement).value || null) as SiteProfile['siteType'] }, '#spType');
     root.querySelector<HTMLSelectElement>('#spCountry')!.onchange = e => { const c = Number((e.target as HTMLSelectElement).value); touch({ markets: [c, ...p.markets.slice(1).filter(x => x !== c)] }, '#spCountry'); };

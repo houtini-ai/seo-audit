@@ -20,20 +20,33 @@ for (const [addr, prefix] of [
   ['192.0.0.0', 24], ['192.0.2.0', 24], ['192.168.0.0', 16], ['198.18.0.0', 15], ['198.51.100.0', 24], ['203.0.113.0', 24],
   ['224.0.0.0', 4], ['240.0.0.0', 4],
 ] as const) blocked.addSubnet(addr, prefix, 'ipv4');
-for (const [addr, prefix] of [['::', 128], ['::1', 128], ['fc00::', 7], ['fe80::', 10], ['ff00::', 8], ['2001:db8::', 32]] as const) blocked.addSubnet(addr, prefix, 'ipv6');
+for (const [addr, prefix] of [['::', 128], ['::1', 128], ['fc00::', 7], ['fe80::', 10], ['ff00::', 8], ['2001:db8::', 32],
+  // Translated inside a private network, and Teredo, which hides an IPv4 address.
+  ['64:ff9b:1::', 48], ['2001::', 32]] as const) blocked.addSubnet(addr, prefix, 'ipv6');
 
 let allowPrivate = false;
 /** Test seam only: the probes stand local 127.0.0.1 servers in for third-party hosts. */
 export function allowPrivateAddressesForTests(on: boolean): void { allowPrivate = on; }
+
+/** The IPv4 address an IPv6 one stands for: mapped, translated (NAT64 64:ff9b::/96), 6to4 (2002::/16) or the old compatible form. */
+function inside(v6: string): string | null {
+  const [head, tail] = new URL(`http://[${v6}]`).hostname.slice(1, -1).split('::'), part = (s?: string): number[] => (s ? s.split(':').map(x => parseInt(x, 16)) : []); // the URL writes any dotted end in hex
+  const a = part(head), b = part(tail), g = tail === undefined ? a : [...a, ...Array<number>(8 - a.length - b.length).fill(0), ...b];
+  const v4 = (hi: number, lo: number): string => [hi >> 8, hi & 255, lo >> 8, lo & 255].join('.');
+  if (g[0] === 0x2002) return v4(g[1], g[2]);
+  const before = g.slice(0, 6).join();
+  return before === '0,0,0,0,0,65535' || before === '100,65435,0,0,0,0' || before === '0,0,0,0,0,0' ? v4(g[6], g[7]) : null;
+}
 
 /** True for an address a third-party URL may reach: not loopback, private, link-local, CGNAT, reserved or multicast. */
 export function isPublicAddress(ip: string): boolean {
   const bare = ip.replace(/^\[|\]$/g, '');
   const v = net.isIP(bare);
   if (!v) return false;
-  const mapped = /^::ffff:(\d+\.\d+\.\d+\.\d+)$/i.exec(bare); // IPv4-mapped IPv6
-  if (mapped) return !blocked.check(mapped[1], 'ipv4');
-  return !blocked.check(bare, v === 4 ? 'ipv4' : 'ipv6');
+  if (v === 4) return !blocked.check(bare, 'ipv4');
+  if (bare.includes('%') || blocked.check(bare, 'ipv6')) return false; // a zone (%eth0) belongs to this network
+  const v4 = inside(bare);
+  return v4 === null || !blocked.check(v4, 'ipv4');
 }
 
 export class BlockedAddressError extends Error {

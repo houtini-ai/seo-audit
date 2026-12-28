@@ -12,6 +12,15 @@ Each release is tagged `vX.Y.Z` on the release commit (tagging lapsed between 0.
 
 ### Fixed
 - **A long report no longer stops the dashboard.** On a site with a lot of search data, "What to do next" kept every other page waiting for a minute or more. Reports now run on their own thread, and this one no longer works out the same date 150 times.
+- **Research keeps the site you chose** in the address, so a reload or a shared link opens the same one. The Domain box in the sidebar names it on Research and Settings, and "Back to reports" returns to its dashboard.
+- **Labels no longer run out of the Real-user speed card**, and long page addresses that are cut short show in full when you point at them.
+- **Charts read properly with a screen reader.** The words that describe each chart are used again, instead of a list of figures with "NaN" in it.
+- **A free report that needs something typed first now waits for it**, instead of opening with an error.
+- **Agent readiness advice** saved by an older version is shown as it is written now.
+- **Safer fetching.** Private addresses hidden inside IPv6 ones (NAT64, 6to4, Teredo) are refused, as plain ones already were.
+
+### Tests
+- **A test suite.** Unit tests, the probes run several at a time with every failure listed, tests of the MCP server, and a real browser that opens every page at two widths in light and dark. See `tests/README.md`.
 
 ## [1.4.0] — 2026-12-23
 

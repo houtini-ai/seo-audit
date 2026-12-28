@@ -20,6 +20,7 @@ import { ensureGscRows } from './gscRows.js';
 import { ensurePageTotalsSchema } from './gscPageTotals.js';
 import { ensureSurfaceSchema } from './gscSurfaces.js';
 import { ensureCruxSchema } from './cruxSchema.js';
+import { refreshAgentFixes } from './agentFixes.js';
 import { ensureRobotsTxtSchema } from './robotsStore.js';
 import Database from 'better-sqlite3';
 import { mkdirSync } from 'node:fs';
@@ -752,6 +753,7 @@ export class AuditDatabase {
     ensure('audit_runs', 'check_ids', 'check_ids TEXT');         // JSON array of the check ids that ran (sorted); a regrouped check as id@N (its finding grain, history.ts)
     ensure('audit_runs', 'server_version', 'server_version TEXT');
     ensure('audit_runs', 'capped', 'capped TEXT');               // JSON {check id: pages with the issue} where more were found than are kept
+    refreshAgentFixes(this.db);
     ensure('agent_readiness', 'bots', 'bots TEXT');           // JSON [{bot,operator,group,verdict,inherits}] (aiBots.ts); NULL before it existed
     ensure('pages', 'images_missing_dimensions', 'images_missing_dimensions INTEGER DEFAULT 0');
     ensure('pages', 'canonical_count', 'canonical_count INTEGER DEFAULT 0');

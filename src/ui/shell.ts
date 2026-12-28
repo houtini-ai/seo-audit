@@ -28,6 +28,13 @@ export function domainOfProperty(siteUrl: string): string {
 
 // ---------- Domain dropdown ----------
 
+let markSite: (() => void) | null = null;
+/** Research and Settings can change the property they are for: the sidebar and the links follow. */
+export function pageSite(boot: WebBoot, siteUrl: string): void {
+  if (!siteUrl) return;
+  boot.forSite = siteUrl; markSite?.(); setupAppNav(boot);
+}
+
 /**
  * Build the domain dropdown in the sidebar: All domains, then your Search Console properties, the
  * domains you watch, and any database held for a site that isn't yours (a backlinks pull).
@@ -57,9 +64,15 @@ export async function buildDomainPicker(boot: WebBoot, callServer: CallServer): 
     groupEl(o.group).appendChild(el);
   }
   // With the keyboard each arrow press is a change: wait for Enter (or leaving the box) to open the domain.
-  const from = sel.value;
+  let from = sel.value;
   let typing = false;
-  const go = (): void => { if (sel.value !== from) location.href = pickerHref(sel.value, new URLSearchParams(location.search).get('tab')); };
+  const stays = boot.view === 'research' || boot.view === 'settings' ? boot.view : null;
+  const go = (): void => {
+    if (sel.value === from) return;
+    const q = new URLSearchParams(location.search);
+    location.href = pickerHref(sel.value, q.get('tab'), stays ? { view: stays, screen: q.get('view') } : undefined);
+  };
+  markSite = () => { sel.querySelector('option[value="__none"]')?.remove(); const v = `p:${boot.forSite}`; if (![...sel.options].some(o => o.value === v)) sel.add(new Option(boot.forSite!.replace(/^sc-domain:/, ''), v)); sel.value = v; from = v; };
   sel.addEventListener('pointerdown', () => { typing = false; });
   sel.addEventListener('keydown', ev => { if (ev.key === 'Enter') go(); else if (ev.key !== 'Tab') typing = true; });
   sel.addEventListener('change', () => { if (!typing) go(); });
@@ -113,8 +126,11 @@ export function setupAppNav(boot: WebBoot): void {
   const nav = document.getElementById('appNav');
   if (!nav) return;
   nav.hidden = false;
-  // Both open on the property the reader came from.
-  if (boot.siteUrl) nav.querySelectorAll<HTMLAnchorElement>('[data-view]').forEach(a => { a.href = `/${a.dataset.view}?siteUrl=${encodeURIComponent(boot.siteUrl)}`; });
+  // Both open on the property the reader came from, and lead back to its reports.
+  const site = boot.siteUrl || boot.forSite;
+  if (site) nav.querySelectorAll<HTMLAnchorElement>('[data-view]').forEach(a => { a.href = `/${a.dataset.view}?siteUrl=${encodeURIComponent(site)}`; });
+  const back = document.getElementById('backToReports') as HTMLAnchorElement | null;
+  if (back && boot.view && site) { back.hidden = false; back.href = `/dashboard?siteUrl=${encodeURIComponent(site)}`; }
   const here = boot.view ? nav.querySelector(`[data-view="${boot.view}"]`) : null;
   here?.classList.add('active');
   here?.setAttribute('aria-current', 'page');
@@ -123,11 +139,11 @@ export function setupAppNav(boot: WebBoot): void {
 export function showSettingsView(boot: WebBoot, callServer: CallServer): void {
   const view = propertyChrome(false);
   setTitle('Settings');
-  void showSettings(view, callServer, boot.properties ?? [], boot.forSite);
+  void showSettings(view, callServer, boot.properties ?? [], boot.forSite, s => pageSite(boot, s));
 }
 
 export function showResearchView(boot: WebBoot, callServer: CallServer, downloadCsv: (name: string, rows: unknown[][]) => Promise<void>): void {
-  void showResearch({ root: propertyChrome(false), call: callServer, downloadCsv, setTitle, forSite: boot.forSite });
+  void showResearch({ root: propertyChrome(false), call: callServer, downloadCsv, setTitle, forSite: boot.forSite, onSite: s => pageSite(boot, s) });
 }
 
 /** The properties the user hid, each with a way to show it again. */
