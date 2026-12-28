@@ -6,7 +6,7 @@
 /**
  * query_audit's `columns` filter. `columns` names TOP-LEVEL evidence keys. When none of them is a
  * key the check's evidence has (external-broken nests its detail under examples[]), filtering
- * blanked every finding and read as "the data is missing" (myminingrig dev channel, BUG-1,
+ * blanked every finding and read as "the data is missing" (user report,
  * 2026-11-11). Then the full evidence is returned, and a note names the keys that do exist.
  */
 export interface ColumnSelection {

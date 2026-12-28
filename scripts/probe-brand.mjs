@@ -29,8 +29,8 @@ for (const [q, want] of [
   ['racing cockpit', null],
   ['simracingcockpitx', null],
 ]) ok(brandRun(q, T) === want, `brandRun("${q}") = ${JSON.stringify(want)} (${JSON.stringify(brandRun(q, T))})`);
-ok(brandRun('shop inspections', 'shop') === 'shop' && brandRun('vehicle inspections', 'shop') === null, 'a short brand matches as a whole word, never inside one ("shop" vs "vehicle")');
-ok(brandRun('e hi inspections', 'shop') === null, 'a run of two or more words needs words of 2+ characters ("e hi" is not "shop")');
+ok(brandRun('cle inspections', 'cle') === 'cle' && brandRun('vehicle inspections', 'cle') === null, 'a short brand matches as a whole word, never inside one ("cle" vs "vehicle")');
+ok(brandRun('c le inspections', 'cle') === null, 'a run of two or more words needs words of 2+ characters ("c le" is not "cle")');
 ok(brandRun('my brand shoes', 'mybrand') === 'my brand', 'a hyphenated domain (my-brand.com -> "mybrand") matches "my brand"');
 
 // ── 2. The dashboard's branded split on a concatenated domain ───────────────────────────────────

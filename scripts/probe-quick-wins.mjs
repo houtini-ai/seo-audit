@@ -287,7 +287,7 @@ t('owned GSC: only once synced, whatever the name form (a backlink lookup or a c
   } finally { store.close(); try { rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }); } catch { /* temp */ } }
 }
 
-// ── myminingrig dev channel, 2026-11-11 ─────────────────────────────────────────────────────
+// ── user report, 2026-11-11 ─────────────────────────────────────────────────────
 {
   const ev = [{ broken: 1, outboundLinks: 10, examples: [{ target: 'https://www.amd.com/x', status: 'fetch failed' }] }];
   const none = selectEvidenceColumns('external-broken', ev, ['url', 'target', 'status']);

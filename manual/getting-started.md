@@ -95,34 +95,34 @@ The tool reads GSC through a **Google Cloud service account** - a robot login yo
 
 1. In [Google Cloud Console](https://console.cloud.google.com), create a project and **enable the Search Console API**. From the console home, open the APIs section:
 
-   ![Google Cloud Console home - View APIs highlighted](../images/console-cloud-home-1.jpg)
+   ![Google Cloud Console home - View APIs highlighted](../assets/setup/console-cloud-home-1.jpg)
 
    Search the API library for "search console":
 
-   ![Searching the API library for the Search Console API](../images/search-for-search-console-api.jpg)
+   ![Searching the API library for the Search Console API](../assets/setup/search-for-search-console-api.jpg)
 
    And enable it:
 
-   ![The Search Console API page with the Enable button](../images/enable.jpg)
+   ![The Search Console API page with the Enable button](../assets/setup/enable.jpg)
 
 2. Create a **service account**. Once the API is enabled, its page offers the route straight there - follow the highlighted service-account link (or IAM & Admin → Service Accounts):
 
-   ![The API page with the service-account link highlighted](../images/service-account-link.jpg)
+   ![The API page with the service-account link highlighted](../assets/setup/service-account-link.jpg)
 
    Then create the account - the name doesn't matter, something like `seo-audit` is fine:
 
-   ![The blank create-service-account form](../images/create-service-account.jpg)
+   ![The blank create-service-account form](../assets/setup/create-service-account.jpg)
 
    Once it exists, open it, go to the **Keys** tab → **Add key** → **Create new key** → **JSON**, and a key file downloads:
 
-   ![The Keys tab - Add key, then JSON, and the key file downloads](../images/download-json-key.jpg)
+   ![The Keys tab - Add key, then JSON, and the key file downloads](../assets/setup/download-json-key.jpg)
 
    Keep that file somewhere sensible; you'll reference its path in the config.
 3. In [Search Console](https://search.google.com/search-console), under *Settings → Users and permissions*, add the service account's **email address** as a user on each property you want to audit (copy the email from the service-accounts list - it ends `.iam.gserviceaccount.com`).
 
    This is what done looks like - the service account sitting in the users list:
 
-   ![Search Console Users and permissions with the service account added](../images/service-account-user-added.jpg)
+   ![Search Console Users and permissions with the service account added](../assets/setup/service-account-user-added.jpg)
 
    (Full user is enough for everything this tool does; Owner also works, as shown.)
 
@@ -272,19 +272,19 @@ The Chrome UX Report is Google's own record of how real Chrome users experience 
 1. Open the [Google Cloud console](https://console.cloud.google.com/) and pick a project. The one that holds your Search Console service account is fine.
 2. Go to **APIs & Services → Library**, search for **Chrome UX Report API**, and click **Enable**.
 
-   ![The Chrome UX Report API product page with the Enable button](../images/crux-1-enable-api.png)
+   ![The Chrome UX Report API product page with the Enable button](../assets/setup/crux-1-enable-api.png)
 
 3. Once it's enabled you land on the API's details page, with its status reading **Enabled**. Open its **Credentials** tab.
 
-   ![The Chrome UX Report API details page: status Enabled, and the Metrics, Quotas and Credentials tabs](../images/crux-2-api-details.png)
+   ![The Chrome UX Report API details page: status Enabled, and the Metrics, Quotas and Credentials tabs](../assets/setup/crux-2-api-details.png)
 
 4. Click **Create credentials → API key**.
 
-   ![The Credentials tab with Create credentials open and API key highlighted](../images/crux-3-create-api-key.png)
+   ![The Credentials tab with Create credentials open and API key highlighted](../assets/setup/crux-3-create-api-key.png)
 
 5. Restrict the key: under **API restrictions**, choose **Restrict key**, filter for *chrome*, tick only **Chrome UX Report API**, and click **OK**, then **Save**. A key that can call nothing else is a key you don't have to worry about.
 
-   ![The API restrictions list filtered to Chrome UX Report API](../images/crux-4-restrict-key.png)
+   ![The API restrictions list filtered to Chrome UX Report API](../assets/setup/crux-4-restrict-key.png)
 
 6. Optional: to use the free Speed test in Research, turn on **PageSpeed Insights API** in the same project and add it to the key's allowed APIs.
 

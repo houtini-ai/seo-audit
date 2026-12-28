@@ -54,7 +54,7 @@ export function resolveLocation(loc: string | number | undefined | null): { code
 }
 
 /** A country-code TLD → its DataForSEO location, used only when a property has no saved location:
- * an unset .com.au site estimated at the US default reads near zero (shop: US 258 vs AU 5,170 visits). */
+ * an unset .com.au site estimated at the US default reads near zero. */
 const TLD_LOCATIONS: [RegExp, number][] = [
   [/.(com.)?au$/, 2036], [/.(co.)?nz$/, 2554], [/.(co.)?uk$/, 2826], [/.ie$/, 2372], [/.ca$/, 2124],
   [/.de$/, 2276], [/.fr$/, 2250], [/.es$/, 2724], [/.it$/, 2380], [/.nl$/, 2528], [/.be$/, 2056], [/.se$/, 2752],

@@ -3,7 +3,7 @@
  *  SPDX-License-Identifier: LicenseRef-Houtini-SUL-1.0
  */
 
-// Affiliate tracking links (myminingrig dev channel, OBS-4). A link through an affiliate network
+// Affiliate tracking links (user report). A link through an affiliate network
 // redirects BY DESIGN: the hop is how the network records the click, so "update the link to its
 // final URL" would break attribution. external-redirected leaves these out (and says so in its
 // fix text). Host matching is exact-or-subdomain, never substring (see CLAUDE.md: x.com/pimax.com).

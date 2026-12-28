@@ -379,7 +379,7 @@ ok(Array.isArray(dash2?.freshness?.sources) && dash2.freshness.sources.length ==
 // #47: backlink profile — anchor classification, monthly trend, and the payload builder.
 {
   const tk = brandTokens('simracingcockpit.gg');
-  ok(tk.join() === 'simracingcockpit' && brandTokens('sc-domain:example.com.au').join() === 'shop', `brandTokens strips TLD and public suffix (${tk}, ${brandTokens('sc-domain:example.com.au')})`);
+  ok(tk.join() === 'simracingcockpit' && brandTokens('sc-domain:example.com.au').join() === 'example', `brandTokens strips TLD and public suffix (${tk}, ${brandTokens('sc-domain:example.com.au')})`);
   const kinds = ['Sim Racing Cockpit', 'https://simracingcockpit.gg/guide', 'click here', '', 'best sim racing wheel', 'simracingcockpit.gg'].map(a => classifyAnchor(a, tk, 'simracingcockpit.gg'));
   ok(kinds.join() === 'branded,url,generic,empty,keyword,url', `classifyAnchor: ${kinds.join()}`);
   const months = monthlyFromHistory([

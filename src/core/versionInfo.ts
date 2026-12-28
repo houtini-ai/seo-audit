@@ -5,7 +5,7 @@
 
 import { readFileSync, statSync } from 'node:fs';
 
-// The "which code am I actually running?" line for seo_audit_help (myminingrig dev channel, BUG-4).
+// The "which code am I actually running?" line for seo_audit_help (user report).
 // A process keeps the code it started with, so after a rebuild (or an npm update) the running
 // version and the one on disk can differ, and nothing else in a tool result says so. We compare
 // what this process loaded at start with what is on disk NOW: a newer package.json version, or a

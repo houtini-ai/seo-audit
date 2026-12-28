@@ -41,12 +41,12 @@ ok('unknown/invalid charset label -> falls back to utf-8, no throw',
 const html = decodeHtmlBody(utf8, 'text/html; charset=utf-8');
 const ex = extractPage(html, 'https://www.example.com.au/products/x', 'www.example.com.au', { hostForm: 'asis' });
 
-const EXPECT_TITLE = 'Acmeroll Standard Pallet Truck 2500kg – example.com.au';
+const EXPECT_TITLE = 'Acmeroll Standard Pallet Truck 2500kg – Example.com.au';
 ok('title whitespace-normalised, single space, real en dash', ex.title === EXPECT_TITLE, ex.title);
 ok('title has no embedded newline', !/\n/.test(ex.title ?? ''));
 ok('title has no double space', !/  /.test(ex.title ?? ''));
 ok('title is free of mojibake', !hasMojibake(ex.title ?? ''));
-ok('titleLength matches the normalised string (not inflated)', ex.titleLength === EXPECT_TITLE.length && ex.titleLength === 50, ex.titleLength);
+ok('titleLength matches the normalised string (not inflated)', ex.titleLength === EXPECT_TITLE.length && ex.titleLength === 54, ex.titleLength);
 
 ok('h1 whitespace-normalised', ex.h1 === 'Pallet Truck 2500kg', ex.h1);
 
