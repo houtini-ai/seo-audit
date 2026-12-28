@@ -71,11 +71,6 @@ body {
 .nav-item.active { color: var(--accent); background: var(--accent-bg); font-weight: 600; }
 .nav-item.active .icon { color: var(--accent); opacity: 1; }
 .nav-item.active::before { content: ''; position: absolute; left: -12px; top: 7px; bottom: 7px; width: 2px; border-radius: 2px; background: var(--accent); }
-.side-fresh { margin-top: auto; border-top: 1px solid var(--border-standard); padding: 12px 8px 0; display: flex; flex-direction: column; gap: 7px; }
-.side-fresh-title { font-family: var(--font); font-size: 13px; color: var(--text-faint); margin-bottom: 2px; }
-.fresh-row { display: flex; align-items: center; gap: 8px; font-size: 14px; color: var(--text-secondary); }
-.fresh-row .fr-k { font-family: var(--font); font-size: 13px; color: var(--text-muted); min-width: 52px; }
-.fresh-row .fr-v { margin-left: auto; font-family: var(--font-mono); font-size: 13px; color: var(--text-secondary); white-space: nowrap; }
 
 .main { min-width: 0; display: flex; flex-direction: column; }
 .topbar {
@@ -134,10 +129,11 @@ body {
 .grid > .chart-card { margin-bottom: 0; min-width: 0; }
 .g-8-4 { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); }
 .g-6-6 { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+.g-7-5 { grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); }
 .card-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; margin-bottom: 6px; }
 .card-head h2 { margin-bottom: 2px; }
 .card-head .hint { margin-bottom: 4px; }
-.src { font-family: var(--font-mono); font-size: 13px; color: var(--text-muted); background: var(--bg-inset); border: 1px solid var(--border-subtle); border-radius: 5px; padding: 2px 7px; white-space: nowrap; }
+.src { font-size: 13px; color: var(--text-muted); white-space: nowrap; }
 .link-btn { font-family: var(--font); font-size: 14px; font-weight: 600; color: var(--accent); background: none; border: 0; padding: 2px 0; cursor: pointer; white-space: nowrap; }
 .link-btn:hover { text-decoration: underline; }
 
@@ -208,11 +204,10 @@ body {
   .nav { flex-direction: row; width: 100%; overflow-x: auto; gap: 4px; scrollbar-width: none; }
   .nav-item { width: auto; white-space: nowrap; padding: 7px 10px; font-size: 14px; }
   .nav-item.active::before { display: none; }
-  .side-fresh { display: none; }
   .side-actions { flex: 1 1 100%; }
   .topbar { position: static; padding: 0 16px; }
   .dashboard { padding: 16px; }
-  .g-6-6 { grid-template-columns: minmax(0, 1fr); }
+  .g-6-6, .g-7-5 { grid-template-columns: minmax(0, 1fr); }
   .issues-grid { grid-template-columns: minmax(0, 1fr); }
   .by-area { position: static; }
 }
@@ -654,38 +649,22 @@ select, select.sel, #cannSelect {
 .sum-banner { font-size: 14px; line-height: 1.5; color: var(--text-primary); background: var(--intent-warning-bg); border: 1px solid color-mix(in srgb, var(--intent-warning) 35%, transparent); border-radius: var(--radius-sm); padding: 10px 12px; }
 
 /* Panel 0: freshness strip - one short line per source, the detail and the rule in the tooltip */
-.chart-card.sum-fresh { padding: 10px 14px; }
-.sf-row { display: flex; flex-wrap: wrap; }
-.sf-cell { flex: 1 1 150px; min-width: 0; padding: 4px 14px; border-left: 1px solid var(--border-subtle); cursor: help; }
-.sf-cell:first-child { border-left: 0; padding-left: 2px; }
-.sf-k { display: flex; align-items: center; gap: 7px; font-size: 14px; font-weight: 600; color: var(--text-primary); white-space: nowrap; }
-.sf-v { font-family: var(--font-mono); font-size: 13px; color: var(--text-muted); margin-top: 3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.sf-flag { color: var(--intent-warning); }
 .sf-err { font-size: 14px; color: var(--intent-danger); margin-top: 6px; padding: 0 2px; }
 .sf-warn { font-size: 14px; line-height: 1.5; color: var(--text-primary); margin-top: 8px; padding: 7px 10px; border-radius: var(--radius-sm); background: var(--intent-warning-bg); }
 
 /* Panel 1: verdict */
-.chart-card.sum-verdict { display: flex; align-items: center; justify-content: space-between; gap: 18px; padding: 16px 20px; }
-.verdict-text { font-family: var(--font-display); font-size: 17px; line-height: 1.5; color: var(--text-primary); max-width: 760px; cursor: help; }
 .verdict-text b { font-weight: 700; font-variant-numeric: tabular-nums; }
-.vchips { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; flex: 0 0 auto; }
-.vchip { font-family: var(--font-mono); font-size: 13px; padding: 4px 10px; border-radius: var(--radius-sm); border: 1px solid var(--border-standard); color: var(--text-secondary); background: var(--bg-surface); white-space: nowrap; }
-.vchip.vc-up { color: var(--intent-success); background: var(--intent-success-bg); border-color: transparent; }
-.vchip.vc-down { color: var(--intent-danger); background: var(--intent-danger-bg); border-color: transparent; }
 
 /* Panel 2: tiles */
 .sum-tiles .metric-card { display: flex; flex-direction: column; }
 .sum-tiles .metric-card .metric-sub { white-space: normal; line-height: 1.4; }
 .sum-tiles .metric-card .metric-sub code { font-size: 13px; background: var(--bg-inset); padding: 0 4px; border-radius: 3px; }
-.tile-connect { grid-column: span 2; border-style: dashed; }
 .connect-msg { font-size: 15px; font-weight: 600; color: var(--text-primary); line-height: 1.35; margin-top: 4px; }
-.tile-band { font-family: var(--font-mono); font-size: 13px; color: var(--text-muted); }
-.tile-note { font-family: var(--font-mono); font-size: 13px; color: var(--text-faint); margin-left: 6px; margin-right: auto; }
 
 /* Panel 3: trend + health charts */
 .chart.chart-month { height: 290px; }
 .chart.chart-health { height: 290px; }
-.sum-legend { display: flex; flex-wrap: wrap; gap: 4px 14px; font-family: var(--font-mono); font-size: 13px; color: var(--text-muted); margin: 4px 0 2px; }
+.sum-legend { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 13px; color: var(--text-muted); margin: 4px 0 2px; }
 .sum-legend span { display: inline-flex; align-items: center; gap: 6px; }
 .sum-legend i { display: inline-block; flex: none; }
 .lg-bar { width: 10px; height: 10px; border-radius: 2px; background: var(--chart-categorical-1); }
@@ -699,28 +678,17 @@ select, select.sel, #cannSelect {
 .areas-table tr.area-link:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
 .areas-table td, .areas-table th { padding: 6px 8px; }
 .areas-table .sevs { white-space: nowrap; }
-.sev-h, .cnt { display: inline-block; width: 40px; text-align: center; font-family: var(--font-mono); font-size: 13px; }
 .cnt { margin-left: 3px; padding: 1px 0; border-radius: 4px; background: var(--bg-inset); color: var(--text-secondary); font-variant-numeric: tabular-nums; }
 .sev-h { margin-left: 3px; }
 .cnt-crit { color: var(--intent-danger); background: var(--intent-danger-bg); }
 .cnt-high { color: var(--intent-warning); background: var(--intent-warning-bg); }
 .cnt-med { color: var(--intent-info); background: var(--intent-info-bg); }
 .cnt-zero { color: var(--text-faint); background: transparent; }
-.site-tag { font-family: var(--font-mono); font-size: 13px; color: var(--text-muted); }
+.site-tag { font-family: var(--font); font-size: 13px; color: var(--text-muted); }
 .since-o { color: var(--intent-warning); }
 .since-r { color: var(--intent-success); }
 
 /* Panel 5: do this first */
-.do-first { list-style: none; margin: 4px 0 0; padding: 0; }
-.df-row { display: grid; grid-template-columns: 22px minmax(0, 1fr) auto 64px; align-items: center; gap: 10px; padding: 9px 4px; border-top: 1px solid var(--border-subtle); cursor: pointer; border-radius: 6px; }
-.do-first > li:first-child > .df-row { border-top: 0; }
-.df-row:hover { background: var(--bg-surface-hover); }
-.df-row:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
-.df-n { font-family: var(--font-mono); font-size: 13px; color: var(--text-muted); width: 22px; height: 22px; display: inline-flex; align-items: center; justify-content: center; border: 1px solid var(--border-standard); border-radius: 50%; }
-.df-title { font-size: 14px; font-weight: 600; color: var(--text-primary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.df-sub { font-size: 14px; color: var(--text-muted); margin-top: 2px; }
-.df-chips { display: inline-flex; gap: 5px; }
-.df-bar { height: 5px; }
 
 /* Panel 6: changed since the last crawl */
 .dr-rows { display: flex; flex-direction: column; }
@@ -735,7 +703,7 @@ select, select.sel, #cannSelect {
 
 /* Panel 7: ranking mix + movers */
 .mix-row { display: flex; justify-content: space-between; gap: 10px; font-size: 14px; color: var(--text-primary); margin-top: 6px; }
-.mix-lbl { font-family: var(--font-mono); font-size: 13px; color: var(--text-muted); }
+.mix-lbl { font-size: 13px; color: var(--text-muted); }
 .mix-val { font-size: 13px; color: var(--text-secondary); }
 #sumMix .mix { margin: 6px 0 10px; }
 .mv-h { font-family: var(--font); font-size: 13px; color: var(--text-muted); margin: 4px 0 2px; }
@@ -792,14 +760,8 @@ select, select.sel, #cannSelect {
   .ai-grid > div:first-child { border-top: 0; margin-top: 0; padding-top: 0; }
 }
 @media (max-width: 900px) {
-  .chart-card.sum-verdict { flex-direction: column; align-items: flex-start; }
-  .vchips { justify-content: flex-start; }
 }
 @media (max-width: 560px) {
-  .verdict-text { font-size: 15px; }
-  .sf-cell { flex: 1 1 45%; padding: 5px 8px; border-left: 0; }
-  .sf-cell:first-child { padding-left: 8px; }
-  .sev-h, .cnt { width: 21px; margin-left: 1px; font-size: 13px; }
   .areas-table td, .areas-table th { padding: 6px 3px; }
   .areas-table th { white-space: normal; }
   .areas-table .site-tag { display: block; }
@@ -836,25 +798,15 @@ select, select.sel, #cannSelect {
 }
 
 /* Second visual pass */
-.df-row { grid-template-columns: 22px minmax(0, 1fr) auto 92px; }
-.df-impact { display: grid; grid-template-columns: 26px minmax(0, 1fr); align-items: center; gap: 6px; }
-.df-impact b { font-family: var(--font-mono); font-size: 13px; font-weight: 500; color: var(--text-primary); text-align: right; }
-.df-key { display: flex; flex-wrap: wrap; gap: 4px 16px; margin-top: 10px; padding-top: 8px; border-top: 1px solid var(--border-subtle); font-size: 13px; color: var(--text-muted); }
-.df-key b { font-family: var(--font-mono); font-weight: 600; color: var(--text-secondary); }
 /* Multi-panel rows size to their content (a short panel no longer stretches into a blank half):
    three-up rows, and the two-column 8+4 and 6+6 rows (e.g. "What's broken, by area" beside
    "Do this first"). */
-.g-4-4-4, .g-8-4, .g-6-6, .twocol { align-items: start; }
+.g-4-4-4, .g-8-4, .g-6-6, .g-7-5, .twocol { align-items: start; }
 @media (max-width: 600px) {
-  .df-title { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
-  .df-row { grid-template-columns: 22px minmax(0, 1fr) auto; }
-  .df-impact { grid-column: 2 / -1; }
 }
 @media (max-width: 560px) {
   /* Two-column KPI grids: an odd last tile spans the row instead of sitting alone at half width. */
   .kpis > :last-child:nth-child(odd) { grid-column: 1 / -1; }
-  .kpis:has(.tile-connect) > :last-child { grid-column: 1 / -1; }
-  .tile-connect { grid-column: 1 / -1; }
 }
 
 /* Redact mode covers every number on the Summary (charts drop their numeric axes and tooltips). */
@@ -866,16 +818,9 @@ select, select.sel, #cannSelect {
 .redacted #healthMix .mix-legend b { filter: blur(5px); user-select: none; }
 
 /* ── Field Core Web Vitals (CrUX): Summary tile + Crawl health section ─────────────────── */
-.sum-tiles { grid-template-columns: repeat(6, minmax(0, 1fr)); }
-@media (max-width: 1280px) { .sum-tiles { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
-@media (max-width: 560px) { .sum-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-.fc-chips { display: flex; flex-wrap: wrap; gap: 4px; margin-right: auto; }
 /* Two wide chips leave no room beside them: the LCP sparkline wraps under them instead of
    spilling into the next tile. */
 .metric-card .metric-foot:has(.fc-chips) { flex-wrap: wrap; }
-.fc-chip { font-family: var(--font-mono); font-size: 13px; padding: 1px 6px; border-radius: 4px; background: var(--bg-inset); color: var(--text-secondary); }
-.fc-chip.fc-ok { color: var(--intent-success); background: var(--intent-success-bg); }
-.fc-chip.fc-bad { color: var(--intent-danger); background: var(--intent-danger-bg); }
 .fcwv-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 28px; margin-top: 10px; }
 .fcwv-col { min-width: 0; }
 .fcwv-col + .fcwv-col { border-left: 1px solid var(--border-subtle); padding-left: 28px; }
@@ -936,17 +881,14 @@ select, select.sel, #cannSelect {
 .chart.chart-is-empty { height: 120px !important; }
 .brand-uncertain { color: var(--intent-warning); cursor: help; }
 .sf-rule { font-size: 14px; color: var(--text-faint); margin-top: 4px; line-height: 1.4; }
-.fresh-row.fr-flag .fr-v { color: var(--intent-warning); }
 /* Health and audit change with nothing to draw in the issues panel: the health line alone. */
 .chart.chart-health.chart-health-only { height: 170px; }
 /* Long names wrap (two lines at most) with the full text in the tooltip, instead of a mid-word ellipsis. */
 .side-property .site { white-space: normal; word-break: break-all; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; line-height: 1.35; }
-.df-title { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
 #structureNote:not(:empty) { margin-top: 10px; }
 #structureNote code { font-size: 13px; }
 @media (max-width: 560px) {
   /* The freshness line wraps on a phone, so the "stale" flag is never cut off by an ellipsis. */
-  .sf-v { white-space: normal; }
 }
 /* Five backlink KPIs sit on one row (not four and a stray fifth); 3 + 2 on a tablet. */
 .metrics.metrics-5 { grid-template-columns: repeat(5, minmax(0, 1fr)); }
@@ -986,7 +928,6 @@ select, select.sel, #cannSelect {
 .nav-badge.nb-crit { color: var(--intent-danger); background: color-mix(in srgb, var(--intent-danger) 14%, transparent); }
 .nav-badge.nb-high { color: var(--intent-warning); background: color-mix(in srgb, var(--intent-warning) 14%, transparent); }
 .nav-badge.nb-score { color: var(--text-secondary); background: var(--bg-inset); }
-.vchip.vc-crit { color: var(--intent-danger); background: color-mix(in srgb, var(--intent-danger) 12%, transparent); border-color: color-mix(in srgb, var(--intent-danger) 35%, transparent); }
 .fi-detail.fi-split { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); gap: 14px; }
 .fi-split .fi-col { min-width: 0; border: 1px solid var(--border-subtle); border-radius: var(--radius-sm); padding: 10px 12px; background: var(--bg-surface); }
 .fi-split .fi-col-h { font-family: var(--font); font-size: 13px; color: var(--text-muted); margin-bottom: 8px; }
@@ -1156,7 +1097,6 @@ select, select.sel, #cannSelect {
 .set-state.warn { background: var(--intent-warning-bg); color: var(--intent-warning); }
 .domains-view .chart-card td a { color: var(--text-primary); text-decoration-color: var(--text-faint); text-underline-offset: 3px; }
 .domains-view .chart-card .ask-claude { margin-top: 12px; }
-.side-fresh:empty { display: none; }
 .set-error { color: var(--intent-danger); font-size: 14px; }
 .domains-view .chart-card + .chart-card, .domains-view .chart-card + div:not(.ask-claude):not(.findings-table) { margin-top: 16px; }
 @media (max-width: 900px) { .app-nav { border-top: 0; padding-top: 0; } }
@@ -1306,3 +1246,38 @@ textarea.field-in { resize: vertical; line-height: 1.5; }
 .key-way { border-top: 1px solid var(--border-standard); } .key-way summary { padding: 10px 0; font-weight: 600; cursor: pointer; } .key-way > div { padding-bottom: 12px; }
 .key-file + .key-file { margin-top: 14px; }
 #setWhere { scroll-margin-top: 80px; } #setWhere a { color: var(--text-primary); text-decoration-color: var(--text-faint); text-underline-offset: 3px; }
+
+/* ── The Summary: the verdict, what to do first, four numbers, then the evidence. The first two fit a 900px screen. ── */
+.side-fresh { font-size: 13px; line-height: 18px; color: var(--text-muted); margin: 4px 0 0; order: 3; cursor: help; }
+.side-fresh:empty { display: none; }
+.side-fresh .fr-flag { color: var(--intent-warning); font-weight: 600; }
+.sum-verdict { margin: 0 0 16px; max-width: 860px; }
+.verdict-text { font-size: 19px; font-weight: 600; line-height: 27px; color: var(--text-primary); }
+.verdict-text b { font-weight: 700; }
+#sumFresh:empty { display: none; } #sumFresh:not(:empty) { margin-bottom: 16px; }
+.do-first { list-style: none; margin: 4px 0 0; padding: 0; }
+.df-row { display: grid; grid-template-columns: 24px minmax(0, 1fr) 72px 210px; align-items: center; gap: 12px; padding: 10px 4px; border-top: 1px solid var(--border-standard); cursor: pointer; }
+.df-row:hover { background: var(--bg-surface-hover); }
+.df-row:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
+.df-n { font-family: var(--font-mono); font-size: 14px; color: var(--text-muted); }
+.df-title { font-size: 14px; font-weight: 600; line-height: 21px; color: var(--text-primary); }
+.df-row:hover .df-title { color: var(--accent); }
+.df-sub { font-size: 14px; line-height: 20px; color: var(--text-muted); }
+.df-sev { font-size: 14px; font-weight: 600; color: var(--text-muted); } .df-sev.s-crit { color: var(--intent-danger); } .df-sev.s-high { color: var(--intent-warning); } .df-sev.s-med { color: var(--intent-info); }
+.df-stake { font-size: 14px; color: var(--text-muted); text-align: right; } .df-stake b { font-family: var(--font-mono); font-weight: 500; color: var(--text-primary); }
+.df-foot { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 20px; padding-top: 12px; border-top: 1px solid var(--border-standard); font-size: 13px; color: var(--text-muted); }
+.sum-tiles { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; }
+.sum-tiles .value .kpi-chg { font-size: 14px; letter-spacing: 0; vertical-align: 4px; } .sum-tiles .kpi-none { font-size: 17px; font-weight: 500; color: var(--text-muted); letter-spacing: 0; }
+.sum-tiles .kpi-word { font-size: 22px; line-height: 32px; display: inline-block; }
+.sev-h, .cnt { display: inline-block; width: 50px; text-align: center; font-size: 13px; margin-left: 3px; } .cnt { font-family: var(--font-mono); }
+.areas-table { overflow-x: auto; }
+@media (max-width: 1100px) { .sum-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 760px) {
+  .side-property { flex-wrap: wrap; row-gap: 4px; } .side-property .side-fresh { flex: 1 1 100%; margin: 0; }
+  .verdict-text { font-size: 17px; line-height: 25px; }
+  .df-row { grid-template-columns: 20px minmax(0, 1fr) auto; gap: 2px 10px; align-items: start; }
+  .df-stake { grid-column: 2 / -1; text-align: left; } .df-stake:empty { display: none; }
+  .sum-tiles { gap: 12px; }
+}
+/* Four headings in one cell: a sort arrow after them would push them off their columns. */
+.areas-table th.sevs { position: relative; } .areas-table th.sevs::after { position: absolute; right: -8px; }

@@ -53,42 +53,27 @@ function windowInfo(cf: any): { last: string; first: string; historyOnly: boolea
 }
 
 // ── Summary tile ──────────────────────────────────────────────────────────────────────────────
-export function cwvTile(d: any): string {
-  const cf = d.cwvField;
-  const ffs = formFactors(cf);
-  if (!cf || !ffs.length) {
-    return `<div class="metric-card"><div class="label">Real-user speed</div><div class="value">–</div>` +
-      `<div class="metric-sub">ask Claude to pull CrUX field data</div></div>`;
-  }
-  const per = ffs.map(f => ({ f, a: assessField(cf.formFactors[f].metrics) }));
-  const anyFail = per.some(p => p.a.status === 'fail');
-  const allPass = per.every(p => p.a.status === 'pass');
-  const value = anyFail ? 'Fail' : allPass ? 'Pass' : 'Partial';
-  const tone = anyFail ? 'var(--intent-danger)' : allPass ? 'var(--intent-success)' : 'var(--text-secondary)';
-  const w = windowInfo(cf)!;
-  const missing = [...new Set(per.flatMap(p => p.a.missing))];
-  const chips = per.map(p => {
-    const cls = p.a.status === 'fail' ? 'fc-bad' : p.a.status === 'pass' ? 'fc-ok' : 'fc-unk';
-    return `<span class="fc-chip ${cls}">${FF_LABEL[p.f]} ${p.a.status === 'fail' ? esc(BAND_LABEL[p.a.worst!].toLowerCase()) : p.a.status === 'pass' ? 'pass' : 'unknown'}</span>`;
-  }).join('');
-  // Sparkline: phone LCP p75 over the held windows (desktop when phone has none).
-  const lcpHist = ((cf.formFactors.PHONE ?? cf.formFactors.DESKTOP).history?.lcp ?? []).map((h: any) => h.p75).filter((v: any) => v != null);
-  const subs: string[] = [];
-  if (missing.length) subs.push(`${missing.join(', ')}: ${NO_TRAFFIC}`);
-  subs.push(`window to ${esc(day(w.last))}${w.historyOnly ? ' (no current record)' : ''}`);
+/** Speed for real visitors: phones, or desktop where Chrome has too few phone visits to say. Null: never fetched. */
+export function speedTile(d: any): { label: string; value: string; line: string; title: string } | null {
+  const cf = d.cwvField, ffs = formFactors(cf);
+  if (!cf || !ffs.length) return null;
+  const per = ffs.map(f => ({ f, a: assessField(cf.formFactors[f].metrics) })), [main, other] = per, w = windowInfo(cf)!;
+  const say = (a: typeof main.a): string => (a.status === 'pass' ? 'Passes' : a.status === 'fail' ? BAND_LABEL[a.worst!] : 'Not known');
+  const tone = (a: typeof main.a): string => (a.status === 'pass' ? 'var(--intent-success)' : a.status === 'fail' ? (a.worst === 'poor' ? 'var(--intent-danger)' : 'var(--intent-warning)') : 'var(--text-secondary)');
+  const missing = [...new Set(per.flatMap(p => p.a.missing))], lcpHist = ((cf.formFactors.PHONE ?? cf.formFactors.DESKTOP).history?.lcp ?? []).filter((h: any) => h.p75 != null);
   const lines = per.map(p => {
     const m = cf.formFactors[p.f].metrics;
-    const part = (k: 'lcp' | 'inp' | 'cls'): string => { const v = fieldValue(k, m[k]?.p75); return `${METRIC[k].label} ${v ?? NO_TRAFFIC}${v && m[k]?.band ? ` (${BAND_LABEL[m[k].band as FieldBand].toLowerCase()})` : ''}`; };
+    const part = (k: 'lcp' | 'inp' | 'cls'): string => { const v = fieldValue(k, m[k]?.p75); return `${METRIC[k].name} ${v ?? NO_TRAFFIC}${v && m[k]?.band ? ` (${BAND_LABEL[m[k].band as FieldBand].toLowerCase()})` : ''}`; };
     return `${FF_LABEL[p.f]}: ${part('lcp')}, ${part('inp')}, ${part('cls')}.`;
   });
   const title = `Chrome UX Report field data for ${cf.origin}: the 75th percentile of real Chrome visits over the 28 days ${day(w.first, true)} to ${day(w.last, true)}.` +
     (w.historyOnly ? ` No current 28-day record: CrUX had too little recent traffic, so this is the newest weekly history window${w.lag != null ? `, ${w.lag} days before the last check` : ''}.` : '') +
-    ` Pass = LCP, INP and CLS all good at p75 (LCP ≤ 2.5 s, INP ≤ 200 ms, CLS ≤ 0.1, Google's thresholds); a metric with too little traffic is left out, never counted as 0. ${lines.join(' ')}` +
-    (lcpHist.length >= 2 ? ` Sparkline: LCP p75 over ${lcpHist.length} windows.` : '');
-  return `<div class="metric-card" title="${esc(title)}"><div class="label">Real-user speed (CrUX)</div>` +
-    `<div class="value"><span class="n" style="color:${tone}">${value}</span></div>` +
-    `<div class="metric-foot"><span class="fc-chips">${chips}</span>${lcpHist.length >= 2 ? sparkline(lcpHist, true) : ''}</div>` +
-    `<div class="metric-sub">${subs.join(' · ')}</div></div>`;
+    ` Pass = all three good (LCP ≤ 2.5 s, INP ≤ 200 ms, CLS ≤ 0.1, Google's thresholds); a metric with too little traffic is left out, never counted as 0. ${lines.join(' ')}${lcpHist.length >= 2 ? ' The history is on the Crawl page, under Speed.' : ''}`;
+  return {
+    label: main.f === 'PHONE' ? 'Speed on phones' : 'Speed on desktop', title,
+    value: `<span class="n kpi-word" style="color:${tone(main.a)}">${esc(say(main.a))}</span>`,
+    line: `${other ? `Desktop: ${esc(say(other.a).toLowerCase())}. ` : ''}${missing.length ? `${missing.map(m => esc(String(m))).join(', ')}: ${NO_TRAFFIC}. ` : ''}Real visitors to ${esc(day(w.last))}${w.historyOnly ? ', no newer record' : ''}`,
+  };
 }
 
 /** The coverage chip for field CWV, derived from the payload (Summary footer). */
