@@ -3,7 +3,7 @@
  *  SPDX-License-Identifier: LicenseRef-Houtini-SUL-1.0
  */
 
-import * as cheerio from 'cheerio';
+import * as cheerio from '../vendor/cheerio.js';
 import { loadHtml } from './safeHtml.js';
 import { kindByName } from './siteKind.js';
 

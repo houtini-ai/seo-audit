@@ -10,7 +10,7 @@
  * readability, insecure forms and placeholder text. One parse, no extra requests.
  */
 import { createHash } from 'node:crypto';
-import type { CheerioAPI } from 'cheerio';
+import type { CheerioAPI } from '../vendor/cheerio.js';
 import { shownAmounts, type Shown } from './amounts.js';
 
 export const MAX_IMAGES_PER_PAGE = 300;

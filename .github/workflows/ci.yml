@@ -47,6 +47,10 @@ jobs:
         run: npm run test:mcp
         if: ${{ !cancelled() }}
 
+      - name: Advisories against the packages built in
+        run: npm run test:built-in
+        if: ${{ !cancelled() }}
+
       - name: Install the package as a user would (size, start, crawl, audit)
         run: npm run test:install
         if: ${{ !cancelled() }}
