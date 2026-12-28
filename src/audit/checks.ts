@@ -235,6 +235,8 @@ const NEEDS_BACKLINKS = needsRows('page_backlinks', 'no backlink data. Run pull_
 export { expectedCtr };
 /** A page or search that should have had fewer clicks than this can't be judged on its click rate. */
 const MIN_EXPECTED_CLICKS = 5;
+/** What Googlebot reads of an HTML page, uncompressed (Google's Googlebot page, read 28 Dec 2026). */
+const GOOGLE_HTML_BYTES = 2 * 1024 * 1024;
 
 // ── Fix generators (fixes.ts) for the checks below ──────────────────────────
 /**
@@ -1531,6 +1533,13 @@ export const CHECKS: CheckDef[] = [
       .map(r => { const compressed = /br|gzip|deflate|zstd/i.test(r.enc || ''); const est = compressed ? Math.round(r.bytes * 0.22) : r.bytes; return { urlKey: r.urlKey, est, compressed, raw: r.bytes }; })
       .filter(x => x.est > 60000)
       .map(x => ({ urlKey: x.urlKey, evidence: { rawBytes: x.raw, estTransferBytes: x.est, compressed: x.compressed, note: x.compressed ? 'raw HTML; estimated transferred size after CDN compression' : 'served UNCOMPRESSED - enable brotli/gzip' } })),
+  },
+  {
+    id: 'html-past-google-limit', category: 'crawlability', severity: 'high', labels: ['D'], certainty: 1, effortBase: 5, fixType: 'per-page',
+    title: 'Page is longer than Google reads', fix: 'Google reads the first 2 MB of a page\'s HTML and ignores the rest (https://developers.google.com/search/docs/crawling-indexing/googlebot). Move inline images, styles, scripts and data out of the HTML into files, and put the main content and links near the top.',
+    // Uncompressed bytes. The crawl itself stops at 5 MB (cappedBody.ts), so a larger page reads as 5 MB.
+    run: (c) => rows(c, `SELECT url_key urlKey, bytes FROM pages WHERE status_code=200 AND ${HTML_CT} AND bytes > ${GOOGLE_HTML_BYTES} ORDER BY bytes DESC`)
+      .map(r => ({ urlKey: r.urlKey, evidence: { rawBytes: r.bytes, googleReads: GOOGLE_HTML_BYTES, notRead: `${Math.round((1 - GOOGLE_HTML_BYTES / r.bytes) * 100)}%` } })),
   },
   {
     id: 'uncompressed-html', category: 'performance', severity: 'med', labels: ['D'], certainty: 1, effortBase: 1, fixType: 'global',

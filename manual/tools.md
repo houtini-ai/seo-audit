@@ -84,7 +84,7 @@ One named check, with every affected URL and its full evidence. The drill-down a
 > Run the keyword-cannibalisation check on mysite.com with evidence
 
 ### `list_checks`
-The whole check catalogue - all 195, with categories and labels; `category` narrows it to one. The same list, annotated, is [checks.md](checks.md).
+The whole check catalogue - all 196, with categories and labels; `category` narrows it to one. The same list, annotated, is [checks.md](checks.md).
 > What does the audit check for?
 
 ### `list_templates`
@@ -191,6 +191,11 @@ The AI platforms the mentions data doesn't cover. You write the prompts (up to 2
 ### `get_portfolio`
 The portfolio dashboard in chat. Give it a `domain` to open that domain's overview. Free: stored data only.
 > Show me the portfolio overview for example.com.au
+
+## Research reports
+
+### `research` [free, or paid after a quote]
+The dashboard's Research reports, in chat. `list` names all of them, and with a `report` says what that one needs. `run` gives a free report's answer at once; for a paid one it gives the price and a `quoteId`, and nothing is spent until you agree and it is run again with that `quoteId` and `confirm:true`. `status` follows a long run, and `result` reads a saved one, a table at a time. Every result is also under Recent research on the dashboard. Reports that read a file from your computer, and the buttons that tell Google or Bing something, are on the dashboard only.
 
 ## Competitive and keyword data (DataForSEO)
 

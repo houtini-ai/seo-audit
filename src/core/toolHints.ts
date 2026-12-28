@@ -24,7 +24,7 @@ const ADDS = [
   'save_recon_todo', 'recon_todos', 'search_intent', 'page_lighthouse', 'competitors_domain', 'page_intersection',
   'domain_visibility', 'top_pages', 'ranked_keywords', 'serp_features', 'market_sizing', 'topic_gaps', 'refresh_portfolio',
   'schedule_portfolio_refresh', 'export_report', 'serve_dashboard', 'open_dashboard', 'pull_backlinks', 'link_intersect',
-  'resolve_entities', 'track_ranks', 'sync_crux',
+  'resolve_entities', 'track_ranks', 'sync_crux', 'research',
 ];
 
 export type ToolHint = { readOnlyHint: true } | { destructiveHint: boolean };

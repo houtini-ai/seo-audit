@@ -1,6 +1,6 @@
 # The check registry
 
-All 195 checks `run_audit` evaluates, grouped by category. This list is generated from the registry in `src/audit/checks.ts` - if the code and this page ever disagree, the code wins, and `list_checks` always returns the live list.
+All 196 checks `run_audit` evaluates, grouped by category. This list is generated from the registry in `src/audit/checks.ts` - if the code and this page ever disagree, the code wins, and `list_checks` always returns the live list.
 
 ## Reading the labels
 
@@ -208,6 +208,7 @@ Most thresholds here are Google's (Core Web Vitals bands, snippet rules, redirec
 | Check | Labels | What it catches | The fix, in one line |
 |---|---|---|---|
 | `slow-response` | D | Server responses over ~1.5s (TTFB proxy) | Investigate caching, CDN or backend - slow responses hurt CWV and crawl rate. |
+| `html-past-google-limit` | D | The page's HTML is over 2 MB, and Google reads only the first 2 MB | Move inline images, styles, scripts and data into files, and put the main content near the top |
 | `large-html` | D | Oversized HTML, measured on estimated **transferred** bytes | Trim the payload (often huge inline SVG/CSS/JSON) - behind a compressing CDN, raw size matters far less, which is why we measure transfer. |
 | `uncompressed-html` | D | HTML served without gzip/brotli | Enable compression - usually a one-line server or CDN setting. |
 | `no-304-revalidation` | D | Servers that advertise Last-Modified/ETag but re-serve full 200s to conditional requests | Configure the server to answer 304 Not Modified - it saves bandwidth on every revalidating crawler and signals stability to Googlebot. |

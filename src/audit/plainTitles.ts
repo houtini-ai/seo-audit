@@ -63,6 +63,7 @@ export const PLAIN_TITLES: Record<string, string> = {
   'canonical-changed-by-js': 'Check scripts that change the main address',
   'noindex-changed-by-js': 'Check scripts that change what Google may show',
   'robots-txt-unreachable': 'Get robots.txt working',
+  'html-past-google-limit': 'Shorten pages Google stops reading',
   'tls-expiring': 'Renew the security certificate',
   'data-nosnippet-on-main': 'Check main content Google is told not to quote',
   'head-tag-in-body': 'Move page tags back into the head',
