@@ -1,12 +1,14 @@
 // The dashboard's own server on a copy of the demo property. DataForSEO is a stand-in with made-up answers, so a paid
 // report can be priced and run at no cost; its calls are counted at /asked on a second port.
 //   node tests/browser/server.mjs [port]      (also what tests/chrome-mcp.md opens in Chrome)
-import '../shared/no-network.mjs';
 import http from 'node:http';
 import path from 'node:path';
 import { readFileSync } from 'node:fs';
 import { demoCopy, ROOT, SITE } from '../shared/demo.mjs';
 import { fakeDataForSeo } from '../../scripts/fixtures/research/fake-dataforseo.mjs';
+
+// The block must be given to node itself: threads take it over from there, and not from an import here.
+if (!process.execArgv.join(' ').includes('no-network.mjs')) { const { spawn } = await import('node:child_process'); const c = spawn(process.execPath, ['--import', new URL('../shared/no-network.mjs', import.meta.url).href, ...process.argv.slice(1)], { stdio: 'inherit' }); await new Promise(r => c.on('exit', r)); process.exit(c.exitCode ?? 1); }
 
 const { data, env, base } = demoCopy('browser');
 for (const k of Object.keys(process.env)) if (!(k in env) && /^(SAC_|DATAFORSEO_|MAJESTIC_|CRUX_|GEMINI_|MERCHANT_|GOOGLE_)/.test(k)) delete process.env[k];
