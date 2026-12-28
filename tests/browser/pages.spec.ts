@@ -3,7 +3,7 @@ import path from 'node:path';
 import { VIEWS } from '../../dist/core/research/views.js';
 import type { Page } from '@playwright/test';
 import { AGENCY_EMAIL, LICENCE_LINE, LICENCE_URL } from '../../dist/core/licenceLine.js';
-import { address, expect, sound, test } from './test.js';
+import { address, expect, settled, sound, test } from './test.js';
 
 const html = readFileSync(path.resolve(import.meta.dirname, '../../src/ui/dashboard.html'), 'utf8');
 const TABS = [...html.matchAll(/class="tab-btn[^>]*data-panel="(\w+)"/g)].map(m => m[1]);
@@ -17,8 +17,9 @@ for (const tab of TABS) test(`tab: ${tab}`, async ({ page, faults }) => {
 });
 // A free report runs by itself when its screen opens, so this reads its result too.
 for (const v of VIEWS) test(`Research: ${v.id}`, async ({ page, faults }) => {
-  await page.goto(address('/research', { siteUrl, view: v.id }));
+  const began = Date.now(); await page.goto(address('/research', { siteUrl, view: v.id }));
   await expect(page.locator('#rForm h2')).toHaveText(v.question);
+  await settled(page); if (v.free) console.log(`report ${v.id}: ${((Date.now() - began) / 1000).toFixed(1)} s`); // with any wait for the one before it
   await sound(page, faults);
 });
 const foot = async (page: Page): Promise<void> => {
