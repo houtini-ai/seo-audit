@@ -1,0 +1,6 @@
+{
+  "extends": "../tsconfig.server.json",
+  "compilerOptions": { "noEmit": true, "rootDir": "..", "lib": ["ES2022", "DOM", "DOM.Iterable"], "declaration": false, "declarationMap": false, "allowImportingTsExtensions": false, "allowJs": true, "checkJs": false, "types": ["node"] },
+  "include": ["./**/*.ts", "../vitest.config.ts"],
+  "exclude": []
+}

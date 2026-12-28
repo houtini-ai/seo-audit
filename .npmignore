@@ -1,6 +1,10 @@
 # Ship only dist/ + README + LICENSE files + package/server.json (pre-publish checklist in CLAUDE.md)
 src/
 scripts/
+tests/
+test-results/
+playwright-report/
+vitest.config.ts
 research/
 plan/
 docs/

@@ -35,6 +35,10 @@ mcpb-dist/
 .vite/
 *.log
 
+# Browser test output
+/test-results/
+/playwright-report/
+
 # OS
 .DS_Store
 Thumbs.db
@@ -61,6 +65,7 @@ docs/*
 # one-off diagnostics and property-specific QA harnesses stay local
 scripts/*
 !scripts/smoke.mjs
+!scripts/run-probes.mjs
 !scripts/probe-dashboard-rules.mjs
 !scripts/probe-dashboard-container.mjs
 !scripts/demo-property.mjs
