@@ -91,8 +91,9 @@ function whyMoved(d: any): string {
   const clicked = (now - then) * (s.current.impressions + s.prior.impressions) / 200;
   const up = w.current > w.prior;
   const part = (n: number): string => `<b class="n">${n > 0 ? '+' : '−'}${fmt(Math.abs(Math.round(n)))}</b>`;
-  const byShown = `${part(shown)} from being shown ${shown > 0 ? 'more' : 'less'} often (${fmtCompact(s.prior.impressions)} to ${fmtCompact(s.current.impressions)} impressions)`;
-  const byClicked = `${part(clicked)} from a ${clicked > 0 ? 'higher' : 'lower'} share of people clicking (${then.toFixed(2)}% to ${now.toFixed(2)}%)`;
+  const from = s.prior.impressions, to = s.current.impressions, short = fmtCompact(from) !== fmtCompact(to) ? fmtCompact : fmt; // never "1.2m to 1.2m"
+  const byShown = `${part(shown)} from being shown ${shown > 0 ? 'more' : 'less'} often (${short(from)} to ${short(to)} impressions)`;
+  const byClicked = `${part(clicked)} from a ${clicked > 0 ? 'higher' : 'lower'} click rate (${then.toFixed(2)}% to ${now.toFixed(2)}%)`;
   const lead = (up ? shown > clicked : shown < clicked) ? [byShown, byClicked] : [byClicked, byShown];
   const move = s.current.position != null && s.prior.position != null ? s.prior.position - s.current.position : null;
   const rank = move == null ? '' : rankChange(s.current.position, s.prior.position).positions < RANK_STEADY ? ` Rankings held at about position <span class="n">${s.current.position.toFixed(1)}</span>.`
