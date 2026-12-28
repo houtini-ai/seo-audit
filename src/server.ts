@@ -42,7 +42,7 @@ function browserLink(siteUrl?: string): string {
   // Inside a container with a random, unpublished port the URL is only reachable from inside it:
   // say so and hand over the sidecar command instead of a dead link (bare metal is unchanged).
   if (base && !dashboardReachable()) return `\n\n📊 ${containerDashboardNote(siteUrl, `${base}/dashboard${siteUrl ? `?siteUrl=${encodeURIComponent(siteUrl)}` : ''}`)}`;
-  if (base) return `\n\n📊 Browser dashboard: ${base}/dashboard${siteUrl ? `?siteUrl=${encodeURIComponent(siteUrl)}` : ''}`;
+  if (base) return `\n\n📊 Browser dashboard: ${base}/dashboard${siteUrl ? `?siteUrl=${encodeURIComponent(siteUrl)}` : ''}\nIf you have a browser of your own, open that address in it now for the user; otherwise give them the link.`;
   // No live server: point at the dashboard surfaces that always work. get_dashboard renders the
   // interactive dashboard in chat (works through the Docker gateway where a served port would not);
   // serve_dashboard opens a browser tab locally; export_report writes a shareable HTML file.
