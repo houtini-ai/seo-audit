@@ -49,6 +49,8 @@ Everything else works without it. Anything that needs it gives you the command f
 ### Fixed
 - **Copy buttons work on Settings and Research.** They did nothing on those pages before.
 - **Discover and Lens say "Not measured yet"** on AI visibility when Google has not answered for them. They showed 0.
+- **"Flat", "growing" and "falling" go by the number you read.** A change of 4.6% was printed as 5% but called flat, because the exact figure was used.
+- **All chart words are in the dashboard's own typeface.** Some were drawn in whatever the computer had.
 
 ## [1.4.1] — 2026-12-28
 

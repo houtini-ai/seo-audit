@@ -39,6 +39,9 @@ const colours = async (page: Page): Promise<void> => {
     for (const e of [...document.querySelectorAll('body *')].filter(shown)) if (getComputedStyle(e).textTransform === 'uppercase') bad.push(`capitals on ${name(e)}`);
     const said = /[^.]*\bin Actions\b[^.]*|[^.]*Actions panel[^.]*/.exec(document.body.innerText); if (said) bad.push(`points to a button elsewhere: ${said[0].trim()}`);
     const codes = [...document.querySelectorAll('th')].filter(shown).map(e => (e.textContent ?? '').trim()).filter(t => /^(Pos|Impr|CTR|Vol|KD|DR|TF)\b\.?/.test(t)); if (codes.length) bad.push(`headings in code: ${codes.join(', ')}`);
+    for (const f of (window as unknown as { canvasFonts: Set<string> }).canvasFonts) if (![text, mono].some(x => x.replaceAll('"', '') === f)) bad.push(`a chart's words in ${f}`);
+    // A few pixels too wide: it scrolls, and is shaded, for nothing.
+    for (const e of [...document.querySelectorAll('.findings-table')].filter(shown)) { const over = e.scrollWidth - e.clientWidth; if (over > 0 && over < 24) bad.push(`${over}px too wide: ${name(e)}`); }
     probe.remove(); return [...new Set(bad)];
   })).toEqual([]);
 };

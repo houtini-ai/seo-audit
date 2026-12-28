@@ -10,6 +10,7 @@ import { esc, fmtNum, fmtCompact, fmtDate, fmtMonth } from './lib/h.js';
 import { renderDomainOverview } from './portfolio-domain.js';
 import { copyText, browserDownload } from './lib/host-io.js';
 import { toCsv } from '../core/csv.js';
+import { isSmallPct, pctText } from '../core/displayRules.js';
 import { canExcel, excelStored, excelTable } from './lib/excel.js';
 
 interface Change { from: string; to: string; mode: 'pct' | 'abs'; value: number; diff: number }
@@ -108,9 +109,9 @@ async function askToRefresh(button: HTMLButtonElement): Promise<void> {
 function changeChip(ch: Change | null): string {
   if (!ch) return '';
   const v = ch.value ?? 0;
-  const cls = v > 0 ? 'chip-up' : v < 0 ? 'chip-down' : 'chip-zero';
+  const cls = !v || (ch.mode === 'pct' && isSmallPct(v)) ? 'chip-zero' : v > 0 ? 'chip-up' : 'chip-down';
   const sign = v > 0 ? '+' : v < 0 ? '-' : '';
-  const text = ch.mode === 'pct' ? `${sign}${Math.abs(v).toFixed(1)}%` : `${sign}${fmtNum(Math.round(Math.abs(v)))}`;
+  const text = ch.mode === 'pct' ? `${sign}${pctText(v)}` : `${sign}${fmtNum(Math.round(Math.abs(v)))}`;
   return `<span class="chip ${cls}">${esc(text)}</span>`;
 }
 

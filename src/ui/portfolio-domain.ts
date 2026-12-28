@@ -9,6 +9,7 @@
 import { esc, fmtNum, fmtCompact, fmtDate, fmtMonth } from './lib/h.js';
 import { EChartWrapper, chartPalette, axisDefaults, tooltipDefaults, monoFont } from './lib/echart.js';
 import { askButton, askChip, askClaudePrompt } from './askClaude.js';
+import { isSmallPct, pctText } from '../core/displayRules.js';
 
 type Change = { from: string; to: string; mode: 'pct' | 'abs'; value: number; diff: number };
 type Metric = { value: number | null; source: 'snapshot' | 'history' | null; asOf: string | null; month: Change | null; year: Change | null; spark: (number | null)[]; partial: number | null; empty?: string };
@@ -168,9 +169,9 @@ function pathFromUrl(url: string): string {
 
 function deltaChip(c: Change | null): string {
   if (!c) return '';
-  const cls = c.value > 0 ? 'pf-up' : c.value < 0 ? 'pf-down' : 'pf-neutral';
+  const cls = !c.value || (c.mode === 'pct' && isSmallPct(c.value)) ? 'pf-neutral' : c.value > 0 ? 'pf-up' : 'pf-down';
   const sign = c.value > 0 ? '+' : c.value < 0 ? '-' : '';
-  const text = c.mode === 'pct' ? `${sign}${Math.abs(c.value).toFixed(1)}%` : `${sign}${fmtNum(Math.abs(Math.round(c.value)))}`;
+  const text = c.mode === 'pct' ? `${sign}${pctText(c.value)}` : `${sign}${fmtNum(Math.abs(Math.round(c.value)))}`;
   return `<span class="pf-chip ${cls}">${text}</span>`;
 }
 

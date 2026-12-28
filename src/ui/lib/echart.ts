@@ -50,6 +50,14 @@ export function chartPalette(): ChartPalette {
 /** The mono stack for axis ticks and figures on the canvas (reads the --font-mono token). */
 export const monoFont = (): string => cssVar('--font-mono', 'ui-monospace, monospace');
 
+/** The page's own typeface, for every word on a canvas that is not an axis tick. EChartWrapper sets it for all charts. */
+const textFont = (): string => cssVar('--font', 'system-ui, sans-serif');
+/** Both typefaces, loaded. Draw no chart before this: a canvas doesn't redraw itself when a font arrives. */
+export const chartFonts = (): Promise<unknown> => Promise.race([
+  Promise.all([textFont(), monoFont()].flatMap(f => [400, 600].map(w => document.fonts.load(`${w} 13px ${f.split(',')[0]}`, 'Aa0')))).catch(() => null),
+  new Promise(r => setTimeout(r, 2000)), // never hold the page for a font
+]);
+
 /** Shared axis styling: axis-discipline labels + solid hairline gridlines (dataviz: never dashed). */
 export function axisDefaults(col: ChartPalette, opts: { numeric?: boolean } = {}) {
   return {
@@ -93,7 +101,8 @@ export class EChartWrapper {
     this.el.classList.remove('chart-is-empty');
     this.chart?.dispose();
     this.chart = echarts.init(this.el);
-    this.chart.setOption(option);
+    const own = option.textStyle as Record<string, unknown> | undefined;
+    this.chart.setOption({ ...option, textStyle: { fontFamily: textFont(), ...own } });
     if (this.group) {
       this.chart.group = this.group;
       echarts.connect(this.group); // crosshair/tooltip sync across the stack

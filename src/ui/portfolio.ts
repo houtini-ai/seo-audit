@@ -8,6 +8,7 @@
 import { App, applyDocumentTheme, applyHostStyleVariables } from '@modelcontextprotocol/ext-apps';
 import { hostDownload, routeLinksThroughHost } from './lib/host-io.js';
 import { sortableTables } from './lib/data-grid.js';
+import { chartFonts } from './lib/echart.js';
 import { mountPortfolio, loadPortfolio, openDomain, refreshPortfolioView, backToTable } from './portfolio-view.js';
 
 const app = new App({ name: 'SEO Console - Portfolio', version: '0.1.0' });
@@ -61,4 +62,4 @@ async function init(): Promise<void> {
   }
 }
 
-void init();
+void chartFonts().then(init);

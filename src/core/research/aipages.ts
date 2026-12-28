@@ -7,6 +7,7 @@ import { existsSync } from 'node:fs';
 import { gscFreshness } from '../gscFreshness.js';
 import { buildAiSearch, type AiPage } from '../gscSurfaces.js';
 import { hasGscRows } from '../gscRows.js';
+import { wholePct } from '../displayRules.js';
 import { portfolioDbPath, PortfolioStore } from '../PortfolioStore.js';
 import { targetForProperty } from '../portfolioTarget.js';
 import { isOurSource } from '../serpFeatures.js';
@@ -28,7 +29,7 @@ export function moveOf(p: Pick<AiPage, 'aiImpressions' | 'prevAiImpressions'>): 
   if (was == null) return null;
   if (Math.max(now, was) < ENOUGH) return 'Too few to say';
   if (!was) return 'New';
-  const c = (now - was) / was;
+  const c = wholePct((now - was) / was * 100) / 100;
   return c >= MOVED ? 'Up' : c <= -MOVED ? 'Down' : 'About the same';
 }
 const ENGINE: Record<string, string> = { chatgpt: 'ChatGPT', chat_gpt: 'ChatGPT', gemini: 'Gemini', claude: 'Claude', perplexity: 'Perplexity', google_ai_mode: 'Google AI Mode', 'google-ai-mode': 'Google AI Mode', ai_mode: 'Google AI Mode' };
