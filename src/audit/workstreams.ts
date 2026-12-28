@@ -18,7 +18,7 @@ export const WORKSTREAMS: Workstream[] = [
   { id: 'content', label: 'Answer the search better', why: 'The page ranks for something it barely covers, is thin, or competes with another of your pages.' },
   { id: 'links', label: 'Point internal links at what matters', why: 'Pages with demand are hard to reach from the rest of the site.' },
   { id: 'schema', label: 'Correct the structured data', why: 'Errors or gaps stop Google showing stars, prices, breadcrumbs and other extras.' },
-  { id: 'speed', label: 'Speed pages up', why: 'Heavy images, blocking files and slow responses cost visitors, on phones most of all.' },
+  { id: 'speed', label: 'Cut what slows pages down', why: 'Heavy images, blocking files and slow responses cost visitors, on phones most of all.' },
   { id: 'access', label: 'Make pages usable for everyone', why: 'Links, buttons and images that assistive technology and Google cannot read.' },
   { id: 'housekeeping', label: 'Housekeeping', why: 'Security, sharing tags and set-up details. Worth doing, rarely urgent.' },
 ];
@@ -41,5 +41,10 @@ const BY_CATEGORY: Record<string, string> = {
 };
 
 export const workstreamOf = (checkId: string, category: string): string => BY_CHECK.get(checkId) ?? BY_CATEGORY[category] ?? 'housekeeping';
+/** What to do first: the audit's own order, each check once. The dashboard and the chat card both use it. */
+export function firstFindings<T extends { check_id: string }>(top: readonly T[], most: number): T[] {
+  const seen = new Set<string>();
+  return top.filter(f => !seen.has(f.check_id) && !!seen.add(f.check_id)).slice(0, most);
+}
 /** Check ids named above, for the test that every one still exists. */
 export const NAMED_CHECKS: string[] = [...BY_CHECK.keys()];

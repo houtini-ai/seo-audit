@@ -96,6 +96,8 @@ export interface AuditOptions {
   scope?: 'core' | 'full';
   categories?: string[];
   includeJudgement?: boolean; // run judgement (N-labelled) checks too
+  /** Set by the refresh that has just finished collecting: it is itself the live job the guard looks for. */
+  afterRefresh?: boolean;
   topLimit?: number; // findings returned in `top` (default 10, max 50); query_audit is the drill-down
 }
 
@@ -160,7 +162,7 @@ function effortScale(fixType: CheckDef['fixType'], n: number): number {
 export function runAudit(dataDir: string, siteUrl: string, opts: AuditOptions = {}): AuditResult {
   const t0 = Date.now();
   const dbFile = requireStoredProperty(dataDir, siteUrl);
-  assertNoLiveCrawl(dataDir, siteUrl);
+  if (!opts.afterRefresh) assertNoLiveCrawl(dataDir, siteUrl);
   const db = new AuditDatabase(dbFile);
   let startedRunId: string | null = null; // set once the audit_runs row exists, cleared on completion
   try {

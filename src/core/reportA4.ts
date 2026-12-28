@@ -8,7 +8,9 @@ import path from 'node:path';
 import { getDashboardDataAsync } from './dashboardAsync.js';
 import { getPortfolioData } from './portfolioData.js';
 import { targetForProperty } from './portfolioTarget.js';
-import { sanitizeProperty } from './paths.js';
+import { dbPathFor, sanitizeProperty } from './paths.js';
+import { AuditDatabase } from './AuditDatabase.js';
+import { readCommentary, type Commentary } from './auditCommentary.js';
 import { buildPrintReport } from './printReport.js';
 import { generatorString } from './provenance.js';
 import { sectionsView } from './research/crawlViews.js';
@@ -31,7 +33,9 @@ export async function writeA4Report(dataDir: string, siteUrl: string, apiKeys: {
   const domain = targetForProperty(siteUrl);
   let sections: ResultTable | null = null;
   try { sections = (await sectionsView.run({ siteUrl } as Ask, { dataDir } as RunCtx)).tables[0]; } catch { /* no crawl yet: that part is left out */ }
-  const html = buildPrintReport({ data, portfolio, domain, sections, version });
+  let commentary: Commentary | null = null;
+  try { const adb = new AuditDatabase(dbPathFor(dataDir, siteUrl)); try { commentary = readCommentary(adb.db, data.findings?.runId); } finally { adb.close(); } } catch (e) { console.error('[report] commentary left out:', e instanceof Error ? e.message : String(e)); }
+  const html = buildPrintReport({ data, portfolio, domain, sections, commentary, version });
   const dir = path.join(dataDir, 'reports');
   mkdirSync(dir, { recursive: true });
   const htmlFile = path.join(dir, `${sanitizeProperty(siteUrl)}-report-a4.html`);

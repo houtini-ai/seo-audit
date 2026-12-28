@@ -17,6 +17,9 @@ import { startDashboardServer, stopDashboardServer, dashboardServerUrl, dashboar
 import { buildWebCallHandlers } from './core/webHandlers.js';
 import { researchHandlers } from './core/research/service.js';
 import { researchChat } from './core/research/chat.js';
+import { auditCardText, type AuditCard } from './core/auditCard.js';
+import { propertyFor } from './core/propertyFor.js';
+import { latestRunId, saveCommentary, WRITE_UP } from './core/auditCommentary.js';
 import { DATAFORSEO_SIGNUP_HINT } from './core/partners.js';
 import { getDashboardDataAsync } from './core/dashboardAsync.js';
 import { listFindings } from './core/findingsQuery.js';
@@ -202,7 +205,7 @@ COST DISCIPLINE (behave like a strategist who knows the margins):
 - Separate subscription: pull_backlinks and link_intersect (DataForSEO Backlinks — a 40204 error means it isn't activated).
 
 AGENCY MACRO-WORKFLOWS (the engagement arc — each stage feeds the next):
-1. Baseline: refresh_property → run_audit → serve_dashboard (share the URL).
+1. Baseline: refresh_property (collects and audits) → open its dashboard address.
 2. Market: serp_features (feature exposure) + domain_visibility + competitors_domain → topic_gaps vs the named rivals.
 3. Content plan: suggest_pages (demand you already have) + topic_gaps (demand rivals own) → draft_content briefs.
 4. Fix cycle: fix_finding per top finding → re-crawl → detect_changes to prove the fix landed.
@@ -309,10 +312,10 @@ function buildChecksMarkdown(checks: ReturnType<typeof listChecks>): string {
 }
 
 const HELP_TEXT = `# SEO Audit Console — what it can do
-A technical-SEO audit that fuses **Search Console + a site crawl + DataForSEO**, joined on a normalised URL, with evidence on every finding. Typical flow: **refresh → audit → fix → report**.
+A technical-SEO audit that fuses **Search Console + a site crawl + DataForSEO**, joined on a normalised URL, with evidence on every finding. Typical flow: **audit my site → fix → report**.
 
 ## 1. Sync the data
-- **refresh_property** — sync everything (GSC → crawl → URL inspection → rank history). _"Refresh sc-domain:example.com"_ · add \`segments:true\` for device/country, \`maxPages\`, \`startDate\`.
+- **refresh_property** — the whole audit in one go (GSC → crawl → URL inspection → rank history → audit → dashboard). _"Audit my site, example.com"_ · add \`segments:true\` for device/country, \`maxPages\`, \`startDate\`.
 - **sync_gsc / start_crawl / inspect_urls / track_ranks** — run just one part. _"Crawl example.com, 500 pages"_
 - **sync_crux** — field Core Web Vitals (LCP / INP / CLS at p75) from the Chrome UX Report for the origin and your top pages, with ~25 weeks of history. Free; needs \`CRUX_API_KEY\`. _"Pull CrUX data for example.com"_
 - **check_sync_status / check_crawl_status** — poll a job. _"Check sync status"_
@@ -944,17 +947,19 @@ Ask the user in chat whether to ${action} ${prune.siteUrl}, and only if they say
     const phaseRes = (res ?? {}) as Record<string, unknown>;
     const PHASE_NOTES: [string, string][] = [
       ['gscSkipped', 'GSC sync skipped'], ['inspectSkipped', 'URL inspection skipped'], ['inspectError', 'URL inspection FAILED'],
-      ['ranksSkipped', 'rank history skipped'], ['ranksError', 'rank history FAILED'], ['cruxSkipped', 'CrUX skipped'], ['cruxError', 'CrUX FAILED'],
+      ['ranksSkipped', 'rank history skipped'], ['ranksError', 'rank history FAILED'], ['cruxSkipped', 'CrUX skipped'], ['cruxError', 'CrUX FAILED'], ['auditError', 'the audit FAILED'],
       ['stopped', 'URL inspection stopped early'],
     ];
     const phaseNotes = PHASE_NOTES.filter(([k]) => typeof phaseRes[k] === 'string' && phaseRes[k]).map(([k, label]) => `${label}: ${String(phaseRes[k]).slice(0, 300)}`);
     const nestedStop = (phaseRes.inspect as { stopped?: string } | undefined)?.stopped; // refresh nests the inspect result
     if (nestedStop) phaseNotes.push(`URL inspection stopped early: ${nestedStop.slice(0, 300)}`);
     const phaseLine = phaseNotes.length ? `\n\n⚠ Not everything ran. ${phaseNotes.join('; ')}.` : '';
-    return head + prog + blockLine + rlLine + deferredLine + phaseLine + (link
-      ? `\n\n📊 The dashboard is updated with this data: ${link} (open it in your browser).`
+    const card = (phaseRes.audit as { card?: AuditCard | null } | undefined)?.card, facts = (phaseRes.audit as { brief?: string } | undefined)?.brief;
+    return head + (card ? `\n\n${auditCardText(card)}` : prog) + blockLine + rlLine + deferredLine + phaseLine + (link
+      ? `\n\n📊 The dashboard is updated with this data: ${link}\nIf you have a browser of your own, open that address in it now for the user; otherwise give them the link.`
       : containerNote ? `\n\n📊 The dashboard is updated with this data. ${containerNote}`
-      : `\n\n📊 The data is in. See it with get_dashboard${siteUrl ? ` for ${siteUrl}` : ''} (in chat), open_dashboard (browser tab) or export_report.`);
+      : `\n\n📊 The data is in. See it with get_dashboard${siteUrl ? ` for ${siteUrl}` : ''} (in chat), open_dashboard (browser tab) or export_report.`)
+      + (facts ? `\n\n${facts}\n\n${WRITE_UP}` : '');
   };
   const jobStatus = async ({ jobId }: { jobId?: string }) => {
     if (jobId) {
@@ -1162,8 +1167,8 @@ Ask the user in chat whether to ${action} ${prune.siteUrl}, and only if they say
     server,
     'refresh_property',
     {
-      title: 'Refresh a property (sync + crawl + inspect)',
-      description: '[Free, except one paid DataForSEO Labs rank call when DataForSEO is set (the full rank history, about $0.21 when not cached; cached 20 days; ranks:false skips it)] Full refresh for a property in one async job: GSC sync → site crawl → URL inspection → DataForSEO rank history → CrUX field data (when CRUX_API_KEY is set; each target at most once per 7 days). Opens a live progress widget (phases + counts). Set gsc/crawl/inspect/ranks/crux=false to run just part. GSC sync is "lite" (date×query×page) by default — set segments=true to also pull device/country breakdowns (much heavier on large sites). GSC sync is INCREMENTAL: the first pulls the last 90 days (startDate goes deeper, any time), later ones only new days; full=true re-pulls everything. To update one thing, use its own tool.',
+      title: 'Audit a site: sync, crawl, check and update the dashboard',
+      description: 'Use for "audit my site" or a domain: one job syncs Search Console, crawls, inspects URLs, reads field speed (CrUX, with its key), audits it all and updates the dashboard. A card in chat follows each step, then shows the results. [Free, except one paid DataForSEO Labs rank call, about $0.21, cached 20 days: pass ranks:false unless the user agrees] Set gsc/crawl/inspect/ranks/crux=false to run part. Search Console is incremental: 90 days first (startDate goes deeper), then new days only; full=true re-pulls everything; segments=true adds device and country (much heavier). To update one thing, use its own tool.',
       inputSchema: {
         siteUrl: z.string(),
         gsc: z.boolean().optional(),
@@ -1181,8 +1186,8 @@ Ask the user in chat whether to ${action} ${prune.siteUrl}, and only if they say
       },
       _meta: { ui: { resourceUri: SYNC_PROGRESS_URI } },
     },
-    async ({ siteUrl, gsc: doGsc, crawl, inspect, ranks, crux, segments, full, location, startDate, endDate, maxPages, inspectLimit }) => {
-      assertPropertyId(siteUrl);
+    async ({ siteUrl: asked, gsc: doGsc, crawl, inspect, ranks, crux, segments, full, location, startDate, endDate, maxPages, inspectLimit }) => {
+      const siteUrl = await propertyFor(assertPropertyId(asked), listLocalProperties(dataDir()), async () => (gsc ? (await gsc.listProperties()).map(p => p.siteUrl) : []));
       // #117: a refresh with nothing to run is an explicit no-op, not a job that "completes" having
       // done nothing. A phase counts only when it is on AND has what it needs (credentials/keys).
       const runnable = {
@@ -1199,7 +1204,7 @@ Ask the user in chat whether to ${action} ${prune.siteUrl}, and only if they say
       // Property is now populated: the shared helper starts the browser dashboard and puts its link
       // on the finished job (polled via check_sync_status), and skips that if the job was cancelled.
       const jobId = startFor(siteUrl, 'refresh', { siteUrl, gsc: doGsc, crawl, inspect, ranks, crux, segments, full, location, startDate, endDate, maxPages, inspectLimit });
-      return jobStarted({ jobId, status: 'running', siteUrl }, `Refresh started for ${siteUrl} (job ${jobId}). Poll check_sync_status.`);
+      return jobStarted({ jobId, status: 'running', siteUrl }, `Audit started for ${siteUrl} (job ${jobId}). Poll check_sync_status. When it completes it gives you the dashboard address to open and the facts to write the audit from.`);
     },
   );
 
@@ -3037,10 +3042,19 @@ Ask the user in chat whether to ${action} ${prune.siteUrl}, and only if they say
     {
       title: 'Export a shareable report (interactive HTML, or a printable A4 PDF)',
       description: 'Write a report for a property to the reports folder and return the file path. format "interactive" (default): a self-contained dashboard HTML (all data and charts inlined) to open in any browser or send to a client. format "a4": a printable A4 report - the Summary (verdict, headline numbers, monthly clicks, page movers, the top fixes, findings by area) plus this domain in its market (no other domain is named) - as HTML and, when the optional Playwright browser is installed, a PDF. Without Playwright, open the HTML and use Print > Save as PDF. Run refresh_property (and run_audit for findings) first.',
-      inputSchema: { siteUrl: z.string(), theme: z.enum(['light', 'dark']).optional(), format: z.enum(['interactive', 'a4']).optional() },
+      inputSchema: { siteUrl: z.string(), theme: z.enum(['light', 'dark']).optional(), format: z.enum(['interactive', 'a4']).optional(), commentary: z.array(z.object({ heading: z.string(), text: z.string() })).optional().describe('a4: your written audit; "- " starts a bullet') },
     },
-    async ({ siteUrl, theme, format }) => {
+    async ({ siteUrl, theme, format, commentary }) => {
+      if (commentary?.length && format !== 'a4') throw new Error('Commentary goes in the PDF: use format "a4".');
       if (format === 'a4') {
+        if (commentary?.length) {
+          const adb = new AuditDatabase(requireStoredProperty(dataDir(), siteUrl));
+          try {
+            const run = latestRunId(adb.db);
+            if (!run) throw new Error(`${siteUrl} has no finished audit to comment on: run refresh_property first.`);
+            saveCommentary(adb.db, run, commentary);
+          } finally { adb.close(); }
+        }
         const r = await writeA4Report(dataDir(), siteUrl, apiKeysStatus(), SERVER_VERSION);
         if (!r) return { content: [{ type: 'text', text: `No synced data for ${siteUrl} — run refresh_property first.` }], structuredContent: { error: 'empty', siteUrl } };
         return {

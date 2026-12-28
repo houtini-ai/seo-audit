@@ -20,7 +20,7 @@ import { buildVerdict, direction } from '../core/summaryVerdict.js';
 import { ago, SEV_LABEL } from './panels.js';
 import { speedTile, cwvCoverage } from './cwv.js';
 import { PLAIN_TITLES } from '../audit/plainTitles.js';
-import { WORKSTREAMS, workstreamOf } from '../audit/workstreams.js';
+import { firstFindings, WORKSTREAMS, workstreamOf } from '../audit/workstreams.js';
 import { clickCta, ctaButton, askChip, askClaudePrompt, promptTarget, actionTo, actionPhrase, getCtaMode } from './askClaude.js';
 
 const fmt = fmtNum;
@@ -384,8 +384,7 @@ function areas(d: any, ctx: SummaryCtx): string {
 function actions(d: any, ctx: SummaryCtx): string {
   const fc = d.findings;
   if (!fc?.top?.length) return empty(fc ? 'The latest audit found nothing to fix.' : clickCta('audit', 'No audit yet.'));
-  const seen = new Set<string>(); const top: any[] = [];
-  for (const f of fc.top) { if (top.length >= 5) break; if (seen.has(f.check_id)) continue; seen.add(f.check_id); top.push(f); }
+  const top: any[] = firstFindings(fc.top, 5);
   const byCheck = new Map((fc.byCheck ?? []).map((b: any) => [b.check_id, b]));
   const jobs = new Set((fc.byCheck ?? []).map((b: any) => workstreamOf(b.check_id, b.category))).size;
   return `<ol class="do-first">${top.map((f, i) => {

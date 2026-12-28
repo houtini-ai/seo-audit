@@ -3,6 +3,9 @@
  *  SPDX-License-Identifier: LicenseRef-Houtini-SUL-1.0
  */
 
+import { runAuditAsync } from '../audit/runAuditAsync.js';
+import { auditCard } from './auditCard.js';
+import { auditBrief } from './auditCommentary.js';
 import type { GscSync } from './GscSync.js';
 import { DATAFORSEO_SIGNUP_HINT } from './partners.js';
 import type { UrlInspector } from './UrlInspector.js';
@@ -121,7 +124,20 @@ export const JOB_KINDS: { [K in JobKindName]: KindFn<K> } = {
   inspect: ({ siteUrl, limit }, deps, update, signal) =>
     dataJob(deps, siteUrl, (u, s) => need(deps.inspector, NO_GSC).run(siteUrl, { limit }, u, s))(update, signal),
   refresh: ({ siteUrl, ...opts }, deps, update, signal) =>
-    dataJob(deps, siteUrl, (u, s) => deps.refresh.run(siteUrl, opts, u, s))(update, signal),
+    dataJob(deps, siteUrl, async (u, s) => {
+      const out = await deps.refresh.run(siteUrl, opts, u, s);
+      // Nothing new to audit when only ranks or field speed were asked for.
+      if (s.aborted || opts.audit === false || !(out.crawl || out.gsc)) return out;
+      u({ phase: 'audit' }); (out.phases as string[]).push('audit');
+      // Reported, never fatal, like the other late phases: the data is already stored.
+      try {
+        const a = await runAuditAsync(deps.dataDir(), siteUrl, { topLimit: 1, afterRefresh: true });
+        const d = await getDashboardDataAsync(deps.dataDir(), siteUrl);
+        out.audit = { runId: a.runId, total: a.total, card: auditCard(d), brief: auditBrief(d) };
+      } catch (e) { out.auditError = e instanceof Error ? e.message : String(e); }
+      u({ phase: 'done' });
+      return out;
+    })(update, signal),
   rank_history: ({ siteUrl, location }, deps, update, signal) =>
     need(deps.rankTracker, NO_DFS).run(siteUrl, { location }, update, signal),
   backlinks: ({ siteUrl, ...opts }, deps, update, signal) =>

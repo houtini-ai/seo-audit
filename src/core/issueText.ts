@@ -36,3 +36,13 @@ export function pagesText(c: { urls?: number; capped?: { found: number | null } 
   const n = c.capped?.found ?? c.urls ?? 0;
   return `${c.capped && c.capped.found == null ? 'at least ' : ''}${num(n)} page${n === 1 ? '' : 's'}`;
 }
+
+/** "https://site/long/file.css?ver=3 (12 pages)" made short: no domain of our own, no query string. */
+export function shortAddress(text: string, siteUrl: string): string {
+  const m = /^(https?:\/\/\S+)(.*)$/.exec(text); if (!m) return text;
+  const bare = (h: string): string => h.toLowerCase().replace(/^www\./, ''), own = bare(siteUrl.replace(/^sc-domain:/, '').replace(/^https?:\/\//, '').replace(/[/:].*$/, ''));
+  try {
+    const u = new URL(m[1]), family = /[?&]family=([^:&|]+)/.exec(u.search)?.[1];
+    return `${bare(u.hostname) === own ? '' : u.hostname}${u.pathname}${family ? ` (font: ${family.replace(/\+/g, ' ')})` : ''}${m[2]}`;
+  } catch { return text; }
+}

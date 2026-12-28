@@ -81,7 +81,7 @@ export function startDue(s: ResearchStore, o: ScheduleDeps, now = new Date()): s
     // Taken before it is started, so that two programs looking at once start it once.
     if (s.db.prepare("UPDATE site_schedule SET next_at = ?, job_id = 'starting', last_at = ? WHERE site_url = ? AND next_at = ? AND job_id IS NULL").run(due(r.every, r.day, now), now.toISOString(), r.site_url, r.next_at).changes !== 1) continue;
     try {
-      const id = submitJob(o.pick(), 'refresh', { siteUrl: r.site_url, ranks: false }, o.jobs, jobScopeFor(o.dataDir(), r.site_url));
+      const id = submitJob(o.pick(), 'refresh', { siteUrl: r.site_url, ranks: false, audit: false }, o.jobs, jobScopeFor(o.dataDir(), r.site_url));
       s.db.prepare('UPDATE site_schedule SET job_id = ?, last_at = ? WHERE site_url = ?').run(id, now.toISOString(), r.site_url); started.push(r.site_url);
     } catch (e) { s.db.prepare('UPDATE site_schedule SET job_id = NULL WHERE site_url = ?').run(r.site_url); set(s, r.site_url, `Could not start: ${e instanceof Error ? e.message : String(e)}`, now); }
   }

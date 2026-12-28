@@ -431,7 +431,7 @@ function renderIssueJobs(data: DashboardData): void {
   if (!fc?.byCheck.length) { el.innerHTML = `<p class="muted">${fc ? 'The latest audit found nothing to fix.' : clickCta('audit', 'No audit yet.')}</p>`; return; }
   const maxPrio = Math.max(...fc.top.map(f => f.priority), 0.0001), live = !(window as any).__DASH_FIXTURE__ && !__isExport;
   const draw = (shown: typeof fc, section?: string): void => { openCheck = renderJobs(el, shown, {
-    siteUrl: data.siteUrl, live, section, call: callServer, downloadCsv,
+    siteUrl: data.siteUrl, live, section, speed: data.speedCauses, call: callServer, downloadCsv,
     table: rows => findingsTableHtml(rows, maxPrio, false), wireTable: wireFindingRows, csvHead: FINDING_CSV_HEAD, csvRow: findingCsvRow,
   }); };
   draw(fc);
