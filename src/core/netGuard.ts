@@ -9,7 +9,8 @@
 // came back to the model (a competitor fetch returned instance-metadata text into the recon packet).
 // The check runs where the socket is opened, on the address actually connected to, so it covers
 // every redirect hop and a DNS name that resolves to a private address (rebinding included).
-// The user's OWN site is not fetched through here: a local or intranet property is legitimate.
+// The user's OWN site may be local or on an intranet, so it goes through ownSiteAgent, which refuses only
+// link-local addresses. guardedFetch.ts picks between the two at every redirect hop.
 import dns from 'node:dns';
 import net from 'node:net';
 import { Agent, buildConnector } from 'undici';
@@ -38,48 +39,66 @@ function inside(v6: string): string | null {
   return before === '0,0,0,0,0,65535' || before === '100,65435,0,0,0,0' || before === '0,0,0,0,0,0' ? v4(g[6], g[7]) : null;
 }
 
-/** True for an address a third-party URL may reach: not loopback, private, link-local, CGNAT, reserved or multicast. */
-export function isPublicAddress(ip: string): boolean {
-  const bare = ip.replace(/^\[|\]$/g, '');
-  const v = net.isIP(bare);
-  if (!v) return false;
-  if (v === 4) return !blocked.check(bare, 'ipv4');
-  if (bare.includes('%') || blocked.check(bare, 'ipv6')) return false; // a zone (%eth0) belongs to this network
-  const v4 = inside(bare);
-  return v4 === null || !blocked.check(v4, 'ipv4');
+/** Is this address, or the IPv4 one it stands for, on the list? Something that is not an address counts as listed. */
+function listed(list: net.BlockList, ip: string): boolean {
+  const bare = ip.replace(/^\[|\]$/g, ''), v = net.isIP(bare);
+  if (!v) return true;
+  if (v === 4) return list.check(bare, 'ipv4');
+  const [plain, zone] = bare.split('%'); // a zone (%eth0) belongs to this network
+  if ((zone !== undefined && list === blocked) || list.check(plain, 'ipv6')) return true;
+  const v4 = inside(plain);
+  return v4 !== null && list.check(v4, 'ipv4');
 }
+/** True for an address a third-party URL may reach: not loopback, private, link-local, CGNAT, reserved or multicast. */
+export const isPublicAddress = (ip: string): boolean => !listed(blocked, ip);
+
+// Link-local addresses and the cloud metadata services on them. No website lives there, so they are
+// refused even as the property's own host. Every other address the user asks for directly is theirs to crawl.
+const never = new net.BlockList();
+never.addSubnet('169.254.0.0', 16, 'ipv4'); never.addSubnet('fe80::', 10, 'ipv6'); never.addAddress('fd00:ec2::254', 'ipv6');
+
+/** Who an address is judged for: the property's own site, or anybody else's. */
+export type Whose = 'own' | 'other';
+export const mayReach = (ip: string, whose: Whose): boolean => !listed(never, ip) && (whose === 'own' || allowPrivate || isPublicAddress(ip));
 
 export class BlockedAddressError extends Error {
   readonly code = 'EBLOCKEDADDRESS';
-  constructor(host: string, ip: string) { super(`refused: ${host} resolves to ${ip}, a private or local address (SSRF guard)`); }
+  constructor(host: string, ip: string) { super(`refused: ${host} resolves to ${ip}, a private or local address`); }
 }
+/** Was a request refused here (undici puts the reason in `cause`)? Asking again would get the same answer. */
+export const wasRefused = (e: unknown): boolean => [e, (e as { cause?: unknown } | null)?.cause].some(x => (x as { code?: string } | null)?.code === 'EBLOCKEDADDRESS');
 
 type LookupCb = (err: NodeJS.ErrnoException | null, address: string | dns.LookupAddress[], family?: number) => void;
-/** dns.lookup that fails when any resolved address is not public. */
-function publicLookup(hostname: string, options: dns.LookupOptions, callback: LookupCb): void {
+/** dns.lookup that fails when any answer may not be reached. The socket opens to the very address judged. */
+export const guardedLookup = (whose: Whose) => (hostname: string, options: dns.LookupOptions, callback: LookupCb): void => {
   dns.lookup(hostname, { ...options, all: true }, (err, addresses) => {
     if (err) return callback(err, [] as dns.LookupAddress[]);
-    const list = addresses as dns.LookupAddress[];
-    const bad = allowPrivate ? undefined : list.find(a => !isPublicAddress(a.address));
+    const list = addresses as dns.LookupAddress[], bad = list.find(a => !mayReach(a.address, whose));
     if (bad) return callback(new BlockedAddressError(hostname, bad.address), [] as dns.LookupAddress[]);
     if (options.all) return callback(null, list);
     const first = list[0];
     return first ? callback(null, first.address, first.family) : callback(Object.assign(new Error(`no address for ${hostname}`), { code: 'ENOTFOUND' }), [] as dns.LookupAddress[]);
   });
+};
+/** A host written as an address is never looked up, so it is judged here. Null: go ahead. */
+export function refusal(hostname: string, whose: Whose): BlockedAddressError | null {
+  const host = hostname.replace(/^\[|\]$/g, '');
+  return net.isIP(host) && !mayReach(host, whose) ? new BlockedAddressError(host, host) : null;
 }
 
-/**
- * An undici Agent that only connects to public addresses: a literal IP is checked before the
- * connect, a name through its DNS answer. Use it as the dispatcher for third-party URLs.
- */
-export function publicOnlyAgent(options: ConstructorParameters<typeof Agent>[0] = {}): Agent {
-  const connector = buildConnector({ lookup: publicLookup } as buildConnector.BuildOptions);
+type AgentOptions = NonNullable<ConstructorParameters<typeof Agent>[0]>;
+function guardedAgent(whose: Whose, options: AgentOptions, tls: buildConnector.BuildOptions): Agent {
+  const connector = buildConnector({ ...tls, lookup: guardedLookup(whose) } as buildConnector.BuildOptions);
   return new Agent({
     ...options,
     connect: (opts, callback) => {
-      const host = String(opts.hostname ?? '').replace(/^\[|\]$/g, '');
-      if (!allowPrivate && net.isIP(host) && !isPublicAddress(host)) { callback(new BlockedAddressError(host, host), null); return; }
+      const no = refusal(String(opts.hostname ?? ''), whose);
+      if (no) { callback(no, null); return; }
       connector(opts, callback);
     },
   });
 }
+/** An undici Agent that only connects to public addresses: the dispatcher for anybody else's site. */
+export const publicOnlyAgent = (options: AgentOptions = {}): Agent => guardedAgent('other', options, {});
+/** The one for the property's own site, which may be on this computer or a private network, but never link-local. */
+export const ownSiteAgent = (options: AgentOptions = {}, tls: buildConnector.BuildOptions = {}): Agent => guardedAgent('own', options, { allowH2: options.allowH2, ...tls });

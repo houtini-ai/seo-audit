@@ -14,8 +14,9 @@
  */
 import { readCapped } from './cappedBody.js';
 import { createHash } from 'node:crypto';
-import * as cheerio from 'cheerio';
+import { loadHtml } from './safeHtml.js';
 import { isInternalHost } from './extract.js';
+import { agentFor, hopFetch } from './guardedFetch.js';
 import { CHROME_HEADERS, looksBotBlocked, type FetchedAs } from './userAgents.js';
 import { isRateLimited, parseRetryAfter } from './rateLimit.js';
 
@@ -48,7 +49,7 @@ export interface ProbeResult {
 
 export interface ProbeOptions {
   followRedirects?: boolean; userAgent?: string; concurrency?: number; budgetMs?: number; chromeFallback?: boolean;
-  /** Test seam: the fetch to use (default: the global fetch). Lets a probe script map hostnames such as
+  /** Test seam: the fetch to use (default: hopFetch). Lets a probe script map hostnames such as
    * www./http:// variants onto a local server without DNS or TLS. */
   fetchImpl?: typeof fetch;
   /** Request as Chrome from the first hop (the crawl already switched to Chrome because the site walls its UA). */
@@ -118,7 +119,7 @@ async function probeOne(url: string, o: ResolvedProbeOptions, deadline: number, 
       if ((out.contentType ?? '').toLowerCase().includes('html')) {
         const { buf } = await readCapped(res as unknown as { body: ReadableStream<Uint8Array> | null }, MAX_BODY);
         const html = buf.toString('utf8');
-        const $ = cheerio.load(html);
+        const $ = loadHtml(html);
         out.title = $('head > title').first().text().replace(/\s+/g, ' ').trim() || null;
         const can = $('link[rel="canonical"]').first().attr('href')?.trim();
         if (can) {
@@ -147,7 +148,7 @@ async function probeOne(url: string, o: ResolvedProbeOptions, deadline: number, 
 
 /** Probe up to 50 URLs on the property's host(s) within a time budget; unprobed URLs are marked. */
 export async function probeUrls(urls: { url: string; variantType?: string }[], baseHost: string, opts: ProbeOptions = {}): Promise<ProbeResult[]> {
-  const o: ResolvedProbeOptions = { followRedirects: opts.followRedirects ?? true, userAgent: opts.userAgent ?? UA, concurrency: opts.concurrency ?? 4, budgetMs: opts.budgetMs ?? 45000, chromeFallback: opts.chromeFallback ?? !opts.userAgent, fetchImpl: opts.fetchImpl ?? fetch, preferChrome: opts.preferChrome ?? false };
+  const o: ResolvedProbeOptions = { followRedirects: opts.followRedirects ?? true, userAgent: opts.userAgent ?? UA, concurrency: opts.concurrency ?? 4, budgetMs: opts.budgetMs ?? 45000, chromeFallback: opts.chromeFallback ?? !opts.userAgent, fetchImpl: opts.fetchImpl ?? ((u, i) => hopFetch(String(u), { headers: i?.headers as Record<string, string>, signal: i?.signal ?? undefined, dispatcher: agentFor(new URL(String(u)).hostname, baseHost) })), preferChrome: opts.preferChrome ?? false };
   for (const u of urls) {
     let h: URL;
     try { h = new URL(u.url); } catch { throw new Error(`Not a URL: ${u.url}`); }

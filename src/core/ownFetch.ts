@@ -4,17 +4,16 @@
  */
 
 import { isIPv4 } from 'node:net';
-import { Agent, fetch as ufetch } from 'undici';
-import { publicOnlyAgent } from './netGuard.js';
+import { fetch as ufetch, type Agent } from 'undici';
+import { ownSiteAgent, publicOnlyAgent } from './netGuard.js';
 import { SOURCE_USER_AGENT } from './sources/SourceClient.js';
 
 /** Reads that are neither the crawl nor a visit to someone else's site. */
-let own: Agent | null = null;
+let own: Agent | null = null, away: Agent | null = null;
 /** A site the user typed as theirs. It may be on this computer or their network, with a certificate of its own making. */
 export async function fetchOwn(url: string): ReturnType<typeof ufetch> {
   const u = new URL(url), here = /^(localhost|\[::1\])$|\.(local|test|internal|localhost)$/i.test(u.hostname) || (isIPv4(u.hostname) && /^(127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(u.hostname));
-  own ??= new Agent({ connections: 4, connect: { rejectUnauthorized: false } });
-  return ufetch(url, { redirect: 'manual', headers: { 'user-agent': SOURCE_USER_AGENT, accept: 'text/html,application/xhtml+xml,*/*;q=0.8' }, signal: AbortSignal.timeout(20_000), ...(here ? { dispatcher: own } : {}) });
+  return ufetch(url, { redirect: 'manual', headers: { 'user-agent': SOURCE_USER_AGENT, accept: 'text/html,application/xhtml+xml,*/*;q=0.8' }, signal: AbortSignal.timeout(20_000), dispatcher: here ? (own ??= ownSiteAgent({ connections: 4 }, { rejectUnauthorized: false })) : (away ??= ownSiteAgent({ connections: 4 })) });
 }
 /** A crawler owner's published address list: small, public, asked for once a reading. */
 export async function botList(url: string): Promise<unknown> {

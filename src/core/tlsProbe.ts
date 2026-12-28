@@ -9,7 +9,9 @@
  * for that hostname. No HTTP request is sent. Results go to the tls_certs table; the check compares
  * `valid_to` with the time the AUDIT runs, so an expiry date captured weeks ago still counts down.
  */
+import type { LookupFunction } from 'node:net';
 import tls from 'node:tls';
+import { guardedLookup, refusal } from './netGuard.js';
 import type Database from 'better-sqlite3';
 
 export interface TlsProbeResult {
@@ -40,7 +42,8 @@ export function probeTls(host: string, port = 443, timeoutMs = 8000): Promise<Tl
     const done = (r: TlsProbeResult): void => { if (!settled) { settled = true; resolve(r); } };
     // rejectUnauthorized:false so an expired or mismatched certificate is still READ (that is what
     // we want to report); the verdict comes from `authorized` / `authorizationError`.
-    const socket = tls.connect({ host, port, servername: host, rejectUnauthorized: false, timeout: timeoutMs }, () => {
+    const no = refusal(host, 'own'); if (no) { done({ ...base, error: no.message }); return; }
+    const socket = tls.connect({ host, port, servername: host, lookup: guardedLookup('own') as LookupFunction, rejectUnauthorized: false, timeout: timeoutMs }, () => {
       const cert = socket.getPeerCertificate();
       const issuer = cert?.issuer ? [cert.issuer.O, cert.issuer.CN].filter(Boolean).join(' / ') || null : null;
       done({
