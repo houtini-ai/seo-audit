@@ -21,10 +21,11 @@ test('change domain and come back', async ({ page }) => {
 });
 test('Research keeps the site: in the address, the links, the sidebar and after a reload', async ({ page }) => {
   await page.goto(at('/research', { siteUrl })); await expect(box(page)).toHaveValue(`p:${siteUrl}`);
-  await page.locator('#researchNav a', { hasText: 'What happened when' }).click(); await expect(page).toHaveURL(/view=timeline/);
+  await page.locator('#rFind').fill('google updates'); await expect(page.locator('.r-sect .r-card:visible')).toHaveCount(1); await page.locator('.r-card:visible', { hasText: 'What happened when' }).click(); await expect(page).toHaveURL(/view=timeline/);
   await settled(page); expect(param(page, 'siteUrl')).toBe(siteUrl); expect(param(page, 'id')).toBeTruthy();
   await page.reload(); await expect(page.locator('#rSite')).toHaveValue(siteUrl); await expect(box(page)).toHaveValue(`p:${siteUrl}`);
-  await page.locator('#backToReports').click(); await expect(page).toHaveURL(/\/dashboard\?siteUrl=sc-domain%3Alarchmere/);
+  await page.locator('#pageBack').click(); await expect(page.locator('#rFound')).toHaveText(/^\d+ reports, \d+ of them free$/);
+  await page.locator('#tabs .tab-btn', { hasText: 'Links' }).click(); await expect(page).toHaveURL(/\/dashboard\?siteUrl=sc-domain%3Alarchmere\.example&tab=links/);
 });
 test('Settings names the site it is open for', async ({ page }) => { await page.goto(at('/settings', { siteUrl })); await expect(box(page)).toHaveValue(`p:${siteUrl}`); });
 
@@ -69,4 +70,15 @@ test('Settings are saved', async ({ page }) => {
   const other = await type.locator('option').evaluateAll((l, v) => (l as HTMLOptionElement[]).map(o => o.value).find(x => x && x !== v)!, await type.inputValue());
   await type.selectOption(other); await page.locator('#setProfile').getByRole('button', { name: /^Save/ }).click(); await settled(page);
   await page.reload(); await expect(type).toHaveValue(other);
+});
+test('no page is both losing clicks in Opportunities and stable in Search performance', async ({ request }) => {
+  for (const days of [7, 28, 90]) {
+    const r = await request.post(`${s.url}/api/call`, { headers: { origin: s.url }, data: { name: 'get_dashboard_data', arguments: { siteUrl, days } } }), j = await r.json(), d = j.structuredContent ?? j.result?.structuredContent ?? j;
+    const losing = new Set((d.contentDecay as { urlKey: string }[]).map(x => x.urlKey)), both = (d.pagePerformance as { urlKey: string; category: string }[]).filter(x => losing.has(x.urlKey));
+    if (days === 28) expect(both.length).toBeGreaterThan(0); expect(both.filter(x => x.category !== 'falling')).toEqual([]);
+  }
+});
+test('the boxes of the add-a-domain form stand in one line', async ({ page }) => {
+  await page.goto(at('/', { all: '1' })); await expect(page.locator('.add-domain select')).toBeVisible(); const y = await page.locator('.add-domain input:visible, .add-domain select:visible').evaluateAll(l => l.map(e => { const b = e.getBoundingClientRect(); return [Math.round(b.top), Math.round(b.bottom)].join(); }));
+  expect(y.length).toBe(3); expect(new Set(y).size).toBe(1);
 });

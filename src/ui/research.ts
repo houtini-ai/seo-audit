@@ -58,21 +58,11 @@ export async function showResearch(ctx: ResearchCtx): Promise<void> {
     e.preventDefault(); go(a.getAttribute('href')!);
   });
   window.addEventListener('popstate', () => route());
-  const nav = document.getElementById('researchNav');
-  nav?.addEventListener('click', e => {
-    const a = (e.target as Element).closest<HTMLAnchorElement>('a');
-    if (!a || e.ctrlKey || e.metaKey || e.shiftKey) return;
-    e.preventDefault(); go(a.getAttribute('href')!);
-  });
+  const back = document.getElementById('pageBack') as HTMLAnchorElement | null;
+  back?.addEventListener('click', e => { if (e.ctrlKey || e.metaKey || e.shiftKey) return; e.preventDefault(); go(back.getAttribute('href')!); });
   const groups = (): string[] => [...new Set(home.views.map(v => v.group))].sort((a, b) => Number(a === 'Your plan') - Number(b === 'Your plan'));
-  const drawNav = (active: string): void => {
-    if (!nav) return;
-    nav.hidden = false;
-    let group = '';
-    nav.innerHTML = [...[...home.views].sort((a, b) => groups().indexOf(a.group) - groups().indexOf(b.group)).map(v => ({ id: v.id, label: v.label, group: v.group, href: href({ view: v.id }) })), { id: 'lists', label: 'Saved lists', group: 'Your plan', href: href({ view: 'lists' }) }, { id: 'outreach', label: 'Outreach lists', group: 'Your plan', href: href({ view: 'outreach' }) }]
-      .map(v => `${v.group === group ? '' : `<div class="nav-group">${esc(group = v.group)}</div>`}<a class="nav-item nav-sub${v.id === active ? ' active' : ''}" href="${v.href}"${v.id === active ? ' aria-current="page"' : ''}>${esc(v.label)}</a>`).join('');
-    nav.querySelector('.active')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
-  };
+  /** The way back to the full list, on every page but that one. */
+  const drawNav = (active: string): void => { if (back) { back.hidden = !active; back.href = href({}); } };
   const refreshHome = async (): Promise<void> => { try { home = await call('research_home'); } catch { /* the old one will do */ } };
 
   function route(): void {
@@ -96,10 +86,20 @@ export async function showResearch(ctx: ResearchCtx): Promise<void> {
     root.innerHTML = `${home.connected ? '' : `<div class="chart-card"><h2>Connect DataForSEO to run new research</h2><div class="hint">Saved results, lists and the topic map work without it.</div>${askChip('Help me connect DataForSEO to SEO Audit Console', 'Ask Claude:')}</div>`}
       <div class="chart-card"><h2>Look something up</h2><div class="hint">Any keyword or site, whether or not it is yours. You see the price before anything runs, and every answer is saved.</div>
         <form class="r-quick"><input class="field-in" aria-label="A keyword or a domain" placeholder="A keyword, or a domain such as example.com" autofocus><button class="btn-primary">Look up</button></form></div>
-      ${groups().map(g => `<h2 class="r-group">${esc(g)}</h2><div class="r-cards">${[...home.views.filter(v => v.group === g).map(v => ({ href: href({ view: v.id }), label: v.label, q: v.question, free: v.free })), ...(g === 'Your plan' ? [{ href: href({ view: 'lists' }), label: 'Saved lists', q: 'What am I working on?', free: true }, { href: href({ view: 'outreach' }), label: 'Outreach lists', q: 'Who do I want to contact, and why?', free: true }] : [])]
-        .map(v => `<a class="r-card" href="${v.href}"><b>${esc(v.label)}</b><span>${esc(v.q)}</span>${v.free ? '<em>Free</em>' : ''}</a>`).join('')}</div>`).join('')}
+      <div class="r-findbar"><label for="rFind">Find a report</label><input class="field-in" id="rFind" type="search" autocomplete="off" placeholder="Such as links, seasons or speed"><span class="muted" id="rFound" role="status"></span></div>
+      ${groups().map(g => `<section class="r-sect"><h2 class="r-group">${esc(g)}</h2><div class="r-cards">${[...home.views.filter(v => v.group === g).map(v => ({ href: href({ view: v.id }), label: v.label, q: v.question, free: v.free })), ...(g === 'Your plan' ? [{ href: href({ view: 'lists' }), label: 'Saved lists', q: 'What am I working on?', free: true }, { href: href({ view: 'outreach' }), label: 'Outreach lists', q: 'Who do I want to contact, and why?', free: true }] : [])]
+        .map(v => `<a class="r-card" href="${v.href}"><b>${esc(v.label)}</b><span>${esc(v.q)}</span><em>${v.free ? 'Free' : 'Paid, price shown first'}</em></a>`).join('')}</div></section>`).join('')}
       <div class="chart-card"><h2>Saved lists</h2>${listTable()}</div>
       <div class="chart-card"><h2>Recent research</h2>${home.recent.length ? `<div class="findings-table"><table><thead><tr><th>Looked up</th><th>View</th><th>Date</th><th class="num">Cost</th></tr></thead><tbody>${home.recent.map(r => `<tr><td><a class="r-link" href="${href({ view: r.view, id: r.id })}">${esc(r.title)}</a></td><td>${esc(home.views.find(v => v.id === r.view)?.label ?? r.view)}</td><td>${fmtDate(r.createdAt)}</td><td class="num">${r.costUsd ? `$${r.costUsd.toFixed(3)}` : 'Free'}</td></tr>`).join('')}</tbody></table></div>` : '<p class="muted">Nothing yet.</p>'}</div>`;
+    const cards = [...root.querySelectorAll<HTMLElement>('.r-sect .r-card')], found = root.querySelector<HTMLElement>('#rFound')!, find = root.querySelector<HTMLInputElement>('#rFind')!;
+    find.oninput = (): void => {
+      const w = find.value.toLowerCase().split(/\s+/).filter(Boolean);
+      for (const x of cards) { const all = `${x.textContent} ${x.closest('.r-sect')!.querySelector('h2')!.textContent}`.toLowerCase(); x.hidden = !w.every(y => all.includes(y)); }
+      root.querySelectorAll<HTMLElement>('.r-sect').forEach(x => { x.hidden = !x.querySelector('.r-card:not([hidden])'); });
+      const n = cards.filter(x => !x.hidden).length;
+      found.textContent = w.length ? (n ? `${n} found` : 'No report by that name. Try another word.') : `${home.views.length} reports, ${home.views.filter(v => v.free).length} of them free`;
+    };
+    find.oninput(new Event('input'));
     root.querySelector('form')!.onsubmit = e => {
       e.preventDefault();
       const s = root.querySelector<HTMLInputElement>('.r-quick input')!.value.trim();

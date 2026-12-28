@@ -18,6 +18,7 @@
     <aside class="sidebar" aria-label="Dashboard navigation">
       <a class="brand" href="/?all=1" id="brandHome" aria-label="Houtini SEO Audit Console, all domains"><span class="brand-mark">Houtini<span class="brand-mark-dot">.</span></span><span class="brand-name">SEO Audit</span></a>
       <div class="side-property" id="sideProperty"><span class="side-label">Domain</span><div class="site" id="site"></div><p class="side-fresh" id="sideFresh" aria-label="How recent the data is"></p></div>
+      <div class="nav-wrap" id="navWrap">
       <nav class="tabs nav" id="tabs" aria-label="Reports">
         <button class="tab-btn nav-item active" aria-current="page" data-panel="summary" type="button"><svg class="icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="9" rx="1"/><rect x="14" y="3" width="7" height="5" rx="1"/><rect x="14" y="12" width="7" height="9" rx="1"/><rect x="3" y="16" width="7" height="5" rx="1"/></svg><span>Summary</span></button>
         <button class="tab-btn nav-item" data-panel="issues" type="button"><svg class="icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg><span>Issues &amp; fixes</span></button>
@@ -31,16 +32,15 @@
         <button class="tab-btn nav-item" data-panel="research" type="button"><svg class="icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.6" y2="16.6"/></svg><span>Content research</span></button>
       </nav>
       <nav class="nav app-nav" id="appNav" aria-label="Console" hidden>
-        <a class="nav-item" id="backToReports" href="/" hidden><svg class="icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg><span>Back to reports</span></a>
-        <a class="nav-item" data-view="research" href="/research"><svg class="icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><line x1="16" y1="16" x2="20.5" y2="20.5"/></svg><span>Research</span></a>
-        <div class="nav" id="researchNav" hidden></div>
+        <a class="nav-item" data-view="research" href="/research"><svg class="icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 3h6M10 3v6L4.6 18.4A1.7 1.7 0 0 0 6.1 21h11.8a1.7 1.7 0 0 0 1.5-2.6L14 9V3"/><path d="M7.5 15h9"/></svg><span>Research</span></a>
         <a class="nav-item" data-view="settings" href="/settings"><svg class="icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="4" y1="8" x2="20" y2="8"/><line x1="4" y1="16" x2="20" y2="16"/><circle cx="9" cy="8" r="2.5"/><circle cx="15" cy="16" r="2.5"/></svg><span>Settings</span></a>
       </nav>
+      </div>
       <div class="side-actions" id="sideActions" role="group" aria-label="Actions" hidden></div>
     </aside>
     <main class="main" id="main">
       <header class="topbar header">
-        <h1 class="page-title" id="pageTitle">Summary</h1>
+        <div class="title-row"><a class="page-back" id="pageBack" href="/research" hidden>All research</a><h1 class="page-title" id="pageTitle">Summary</h1></div>
         <div class="header-right">
           <div class="range-group" id="rangeGroup">
             <div class="range-seg" id="rangeCtl" role="group" aria-label="Search Console window: the last N days against the N before" hidden>
@@ -114,7 +114,6 @@
 
       <section class="tab-panel" data-panel="issues">
         <div class="chart-card" id="findingsCard">
-          <h2>Issues &amp; fixes</h2>
           <div class="hint">The audit as a list of jobs, the most valuable for the effort first. Open one for its issues, and an issue for the fix and the pages it affects.</div>
           <div class="seg" id="issuesToggle" role="tablist" aria-label="Issues view">
             <button class="seg-btn active" data-view="grouped" role="tab">By job</button>
@@ -219,8 +218,8 @@
 
       <section class="tab-panel" data-panel="opportunities">
         <div class="chart-card" id="quickWinsTableCard">
-          <h2>Biggest quick wins - ranked by recoverable clicks</h2>
-          <div class="hint">The highest-opportunity queries, scored by clicks you could recover by closing the CTR gap or reaching page 1. Every row is grounded in real Search Console data.</div>
+          <h2>Biggest quick wins - ranked by clicks to gain</h2>
+          <div class="hint">The highest-opportunity queries, by the clicks to gain if the page did as well as is usual for its place, or reached page one. From your own Search Console.</div>
           <div id="quickWinsTable" class="findings-table"></div>
         </div>
         <div class="chart-card">
@@ -244,8 +243,8 @@
         </div>
         <div class="chart-card">
           <h2>Quick-wins matrix - clicks vs potential</h2>
-          <div class="hint">Every query plotted by average position (x) and click-through rate (y) against Google's expected-CTR curve (dashed). <span style="color:var(--intent-warning)">Amber</span> = striking distance (page 2, push to page 1); <span style="color:var(--intent-info)">blue</span> = ranks page 1 but under-clicked (rewrite the snippet). Bubble size = impressions.</div>
-          <div class="chart" id="quickWinsChart" role="img" aria-label="Quick-wins matrix: CTR versus position"></div>
+          <div class="hint">Every query plotted by average position (across) and click rate (CTR, up), against the usual click rate for that position (dashed). <span style="color:var(--intent-warning)">Amber</span> = striking distance (page 2, push to page 1); <span style="color:var(--intent-info)">blue</span> = ranks page 1 but under-clicked (rewrite the snippet). Bubble size = impressions.</div>
+          <div class="chart" id="quickWinsChart" role="img" aria-label="Quick-wins matrix: click rate against position"></div>
         </div>
         <div class="chart-card">
           <h2>Cannibalisation over time - who Google picks</h2>
@@ -287,7 +286,7 @@
           </div>
         </div>
         <div class="chart-card">
-          <h2>Page performance - <span data-win>28</span>d vs prior</h2>
+          <h2>Page performance - last <span data-win>28</span> days against the ones before</h2>
           <div class="hint">Which pages to update, categorised by trend.</div>
           <p class="sr-only" id="pagePerfSummary"></p>
           <div id="pagePerfTable" class="findings-table"></div>
@@ -300,7 +299,7 @@
         <details class="more-sections" id="moreSearch">
           <summary>More: keyword changes, ranking history, devices and countries, index status</summary>
         <div class="chart-card">
-          <h2>Top keyword performance - <span data-win>28</span>d vs prior</h2>
+          <h2>Top keyword performance - last <span data-win>28</span> days against the ones before</h2>
           <div class="hint">Green = improved · red = declined · the signed number is the click change · click a bar for related terms<span id="kwCostHint"></span></div>
           <p class="sr-only" id="kwSummary"></p>
           <div class="chart" id="kwChart" role="img" aria-label="Top keyword performance change, current window versus prior"></div>
@@ -425,8 +424,8 @@
           <div id="aiSignals"></div>
         </div>
         <div class="chart-card" id="agentCard">
-          <h2>Agent readiness - is your site ready for AI agents?</h2>
-          <div class="hint">How discoverable and usable your site is for AI agents - llms.txt, agents.md, AI-bot rules, MCP server card and more. <span data-actions-only>Click Check AI access in Actions to fill this in.</span></div>
+          <h2>What AI agents can find</h2>
+          <div class="hint">The checks behind the readiness score above, and how to add what is missing.</div>
           <div id="agentPanel"></div>
         </div>
         <div class="chart-card" id="answerabilityCard" style="display:none">

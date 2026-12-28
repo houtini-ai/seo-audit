@@ -8,6 +8,18 @@ test('Summary: the answer, and what to do first, are on the first screen', async
   expect(end(verdict)).toBeLessThanOrEqual(first.y); expect(end(first)).toBeLessThanOrEqual(900); expect(end(first)).toBeLessThanOrEqual(tiles.y); expect(end(tiles)).toBeLessThanOrEqual(chart.y);
   await expect(page.locator('#sumDoCard .df-row')).toHaveCount(5); await expect(page.locator('#sumTiles .metric-card')).toHaveCount(4);
 });
+test('Summary on a phone: the answer starts within 200px, under one row of menu', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 }); await page.goto(address('/dashboard', { siteUrl })); await settled(page);
+  expect((await page.locator('#sumVerdict').boundingBox())!.y).toBeLessThanOrEqual(200);
+  const y = await page.locator('.nav-item:visible').evaluateAll(l => [...new Set(l.map(e => Math.round(e.getBoundingClientRect().top)))]); expect(y).toHaveLength(1);
+  await expect(page.locator('[data-act="audit"]')).toBeHidden(); await page.locator('.sa-toggle').click(); await expect(page.locator('[data-act="audit"]')).toBeVisible();
+});
+test('on a phone the menu shows the page you are on', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  for (const at of [address('/dashboard', { siteUrl, tab: 'ai' }), address('/research', { siteUrl }), address('/settings', { siteUrl })]) {
+    await page.goto(at); await settled(page); await expect(page.locator('.nav-item.active')).toHaveCount(1); await expect(page.locator('.nav-item.active')).toBeInViewport({ ratio: 0.9 });
+  }
+});
 test('Summary: said once, in words', async ({ page }) => {
   await page.goto(address('/dashboard', { siteUrl })); await settled(page);
   await expect(page.locator('#sideFresh')).toHaveText(/^Search data to \d+ \w+\. Crawled .+ ago\. Audited .+\.$/); await expect(page.getByText(/^Crawled .+ ago/)).toHaveCount(1); await expect(page.locator('.vchip, .fc-chip')).toHaveCount(0);
