@@ -633,7 +633,8 @@ export function getDashboardData(dataDir: string, siteUrl: string, opts: { days?
     // Redirect chains (V2 view): multi-hop redirects captured during the crawl.
     let redirectChains: DashboardData['redirectChains'] = null;
     {
-      const rcRows = db.db.prepare(`SELECT url, redirects FROM pages WHERE is_internal=1 AND redirects IS NOT NULL AND redirects NOT IN ('','[]')`).all() as { url: string; redirects: string }[];
+      const rcRows = db.db.prepare(`SELECT url, redirects FROM pages WHERE is_internal=1 AND redirects IS NOT NULL AND redirects NOT IN ('','[]')
+        UNION SELECT url, chain FROM redirect_sources WHERE hops > 1 AND chain IS NOT NULL`).all() as { url: string; redirects: string }[];
       if (rcRows.length) {
         const chains: NonNullable<DashboardData['redirectChains']>['chains'] = [];
         for (const r of rcRows) {

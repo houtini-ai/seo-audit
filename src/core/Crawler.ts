@@ -24,7 +24,7 @@ import { runSiteProbes, type SiteProbeSummary } from './siteProbes.js';
 import { CLEAR_CRAWL_FTS } from './fts.js';
 import { BOT_UA, CHROME_HEADERS, looksBotBlocked, type FetchedAs } from './userAgents.js';
 import {
-  AimdLimiter, isRateLimited, looksLikeShopify, rateLimitWaitMs, retrySpacingMs,
+  AimdLimiter, isRateLimited, looksLikeShopify, parseRetryAfter, shouldGiveUp, rateLimitWaitMs, retrySpacingMs,
   RATE_LIMIT_RETRIES, SHOPIFY_START_CONCURRENCY, PLATFORM_SNIFF_RESPONSES, RETRY_AFTER_CAP_MS, type RateLimitReport,
 } from './rateLimit.js';
 
@@ -75,6 +75,8 @@ export interface CrawlOptions {
   maxPages?: number;
   maxDepth?: number;
   maxConcurrency?: number;
+  /** For tests: how long everything must be refused before the crawl stops asking (rateLimit.ts shouldGiveUp). */
+  giveUpAfterMs?: number;
   delayMs?: number;
   userAgent?: string;
   excludePatterns?: string[]; // extra URL regexes to never crawl (on top of the junk defaults)
@@ -602,9 +604,10 @@ export class Crawler {
     // stage name for each post-crawl phase so a long run never looks stalled.
     const t0 = Date.now();
     let linksSeen = 0;
+    let gaveUp: RateLimitReport['gaveUp'], blockedSince = 0;
     const rateLimitReport = (): RateLimitReport => ({
       events: limiter.events, currentConcurrency: limiter.limit, minConcurrency: limiter.min, maxConcurrency: limiter.max,
-      retried: retriedUrls, unfetched: unfetched.length,
+      retried: retriedUrls, unfetched: unfetched.length, ...(gaveUp ? { gaveUp } : {}),
     });
     // pages/sec is a FETCH rate: frozen when fetching ends, so the slower post-crawl stages (outbound
     // link checks can take minutes) don't drag the reported crawl speed down to a misleading average.
@@ -640,6 +643,7 @@ export class Crawler {
     };
     let running = 0; // requests in flight: counted against maxPages, or the cap overshot by up to concurrency - 1
     const processOne = async (item: FrontierItem): Promise<void> => {
+      if (gaveUp) { unfetched.push({ url: item.url, depth: item.depth }); return; }
       // A re-queued rate-limited URL waits out its spacing (usually long past by the time it is reached).
       if (item.notBefore && item.notBefore > Date.now()) await sleepUnlessAborted(item.notBefore - Date.now(), signal);
       if (signal.aborted) return;
@@ -668,9 +672,16 @@ export class Crawler {
         // and put the URL at the END of the frontier for up to RATE_LIMIT_RETRIES more attempts,
         // spaced out. Still limited after that = stored as not fetched (status NULL), never as 429.
         if (r.rateLimited) {
-          const lowered = limiter.onRateLimited(r.sentAt);
+          limiter.onRateLimited(r.sentAt);
           const waitMs = rateLimitWaitMs(r.rateLimited.retryAfter, limiter.consecutive);
           gatePenalise(gate, waitMs);
+          blockedSince ||= Date.now();
+          const asked = parseRetryAfter(r.rateLimited.retryAfter), g = opts.giveUpAfterMs;
+          if (!gaveUp && shouldGiveUp(limiter.consecutive, Date.now() - blockedSince, asked, g == null ? undefined : { usual: g, long: g })) {
+            gaveUp = { retryAfterSeconds: asked == null ? null : Math.round(asked / 1000) }; gate.until = 0;
+            console.error(`[crawl] ${baseHost} refused every request for ${Math.round((Date.now() - blockedSince) / 1000)} s: stopped asking`);
+          }
+          if (gaveUp) { unfetched.push({ url: item.url, depth: item.depth }); return; }
           const attempt = item.attempt ?? 0;
           if (attempt < RATE_LIMIT_RETRIES) {
             if (attempt === 0) retriedUrls++;
@@ -678,10 +689,10 @@ export class Crawler {
           } else {
             unfetched.push({ url: item.url, depth: item.depth });
           }
-          if (lowered) stage('fetching');
+          stage('fetching'); // on every refusal, or a crawl that is waiting looks stuck
           return;
         }
-        limiter.onSuccess();
+        limiter.onSuccess(); blockedSince = 0;
         // Self-tune the delay from the throttle signal (plain 503s and network errors; 429s are AIMD's).
         if (r.throttled) dynamicDelay = Math.min(Math.round(dynamicDelay * 1.5) + 200, 5000);
         else if (dynamicDelay > delayMs) dynamicDelay = Math.max(delayMs, Math.round(dynamicDelay * 0.9));
@@ -857,7 +868,7 @@ export class Crawler {
     // reading ONLY the response headers (content-length + content-type) — the body is cancelled
     // immediately, so no image bytes are ever downloaded. Bounded so a huge site can't stall
     // the crawl; feeds the Site health image-weight report.
-    if (!signal.aborted && wipedPrior) { // wipedPrior = the crawl really wrote pages; keep old sample otherwise
+    if (!signal.aborted && !gaveUp && wipedPrior) { // a site that refused everything is not asked for more; wipedPrior = the crawl really wrote pages; keep old sample otherwise
       stage('image-weights');
       db.db.exec('DELETE FROM image_assets');
     }
@@ -939,7 +950,7 @@ export class Crawler {
 
     // Optional (#37): header-only pass over css/js/font subresources — status, size and caching —
     // most-used first, capped, through the same paced pool. Bodies are never downloaded.
-    if (opts.headResources && !signal.aborted && wipedPrior && resourceRefs.size) {
+    if (opts.headResources && !signal.aborted && !gaveUp && wipedPrior && resourceRefs.size) {
       stage('resource-headers');
       const MAX_RESOURCES = 500;
       const sample = [...resourceRefs.entries()]
@@ -963,7 +974,7 @@ export class Crawler {
     // (Last-Modified / ETag) get ONE conditional re-request — a properly configured server
     // answers 304 Not Modified; a 200 means it re-serves the full body to every revalidating
     // crawler and cache, wasting crawl budget. Bounded sample, most-linked pages first.
-    if (!signal.aborted) {
+    if (!signal.aborted && !gaveUp) {
       stage('revalidation-probe');
       const cands = db.db.prepare(
         `SELECT url, url_key, last_modified lm, etag FROM pages
@@ -1012,7 +1023,7 @@ export class Crawler {
     // variants), and other written forms of real pages (trailing slash, upper case). Same UA (Chrome if the crawl switched), Chrome fallback and delay as the crawl; one at a
     // time. Never fails the crawl.
     let siteProbes: SiteProbeSummary | undefined;
-    if (opts.siteProbes !== false && !signal.aborted && wipedPrior) {
+    if (opts.siteProbes !== false && !signal.aborted && !gaveUp && wipedPrior) {
       try {
         stage('site-probes');
         siteProbes = await runSiteProbes(db.db, siteUrl, { crawlId, userAgent: ua, chromeFallback: uaState.fallback, preferChrome: uaState.preferChrome, delayMs, signal, isAllowed: u => robots.isAllowed(u.pathname + u.search) });

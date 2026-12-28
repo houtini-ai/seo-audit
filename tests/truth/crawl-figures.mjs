@@ -56,6 +56,7 @@ for (const prop of properties()) {
   }
   const all = t => (has(t) ? db.prepare(`SELECT * FROM ${t}`).all() : []);
   const d = getDashboardData(DATA, site), pages = all('pages'), links = all('links'), imgs = all('page_images'), assets = new Map(all('image_assets').map(a => [a.url, a]));
+  const imgCount = new Map(); for (const i of imgs) if (i.kind === 'img') imgCount.set(i.page_key, (imgCount.get(i.page_key) ?? 0) + 1);
   const redirects = all('redirect_sources'), maps = all('sitemap_urls'), res = all('page_resources'), P = new Map(pages.map(p => [p.url_key, p])), RS = new Map(redirects.map(r => [r.url_key, r]));
   const eq = (what, got, want, slack) => R.near(site, what, got, want, slack);
   const good = pages.filter(idx), html = pages.filter(loads), inner = links.filter(l => l.is_internal === 1), n = pages.length;
@@ -242,7 +243,7 @@ for (const prop of properties()) {
     const SHOULD = {
       'missing-title': html.filter(p => blank(p.title)), 'duplicate-title': repeated(good.filter(p => !paged(p.url_key)), p => p.title), 'title-too-long': good.filter(p => (p.title ?? '').trim().length > 60),
       'missing-meta-description': good.filter(p => !paged(p.url_key) && blank(p.meta_description)), 'duplicate-meta-description': repeated(good.filter(p => !paged(p.url_key)), p => p.meta_description), 'meta-description-length': good.filter(p => (p.meta_description ?? '').trim().length > 160),
-      'missing-h1': good.filter(p => !p.h1_count), 'multiple-h1': html.filter(p => p.h1_count > 1), 'thin-content': good.filter(p => p.word_count < 200), 'image-alt': imgs.length ? good.filter(p => noAlt.has(p.url_key) || (p.images_without_alt > 0 && p.image_count > imgs.filter(i => i.page_key === p.url_key && i.kind === 'img').length)) : null, // an image written into the page has no address, so no row of its own
+      'missing-h1': good.filter(p => !p.h1_count), 'multiple-h1': html.filter(p => p.h1_count > 1), 'thin-content': good.filter(p => p.word_count < 200), 'image-alt': imgs.length ? good.filter(p => noAlt.has(p.url_key) || (p.images_without_alt > 0 && p.image_count > (imgCount.get(p.url_key) ?? 0))) : null, // an image written into the page has no address, so no row of its own
      
       'broken-internal-links': [...new Set([...named].map(k => (isDead(k) ? k : isDead(ends(k)) ? ends(k) : null)).filter(Boolean))].map(k => ({ url_key: k })), 'deep-pages': good.filter(p => depth.get(p.url_key) >= 4),
       'broken-canonical-target': html.filter(p => { const k = p.canonical_key, t = P.get(k); if (/^https:/.test(p.url) && /^http:/.test(p.canonical_url ?? '')) return !!t || RS.has(k); if (!k || k === p.url_key) return false; return t ? t.status_code !== 200 || t.noindex === 1 || (t.canonical_key && t.canonical_key !== t.url_key) : RS.has(k); }),

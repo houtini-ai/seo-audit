@@ -23,7 +23,8 @@ Grain means what one row stands for. Get it wrong and your totals are wrong.
 | Source | One row is | Notes |
 |---|---|---|
 | `search_analytics` (GSC) | date × query × page, all-country totals; the device and country rows are in `search_analytics_segments` | Clicks and impressions add up; **weight position by impressions** when you combine it. Search Console leaves rare searches out of these rows, so use them for questions about queries and not for totals. |
-| `gsc_page_totals` (GSC) | date × page | Every click, including those from searches Google doesn't name. Use it for any page or site total. |
+| `gsc_page_totals` (GSC) | date × page | Every click, including those from searches Google doesn't name. Use it for any page total. |
+| `gsc_site_totals` (GSC) | date | The whole site as Google counts it: the numbers at the top of Search Console. Pages added up come to more, because one results page can show several of them |
 | `gsc_query_totals` (GSC) | date × query | Each search as Google counts it: once, at your best position, however many of your pages it showed. Use it for a search's own impressions and position. |
 | `gsc_surface_totals` (GSC) | surface × date × page | Clicks and impressions from Google's AI features (`ai_web`), Lens, Discover, Google News and the Images, Videos and News tabs. The `ai_web` rows are part of the web totals, so never add them on. |
 | `pages` (crawl) | one `url_key`, the **latest crawl only** | Carries title, H1, meta, canonical, schema, body text by section, internal PageRank (`ipr`), click depth, in-degree (`inlink_count`). |

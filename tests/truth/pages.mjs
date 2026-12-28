@@ -29,7 +29,7 @@ const look = () => {
   return {
     title: head('title')[0]?.textContent ?? null, desc: meta('description')[0] ?? null, robots: meta('robots'), viewport: meta('viewport')[0] ?? null, lang: document.documentElement.getAttribute('lang'),
     h1: all('h1')[0]?.textContent ?? null, h1s: all('h1').length, h2s: all('h2').length, canonical: all('link').filter(l => (l.rel || '').toLowerCase().split(/\s+/).includes('canonical')).map(l => l.href),
-    hreflang: all('link[hreflang]').filter(l => (l.rel || '').toLowerCase().split(/\s+/).includes('alternate')).length, images: all('img').length, noAlt: all('img').filter(i => !i.hasAttribute('alt')).length, noSize: all('img').filter(i => !i.hasAttribute('width') && !i.hasAttribute('height')).length,
+    hreflang: all('link[hreflang]').filter(l => (l.rel || '').toLowerCase().split(/\s+/).includes('alternate')).length, images: all('img').length, noAlt: all('img').filter(i => !i.hasAttribute('alt')).length, noSize: all('img').filter(i => !i.getAttribute('width')?.trim() || !i.getAttribute('height')?.trim()).length,
     links: all('a[href]').map(a => ({ url: a.href, raw: a.getAttribute('href') })).filter(l => /^https?:/i.test(l.url)), words: words.split(/\s+/).filter(Boolean).length, blocks: blocks.length, raw: blocks.map(b => b.textContent), broken, types: types.sort(), ogTitle: meta('og:title')[0] ?? null, ogImage: meta('og:image')[0] ?? null,
   };
 };

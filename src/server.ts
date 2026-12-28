@@ -937,12 +937,12 @@ Ask the user in chat whether to ${action} ${prune.siteUrl}, and only if they say
     const res = job.result as { blocking?: { blockedAsBot: number; okAsChrome: number; switchedToChrome: boolean }; crawl?: { blocking?: { blockedAsBot: number; okAsChrome: number; switchedToChrome: boolean } } } | undefined;
     const blk = res?.blocking ?? res?.crawl?.blocking; // refresh nests the crawl result
     // #54: the finished crawl explains a slow run (rate limiting, Shopify start) from its RESULT.
-    type CrawlNotesSrc = { rateLimited?: { unfetched?: number }; platform?: unknown };
+    type CrawlNotesSrc = { rateLimited?: { unfetched?: number; gaveUp?: unknown }; platform?: unknown };
     const rlSrc = ((res as CrawlNotesSrc | undefined)?.rateLimited ? res : (res as { crawl?: CrawlNotesSrc } | undefined)?.crawl) as CrawlNotesSrc | undefined;
     const rlNotes = crawlNotes(rlSrc);
     const unfetchedN = rlSrc?.rateLimited?.unfetched ?? 0;
     const rlLine = (rlNotes && !prog.includes(rlNotes) ? `\n\n⏱ Crawl${rlNotes.replace(/^; /, ': ')}.` : '')
-      + (unfetchedN > 0 ? `\n\n⏱ ${unfetchedN} URL(s) were still rate limited after every retry. They are stored with fetch_state "rate_limited" and no status: the audit treats them as unknown, not broken. Re-crawl with maxConcurrency 2-3 to fill them in.` : '');
+      + (unfetchedN > 0 ? `\n\n⏱ ${unfetchedN} URL(s) were still rate limited after every retry. They are stored with fetch_state "rate_limited" and no status: the audit treats them as unknown, not broken. ${rlSrc?.rateLimited?.gaveUp ? 'The site refused every request, so the crawl stopped asking. Wait at least as long as it asked, then crawl again with maxConcurrency 1-2, or allow this crawler in the site\'s firewall.' : 'Re-crawl with maxConcurrency 2-3 to fill them in.'}` : '');
     const blockLine = blk ? `\n\n🛡 ${blk.blockedAsBot} request(s) were bot-blocked for the crawler's user agent; ${blk.okAsChrome} got through as Chrome${blk.switchedToChrome ? ' and the rest of the crawl ran as Chrome' : ''}. The site's bot protection is challenging non-browser clients: check it isn't also blocking crawlers you want (pages.fetched_as shows which pages).` : '';
     // #65: the storage migration was deferred for lack of disk; the sync still ran (old layout).
     const migDeferred = (res as { storageMigrationDeferred?: string; gsc?: { storageMigrationDeferred?: string } } | undefined);

@@ -29,6 +29,8 @@ export interface RateLimitReport {
   retried: number;
   /** URLs still rate limited after every retry: stored with fetch_state='rate_limited', status NULL. */
   unfetched: number;
+  /** Set when the host kept refusing everything and the crawl stopped asking: the wait it last asked for, in seconds (null = it named none). */
+  gaveUp?: { retryAfterSeconds: number | null };
 }
 
 /**
@@ -117,6 +119,16 @@ export function rateLimitWaitMs(retryAfter: string | null | undefined, consecuti
 export const isRateLimited = (status: number, header: (name: string) => string | null): boolean =>
   status === 429 || (status === 503 && !!header('retry-after'));
 
+/**
+ * When to stop asking. A firewall that answers "wait an hour" to every request was asked again every
+ * 30 seconds, three times for each of 2,883 pages: days of a crawl that said it had 335 seconds left.
+ * Only while NOTHING gets through: one clean response starts the count again.
+ */
+export const GIVE_UP_AFTER_MS = 300_000, GIVE_UP_LONG_WAIT_MS = 60_000, LONG_WAIT_MS = 600_000;
+export function shouldGiveUp(consecutive: number, blockedForMs: number, retryAfterMs: number | null, limits = { usual: GIVE_UP_AFTER_MS, long: GIVE_UP_LONG_WAIT_MS }): boolean {
+  return consecutive >= 4 && blockedForMs >= (retryAfterMs != null && retryAfterMs >= LONG_WAIT_MS ? limits.long : limits.usual);
+}
+
 /** The extra attempts a rate-limited URL gets (re-queued at the end of the frontier), and their spacing. */
 export const RATE_LIMIT_RETRIES = 2;
 export const retrySpacingMs = (attempt: number, waitMs: number): number => Math.max(waitMs, 5000 * attempt);
@@ -138,5 +150,5 @@ export function rateLimitSummary(r: RateLimitReport | undefined | null): string 
     ? `concurrency reduced to ${r.currentConcurrency}${r.minConcurrency < r.currentConcurrency ? ` (low ${r.minConcurrency})` : ''}`
     : `concurrency back at ${r.currentConcurrency} after dropping to ${r.minConcurrency}`;
   const urls = (n: number): string => `${n.toLocaleString('en-GB')} URL${n === 1 ? '' : 's'}`;
-  return `rate limited by the host: ${conc}; ${urls(r.retried)} retried, ${r.unfetched.toLocaleString('en-GB')} not fetched`;
+  return `rate limited by the host: ${conc}; ${urls(r.retried)} retried, ${r.unfetched.toLocaleString('en-GB')} not fetched${r.gaveUp ? `; stopped early because the site refused every request${r.gaveUp.retryAfterSeconds ? ` and asked for a wait of ${Math.max(1, Math.round(r.gaveUp.retryAfterSeconds / 60))} min` : ''}` : ''}`;
 }
