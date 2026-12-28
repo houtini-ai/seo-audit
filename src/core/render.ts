@@ -87,7 +87,8 @@ export async function renderHtml(url: string, ua: string, timeoutMs = 20000): Pr
  */
 export async function pdfFromHtml(html: string, outPath: string, footerLabel: string, info: PdfInfo = {}): Promise<void> {
   const browser = await launchChromium();
-  const ctx = await browser.newContext({ offline: true }); // the report carries everything it shows
+  const proxy = await startRenderProxy(null); // it loads its fonts, and has no business on this network
+  const ctx = await browser.newContext({ proxy: { server: proxy.server, bypass: '<-loopback>' } });
   const page = await ctx.newPage();
   try {
     await page.setContent(html, { waitUntil: 'networkidle', timeout: 30000 });
@@ -105,6 +106,7 @@ export async function pdfFromHtml(html: string, outPath: string, footerLabel: st
   } finally {
     await ctx.close().catch(() => { /* already gone */ });
     await browser.close().catch(() => { /* already gone */ });
+    await proxy.close();
   }
 }
 
