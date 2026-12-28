@@ -23,6 +23,10 @@ try {
   execSync(`npm install "${path.join(base, filename)}" --no-audit --no-fund`, { cwd: app, stdio: ['ignore', 'ignore', 'inherit'] });
   const mb = Math.round(size(path.join(app, 'node_modules')) / 1048576); console.log(`installed: ${mb} MB`);
   ok(`the install is under ${LIMIT_MB} MB`, mb < LIMIT_MB, `${mb} MB`);
+  const report = JSON.parse(spawnSync('npm audit --omit=dev --json', { cwd: app, shell: true, encoding: 'utf8' }).stdout || '{}').metadata, v = report?.vulnerabilities;
+  console.log(`packages: ${report?.dependencies?.prod}, with advisories: ${v?.total}`);
+  ok('npm audit finds nothing high in it', v && v.high + v.critical === 0, JSON.stringify(v));
+  ok('cheerio is built in, with its versions and notices', !existsSync(path.join(app, 'node_modules/cheerio')) && ['cheerio.js', 'cheerio.versions.json', 'cheerio.licences.txt'].every(f => existsSync(path.join(app, 'node_modules/@houtini/seo-audit-console/dist/vendor', f))));
   ok('without the text-model add-on', ['@huggingface/transformers', 'onnxruntime-node'].every(p => !existsSync(path.join(app, 'node_modules', p))));
 
   const site = http.createServer((q, r) => { r.setHeader('content-type', 'text/html'); if (q.url === '/robots.txt') { r.statusCode = 404; r.end(); return; } r.end(`<html lang=en><title>Boots ${q.url}</title><h1>Walking boots</h1><p>${'How to choose walking boots that fit your feet well. '.repeat(8)}</p><a href="/">Home</a><a href="/a">A</a><a href="/b">B</a>`); });

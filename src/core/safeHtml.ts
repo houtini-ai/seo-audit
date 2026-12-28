@@ -7,7 +7,7 @@
 // overflows the stack a few thousand levels down, so one page of nested tags could hold up a crawl for minutes.
 // Chrome stops at 512 levels and puts what is deeper side by side; so do we. A page within the limits, which is
 // every ordinary page, is parsed exactly as it came.
-import * as cheerio from 'cheerio';
+import * as cheerio from '../vendor/cheerio.js';
 
 export const MAX_DEPTH = 512;
 export const MAX_ATTRIBUTES = 1000;
