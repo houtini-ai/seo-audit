@@ -212,7 +212,7 @@ function evidenceSummary(ev: Record<string, unknown>): string {
 
 // Human labels for the evidence keys our checks emit (the rest fall back to a camelCase splitter).
 const FI_LABEL: Record<string, string> = {
-  competingUrls: 'Competing URLs', expectedCtr: 'Expected CTR', shareShownInGoogleAi: 'Share shown in Google AI', ctrInGoogleAi: 'CTR in Google AI', ctrOutsideGoogleAi: 'CTR outside Google AI', ctr: 'CTR', position: 'Position', positions: 'Position range',
+  competingUrls: 'Competing URLs', expectedCtr: 'Usual click rate', shareShownInGoogleAi: 'Share shown in Google AI', ctrInGoogleAi: 'Click rate in Google AI', ctrOutsideGoogleAi: 'Click rate outside Google AI', ctr: 'Click rate (CTR)', position: 'Position', positions: 'Position range',
   inboundInContentLinks: 'Inbound in-content links', linkingPages: 'Linking pages', impressionsChange: 'Impressions change',
   previousImpressions: 'Prev impressions', currentImpressions: 'Current impressions', previousClicks: 'Clicks before',
   currentClicks: 'Current clicks', previousPosition: 'Prev position', currentPosition: 'Current position',
@@ -697,7 +697,7 @@ function render(data: DashboardData): void {
     // p is null when the prior window isn't held: each tile then says "no prior", never a change from 0.
     { label: 'Clicks', value: fmtCompact(c.clicks), changeHtml: countDelta(c.clicks, p?.clicks ?? null), spark: sClicks },
     { label: 'Impressions', value: fmtCompact(c.impressions), changeHtml: countDelta(c.impressions, p?.impressions ?? null, 'impression'), spark: sImpr },
-    p ? { label: 'Share who click', value: `${(c.ctr * 100).toFixed(1)}%`, change: pctChg(c.ctr, p.ctr), spark: sCtr } : { label: 'Share who click', value: `${(c.ctr * 100).toFixed(1)}%`, changeHtml: NO_PRIOR_HTML, spark: sCtr },
+    p ? { label: 'Click rate (CTR)', value: `${(c.ctr * 100).toFixed(1)}%`, change: pctChg(c.ctr, p.ctr), spark: sCtr } : { label: 'Click rate (CTR)', value: `${(c.ctr * 100).toFixed(1)}%`, changeHtml: NO_PRIOR_HTML, spark: sCtr },
     // A rank's change is shown in positions, never as a % of the rank (#68 real-data fix).
     { label: 'Average position', value: c.position.toFixed(1), changeHtml: rankDelta(c.position, p?.position ?? null), lowerIsBetter: true, spark: sPos },
   ]).replace('<div class="metrics">', '<div class="metrics" id="metrics">');
@@ -1214,17 +1214,17 @@ function render(data: DashboardData): void {
     });
     wrap('quickWinsChart').setOption({
         grid: { left: 56, right: 24, top: 40, bottom: 52 },
-      legend: { top: 0, type: 'scroll', textStyle: { color: col.text, fontSize: 13 }, data: [SER_NAME.striking, SER_NAME.snippet, SER_NAME.serp, SER_NAME.ok, 'Expected CTR'] },
-      tooltip: { ...tooltipDefaults(col, 'item'), formatter: (p: any) => Array.isArray(p.value) ? `${esc(String(p.value[5]))}<br/>position ${p.value[0]} · ${p.value[1]}% click (usual ${p.value[3]}%)<br/>${fmt(p.value[2])} impressions${p.value[6] === 'serp' ? '<br/><em>near-zero CTR - likely a SERP feature or cannibalisation; verify before rewriting</em>' : ` · ~${fmt(p.value[4])} clicks recoverable`}` : '' },
+      legend: { top: 0, type: 'scroll', textStyle: { color: col.text, fontSize: 13 }, data: [SER_NAME.striking, SER_NAME.snippet, SER_NAME.serp, SER_NAME.ok, 'Usual click rate'] },
+      tooltip: { ...tooltipDefaults(col, 'item'), formatter: (p: any) => Array.isArray(p.value) ? `${esc(String(p.value[5]))}<br/>position ${p.value[0]} · ${p.value[1]}% click rate (usual ${p.value[3]}%)<br/>${fmt(p.value[2])} impressions${p.value[6] === 'serp' ? '<br/><em>near-zero CTR - likely a SERP feature or cannibalisation; verify before rewriting</em>' : ` · ~${fmt(p.value[4])} clicks recoverable`}` : '' },
       xAxis: { type: 'value', name: 'average position', nameLocation: 'middle', nameGap: 28, min: 0, max: 21, ...axis },
       // A little headroom below 0 so bubbles sitting at 0% CTR don't cover the x-axis labels.
-      yAxis: { type: 'value', name: 'CTR %', min: (v: any) => -Math.ceil(v.max * 0.08), ...axis, axisLabel: { ...axis.axisLabel, formatter: (v: number) => (v < 0 ? '' : String(v)) } },
+      yAxis: { type: 'value', name: 'Click rate (CTR), %', min: (v: any) => -Math.ceil(v.max * 0.08), ...axis, axisLabel: { ...axis.axisLabel, formatter: (v: number) => (v < 0 ? '' : String(v)) } },
       series: [
         ser('ok', col.grey, 0.28),
         ser('serp', col.categorical[2], 0.6),
         ser('striking', col.main, 0.7),
         ser('snippet', col.teal, 0.7),
-        { name: 'Expected CTR', type: 'line', data: curve, lineStyle: { color: col.text, type: 'dashed', width: 1.5, opacity: 0.5 }, symbol: 'none', tooltip: { show: false }, z: 1 },
+        { name: 'Usual click rate', type: 'line', data: curve, lineStyle: { color: col.text, type: 'dashed', width: 1.5, opacity: 0.5 }, symbol: 'none', tooltip: { show: false }, z: 1 },
       ],
     });
   } else {
@@ -1236,7 +1236,7 @@ function render(data: DashboardData): void {
   const QW: [string, string][] = [['striking', 'Just off page one: improve the page that ranks'], ['snippet', 'On page one, but few people click: rewrite the title and description']];
   const qwTable = (type: string, title: string): string => {
     const l = qwTop.filter(q => q.type === type);
-    return l.length ? `<h3 class="tbl-title">${esc(title)} <span class="muted">${l.length}</span></h3><table><thead><tr><th>Search</th><th class="num">Position</th><th class="num">Impressions</th><th class="num">Share who click</th><th class="num" title="What a result in this position usually gets">Usual share</th><th class="num" title="Clicks to gain in this window if it did as well as is usual, or reached page one">Clicks to gain</th></tr></thead><tbody>${l.map(q => `<tr><td>${esc(q.query)}</td><td class="num">${q.position.toFixed(1)}</td><td class="num">${fmt(q.impressions)}</td><td class="num">${q.ctr.toFixed(1)}%</td><td class="num">${q.expectedCtr.toFixed(1)}%</td><td class="num">${fmt(q.potential)}</td></tr>`).join('')}</tbody></table>` : '';
+    return l.length ? `<h3 class="tbl-title">${esc(title)} <span class="muted">${l.length}</span></h3><table><thead><tr><th>Search</th><th class="num">Position</th><th class="num">Impressions</th><th class="num">Click rate (CTR)</th><th class="num" title="What a result in this position usually gets">Usual click rate</th><th class="num" title="Clicks to gain in this window if it did as well as is usual, or reached page one">Clicks to gain</th></tr></thead><tbody>${l.map(q => `<tr><td>${esc(q.query)}</td><td class="num">${q.position.toFixed(1)}</td><td class="num">${fmt(q.impressions)}</td><td class="num">${q.ctr.toFixed(1)}%</td><td class="num">${q.expectedCtr.toFixed(1)}%</td><td class="num">${fmt(q.potential)}</td></tr>`).join('')}</tbody></table>` : '';
   };
   // With nothing plotted the matrix's empty state already gives the reason: don't repeat it here.
   $('quickWinsTableCard').style.display = qw.length ? '' : 'none';
@@ -1362,13 +1362,13 @@ function render(data: DashboardData): void {
 
   const mv = data.keywordMovement ?? [];
   $('movementTable').innerHTML = mv.length
-    ? tableHtml(['Movement', 'Query', 'First pos', 'Latest pos', 'Pos change'], mv.map(m => `<tr><td><span class="cat ${catClass(m.category)}">${m.category}</span></td><td>${esc(m.query)}</td><td class="num">${Number(m.firstPos).toFixed(1)}</td><td class="num">${Number(m.lastPos).toFixed(1)}</td><td class="num" data-sort="${m.delta}">${rankDelta(m.lastPos, m.firstPos, { short: true })}</td></tr>`))
+    ? tableHtml(['Movement', 'Query', 'First position', 'Latest position', 'Change'], mv.map(m => `<tr><td><span class="cat ${catClass(m.category)}">${m.category}</span></td><td>${esc(m.query)}</td><td class="num">${Number(m.firstPos).toFixed(1)}</td><td class="num">${Number(m.lastPos).toFixed(1)}</td><td class="num" data-sort="${m.delta}">${rankDelta(m.lastPos, m.firstPos, { short: true })}</td></tr>`))
     : '<div class="hint">No query moved: none with 50+ impressions in the last 90 days moved 3+ positions, or into or out of the top 3, between its first and latest day.</div>';
   $('movementSummary').textContent = `${mv.length} queries with rank movement.`;
 
   const dv = data.deviceBreakdown ?? [];
   $('deviceTable').innerHTML = dv.length
-    ? tableHtml(['Device', 'Clicks', 'Clicks before', 'Share who click', 'Position'], dv.map(d => `<tr><td>${esc(d.device.charAt(0) + d.device.slice(1).toLowerCase())}</td><td class="num" data-sort="${d.clicks}">${fmt(d.clicks)}</td><td class="num" data-sort="${d.prevClicks ?? ''}">${d.prevClicks == null ? '-' : fmt(d.prevClicks)}</td><td class="num">${(d.ctr * 100).toFixed(1)}%</td><td class="num">${Number(d.position).toFixed(1)}</td></tr>`))
+    ? tableHtml(['Device', 'Clicks', 'Clicks before', 'Click rate (CTR)', 'Position'], dv.map(d => `<tr><td>${esc(d.device.charAt(0) + d.device.slice(1).toLowerCase())}</td><td class="num" data-sort="${d.clicks}">${fmt(d.clicks)}</td><td class="num" data-sort="${d.prevClicks ?? ''}">${d.prevClicks == null ? '-' : fmt(d.prevClicks)}</td><td class="num">${(d.ctr * 100).toFixed(1)}%</td><td class="num">${Number(d.position).toFixed(1)}</td></tr>`))
     : '<div class="hint">-</div>';
 
   const ct = data.countryBreakdown ?? [];
@@ -1724,7 +1724,7 @@ function renderAiSearch(data: DashboardData): void {
   tiles.innerHTML = `<div class="metrics link-quality">` +
     tile('Clicks from AI features', fmt(w.clicks), join(web ? `${pc(w.clicks, web.clicks)} of all web clicks` : '', chg(w.clicks, w.prevClicks))) +
     tile('Impressions in AI features', fmt(w.impressions), join(web ? `${pc(w.impressions, web.impressions)} of all web impressions` : '', chg(w.impressions, w.prevImpressions))) +
-    tile('Click-through rate in AI', pc(w.clicks, w.impressions, 1), web ? `${pc(web.clicks - w.clicks, web.impressions - w.impressions, 1)} in the rest of web search` : 'Clicks divided by impressions') +
+    tile('Click rate (CTR) in AI', pc(w.clicks, w.impressions, 1), web ? `${pc(web.clicks - w.clicks, web.impressions - w.impressions, 1)} in the rest of web search` : 'Clicks divided by impressions') +
     tile('Discover clicks', fmt(a.surfaces.discover.clicks), join(`${fmt(a.surfaces.discover.impressions)} impressions`, chg(a.surfaces.discover.clicks, a.surfaces.discover.prevClicks))) +
     tile('Lens and image-search clicks', fmt(a.surfaces.visual.clicks), join(`${fmt(a.surfaces.visual.impressions)} impressions`, chg(a.surfaces.visual.clicks, a.surfaces.visual.prevClicks))) +
     tile('AI answers inside Discover and Lens', fmt(a.surfaces.ai_discover.clicks + a.surfaces.ai_visual.clicks), `${fmt(a.surfaces.ai_discover.impressions + a.surfaces.ai_visual.impressions)} impressions`) + `</div>`;
@@ -1744,7 +1744,7 @@ function renderAiSearch(data: DashboardData): void {
     });
   }
   const p = promptTarget(data.siteUrl);
-  pagesEl.innerHTML = a.pages.length ? `<h3>Pages Google's AI features show most</h3><div class="findings-table"><table><thead><tr><th>Page</th><th class="num">AI impressions</th><th class="num">Change</th><th class="num" title="Share of the page's web impressions that were in AI features">Share in AI</th><th class="num">AI clicks</th><th class="num">CTR in AI</th><th class="num">CTR elsewhere</th><th><span class="sr-only">Action</span></th></tr></thead><tbody>${
+  pagesEl.innerHTML = a.pages.length ? `<h3>Pages Google's AI features show most</h3><div class="findings-table"><table><thead><tr><th>Page</th><th class="num">AI impressions</th><th class="num">Change</th><th class="num" title="Share of the page's web impressions that were in AI features">Share in AI</th><th class="num">AI clicks</th><th class="num">Click rate in AI</th><th class="num">Click rate elsewhere</th><th><span class="sr-only">Action</span></th></tr></thead><tbody>${
     a.pages.slice(0, 25).map(x => {
       const share = x.webImpressions ? pc(Math.min(x.aiImpressions, x.webImpressions), x.webImpressions) : '–';
       const out = x.webImpressions != null && x.webClicks != null && x.webImpressions > x.aiImpressions ? pc(Math.max(0, x.webClicks - x.aiClicks), x.webImpressions - x.aiImpressions, 1) : '–';
@@ -1835,19 +1835,19 @@ function renderBacklinkProfile(data: DashboardData): void {
   const KIND_LABEL: Record<string, string> = { branded: 'Branded', keyword: 'Keyword / exact', url: 'URL', generic: 'Generic', empty: 'Empty / image' };
   const anHtml = an
     ? `<div class="hint">Live anchors in the latest pull (${when(an.snapshotAt)}), classified by text: branded (contains your name), URL, generic (“click here”), empty (image or no text), everything else keyword. Share is by backlinks.</div>` +
-      tbl('<tr><th>Anchor type</th><th class="num">Anchors</th><th class="num">Backlinks</th><th class="num">Share</th><th class="num">Linking sites</th></tr>',
+      tbl('<tr><th>Anchor type</th><th class="num">Anchors</th><th class="num">Backlinks</th><th class="num">Share</th><th class="num">Referring domains</th></tr>',
         an.mix.map(m => `<tr><td>${esc(KIND_LABEL[m.kind] ?? m.kind)}</td><td class="num">${fmtNum(m.anchors)}</td><td class="num">${fmtNum(m.backlinks)}</td><td class="num">${sharePct(m.backlinks, anTotal)}</td><td class="num">${fmtNum(m.referringDomains)}</td></tr>`).join('')) +
       `<details><summary class="hint">Top ${an.top.length} anchors</summary>` +
-      tbl('<tr><th>Anchor</th><th>Type</th><th class="num">Backlinks</th><th class="num">Linking sites</th></tr>',
+      tbl('<tr><th>Anchor</th><th>Type</th><th class="num">Backlinks</th><th class="num">Referring domains</th></tr>',
         an.top.map(t => `<tr><td>${t.anchor ? esc(t.anchor) : '<i>(empty)</i>'}</td><td>${esc(KIND_LABEL[t.kind] ?? t.kind)}</td><td class="num">${fmtNum(t.backlinks)}</td><td class="num">${fmtNum(t.referringDomains)}</td></tr>`).join('')) + '</details>'
     : nc('Anchor mix');
   const pagesHtml = bp.topPages.length
-    ? tbl('<tr><th>Page</th><th class="num">Linking sites</th><th class="num">Backlinks</th><th class="num">Follow</th><th class="num">Live status</th>' + (bp.topPages.some(p => p.trustFlow != null) ? '<th class="num">Trust Flow</th>' : '') + '</tr>',
+    ? tbl('<tr><th>Page</th><th class="num">Referring domains</th><th class="num">Backlinks</th><th class="num">Follow</th><th class="num">Live status</th>' + (bp.topPages.some(p => p.trustFlow != null) ? '<th class="num">Trust Flow</th>' : '') + '</tr>',
         bp.topPages.map(p => `<tr><td class="url" title="${esc(p.url)}">${esc(p.url)}</td><td class="num">${fmtNum(p.referringDomains)}</td><td class="num">${fmtNum(p.backlinks)}</td><td class="num">${fmtNum(p.dofollow)}</td><td class="num">${p.status == null ? 'unchecked' : statusBadge(p.status)}</td>${bp.topPages.some(q => q.trustFlow != null) ? `<td class="num">${p.trustFlow ?? '–'}</td>` : ''}</tr>`).join(''))
     : nc('Backlinked pages');
   const brokenHtml = bp.brokenPages.length
     ? `<div class="hint">${bp.brokenPages.length} backlinked page${bp.brokenPages.length === 1 ? '' : 's'} answer${bp.brokenPages.length === 1 ? 's' : ''} 4xx/5xx - equity arriving at a dead end. Ask Claude to map the 301 redirects; the audit flags these as broken backlinks.</div>` +
-      tbl('<tr><th>Page</th><th class="num">Status</th><th class="num">Linking sites</th><th class="num">Backlinks</th></tr>',
+      tbl('<tr><th>Page</th><th class="num">Status</th><th class="num">Referring domains</th><th class="num">Backlinks</th></tr>',
         bp.brokenPages.map(p => `<tr><td class="url" title="${esc(p.url)}">${esc(p.url)}</td><td class="num">${statusBadge(p.status)}</td><td class="num">${fmtNum(p.referringDomains)}</td><td class="num">${fmtNum(p.backlinks)}</td></tr>`).join(''))
     : `<div class="hint">${bp.pagesTotal ? `No backlinked page answers 4xx/5xx${bp.pagesUnchecked ? ` (${fmtNum(bp.pagesUnchecked)} unchecked)` : ''}.` : 'Not collected.'}</div>`;
   detail.innerHTML = `<div class="chart-card"><h2>Referring domains</h2>${rdHtml}</div>

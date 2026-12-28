@@ -71,3 +71,14 @@ test('Settings are saved', async ({ page }) => {
   await type.selectOption(other); await page.locator('#setProfile').getByRole('button', { name: /^Save/ }).click(); await settled(page);
   await page.reload(); await expect(type).toHaveValue(other);
 });
+test('no page is both losing clicks in Opportunities and stable in Search performance', async ({ request }) => {
+  for (const days of [7, 28, 90]) {
+    const r = await request.post(`${s.url}/api/call`, { headers: { origin: s.url }, data: { name: 'get_dashboard_data', arguments: { siteUrl, days } } }), j = await r.json(), d = j.structuredContent ?? j.result?.structuredContent ?? j;
+    const losing = new Set((d.contentDecay as { urlKey: string }[]).map(x => x.urlKey)), both = (d.pagePerformance as { urlKey: string; category: string }[]).filter(x => losing.has(x.urlKey));
+    if (days === 28) expect(both.length).toBeGreaterThan(0); expect(both.filter(x => x.category !== 'falling')).toEqual([]);
+  }
+});
+test('the boxes of the add-a-domain form stand in one line', async ({ page }) => {
+  await page.goto(at('/', { all: '1' })); await expect(page.locator('.add-domain select')).toBeVisible(); const y = await page.locator('.add-domain input:visible, .add-domain select:visible').evaluateAll(l => l.map(e => { const b = e.getBoundingClientRect(); return [Math.round(b.top), Math.round(b.bottom)].join(); }));
+  expect(y.length).toBe(3); expect(new Set(y).size).toBe(1);
+});
