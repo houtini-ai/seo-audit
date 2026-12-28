@@ -10,6 +10,15 @@ Each release is tagged `vX.Y.Z` on the release commit (tagging lapsed between 0.
 
 ## [Unreleased]
 
+## [1.4.1] — 2026-12-28
+
+A security release, with fixes for what a new test suite found.
+
+### Security
+Please update. In 1.4.0 and earlier, a website you point the console at could make some features ask for an address on your own network.
+- **Every redirect is checked wherever the console reads a page**: content research, agent readiness, backlink status and rendered pages, as the crawl already did. A redirect that leaves your site may only go to a public address, and so may anything a rendered page loads. Private addresses written inside IPv6 ones count as private, and link-local addresses are always refused. Crawling a site on your own computer or network works as before.
+- **Pages with extreme nesting no longer hold up a crawl.** They are read the way Chrome reads them, to 512 levels.
+
 ### Fixed
 - **A long report no longer stops the dashboard.** On a site with a lot of search data, "What to do next" kept every other page waiting for a minute or more. Reports now run on their own thread, and this one no longer works out the same date 150 times.
 - **Research keeps the site you chose** in the address, so a reload or a shared link opens the same one. The Domain box in the sidebar names it on Research and Settings, and "Back to reports" returns to its dashboard.
@@ -17,9 +26,7 @@ Each release is tagged `vX.Y.Z` on the release commit (tagging lapsed between 0.
 - **Charts read properly with a screen reader.** The words that describe each chart are used again, instead of a list of figures with "NaN" in it.
 - **A free report that needs something typed first now waits for it**, instead of opening with an error.
 - **Agent readiness advice** saved by an older version is shown as it is written now.
-- **Safer fetching.** Every redirect hop is now checked wherever the console reads a page: content research, agent readiness, backlink status and rendered pages as well as the crawl. A hop that leaves your site may only go to a public address, and so may anything a rendered page loads. Private addresses hidden inside IPv6 ones (NAT64, 6to4, Teredo) count as private. Link-local addresses are always refused. Crawling a site on your own computer or network works as before.
 - **Sitemaps and robots.txt on another host are read again.** On current versions of Node, a sitemap kept on a separate host, or a robots.txt that redirects to one, was reported as not responding.
-- **Pages with extreme nesting no longer hold up a crawl.** They are read the way Chrome reads them, to 512 levels.
 
 ### Changed
 - **Reports that compare what your pages say are much faster after the first time.** What the small model made of each passage is kept, so only new or changed text is read again. On a site with 19,000 passages, AI winners and losers went from 59 to 14 seconds, and Site plan from 44 to 16.
