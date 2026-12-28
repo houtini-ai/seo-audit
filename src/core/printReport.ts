@@ -73,7 +73,7 @@ export interface PrintReportInput {
 }
 
 const CSS = `
-:root { --ink:#121216; --muted:#6B6B73; --hair:#E4E4DF; --accent:#0F7A5C; --wash:#E3F1EB; --crit:#B42318; --warn:#B54708; }
+:root { --ink:#18181B; --muted:#5B5B66; --hair:#E4E4E7; --accent:#6D28D9; --main:#7C3AED; --wash:#F3EEFF; --good:#0B7350; --crit:#B42335; --warn:#855A0A; }
 @page { size: A4; margin: 16mm 15mm 18mm; }
 * { box-sizing: border-box; }
 html, body { margin: 0; background: #fff; color: var(--ink); }
@@ -97,10 +97,10 @@ h3 { font-size: 10.5pt; margin: 16px 0 6px; }
 .tile .l { font: 7.5pt 'JetBrains Mono', ui-monospace, monospace; color: var(--muted); margin-top: 4px; }
 .job { margin-bottom: 16px; } .job thead { display: table-header-group; } .why { margin: 0 0 6px; color: var(--muted); font-size: 9.5pt; break-after: avoid; } .fix { color: var(--muted); } .path { overflow-wrap: anywhere; font-size: 8.5pt; }
 .bars { display: flex; align-items: flex-end; gap: 6px; height: 36mm; border-bottom: 1px solid var(--ink); margin: 18px 0 0; }
-.bars div { flex: 1; background: var(--accent); position: relative; min-height: 1px; } .bars div.part { background: var(--wash); border: 1px solid var(--accent); border-bottom: 0; }
+.bars div { flex: 1; background: var(--main); position: relative; min-height: 1px; } .bars div.part { background: var(--wash); border: 1px solid var(--main); border-bottom: 0; }
 .bars span { position: absolute; bottom: 100%; left: -6px; right: -6px; text-align: center; font: 7.5pt 'JetBrains Mono', ui-monospace, monospace; padding-bottom: 2px; }
 .labels { display: flex; gap: 6px; } .labels span { flex: 1; text-align: center; font: 7pt 'JetBrains Mono', ui-monospace, monospace; color: var(--muted); padding-top: 3px; }
-.good { color: var(--accent); } .bad { color: var(--crit); } .warn { color: var(--warn); }
+.good { color: var(--good); } .bad { color: var(--crit); } .warn { color: var(--warn); }
 section { margin-top: 22px; }
 section.page { break-before: page; }
 section.first { break-before: auto; }
@@ -117,8 +117,8 @@ td.n, th.n { text-align: right; font-family: 'JetBrains Mono', ui-monospace, mon
 .note { background: var(--wash); border-left: 3px solid var(--accent); padding: 8px 10px; font-size: 9.5pt; break-inside: avoid; }
 ul.att { margin: 4px 0 0; padding-left: 16px; } ul.att li { margin: 2px 0; }
 p.licence { margin: 6px 0 0; font-size: 9.75pt; line-height: 1.35; color: var(--muted); } p.licence a { color: inherit; }
-footer.colophon { margin: 0; padding: 6px 9px; border: 1px solid var(--hair); background: #FAFAF8; font: 7.5pt 'JetBrains Mono', ui-monospace, monospace; color: var(--muted); }
-@media screen { body { background: #ECEBE6; } .wrap { background: #fff; padding: 16mm 15mm; margin: 24px auto; box-shadow: 0 1px 3px rgba(0,0,0,.08); } }
+footer.colophon { margin: 0; padding: 6px 9px; border: 1px solid var(--hair); background: #FAFAFA; font: 7.5pt 'JetBrains Mono', ui-monospace, monospace; color: var(--muted); }
+@media screen { body { background: #F4F4F5; } .wrap { background: #fff; padding: 16mm 15mm; margin: 24px auto; box-shadow: 0 1px 3px rgba(0,0,0,.08); } }
 `;
 
 type Row = PortfolioPayload['rows'][number];

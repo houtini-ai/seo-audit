@@ -23,7 +23,7 @@ const SEV_VARIANT: Record<string, BadgeVariant> = {
 const SEV_WORD: Record<string, string> = { crit: 'Critical', high: 'High', med: 'Medium', low: 'Low', info: 'Info' };
 export const sevBadge = (sev: string): string => badge(SEV_WORD[sev] ?? sev, SEV_VARIANT[sev] ?? 'neutral');
 
-const SIZE_VARIANT: Record<string, BadgeVariant> = { xl: 'danger', l: 'warning', m: 'accent', s: 'neutral' };
+const SIZE_VARIANT: Record<string, BadgeVariant> = { xl: 'danger', l: 'warning', m: 'info', s: 'neutral' };
 export const sizeVariant = (size: string): BadgeVariant => SIZE_VARIANT[size.toLowerCase()] ?? 'neutral';
 
 /** HTTP status chip: 200 = success, 3xx = warning, 4xx/5xx = danger, unknown = dash. */
