@@ -86,3 +86,7 @@ test('the Copy buttons on Settings copy', async ({ page }) => {
   await page.goto(at('/settings', { siteUrl })); await settled(page); const b = page.locator('[data-ask-copy]:visible').first(), text = await b.getAttribute('data-ask-copy');
   await b.click(); await expect.poll(() => page.evaluate(() => (window as unknown as { took: string }).took)).toBe(text);
 });
+test('AI visibility: a surface Google has not answered for is not measured, never zero', async ({ page }) => {
+  await page.goto(at('/dashboard', { siteUrl, tab: 'ai' })); await settled(page); const tile = (l: string) => page.locator('#aiSearchTiles .note-tile', { hasText: l });
+  await expect(tile('Discover clicks')).toContainText('Not measured yet'); await expect(tile('Times shown in AI features').locator('.nt-v')).toHaveText(/^[\d,]+$/); await expect(page.locator('#aiSearchPages')).not.toContainText('CTR');
+});

@@ -914,5 +914,18 @@ server.close();
 backdate(crawlC, null, nowMs - 25 * 3600_000);
 await scorePassages();
 audit('C');
+// Google's AI features, invented: guides are shown there most, and more each month. Discover and Lens are left out,
+// so that a surface with no answer is on screen too.
+{
+  const { ensureSurfaceSchema, AI_DATA_START } = await import('../dist/core/gscSurfaces.js'), own = new AuditDatabase(dbPath), d = own.db; ensureSurfaceSchema(d);
+  const put = d.prepare(`INSERT OR REPLACE INTO gsc_surface_totals (surface, date, page, page_key, clicks, impressions) VALUES ('ai_web', ?, ?, ?, ?, ?)`), t0 = Date.parse(AI_DATA_START);
+  d.transaction(() => {
+    for (const r of d.prepare('SELECT date, page, MIN(page_key) k, SUM(impressions) i FROM search_analytics WHERE date >= ? GROUP BY date, page').all(AI_DATA_START)) {
+      const seed = [...r.page].reduce((n, c) => (n * 31 + c.charCodeAt(0)) % 997, 7) / 997, days = (Date.parse(r.date) - t0) / DAY;
+      const shown = Math.round(r.i * (/\/guides\//.test(r.page) ? 0.22 : 0.05) * (0.6 + seed * 0.8) * (1 + (seed - 0.3) * days / 180)); if (shown > 0) put.run(r.date, r.page, r.k, Math.round(shown * 0.012 * (0.5 + seed)), shown);
+    }
+    d.prepare(`INSERT OR REPLACE INTO gsc_surface_state VALUES ('ai_web', datetime('now'))`).run();
+  })(); own.close();
+}
 console.log(OUT);
 process.exit(0);

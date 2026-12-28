@@ -212,10 +212,10 @@ function evidenceSummary(ev: Record<string, unknown>): string {
 
 // Human labels for the evidence keys our checks emit (the rest fall back to a camelCase splitter).
 const FI_LABEL: Record<string, string> = {
-  competingUrls: 'Competing URLs', expectedCtr: 'Expected CTR', shareShownInGoogleAi: 'Share shown in Google AI', ctrInGoogleAi: 'CTR in Google AI', ctrOutsideGoogleAi: 'CTR outside Google AI', ctr: 'CTR', position: 'Position', positions: 'Position range',
+  competingUrls: 'Competing URLs', expectedCtr: 'Usual share who click', shareShownInGoogleAi: 'Share shown in Google AI', ctrInGoogleAi: 'Share who click in Google AI', ctrOutsideGoogleAi: 'Share who click elsewhere', ctr: 'Share who click', position: 'Position', positions: 'Position range',
   inboundInContentLinks: 'Inbound in-content links', linkingPages: 'Linking pages', impressionsChange: 'Impressions change',
-  previousImpressions: 'Prev impressions', currentImpressions: 'Current impressions', previousClicks: 'Clicks before',
-  currentClicks: 'Current clicks', previousPosition: 'Prev position', currentPosition: 'Current position',
+  previousImpressions: 'Impressions before', currentImpressions: 'Current impressions', previousClicks: 'Clicks before',
+  currentClicks: 'Current clicks', previousPosition: 'Position before', currentPosition: 'Current position',
   slippedBy: 'Slipped by', clicksLost: 'Clicks lost', dropPercent: 'Drop', dropPct: 'Drop', h1Count: 'H1 count', titleLength: 'Title length',
 };
 // Long/free-text evidence reads better as a full-width note than a stat chip.
@@ -1214,17 +1214,17 @@ function render(data: DashboardData): void {
     });
     wrap('quickWinsChart').setOption({
         grid: { left: 56, right: 24, top: 40, bottom: 52 },
-      legend: { top: 0, type: 'scroll', textStyle: { color: col.text, fontSize: 13 }, data: [SER_NAME.striking, SER_NAME.snippet, SER_NAME.serp, SER_NAME.ok, 'Expected CTR'] },
+      legend: { top: 0, type: 'scroll', textStyle: { color: col.text, fontSize: 13 }, data: [SER_NAME.striking, SER_NAME.snippet, SER_NAME.serp, SER_NAME.ok, 'Usual share who click'] },
       tooltip: { ...tooltipDefaults(col, 'item'), formatter: (p: any) => Array.isArray(p.value) ? `${esc(String(p.value[5]))}<br/>position ${p.value[0]} · ${p.value[1]}% click (usual ${p.value[3]}%)<br/>${fmt(p.value[2])} impressions${p.value[6] === 'serp' ? '<br/><em>near-zero CTR - likely a SERP feature or cannibalisation; verify before rewriting</em>' : ` · ~${fmt(p.value[4])} clicks recoverable`}` : '' },
       xAxis: { type: 'value', name: 'average position', nameLocation: 'middle', nameGap: 28, min: 0, max: 21, ...axis },
       // A little headroom below 0 so bubbles sitting at 0% CTR don't cover the x-axis labels.
-      yAxis: { type: 'value', name: 'CTR %', min: (v: any) => -Math.ceil(v.max * 0.08), ...axis, axisLabel: { ...axis.axisLabel, formatter: (v: number) => (v < 0 ? '' : String(v)) } },
+      yAxis: { type: 'value', name: 'Share who click, %', min: (v: any) => -Math.ceil(v.max * 0.08), ...axis, axisLabel: { ...axis.axisLabel, formatter: (v: number) => (v < 0 ? '' : String(v)) } },
       series: [
         ser('ok', col.grey, 0.28),
         ser('serp', col.categorical[2], 0.6),
         ser('striking', col.main, 0.7),
         ser('snippet', col.teal, 0.7),
-        { name: 'Expected CTR', type: 'line', data: curve, lineStyle: { color: col.text, type: 'dashed', width: 1.5, opacity: 0.5 }, symbol: 'none', tooltip: { show: false }, z: 1 },
+        { name: 'Usual share who click', type: 'line', data: curve, lineStyle: { color: col.text, type: 'dashed', width: 1.5, opacity: 0.5 }, symbol: 'none', tooltip: { show: false }, z: 1 },
       ],
     });
   } else {
@@ -1715,18 +1715,19 @@ function renderAiSearch(data: DashboardData): void {
     return;
   }
   const pc = (n: number, d: number, dp = 0): string => (d > 0 ? `${(n / d * 100).toFixed(dp)}%` : '–');
-  const chg = (now: number, prev: number | null): string => (prev == null || prev < 10 ? '' : `${now >= prev ? '+' : ''}${Math.round((now - prev) / prev * 100)}% on the ${a.days} days before`);
+  const chg = (now: number, prev: number | null): string => { if (prev == null || prev < 10) return ''; const n = Math.round((now - prev) / prev * 100); return n ? `${Math.abs(n)}% ${n > 0 ? 'up' : 'down'} on the ${a.days} days before` : `The same as the ${a.days} days before`; };
   const w = a.surfaces.ai_web, web = a.web;
-  hint.textContent = `${a.from} to ${a.to}. AI Overviews and AI Mode are already counted inside your web search totals, not on top of them. Google gives no searches and no position for them.`;
+  hint.textContent = `${fmtDate(a.from)} to ${fmtDate(a.to)}. AI Overviews and AI Mode are already counted inside your web search totals, not on top of them. Google gives no searches and no position for them.`;
   const tile = noteTile;
   const join = (...x: string[]): string => x.filter(Boolean).join('. ');
+  // A surface Google was never asked about, or did not answer for, is not measured: its zero is no zero.
+  const side = (label: string, ...l: (typeof w)[]): string => (l.some(x => !x.known) ? tile(label, '–', 'Not measured yet')
+    : tile(label, fmt(l.reduce((n, x) => n + x.clicks, 0)), join(`Shown ${fmt(l.reduce((n, x) => n + x.impressions, 0))} times`, l.length === 1 ? chg(l[0].clicks, l[0].prevClicks) : '')));
   tiles.innerHTML = `<div class="metrics link-quality">` +
     tile('Clicks from AI features', fmt(w.clicks), join(web ? `${pc(w.clicks, web.clicks)} of all web clicks` : '', chg(w.clicks, w.prevClicks))) +
-    tile('Impressions in AI features', fmt(w.impressions), join(web ? `${pc(w.impressions, web.impressions)} of all web impressions` : '', chg(w.impressions, w.prevImpressions))) +
-    tile('Click-through rate in AI', pc(w.clicks, w.impressions, 1), web ? `${pc(web.clicks - w.clicks, web.impressions - w.impressions, 1)} in the rest of web search` : 'Clicks divided by impressions') +
-    tile('Discover clicks', fmt(a.surfaces.discover.clicks), join(`${fmt(a.surfaces.discover.impressions)} impressions`, chg(a.surfaces.discover.clicks, a.surfaces.discover.prevClicks))) +
-    tile('Lens and image-search clicks', fmt(a.surfaces.visual.clicks), join(`${fmt(a.surfaces.visual.impressions)} impressions`, chg(a.surfaces.visual.clicks, a.surfaces.visual.prevClicks))) +
-    tile('AI answers inside Discover and Lens', fmt(a.surfaces.ai_discover.clicks + a.surfaces.ai_visual.clicks), `${fmt(a.surfaces.ai_discover.impressions + a.surfaces.ai_visual.impressions)} impressions`) + `</div>`;
+    tile('Times shown in AI features', fmt(w.impressions), join(web ? `${pc(w.impressions, web.impressions)} of all web impressions` : '', chg(w.impressions, w.prevImpressions))) +
+    tile('Share who click in AI', pc(w.clicks, w.impressions, 1), web ? `${pc(web.clicks - w.clicks, web.impressions - w.impressions, 1)} in the rest of web search` : 'Clicks out of the times shown') +
+    side('Discover clicks', a.surfaces.discover) + side('Lens and image-search clicks', a.surfaces.visual) + side('Clicks from AI answers inside Discover and Lens', a.surfaces.ai_discover, a.surfaces.ai_visual) + `</div>`;
   chart.hidden = !a.daily.length;
   if (a.daily.length) {
     const col = palette(), axis = axisDefaults(col);
@@ -1734,20 +1735,20 @@ function renderAiSearch(data: DashboardData): void {
         grid: { left: 48, right: 16, top: 56, bottom: 28 },
       legend: { top: 0, left: 0, itemWidth: 14, itemHeight: 10, textStyle: { color: col.text, fontSize: 13 } },
       tooltip: { ...tooltipDefaults(col), axisPointer: { type: 'shadow' } },
-      xAxis: { type: 'category', data: a.daily.map(d => d.date), ...axis },
+      xAxis: { type: 'category', data: a.daily.map(d => fmtDate(d.date, true)), ...axis },
       yAxis: { type: 'value', ...axis },
       series: [
         { name: 'Clicks a day from AI features', type: 'bar', stack: 'c', data: a.daily.map(d => d.ai), itemStyle: { color: col.main } },
-        { name: 'Rest of web search', type: 'bar', stack: 'c', data: a.daily.map(d => d.other), itemStyle: { color: col.muted, opacity: 0.45 } },
+        ...(a.daily.some(d => d.other != null) ? [{ name: 'Rest of web search', type: 'bar' as const, stack: 'c', data: a.daily.map(d => d.other), itemStyle: { color: col.muted, opacity: 0.45 } }] : []),
       ],
     });
   }
   const p = promptTarget(data.siteUrl);
-  pagesEl.innerHTML = a.pages.length ? `<h3>Pages Google's AI features show most</h3><div class="findings-table"><table><thead><tr><th>Page</th><th class="num">AI impressions</th><th class="num">Change</th><th class="num" title="Share of the page's web impressions that were in AI features">Share in AI</th><th class="num">AI clicks</th><th class="num">CTR in AI</th><th class="num">CTR elsewhere</th><th><span class="sr-only">Action</span></th></tr></thead><tbody>${
+  pagesEl.innerHTML = a.pages.length ? `<h3>Pages Google's AI features show most</h3><div class="findings-table"><table><thead><tr><th>Page</th><th class="num">Shown in AI</th><th class="num">Change</th><th class="num" title="How much of the time this page is shown in web search is inside an AI feature">Of all showings</th><th class="num">AI clicks</th><th class="num" title="Of the people shown this page in an AI feature">Share who click</th><th class="num" title="Share who click in the rest of web search">Elsewhere</th><th><span class="sr-only">Action</span></th></tr></thead><tbody>${
     a.pages.slice(0, 25).map(x => {
       const share = x.webImpressions ? pc(Math.min(x.aiImpressions, x.webImpressions), x.webImpressions) : '–';
       const out = x.webImpressions != null && x.webClicks != null && x.webImpressions > x.aiImpressions ? pc(Math.max(0, x.webClicks - x.aiClicks), x.webImpressions - x.aiImpressions, 1) : '–';
-      const ch = x.prevAiImpressions != null && x.prevAiImpressions >= 50 ? `${x.aiImpressions >= x.prevAiImpressions ? '+' : ''}${Math.round((x.aiImpressions - x.prevAiImpressions) / x.prevAiImpressions * 100)}%` : '–';
+      const ch = x.prevAiImpressions != null && x.prevAiImpressions >= 50 ? countDelta(x.aiImpressions, x.prevAiImpressions, 'time') : '–';
       let path = x.url; try { path = new URL(x.url).pathname; } catch { /* keep the URL */ }
       return `<tr><td class="url" title="${esc(x.url)}"><a href="${esc(x.url)}" target="_blank" rel="noopener">${esc(path)}</a></td><td class="num">${fmt(x.aiImpressions)}</td><td class="num">${ch}</td><td class="num">${share}</td><td class="num">${fmt(x.aiClicks)}</td><td class="num">${pc(x.aiClicks, x.aiImpressions, 1)}</td><td class="num">${out}</td><td>${askButton(aiPagePrompt(p, { url: x.url, aiImpressions: x.aiImpressions, aiClicks: x.aiClicks, aiShare: share, ctrOutside: out, days: a.days }), 'Ask Claude')}</td></tr>`;
     }).join('')}</tbody></table></div>` : '<p class="muted">Google showed no pages from this site in its AI features in this window.</p>';
