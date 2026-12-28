@@ -10,7 +10,7 @@
 // JSON-RPC) — any diagnostics go to stderr.
 
 import { writeFileSync } from 'node:fs';
-import { startRenderProxy } from './renderProxy.js';
+import { startRenderProxy, type RenderProxy } from './renderProxy.js';
 import { stampPdfInfo, type PdfInfo } from './pdfInfo.js';
 
 let browserP: Promise<any> | null = null;
@@ -87,10 +87,11 @@ export async function renderHtml(url: string, ua: string, timeoutMs = 20000): Pr
  */
 export async function pdfFromHtml(html: string, outPath: string, footerLabel: string, info: PdfInfo = {}): Promise<void> {
   const browser = await launchChromium();
-  const proxy = await startRenderProxy(null); // it loads its fonts, and has no business on this network
-  const ctx = await browser.newContext({ proxy: { server: proxy.server, bypass: '<-loopback>' } });
-  const page = await ctx.newPage();
+  let proxy: RenderProxy | null = null, ctx: any;
   try {
+    proxy = await startRenderProxy(null); // it loads its fonts, and has no business on this network
+    ctx = await browser.newContext({ proxy: { server: proxy.server, bypass: '<-loopback>' } });
+    const page = await ctx.newPage();
     await page.setContent(html, { waitUntil: 'networkidle', timeout: 30000 });
     const esc = (s: string): string => s.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]!));
     const pdf = await page.pdf({
@@ -104,9 +105,9 @@ export async function pdfFromHtml(html: string, outPath: string, footerLabel: st
     try { stamped = stampPdfInfo(pdf, info); } catch { /* keep Chromium's own */ }
     writeFileSync(outPath, stamped ?? pdf);
   } finally {
-    await ctx.close().catch(() => { /* already gone */ });
+    await ctx?.close().catch(() => { /* already gone */ });
     await browser.close().catch(() => { /* already gone */ });
-    await proxy.close();
+    await proxy?.close();
   }
 }
 
