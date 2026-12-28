@@ -17,7 +17,9 @@ Each release is tagged `vX.Y.Z` on the release commit (tagging lapsed between 0.
 - **Charts read properly with a screen reader.** The words that describe each chart are used again, instead of a list of figures with "NaN" in it.
 - **A free report that needs something typed first now waits for it**, instead of opening with an error.
 - **Agent readiness advice** saved by an older version is shown as it is written now.
-- **Safer fetching.** Private addresses hidden inside IPv6 ones (NAT64, 6to4, Teredo) are refused, as plain ones already were.
+- **Safer fetching.** Every redirect hop is now checked wherever the console reads a page: content research, agent readiness, backlink status and rendered pages as well as the crawl. A hop that leaves your site may only go to a public address, and so may anything a rendered page loads. Private addresses hidden inside IPv6 ones (NAT64, 6to4, Teredo) count as private. Link-local addresses are always refused. Crawling a site on your own computer or network works as before.
+- **Sitemaps and robots.txt on another host are read again.** On current versions of Node, a sitemap kept on a separate host, or a robots.txt that redirects to one, was reported as not responding.
+- **Pages with extreme nesting no longer hold up a crawl.** They are read the way Chrome reads them, to 512 levels.
 
 ### Tests
 - **A test suite.** Unit tests, the probes run several at a time with every failure listed, tests of the MCP server, and a real browser that opens every page at two widths in light and dark. See `tests/README.md`.

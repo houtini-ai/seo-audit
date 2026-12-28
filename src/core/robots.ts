@@ -4,8 +4,7 @@
  */
 
 import { readCappedText, MAX_ROBOTS_BYTES } from './cappedBody.js';
-import { isInternalHost } from './extract.js';
-import { publicOnlyAgent } from './netGuard.js';
+import { agentFor, hopFetch } from './guardedFetch.js';
 import { CHROME_HEADERS, looksBotBlocked, type FetchedAs } from './userAgents.js';
 /**
  * robots.txt politeness gate, per RFC 9309:
@@ -146,7 +145,6 @@ export function rulesFromText(txt: string, uaToken: string): RobotsRules {
 /** A raw robots.txt fetch, so it can be stored and re-read by the audit (#55): status + body. */
 export interface RobotsTxtFetch { status: number; body: string | null; /** 'chrome' when the crawler's own UA was bot-blocked and the Chrome retry answered. */ fetchedAs?: FetchedAs }
 
-let guardAgent: ReturnType<typeof publicOnlyAgent> | null = null;
 const MAX_HOPS = 5; // RFC 9309 §2.3.1.2: follow at least five consecutive redirects
 
 /**
@@ -169,12 +167,11 @@ export async function fetchRobotsTxt(origin: string, userAgent: string, opts: { 
   const attempt = async (asChrome: boolean): Promise<Response | null> => {
     let current = new URL('/robots.txt', origin).toString();
     for (let hop = 0; hop <= MAX_HOPS; hop++) {
-      const own = isInternalHost(new URL(current).hostname, ownHost);
-      const res = await fetch(current, {
-        headers: { ...(asChrome ? CHROME_HEADERS : { 'user-agent': userAgent }), 'cache-control': 'no-cache' }, redirect: 'manual',
+      const res = await hopFetch(current, {
+        headers: { ...(asChrome ? CHROME_HEADERS : { 'user-agent': userAgent }), 'cache-control': 'no-cache' },
         signal: AbortSignal.timeout(10000),
-        ...(own ? {} : { dispatcher: (guardAgent ??= publicOnlyAgent()) }),
-      } as RequestInit);
+        dispatcher: agentFor(new URL(current).hostname, ownHost),
+      });
       const loc = res.status >= 300 && res.status < 400 ? res.headers.get('location') : null;
       if (!loc) return res;
       try { await res.body?.cancel(); } catch { /* no body */ }

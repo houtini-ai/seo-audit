@@ -12,7 +12,7 @@ import { urlKey, hostFormForProperty, type UrlKeyOptions } from './url-key.js';
 import { extractPage, isInternalHost, decodeHtmlBody } from './extract.js';
 import { fetchRobotsTxt, rulesFromText, robotsUnreachable, robotsTokenFor } from './robots.js';
 import { headerNoindex } from './robotsDirectives.js';
-import { publicOnlyAgent } from './netGuard.js';
+import { ownSiteAgent, publicOnlyAgent, wasRefused } from './netGuard.js';
 import { storeRobotsTxt } from './robotsStore.js';
 import { probeTls, storeTls, ensureTlsSchema, tlsTwin } from './tlsProbe.js';
 import { finalizeLinkGraph } from './linkGraph.js';
@@ -173,7 +173,7 @@ export interface UaState { fallback: boolean; preferChrome: boolean; botTried: n
 // is negotiated explicitly (gzip/br/deflate — undici decompresses transparently; the recorded
 // content_encoding header still reflects what the server actually served).
 const makeDispatcher = (connections: number): Agent =>
-  new Agent({ allowH2: true, connections, keepAliveTimeout: 30_000, keepAliveMaxTimeout: 60_000 });
+  ownSiteAgent({ allowH2: true, connections, keepAliveTimeout: 30_000, keepAliveMaxTimeout: 60_000 });
 
 // `stopAt` is asked about every redirect target BEFORE it is requested. The crawler passes one that
 // stops at a target off the property or disallowed by robots.txt: following first and checking the
@@ -221,7 +221,7 @@ async function fetchWithRedirects(url: string, ua: string, dispatcher: Agent, ga
       })) as unknown as Response;
     } catch (err) {
       // A cancelled crawl is not a transient network hiccup — don't burn the retry budget on it.
-      if (signal.aborted) throw err;
+      if (signal.aborted || wasRefused(err)) throw err;
       // The server slowed past the timeout or dropped the connection. Don't lose the page to a
       // transient hiccup — wait (10s, 20s, 30s) and retry before giving up, so a slowdown becomes
       // latency rather than a silent coverage gap. Uses its OWN budget (not the 429/503 one) so a

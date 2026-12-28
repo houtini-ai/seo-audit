@@ -3,7 +3,7 @@
  *  SPDX-License-Identifier: LicenseRef-Houtini-SUL-1.0
  */
 
-import * as cheerio from 'cheerio';
+import { loadHtml } from '../safeHtml.js';
 import { each, NotRead, type PageRead } from '../politeReader.js';
 import { notes, short, type RunCtx, type View } from './base.js';
 import { OwnPassages } from './coverage.js';
@@ -27,7 +27,7 @@ const years = (s: string): number[] => [...s.matchAll(YEAR)].map(m => Number(m[1
 
 /** What is wrong with a cited page. `old` is the age in months at which figures count as old. */
 export function readCited(p: PageRead, asked: string, o: { kind: string; old: number; market: number; now?: Date }): Reading {
-  const now = o.now ?? new Date(), year = now.getUTCFullYear(), $ = cheerio.load(p.text), was = new URL(asked), at = new URL(p.url);
+  const now = o.now ?? new Date(), year = now.getUTCFullYear(), $ = loadHtml(p.text), was = new URL(asked), at = new URL(p.url);
   const h1 = $('h1').first().text().replace(/\s+/g, ' ').trim(), title = h1 || $('title').text().replace(/\s+/g, ' ').trim(), depth = (u: URL): number => u.pathname.split('/').filter(Boolean).length;
   if (depth(was) >= 2 && depth(at) === 0) return { state: 'moved', reasons: ['Now goes to the home page'], title, why: `${asked} goes to ${p.url}`, from: null };
   if (/\b(page not found|404 not found|no longer available|page (has been|was) removed)\b/i.test(`${title} ${$('title').text()}`)) return { state: 'gone', reasons: ['Says the page is gone'], title, why: title, from: null };

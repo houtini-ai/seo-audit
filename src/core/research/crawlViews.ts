@@ -5,6 +5,7 @@
 
 import vm from 'node:vm';
 import * as cheerio from 'cheerio';
+import { loadHtml } from '../safeHtml.js';
 import { collectTypedNodes, typesOf } from '../../audit/schemaTypes.js';
 import { LATEST_COMPLETED_RUN_WHERE } from '../../audit/history.js';
 import type { AuditDatabase } from '../AuditDatabase.js';
@@ -94,7 +95,7 @@ export function readPulls(lines: string[]): Pull[] {
 }
 export interface Found { value: string | number | null; more: number }
 export function pullFrom(html: string, pulls: Pull[]): Found[] {
-  const $ = cheerio.load(html), tidy = (s: string): string => s.replace(/\s+/g, ' ').trim().slice(0, 500);
+  const $ = loadHtml(html), tidy = (s: string): string => s.replace(/\s+/g, ' ').trim().slice(0, 500);
   return pulls.map(p => {
     if (p.pattern) {
       // Run apart, with a time limit: a careless pattern can take for ever on one page.
