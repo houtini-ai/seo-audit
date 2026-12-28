@@ -175,8 +175,9 @@ function deltaChip(c: Change | null): string {
 }
 
 // Unknown is its own state: a citation we couldn't resolve is never reported as "no".
-function yesNoUnknownPill(value: boolean | null): string {
-  if (value === true) return '<span class="pf-pill pf-yes">yes</span>';
+/** `good`: a yes here is a result to be glad of. Otherwise it is only a fact. */
+function yesNoUnknownPill(value: boolean | null, good = false): string {
+  if (value === true) return `<span class="pf-pill ${good ? 'pf-yes' : 'pf-no'}">yes</span>`;
   if (value === false) return '<span class="pf-pill pf-no">no</span>';
   return '<span class="pf-pill pf-unknown" title="Not resolved: the AI Overview or its citations did not load">unknown</span>';
 }
@@ -440,7 +441,7 @@ export function renderDomainOverview(root: HTMLElement, o: any, opts: { onBack: 
     const rankHtml = !isOwned || !rc.length
       ? '<div class="pf-muted">Content recon data appears for owned sites once Claude runs content recon.</div>'
       : `<table class="pf-table"><thead><tr><th>Keyword</th><th>AI Overview shown</th><th>Our page cited</th><th class="n">Organic rank</th><th class="n">Impressions, 28 days</th></tr></thead>
-        <tbody>${rc.slice(0, 12).map(r => `<tr><td>${esc(r.keyword)}</td><td>${yesNoUnknownPill(r.aioPresent)}</td><td>${yesNoUnknownPill(r.aioCitesUs)}</td>
+        <tbody>${rc.slice(0, 12).map(r => `<tr><td>${esc(r.keyword)}</td><td>${yesNoUnknownPill(r.aioPresent)}</td><td>${yesNoUnknownPill(r.aioCitesUs, true)}</td>
           <td class="n">${r.organicRank === null ? '<span class="pf-null">not in top results</span>' : fmtNum(r.organicRank)}</td><td class="n">${n(r.impressions)}</td></tr>`).join('')}</tbody></table>`;
     const maxSrc = Math.max(...data.citedSources.map(s => s.mentions ?? 0), 1);
     const sourcesHtml = !data.citedSources.length ? '<div class="pf-muted">No co-cited sources yet.</div>'

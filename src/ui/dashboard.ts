@@ -1077,7 +1077,7 @@ function render(data: DashboardData): void {
         series: [{
           type: 'bar', barWidth: 8,
           showBackground: true, backgroundStyle: { color: col.grid, borderRadius: 4 },
-          itemStyle: { borderRadius: 4, color: (p: any) => toneColor[rev[p.dataIndex].tone ?? ''] ?? col.info },
+          itemStyle: { borderRadius: 4, color: (p: any) => toneColor[rev[p.dataIndex].tone ?? ''] ?? col.main }, // a plain count has no tone
           label: {
             show: true, position: 'right', color: col.muted, fontSize: 13,
             formatter: (p: any) => `${fmt(p.value)} · ${pctOf(p.value)}%`,

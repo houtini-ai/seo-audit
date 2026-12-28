@@ -27,11 +27,14 @@ const colours = async (page: Page): Promise<void> => {
   await settled(page);
   expect(await page.evaluate(() => {
     const probe = document.createElement('i'); probe.style.transition = 'none'; document.body.append(probe);
-    const as = (v: string): string => { probe.style.color = `var(${v})`; return getComputedStyle(probe).color; }, green = [as('--intent-success'), as('--intent-success-bg')], purple = as('--accent'), wash = as('--accent-bg'); probe.remove();
+    const as = (v: string): string => { probe.style.color = `var(${v})`; return getComputedStyle(probe).color; }, green = [as('--intent-success'), as('--intent-success-bg')], purple = as('--accent'), wash = as('--accent-bg');
     const bad: string[] = [], name = (e: Element): string => `${e.tagName.toLowerCase()}.${[...e.classList].join('.')} "${(e.textContent ?? '').trim().slice(0, 40)}"`, shown = (e: Element): boolean => e.checkVisibility();
     for (const e of [...document.querySelectorAll('button, a, input, select, summary, [role="tab"], .nav-item')].filter(shown)) { const s = getComputedStyle(e); if ([s.color, s.backgroundColor, s.borderTopWidth === '0px' ? '' : s.borderTopColor].some(c => green.includes(c))) bad.push(`green on ${name(e)}`); }
     for (const e of [...document.querySelectorAll('button.active, a.active, .is-active, [aria-selected="true"], [aria-pressed="true"]')].filter(shown)) { if (e.matches('.app-nav:has(.nav-sub.active) > .nav-item')) continue; const s = getComputedStyle(e); if (s.color !== purple || s.backgroundColor !== wash) bad.push(`selected ${name(e)}: ${s.color} on ${s.backgroundColor}, not ${purple} on ${wash}`); }
-    return [...new Set(bad)];
+    const text = getComputedStyle(document.body).fontFamily.split(',')[0], mono = getComputedStyle(document.documentElement).getPropertyValue('--font-mono').split(',')[0].trim();
+    for (const e of [...document.querySelectorAll('button, input, select, textarea')].filter(shown)) { const f = getComputedStyle(e).fontFamily.split(',')[0]; if (f !== text && f !== mono) bad.push(`${f} on ${name(e)}`); }
+    const blue = as('--intent-info'); for (const e of [...document.querySelectorAll('a[href]')].filter(shown)) if (getComputedStyle(e).color === blue) bad.push(`a blue link, ${name(e)}`);
+    probe.remove(); return [...new Set(bad)];
   })).toEqual([]);
 };
 const foot = async (page: Page): Promise<void> => {
