@@ -17,7 +17,7 @@
   <div class="app">
     <aside class="sidebar" aria-label="Dashboard navigation">
       <a class="brand" href="/?all=1" id="brandHome" aria-label="Houtini SEO Audit Console, all domains"><span class="brand-mark">Houtini<span class="brand-mark-dot">.</span></span><span class="brand-name">SEO Audit</span></a>
-      <div class="side-property" id="sideProperty"><span class="side-label">Domain</span><div class="site" id="site"></div></div>
+      <div class="side-property" id="sideProperty"><span class="side-label">Domain</span><div class="site" id="site"></div><p class="side-fresh" id="sideFresh" aria-label="How recent the data is"></p></div>
       <nav class="tabs nav" id="tabs" aria-label="Reports">
         <button class="tab-btn nav-item active" aria-current="page" data-panel="summary" type="button"><svg class="icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="9" rx="1"/><rect x="14" y="3" width="7" height="5" rx="1"/><rect x="14" y="12" width="7" height="9" rx="1"/><rect x="3" y="16" width="7" height="5" rx="1"/></svg><span>Summary</span></button>
         <button class="tab-btn nav-item" data-panel="issues" type="button"><svg class="icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg><span>Issues &amp; fixes</span></button>
@@ -37,7 +37,6 @@
         <a class="nav-item" data-view="settings" href="/settings"><svg class="icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="4" y1="8" x2="20" y2="8"/><line x1="4" y1="16" x2="20" y2="16"/><circle cx="9" cy="8" r="2.5"/><circle cx="15" cy="16" r="2.5"/></svg><span>Settings</span></a>
       </nav>
       <div class="side-actions" id="sideActions" role="group" aria-label="Actions" hidden></div>
-      <div class="side-fresh" id="sideFresh" role="group" aria-label="Data freshness"></div>
     </aside>
     <main class="main" id="main">
       <header class="topbar header">
@@ -60,8 +59,12 @@
     <div id="content" style="display:none">
 
       <section class="tab-panel active" data-panel="summary">
-        <div class="chart-card sum-fresh" id="sumFresh" aria-label="Data freshness"></div>
-        <div class="chart-card sum-verdict" id="sumVerdict"></div>
+        <div class="sum-verdict" id="sumVerdict"></div>
+        <div id="sumFresh"></div>
+        <div class="chart-card" id="sumDoCard">
+          <div class="card-head"><div><h2>Do this first</h2></div></div>
+          <div id="sumActions"></div>
+        </div>
         <div class="kpis sum-tiles" id="sumTiles"></div>
         <div class="grid g-8-4">
           <div class="chart-card" id="sumTrendCard">
@@ -78,21 +81,17 @@
             <div id="sumHealthNotes"></div>
           </div>
         </div>
-        <div class="grid g-6-6">
+        <div class="grid g-7-5">
           <div class="chart-card">
             <div class="card-head"><div><h2>What's broken, by area</h2><div class="hint">The latest audit by category. Click a row for its issues.</div></div><span class="src" id="sumAreasSrc"></span></div>
             <div id="sumAreas"></div>
           </div>
           <div class="chart-card">
-            <div class="card-head"><div><h2>Do this first</h2><div class="hint">The five highest-impact fixes. Click one for its findings.</div></div><button class="link-btn" type="button" data-goto="issues">All issues →</button></div>
-            <div id="sumActions"></div>
-          </div>
-        </div>
-        <div class="grid g-4-4-4">
-          <div class="chart-card">
             <div class="card-head"><div><h2>Changed since the last crawl</h2><div class="hint">The two latest crawls compared, field by field.</div></div></div>
             <div id="sumDrift"></div>
           </div>
+        </div>
+        <div class="grid g-6-6">
           <div class="chart-card">
             <div class="card-head"><div><h2>Ranking mix</h2><div class="hint">Where impressions sit, now vs the prior 28 days.</div></div></div>
             <div id="sumMix"></div>

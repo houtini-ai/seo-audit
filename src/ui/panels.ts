@@ -10,7 +10,7 @@
 // they belong to. Pure HTML-string + ECharts builders; dashboard.ts owns the data load, the chart
 // registry and the tab shell, and passes them in.
 import { esc, fmtNum, fmtCompact, fmtDate, countDelta, axisDefaults, tooltipDefaults, monoFont, type ChartPalette, type EChartWrapper } from './lib/index.js';
-import { shareText, sharePct, sourceFreshness, freshnessDot } from '../core/displayRules.js';
+import { shareText, sharePct, sourceFreshness, freshnessDot, shortDay } from '../core/displayRules.js';
 
 const fmt = fmtNum;
 import type { DashboardData } from './dashboard.js';
@@ -73,7 +73,7 @@ export function freshVerdict(d: Dash, kind: string, s: { state: string; at: stri
   }
   return { dot: freshnessDot(s.state, !!flag), flag, rule };
 }
-const KIND_LABEL: Record<string, string> = { sync: 'Sync', crawl: 'Crawl', audit: 'Audit', inspect: 'Inspect', ranks: 'Ranks', sitemap: 'Sitemap' };
+const KIND_LABEL: Record<string, string> = { sync: 'Search data', crawl: 'Crawl', audit: 'Audit', inspect: 'Inspect', ranks: 'Ranks', sitemap: 'Sitemap' };
 
 // ── KPI tile (the crawl-health strip) ──
 interface Tile { label: string; value: string; sub?: string; color?: string }
@@ -223,17 +223,20 @@ function pageTable(d: Dash, ctx: OverviewCtx): string {
   return `<table><thead><tr><th>Page</th><th class="num">Clicks</th><th class="num">Change</th><th class="num">Pos</th></tr></thead><tbody>${rows}</tbody></table>`;
 }
 
+/** How recent the data is, once, under the domain on every page. Details and the rule behind "out of date" are in the tooltip. */
 export function renderSideFreshness(d: Dash): void {
   const el = document.getElementById('sideFresh');
   if (!el) return;
-  const src: any[] = (d.freshness?.sources ?? []).filter((s: any) => ['sync', 'crawl', 'audit'].includes(s.kind));
-  el.innerHTML = src.length
-    ? `<div class="side-fresh-title">Data freshness</div>` + src.map(s =>
-{
-        const v = freshVerdict(d, s.kind, s);
-        return `<div class="fresh-row${v.flag ? ' fr-flag' : ''}" title="${esc([s.detail, v.flag ? `${v.flag}.` : '', v.rule].filter(Boolean).join(' '))}"><span class="dot ${v.dot}"></span><span class="fr-k">${esc(KIND_LABEL[s.kind])}</span><span class="fr-v">${s.state === 'never' ? 'never' : esc(ago(s.at))}</span></div>`;
-      }).join('')
-    : '';
+  const src: any[] = d.freshness?.sources ?? [], end = x(d).dateRange?.rawMaxDate ?? x(d).coverage?.gsc?.maxDate, tips: string[] = [];
+  const say = (kind: string, text: (s: any) => string, never: string): string => {
+    const s = src.find(r => r.kind === kind); if (!s) return '';
+    const v = freshVerdict(d, kind, s); tips.push([s.detail, v.rule].filter(Boolean).join(' '));
+    const words = s.state === 'never' ? never : s.state === 'running' ? `${KIND_LABEL[kind]} running now` : s.state === 'completed' ? text(s) : `${KIND_LABEL[kind]} ${s.state} ${ago(s.at)}`;
+    return `<span${v.flag ? ' class="fr-flag"' : ''}>${esc(words)}${v.flag ? `, ${esc(v.flag === 'stale' ? 'out of date' : v.flag === 'older than crawl' ? 'before the last crawl' : v.flag)}` : ''}.</span>`;
+  };
+  el.innerHTML = [say('sync', s => (end ? `Search data to ${shortDay(end)}` : `Search data synced ${ago(s.at)}`), 'No search data yet'), say('crawl', s => `Crawled ${ago(s.at)}`, 'Not crawled yet'), say('audit', s => `Audited ${ago(s.at)}`, 'Not audited yet')].filter(Boolean).join(' ');
+  for (const kind of ['inspect', 'ranks']) { const s = src.find(r => r.kind === kind); if (s) tips.push(`${kind === 'inspect' ? 'URL inspection' : 'Ranks'}: ${s.state === 'never' ? 'never' : ago(s.at)}${freshVerdict(d, kind, s).flag === 'stale' ? ', out of date' : ''}.`); }
+  el.title = tips.filter(Boolean).join('\n');
 }
 
 // ── Crawl-health tab: KPI strip + canonical/redirect/404 table ──
