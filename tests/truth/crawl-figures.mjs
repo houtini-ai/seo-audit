@@ -242,7 +242,8 @@ for (const prop of properties()) {
     const SHOULD = {
       'missing-title': html.filter(p => blank(p.title)), 'duplicate-title': repeated(good.filter(p => !paged(p.url_key)), p => p.title), 'title-too-long': good.filter(p => (p.title ?? '').trim().length > 60),
       'missing-meta-description': good.filter(p => !paged(p.url_key) && blank(p.meta_description)), 'duplicate-meta-description': repeated(good.filter(p => !paged(p.url_key)), p => p.meta_description), 'meta-description-length': good.filter(p => (p.meta_description ?? '').trim().length > 160),
-      'missing-h1': good.filter(p => !p.h1_count), 'multiple-h1': html.filter(p => p.h1_count > 1), 'thin-content': good.filter(p => p.word_count < 200), 'image-alt': imgs.length ? good.filter(p => noAlt.has(p.url_key)) : null,
+      'missing-h1': good.filter(p => !p.h1_count), 'multiple-h1': html.filter(p => p.h1_count > 1), 'thin-content': good.filter(p => p.word_count < 200), 'image-alt': imgs.length ? good.filter(p => noAlt.has(p.url_key) || (p.images_without_alt > 0 && p.image_count > imgs.filter(i => i.page_key === p.url_key && i.kind === 'img').length)) : null, // an image written into the page has no address, so no row of its own
+     
       'broken-internal-links': [...new Set([...named].map(k => (isDead(k) ? k : isDead(ends(k)) ? ends(k) : null)).filter(Boolean))].map(k => ({ url_key: k })), 'deep-pages': good.filter(p => depth.get(p.url_key) >= 4),
       'broken-canonical-target': html.filter(p => { const k = p.canonical_key, t = P.get(k); if (/^https:/.test(p.url) && /^http:/.test(p.canonical_url ?? '')) return !!t || RS.has(k); if (!k || k === p.url_key) return false; return t ? t.status_code !== 200 || t.noindex === 1 || (t.canonical_key && t.canonical_key !== t.url_key) : RS.has(k); }),
       'noindex-with-traffic': clicks.size ? html.filter(p => /noindex|\bnone\b/.test(robots(p)) && clicks.get(p.url_key) > 0) : null,

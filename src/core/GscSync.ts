@@ -11,6 +11,7 @@ import { GscClient } from './GscClient.js';
 import { dbPathFor } from './paths.js';
 import { PAGE_TOTALS, pageTotalsRange } from './gscPageTotals.js';
 import { QUERY_TOTALS, queryTotalsRange } from './gscQueryTotals.js';
+import { SITE_TOTALS } from './gscSiteTotals.js';
 import { urlKey, hostFormForProperty } from './url-key.js';
 import { syncAppearance } from './gscAppearance.js';
 import { syncSurfaces, type SurfaceSyncResult } from './gscSurfaces.js';
@@ -442,7 +443,8 @@ export class GscSync {
           backfill = planBackfill(segments && !segmentsKept ? min.segments : min.totals, options.startDate, options.endDate);
         }
       }
-      if (mainNoop && pt.noop && !backfill && !pt.before && qt.noop && !qt.before) {
+      const siteHeld = !!db.db.prepare(`SELECT 1 FROM ${SITE_TOTALS} LIMIT 1`).get();
+      if (mainNoop && pt.noop && !backfill && !pt.before && qt.noop && !qt.before && siteHeld) {
         db.db.prepare(`UPDATE property_meta SET last_synced_at = datetime('now') WHERE site_url = ?`).run(siteUrl);
         return result(0);
       }
@@ -522,14 +524,23 @@ export class GscSync {
       const qtStart = qt.before && (qt.noop || qt.before.startDate < qt.startDate) ? qt.before.startDate : qt.startDate;
       const qtResult = qt.noop && !qt.before ? {} : { queryTotals: { rowsFetched: qtTotal, startDate: qtStart, endDate: qt.noop ? qt.before!.endDate : qt.endDate, ...(qt.backfill ? { backfill: true } : {}) } };
 
+      // The site's own total for each day (gscSiteTotals.ts), as far back as Google keeps it.
+      const siteDays: GscApiRow[] = [];
+      if (!signal.aborted) await this.gsc.fetchSearchAnalytics(siteUrl, { ...options, startDate: gscRetentionStart(new Date()), dimensions: ['date'] }, signal, ({ rows }: { rows: GscApiRow[] }) => { siteDays.push(...rows); });
+
       // Cancelled part-way (the client stops paging on abort, it doesn't throw): nothing is written,
       // last_synced_at is not touched, and the staged rows go with the connection.
       if (signal.aborted) return result(0, { discarded: total + ptTotal + qtTotal });
-      // All three row sets land in one transaction, or none does. An empty response never wipes or
+      // All the row sets land in one transaction, or none does. An empty response never wipes or
       // replaces stored days: the destructive modes need rows from the MAIN range. Rows from the
       // earlier-days backfill alone are only ever upserted.
       const mainRows = total - backfillRows;
       db.db.transaction(() => {
+        if (siteDays.length) {
+          if (mustWipe) db.db.exec(`DELETE FROM ${SITE_TOTALS}`);
+          const put = db.db.prepare(`INSERT OR REPLACE INTO ${SITE_TOTALS} (date, search_type, clicks, impressions, position) VALUES (?, ?, ?, ?, ?)`);
+          for (const r of siteDays) if (r.keys?.[0]) put.run(r.keys[0], wantType, r.clicks, r.impressions, r.position);
+        }
         if (total > 0) {
           const mode = mainRows === 0 ? 'upsert' : mustWipe ? 'wipe' : replaceFrom ? 'lag' : replaceWindow ? 'window' : 'upsert';
           applyStaged(mode, replaceFrom ?? options2.startDate, options2.endDate);

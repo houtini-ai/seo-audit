@@ -113,7 +113,9 @@ export function contentArchitecture(db: Database.Database, opts: Opts = {}): { c
       }
       const covered = members.filter(m => status(m.bestPos) === 'covered').reduce((s, m) => s + m.impr, 0);
       // nearestPage = the page already associated with the gap query in GSC (where to improve / link from).
-      const gaps = members.filter(m => status(m.bestPos) === 'gap')
+      // A page of ours in the top ten for a fair part of the searches is no gap, whatever the average says.
+      const inTop = (q: string): boolean => (byQuery.get(q)?.pages ?? []).some(p => p.pos <= 10 && p.impr >= Math.max(5, (byQuery.get(q)?.impr ?? 0) * 0.1));
+      const gaps = members.filter(m => status(m.bestPos) === 'gap' && !inTop(m.query))
         .slice(0, 6)
         .map(m => ({ topic: m.query, impressions: m.impr, nearestPage: m.topPage }));
       // Simple link suggestions: interlink the pillar page with the distinct member pages (V1).

@@ -19,6 +19,7 @@ import { ALL_PAGE_COLUMNS, EXPLORER_GROUPS, explorerOverview, explorerStream } f
 import { gscFreshness } from './gscFreshness.js';
 import { GSC_COUNTRY_ROWS, GSC_DEVICE_ROWS, GSC_ROWS } from './gscRows.js';
 import { PAGE_ROWS, pageRowsFor } from './gscPageTotals.js';
+import { siteRowsFor } from './gscSiteTotals.js';
 import { queryRowsFor } from './gscQueryTotals.js';
 import { lazy, queryTab, today, writeTabs, type ExportFormat, type QueryTab, type Tab } from './exportTabs.js';
 import { siteTabs } from './research/workbooks.js';
@@ -69,10 +70,10 @@ function gscTables(db: Database.Database, days: number): QueryTab[] {
   };
   const pages = pageRowsFor(db, to, days).table;
   const hidden = 'Google hides rare searches, so these add up to less than the page totals.';
-  const span = first(pages);
+  const site = siteRowsFor(db, to, days), span = first(site);
   return [
-    { name: 'Google by date', about: `Every day held, all pages. ${pages === PAGE_ROWS ? 'Complete totals.' : hidden}`, source: GSC, basis: MEASURED, dates: `${span} to ${to}`, args: [{ to }],
-      sql: `SELECT date "Date|d", SUM(clicks) "Clicks|n", SUM(impressions) "Impressions|n", ${rate('SUM(clicks)', 'SUM(impressions)')} "CTR %|n", ROUND(SUM(position * impressions) / NULLIF(SUM(impressions), 0), 1) "Average position|n" FROM ${pages} WHERE date <= @to GROUP BY date ORDER BY date DESC` },
+    { name: 'Google by date', about: `Every day held, all pages. ${site !== pages || pages === PAGE_ROWS ? 'Complete totals.' : hidden}`, source: GSC, basis: MEASURED, dates: `${span} to ${to}`, args: [{ to }],
+      sql: `SELECT date "Date|d", SUM(clicks) "Clicks|n", SUM(impressions) "Impressions|n", ${rate('SUM(clicks)', 'SUM(impressions)')} "CTR %|n", ROUND(SUM(position * impressions) / NULLIF(SUM(impressions), 0), 1) "Average position|n" FROM ${site} WHERE date <= @to GROUP BY date ORDER BY date DESC` },
     by('Google queries', `What people searched. ${hidden}`, queryRowsFor(db, to, days * 2).table, 'query "Query"', 'query'),
     by('Google pages', 'Clicks and impressions per page, hidden searches included.', pages, 'MIN(page) "Page|u"', 'page_key'),
     by('Google queries by page', `Which page showed for which search. ${hidden}`, GSC_ROWS, 'query "Query", MIN(page) "Page|u"', 'query, page_key'),

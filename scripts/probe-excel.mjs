@@ -60,7 +60,7 @@ const open = file => read(readFileSync(file));
 const NO = why => ({ why });
 const COVER = {
   property: {
-    search_analytics: 'Google queries', search_analytics_segments: 'Google countries', gsc_page_totals: 'Google pages', gsc_query_totals: 'Google queries', gsc_surface_totals: 'Google AI, Lens, Discover', gsc_appearance_totals: 'Special results in Google',
+    search_analytics: 'Google queries', search_analytics_segments: 'Google countries', gsc_page_totals: 'Google pages', gsc_query_totals: 'Google queries', gsc_site_totals: NO('the site by day: the totals on the first sheet'), gsc_surface_totals: 'Google AI, Lens, Discover', gsc_appearance_totals: 'Special results in Google',
     pages: 'Crawled pages', links: 'Internal links', page_images: 'Images', image_assets: 'Images', redirect_sources: 'Redirects', sitemap_urls: 'Sitemap URLs', sitemap_files: 'Sitemap files', page_snapshots: 'Page history', crawl_metadata: 'Crawl history', errors: 'Crawl problems',
     page_resources: 'Scripts and styles', resource_assets: 'Files checked', probes: 'Test requests', robots_txt: 'Robots.txt', tls_certs: 'Security certificates', external_link_status: 'External links',
     findings: 'Findings', audit_runs: 'Audit history', url_inspection: 'Google index status', inspection_change: 'Changes at Google', rank_history: 'Rankings by month', crux_metrics: 'Field speed', crux_fractions: 'Field speed details', page_cwv: 'Page speed tests',

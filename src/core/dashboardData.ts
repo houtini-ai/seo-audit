@@ -6,6 +6,7 @@
 import { existsSync } from 'node:fs';
 import type Database from 'better-sqlite3';
 import { pageRowsFor } from './gscPageTotals.js';
+import { siteRowsFor } from './gscSiteTotals.js';
 import { queryRowsFor, queryTotals } from './gscQueryTotals.js';
 import { AuditDatabase } from './AuditDatabase.js';
 import type { AiBotAccess } from './agentReadiness.js';
@@ -270,7 +271,7 @@ interface Totals { clicks: number; impressions: number; position: number }
 // 31: auditDeltas[].excluded and findings.byCategory[].regrouped (regrouped checks left out of the counts).
 // 32: segmentsLastDate + breakdownWindowStart (the device / country panels' empty state, the coverage chip).
 // 33: page/site totals read GSC page totals (date × page, #118); pageTotalsSource names the source.
-const PAYLOAD_VERSION = '50'; // 50: striking distance by average, movement over two 28-day periods. 49: each search's position and impressions are Google's own totals. 48: speedCauses. 47: click rates from the site's own results. 46: 46: thresholds decided on the printed number. 45: which of Google's surfaces were measured. 44: a page is falling from 15% down. 43: the kind of evidence behind each check. 42: agent advice as written now. 41: pages found beyond the 500 kept. 40: full link lists. 39: drift size jump. 38: why clicks moved, comparable crawls, cluster positions. 37: jump links left out. 36: aiSearch. 34: link quality, gained and lost domain lists
+const PAYLOAD_VERSION = '51'; // 51: site totals are Google's own. 50: striking distance by average, movement over two 28-day periods. 49: each search's position and impressions are Google's own totals. 48: speedCauses. 47: click rates from the site's own results. 46: 46: thresholds decided on the printed number. 45: which of Google's surfaces were measured. 44: a page is falling from 15% down. 43: the kind of evidence behind each check. 42: agent advice as written now. 41: pages found beyond the 500 kept. 40: full link lists. 39: drift size jump. 38: why clicks moved, comparable crawls, cluster positions. 37: jump links left out. 36: aiSearch. 34: link quality, gained and lost domain lists
 
 /** Build the dashboard payload for a property from its synced GSC history. */
 /** The Search Console window lengths the dashboard offers; 28 is the default and the only one cached. */
@@ -300,7 +301,7 @@ export function getDashboardData(dataDir: string, siteUrl: string, opts: { days?
     // Lazy, one-time health backfill for past audit runs (a no-op probe once every run is visited).
     backfillAuditHealth(db.db);
     const ver = db.db.prepare(
-      `SELECT (SELECT MAX(date)||':'||COALESCE(MAX(rowid),0) FROM search_analytics)||':'||(SELECT COALESCE(MAX(rowid),0) FROM search_analytics_segments)||':'||(SELECT COALESCE(MAX(date),'')||':'||COALESCE(MAX(rowid),0) FROM gsc_page_totals)||':'||(SELECT COALESCE((SELECT MIN(date) FROM gsc_query_totals),'')||':'||COALESCE((SELECT MAX(date) FROM gsc_query_totals),''))||':'||(SELECT COALESCE(MAX(date),'')||':'||COUNT(*) FROM gsc_surface_totals WHERE surface='ai_web') sa,
+      `SELECT (SELECT MAX(date)||':'||COALESCE(MAX(rowid),0) FROM search_analytics)||':'||(SELECT COALESCE(MAX(rowid),0) FROM search_analytics_segments)||':'||(SELECT COALESCE(MAX(date),'')||':'||COALESCE(MAX(rowid),0) FROM gsc_page_totals)||':'||(SELECT COALESCE((SELECT MIN(date) FROM gsc_query_totals),'')||':'||COALESCE((SELECT MAX(date) FROM gsc_query_totals),'')||':'||(SELECT COUNT(*)||':'||COALESCE(SUM(clicks),0)||':'||COALESCE(SUM(impressions),0) FROM gsc_site_totals))||':'||(SELECT COALESCE(MAX(date),'')||':'||COUNT(*) FROM gsc_surface_totals WHERE surface='ai_web') sa,
               (SELECT run_id FROM audit_runs ORDER BY started_at DESC LIMIT 1)||':'||(SELECT COUNT(*)||':'||COALESCE(MAX(finished_at),'')||':'||COUNT(health_basis) FROM audit_runs) run,
               (SELECT COALESCE(MAX(rowid),0) FROM pages) pg,
               (SELECT COALESCE(MAX(checked_at),'') FROM agent_readiness) ar,
@@ -353,6 +354,7 @@ export function getDashboardData(dataDir: string, siteUrl: string, opts: { days?
     // A prior window that isn't held is left out below (hasPrior).
     const PT = pageRowsFor(db.db, maxDate, days);
     const PTT = PT.table;
+    const SITE = siteRowsFor(db.db, maxDate, days), SITE90 = siteRowsFor(db.db, maxDate, 90); // the site as a whole: tiles and trend
     // Everything said about a search (top keywords, movement, striking distance, quick wins, the brand
     // split) reads Google's totals per search: added up from the rows with a page, a search shown with
     // three pages counted three times, at an average place. One source for both windows and the 90-day charts.
@@ -365,24 +367,24 @@ export function getDashboardData(dataDir: string, siteUrl: string, opts: { days?
         : `date > date(?, '${start}') AND ${UB}`;
       const args = end ? [maxDate, maxDate] : [maxDate];
       const r = db.db
-        .prepare(`SELECT COALESCE(SUM(clicks),0) clicks, COALESCE(SUM(impressions),0) impressions, COALESCE(SUM(position*impressions)*1.0/NULLIF(SUM(impressions),0),0) position FROM ${PTT} WHERE ${where}`)
+        .prepare(`SELECT COALESCE(SUM(clicks),0) clicks, COALESCE(SUM(impressions),0) impressions, COALESCE(SUM(position*impressions)*1.0/NULLIF(SUM(impressions),0),0) position FROM ${SITE} WHERE ${where}`)
         .get(...args) as Totals;
       return r;
     };
 
     // Days with data in each window: the prior compares only when it is held (priorHeld).
-    const daysWithData = (start: string, end?: string): number => (db.db
-      .prepare(`SELECT COUNT(DISTINCT date) n FROM ${PTT} WHERE ${end ? `date > date(?, '${start}') AND date <= date(?, '${end}')` : `date > date(?, '${start}') AND ${UB}`}`)
+    const daysWithData = (table: string, start: string, end?: string): number => (db.db
+      .prepare(`SELECT COUNT(DISTINCT date) n FROM ${table} WHERE ${end ? `date > date(?, '${start}') AND date <= date(?, '${end}')` : `date > date(?, '${start}') AND ${UB}`}`)
       .get(...(end ? [maxDate, maxDate] : [maxDate])) as { n: number }).n;
-    const curDays = daysWithData(W1), priorDays = daysWithData(W2, W1);
     const cur = totals(W1);
     const priorAll = totals(W2, W1);
     // The prior window compares only when it is held (the history reaches it, and it isn't mostly
     // gaps): otherwise it is null, never a row of zeros that reads as "up from none".
-    const heldFrom = (db.db.prepare(`SELECT MIN(date) d FROM ${PTT}`).get() as { d: string | null }).d;
+    // Asked of the site and of its pages: the site's own totals can reach back further than its pages do.
+    const heldIn = (table: string): boolean => priorHeld((db.db.prepare(`SELECT MIN(date) d FROM ${table}`).get() as { d: string | null }).d, priorStart, daysWithData(table, W1), daysWithData(table, W2, W1));
     const priorStart = new Date(Date.parse(`${maxDate}T00:00:00Z`) - (days * 2 - 1) * 86_400_000).toISOString().slice(0, 10);
-    const hasPrior = priorHeld(heldFrom, priorStart, curDays, priorDays);
-    const prior = hasPrior ? priorAll : null;
+    const hasPrior = heldIn(PTT);
+    const prior = heldIn(SITE) ? priorAll : null;
     const ctr = (t: Totals): number => (t.impressions ? t.clicks / t.impressions : 0);
 
     // Branded vs non-branded. The brand is the domain stem; a query is branded when a run of its
@@ -420,7 +422,7 @@ export function getDashboardData(dataDir: string, siteUrl: string, opts: { days?
     const rankTrend = db.db
       .prepare(
         `SELECT date, COALESCE(SUM(clicks),0) clicks, COALESCE(SUM(impressions),0) impressions, COALESCE(SUM(position*impressions)*1.0/NULLIF(SUM(impressions),0),0) position
-         FROM ${PTT} WHERE ${UB} AND date > date(?, '-90 days') GROUP BY date ORDER BY date`,
+         FROM ${SITE90} WHERE ${UB} AND date > date(?, '-90 days') GROUP BY date ORDER BY date`,
       )
       .all(maxDate) as { date: string; clicks: number; impressions: number; position: number }[];
 

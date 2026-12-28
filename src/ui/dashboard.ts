@@ -1269,7 +1269,7 @@ function render(data: DashboardData): void {
   }).join('');
   $('contentDecayTable').innerHTML = decay.length
     ? `<table><thead><tr><th>Page</th><th class="num">Was</th><th class="num">Now</th><th class="num">Drop</th><th class="num">Clicks lost</th><th class="num">Impressions</th><th class="num">Position</th></tr></thead><tbody>${decayRows}</tbody></table>`
-    : data.summary && !data.summary.prior ? `<p class="muted">The ${winDays} days before are not fully held yet, so there is nothing to compare with.</p>` : `<p class="muted">No significant content decay - no page lost 20%+ of its clicks vs the prior ${winDays} days.</p>`;
+    : data.pageMovers?.priorHeld === false ? `<p class="muted">The ${winDays} days before are not fully held yet, so there is nothing to compare with.</p>` : `<p class="muted">No significant content decay - no page lost 20%+ of its clicks vs the prior ${winDays} days.</p>`;
 
   // Market Sizing and Prioritisation (market_sizing tool) - 100% stacked SoV per topic cluster.
   const ms = data.marketSizing;

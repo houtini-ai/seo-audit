@@ -127,19 +127,21 @@ for (const p of properties()) {
   eq('window: 28 days, end to end', [w.window.start, w.window.end, w.priorWindow.start, w.priorWindow.end].join(), [start, end, pStart, pEnd].join());
   eq('window: the two meet and do not overlap', day(w.priorWindow.end, 1), w.window.start);
   eq('window: is 28 days long', (Date.parse(w.window.end) - Date.parse(w.window.start)) / 864e5 + 1, 28);
-  // Page totals where Google's cover the window, else the rows by search.
+  // The site is Google's own total for each day where held; pages are the page rows; else the rows by search.
+  const ST = has('gsc_site_totals') ? db.prepare('SELECT date, clicks, impressions, position FROM gsc_site_totals WHERE date > ?').all(from) : [], whole1 = ST.length > 0;
   const cover = n => PT.length && PT.reduce((m, r) => (r.date < m ? r.date : m), '9') <= day(end, -(n - 1) + 3) && PT.reduce((m, r) => (r.date > m ? r.date : m), '0') >= day(end, -3);
-  const T28 = cover(28) ? PT : Q, T56 = cover(56) ? PT : Q, first = l => l.reduce((m, r) => (r.date < m ? r.date : m), '9');
+  const T28 = cover(28) ? PT : Q, T56 = cover(28) ? PT : Q, first = l => l.reduce((m, r) => (r.date < m ? r.date : m), '9');
   const c = between(T28, start, end), b4 = between(T28, pStart, pEnd), c56 = between(T56, start, end), b56 = between(T56, pStart, pEnd);
   const held = (l, a, b) => first(l) <= pStart && days(b) >= days(a) * 0.9, prior = held(T28, c, b4), prior56 = held(T56, c56, b56);
-  eq('headline: clicks', w.current, add(c56, r => r.clicks)); eq('headline: clicks before', w.prior, prior56 ? add(b56, r => r.clicks) : null);
+  const T1 = whole1 ? ST : T28, s1 = between(T1, start, end), s0 = between(T1, pStart, pEnd), siteHeld = held(T1, s1, s0);
+  eq('headline: clicks', w.current, add(s1, r => r.clicks)); eq('headline: clicks before', w.prior, siteHeld ? add(s0, r => r.clicks) : null);
   eq('headline: the tile and the table agree', d.summary.current.clicks, w.current);
-  eq('headline: days with data', `${w.currentDays} ${w.priorDays}`, `${days(c56)} ${days(b56)}`);
-  eq('headline: click rate', d.summary.current.ctr, d.summary.current.impressions ? add(c, r => r.clicks) / add(c, r => r.impressions) : 0, { abs: 1e-9 });
-  eq('headline: position', d.summary.current.position, add(c, r => r.position * r.impressions) / (add(c, r => r.impressions) || 1), { abs: 1e-6 });
+  eq('headline: days with data', `${w.currentDays} ${w.priorDays}`, `${days(s1)} ${days(s0)}`);
+  eq('headline: click rate', d.summary.current.ctr, d.summary.current.impressions ? add(s1, r => r.clicks) / add(s1, r => r.impressions) : 0, { abs: 1e-9 });
+  eq('headline: position', d.summary.current.position, add(s1, r => r.position * r.impressions) / (add(s1, r => r.impressions) || 1), { abs: 1e-6 });
 
   // ── 3. Why the clicks moved ──
-  const why = plain(ui.whyMoved(d)), a1 = add(c56, r => r.impressions), a0 = add(b56, r => r.impressions), k1 = w.current, k0 = w.prior;
+  const why = plain(ui.whyMoved(d)), a1 = add(s1, r => r.impressions), a0 = add(s0, r => r.impressions), k1 = w.current, k0 = w.prior;
   const moved = k0 && Math.abs(whole((k1 - k0) / k0 * 100)) >= 5 && k1 && a1 && a0;
   eq('why: said only when clicks moved 5% or more', !!why, !!moved);
   if (why && moved) {
@@ -147,7 +149,7 @@ for (const p of properties()) {
     eq('why: the two parts add up to the change', shown + clicked, k1 - k0, { abs: 1 });
     eq('why: from being shown', shown, Math.round((a1 - a0) * (k1 / a1 + k0 / a0) / 2), { abs: 1 }); eq('why: from the click rate', clicked, Math.round((k1 / a1 - k0 / a0) * (a1 + a0) / 2), { abs: 1 });
     eq('why: the word fits the sign', `${/shown more/.test(why)} ${/higher click/.test(why)}`, `${a1 > a0} ${k1 / a1 > k0 / a0}`);
-    const q1 = place(group(c56, () => 1).get(1)), q0 = place(group(b56, () => 1).get(1)), step = r1(Math.abs(q1 - q0));
+    const q1 = place(group(s1, () => 1).get(1)), q0 = place(group(s0, () => 1).get(1)), step = r1(Math.abs(q1 - q0));
     eq('why: a lower position number has improved', /improved/.test(why) ? 1 : /slipped/.test(why) ? -1 : 0, step < 0.3 ? 0 : q1 < q0 ? 1 : -1);
   }
   // ── 4b. Percentages on small numbers: under 10 before, a change is a count, never a percentage ──
@@ -161,13 +163,13 @@ for (const p of properties()) {
   const oldest = db.prepare('SELECT MIN(date) FROM search_analytics').pluck().get(), y0 = day(start, -364), y1 = day(end, -364), y = d.yoy;
   if (oldest > y0) eq('last year: not said without the history', y.available, false);
   else {
-    const T = cover((Date.parse(end) - Date.parse(y0)) / 864e5 + 1) ? PT : Q, now = between(T, start, end), then = between(T, y0, y1), ok = days(then) >= days(now) * 0.9;
+    const T = cover((Date.parse(end) - Date.parse(y0)) / 864e5 + 1) || whole1 ? (whole1 ? ST : PT) : Q, now = between(T, start, end), then = between(T, y0, y1), ok = days(then) >= days(now) * 0.9;
     eq('last year: said only when held', y.available, ok);
     if (y.available) { eq('last year: same weekdays', new Date(y.priorWindow.start).getUTCDay(), new Date(y.window.start).getUTCDay()); eq('last year: clicks', `${y.clicks} ${y.priorYearClicks}`, `${add(now, r => r.clicks)} ${add(then, r => r.clicks)}`); eq('last year: this year\'s side is the headline', y.clicks, w.current);
       if (small(y.priorYearClicks)) eq('small numbers: no percentage on last year', /(Up|Down) [\d,]+% on a year ago/.test(tile), false); }
   }
-  const mo = d.monthly.months, mT = cover((Date.parse(end) - Date.parse(mo[0].month === oldest.slice(0, 7) ? oldest : `${mo[0].month}-01`)) / 864e5 + 1) ? PT : Q;
-  mo.forEach((m, i) => { const l = mT.filter(r => r.date.startsWith(m.month) && r.date <= end), n = days(l), len = new Date(Date.UTC(+m.month.slice(0, 4), +m.month.slice(5), 0)).getUTCDate(); if (i || mT === PT || oldest.slice(0, 7) !== m.month) eq(`month clicks: ${m.month}`, m.clicks, n ? add(l, r => r.clicks) : null); eq(`month partial: ${m.month}`, m.partial, n < len); });
+  const mo = d.monthly.months, mT = cover((Date.parse(end) - Date.parse(mo[0].month === oldest.slice(0, 7) ? oldest : `${mo[0].month}-01`)) / 864e5 + 1) || whole1 ? (whole1 ? ST : PT) : Q;
+  mo.forEach((m, i) => { const l = mT.filter(r => r.date.startsWith(m.month) && r.date >= oldest && r.date <= end), n = days(l), len = new Date(Date.UTC(+m.month.slice(0, 4), +m.month.slice(5), 0)).getUTCDate(); if (i || mT !== Q || oldest.slice(0, 7) !== m.month) eq(`month clicks: ${m.month}`, m.clicks, n ? add(l, r => r.clicks) : null); eq(`month partial: ${m.month}`, m.partial, n < len); });
   eq('month: none missing', mo.length, new Set(mo.map(m => m.month)).size); eq('month: the last one', mo.at(-1).month, end.slice(0, 7));
 
   // ── 4c. Pages: change, trend word, movers, decay ──

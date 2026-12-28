@@ -71,6 +71,20 @@ describe('a site with 41 days of data', () => {
   it('shows every click, and compares with nothing', () => { expect(clickWindows(adb.db, END)).toMatchObject({ current: 560, prior: null }); expect(pageMovers(adb.db, END)).toMatchObject({ gaining: [], losing: [], priorHeld: false }); expect(getDashboardData(dir, SITE).contentDecay).toEqual([]); });
 });
 
+describe('the site as a whole', () => {
+  // Two pages on every results page: Google counts it once for the site, once for each page.
+  const { dir, adb } = make(); for (let i = 0; i < 70; i++) { asked(adb, i, 'example', 3); total(adb, i, 5, 'a'); total(adb, i, 5, 'b'); }
+  const site = (n: number): void => seen(adb, 'gsc_site_totals', { date: day(n), clicks: 9, impressions: 100, position: 2 });
+  it('is Google\'s own total, not its pages added up', () => {
+    expect(clickWindows(adb.db, END)).toMatchObject({ current: 280, search: { current: { impressions: 5600 } } });
+    for (let i = 0; i < 70; i++) site(i);
+    expect(clickWindows(adb.db, END)).toMatchObject({ current: 252, prior: 252, search: { current: { impressions: 2800, position: 2 } } });
+    const d = getDashboardData(dir, SITE); expect(d.summary!.current.clicks).toBe(252); expect(d.pagePerformance![0].clicks).toBe(140);
+  });
+  it('compares pages only where the pages are held', () => { const m = make(); for (let i = 0; i < 41; i++) { asked(m.adb, i, 'example', 3); total(m.adb, i, 20); } for (let i = 0; i < 70; i++) seen(m.adb, 'gsc_site_totals', { date: day(i), clicks: 20, impressions: 100, position: 2 });
+    expect(clickWindows(m.adb.db, END).prior).toBe(560); expect(pageMovers(m.adb.db, END).priorHeld).toBe(false); expect(getDashboardData(m.dir, SITE).contentDecay).toEqual([]); });
+});
+
 describe('small numbers', () => {
   it('7 clicks to none is not "down 100%"', () => {
     const v = buildVerdict({ clicks: { current: 0, prior: 7 }, nonBrand: null, criticalOpen: null } as unknown as Parameters<typeof buildVerdict>[0]);

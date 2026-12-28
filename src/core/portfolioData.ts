@@ -5,6 +5,7 @@
 
 import { gscFreshness } from './gscFreshness.js';
 import { pageRowsFor } from './gscPageTotals.js';
+import { siteRowsFor } from './gscSiteTotals.js';
 import Database from 'better-sqlite3';
 import path from 'node:path';
 import { PortfolioStore, LOCATION_ISO, LOCATION_LABEL, type PortfolioDomain } from './PortfolioStore.js';
@@ -539,7 +540,7 @@ export function getDomainOverview(dataDir: string, domainIn: string, locationCod
         if (end) {
           const start = new Date(Date.parse(end) - 27 * 86400000).toISOString().slice(0, 10);
           const src = pageRowsFor(ownedDb.db, end, 28).table; // site totals (#118)
-          const t = ownedDb.db.prepare(`SELECT COALESCE(SUM(clicks),0) c, COALESCE(SUM(impressions),0) i FROM ${src} WHERE date >= ? AND date <= ?`).get(start, end) as { c: number; i: number };
+          const t = ownedDb.db.prepare(`SELECT COALESCE(SUM(clicks),0) c, COALESCE(SUM(impressions),0) i FROM ${siteRowsFor(ownedDb.db, end, 28)} WHERE date >= ? AND date <= ?`).get(start, end) as { c: number; i: number };
           const p = ownedDb.db.prepare(`SELECT COUNT(*) n FROM (SELECT page_key FROM ${src} WHERE date >= ? AND date <= ? GROUP BY page_key HAVING SUM(clicks) > 0)`).get(start, end) as { n: number };
           gsc = { clicks28: t.c, impressions28: t.i, pagesWithClicks: p.n, window: { start, end } };
         }

@@ -183,6 +183,7 @@ JOIN KEYS (memorise these):
 
 GRAIN (one line per source):
 - gsc_page_totals: date × page, every click (no query dimension, so anonymised queries are counted). The source for any page or site TOTAL; search_analytics misses the anonymised share (often half or more of clicks). Synced alongside search_analytics.
+- gsc_site_totals: one row a day, Google's own count for the whole site (pages added up count a results page once per page shown).
 - gsc_query_totals: date × query, Google's own count per search. The source for a search's impressions and position; search_analytics counts a search once per page of yours shown.
 - search_analytics: date × query × page, all-country totals rows only. Device/country rows (synced with segments) live in search_analytics_segments, the same columns. Rows are additive; position must be impression-weighted when aggregated. Totals read the gsc_rows view, breakdowns gsc_country_rows / gsc_device_rows (the segment rows); query_data on search_analytics picks the right one from the columns you name.
 - pages / links: the LATEST crawl only, one row per url_key (history lives in page_snapshots, diffed by detect_changes). Carries title/H1/meta, canonical, schema (json_ld), body_chunks, iPR, click_depth, inlink_count.
@@ -247,7 +248,7 @@ This server's value is composition: joining Search Console, the crawl, URL Inspe
 | image_assets | one row per sampled image | bytes, status, content_type, used_on | url | every crawl (own-host images all, to 5,000; off-host top 500 by use) | free |
 | probes | one row per probe_urls fetch (persist:true), plus the crawl's site probes (source='site-probe': soft-404 + host variants) | status, redirect chain, canonical, verdict | url | on demand; site probes every crawl (latest only) | free |
 
-Raw access: query_data reads pages, links, search_analytics, gsc_page_totals, gsc_query_totals, gsc_surface_totals, url_inspection, sitemap_urls, findings, image_assets, page_images, page_backlinks, redirect_sources, probes, page_resources, resource_assets, external_link_status, referring_domains, backlink_anchors and backlink_history (aggregate by default; filters eq/ne/gt/gte/lt/lte/like/in, and "match" for full-text search over GSC queries, page titles/H1s/body text and anchor text); query_audit runs any single check with full evidence; every table lives in one SQLite file per property (path via data_location) if you need direct SQL.
+Raw access: query_data reads pages, links, search_analytics, gsc_page_totals, gsc_query_totals, gsc_site_totals, gsc_surface_totals, url_inspection, sitemap_urls, findings, image_assets, page_images, page_backlinks, redirect_sources, probes, page_resources, resource_assets, external_link_status, referring_domains, backlink_anchors and backlink_history (aggregate by default; filters eq/ne/gt/gte/lt/lte/like/in, and "match" for full-text search over GSC queries, page titles/H1s/body text and anchor text); query_audit runs any single check with full evidence; every table lives in one SQLite file per property (path via data_location) if you need direct SQL.
 
 ## Worked recipes
 

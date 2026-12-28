@@ -17,6 +17,7 @@ import { metaNoindex, headerNoindex } from './robotsDirectives.js';
 import { FINDING_KEY_SQL, NOT_FILTERED_RUN_SQL } from '../audit/history.js';
 import { SMALL_BASE_MIN } from './displayRules.js';
 import { pageRowsFor } from './gscPageTotals.js';
+import { siteRowsFor } from './gscSiteTotals.js';
 
 const tableExists = (db: Database.Database, name: string): boolean =>
   !!db.prepare(`SELECT 1 FROM sqlite_master WHERE type='table' AND name=?`).get(name);
@@ -92,7 +93,7 @@ export function monthlyClicks(db: Database.Database, maxDate: string): MonthlyCl
   const shown = allMonths.slice(-MAX_MONTHS);
   const from = `${shown[0]}-01` < minDate ? minDate : `${shown[0]}-01`;
   // Site totals (#118): page totals when they cover every month shown, else the query rows.
-  const src = pageRowsFor(db, maxDate, Math.round((ms(maxDate) - ms(from)) / DAY) + 1).table;
+  const src = siteRowsFor(db, maxDate, Math.round((ms(maxDate) - ms(from)) / DAY) + 1);
   const rows = db.prepare(
     `SELECT substr(date,1,7) m, COUNT(DISTINCT date) days,
             SUM(clicks) clicks, SUM(impressions) impressions
@@ -132,7 +133,7 @@ export function yearOnYear(db: Database.Database, maxDate: string): YearOnYear |
   const pEnd = iso(ms(end) - 364 * DAY);
   const pStart = iso(ms(start) - 364 * DAY);
   if (span.lo > pStart) return { available: false, reason: 'needs-13-months', gscMinDate: span.lo, neededFrom: pStart };
-  const src = pageRowsFor(db, end, Math.round((ms(end) - ms(pStart)) / DAY) + 1).table; // one source for both years (#118)
+  const src = siteRowsFor(db, end, Math.round((ms(end) - ms(pStart)) / DAY) + 1); // one source for both years (#118)
   const sum = (a: string, b: string): { clicks: number; days: number } => clicksBetween(db, src, a, b);
   const cur = sum(start, end);
   const prior = sum(pStart, pEnd);
@@ -157,7 +158,7 @@ export function clickWindows(db: Database.Database, maxDate: string): ClickWindo
   const start = iso(ms(maxDate) - 27 * DAY), pEnd = iso(ms(maxDate) - 28 * DAY), pStart = iso(ms(maxDate) - 55 * DAY);
   // Site totals (#118), one source for both windows. Only the current one must be covered: asking for
   // both sent a site with 41 days held to the query rows, a fifth of its clicks (dashboardData does the same).
-  const src = pageRowsFor(db, maxDate, 28).table;
+  const src = siteRowsFor(db, maxDate, 28);
   const cur = clicksBetween(db, src, start, maxDate), prior = clicksBetween(db, src, pStart, pEnd);
   const minDate = (db.prepare(`SELECT MIN(date) d FROM ${src}`).get() as { d: string | null }).d;
   const search = (from: string, to: string): WindowSearch => db.prepare(`SELECT COALESCE(SUM(impressions), 0) impressions, SUM(position * impressions) / NULLIF(SUM(impressions), 0) position FROM ${src} WHERE date BETWEEN ? AND ?`).get(from, to) as WindowSearch;
@@ -373,8 +374,8 @@ export const MOVER_MIN_PRIOR = SMALL_BASE_MIN;
 
 /** Largest absolute click changes, last 28 days vs the prior 28, across ALL pages (not a top-N subset). */
 export function pageMovers(db: Database.Database, maxDate: string, limit = 3): PageMovers {
-  if (clickWindows(db, maxDate).prior == null) return { gaining: [], losing: [], minPriorClicks: MOVER_MIN_PRIOR, eligible: 0, priorHeld: false };
-  const src = pageRowsFor(db, maxDate, 28).table;
+  const src = pageRowsFor(db, maxDate, 28).table, pEnd = iso(ms(maxDate) - 28 * DAY), pStart = iso(ms(maxDate) - 55 * DAY);
+  if (!priorHeld((db.prepare(`SELECT MIN(date) d FROM ${src}`).get() as { d: string | null }).d, pStart, clicksBetween(db, src, iso(ms(maxDate) - 27 * DAY), maxDate).days, clicksBetween(db, src, pStart, pEnd).days)) return { gaining: [], losing: [], minPriorClicks: MOVER_MIN_PRIOR, eligible: 0, priorHeld: false };
   const rows = db.prepare(
     `WITH cur AS (SELECT page_key, SUM(clicks) c FROM ${src} WHERE page_key IS NOT NULL AND date <= @max AND date > date(@max, '-28 days') GROUP BY page_key),
           prev AS (SELECT page_key, SUM(clicks) c FROM ${src} WHERE page_key IS NOT NULL AND date > date(@max, '-56 days') AND date <= date(@max, '-28 days') GROUP BY page_key)

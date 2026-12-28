@@ -101,7 +101,7 @@ try {
       !p4.noop && p4.startDate === d(200) && p4.endDate === d(151), JSON.stringify(p4));
     await older.run(site, { startDate: d(200), endDate: d(170) }, noop, sig);
     const a4 = days('search_analytics');
-    check('...and stored through to the first stored day, leaving no gap and the later days untouched', a4.lo === d(200) && a4.r === 133 + 50 && a4.n === a4.r && s4.calls.every(c => c.startDate === d(200) && c.endDate === d(151)), JSON.stringify({ a4, calls: s4.calls }));
+    check('...and stored through to the first stored day, leaving no gap and the later days untouched', a4.lo === d(200) && a4.r === 133 + 50 && a4.n === a4.r && s4.calls.filter(c => c.dimensions.join() !== 'date').every(c => c.startDate === d(200) && c.endDate === d(151)), JSON.stringify({ a4, calls: s4.calls }));
   }
 
   // ── 2. clear-crawl-history keeps completed runs ────────────────────────────────────────────

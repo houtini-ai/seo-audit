@@ -31,7 +31,7 @@ const reply = o => {
   return inRange.flatMap(d => [row(d, P, 10, 1000), row(d, `${P}#part`, 0, 800), row(d, Q, 10, 1000)]);
 };
 const fakeAi = { clicks: 1 };
-const client = (over = {}) => ({ calls: [], async fetchSearchAnalytics(_s, o, _sig, on) { this.calls.push(o); if (over.failOn?.(o)) throw new Error('refused'); const rows = reply(o); if (rows.length) on({ rows }); return rows.length; } });
+const client = (over = {}) => ({ calls: [], async fetchSearchAnalytics(_s, o, _sig, on) { this.calls.push(o); if (over.failOn?.(o)) throw new Error('refused'); const rows = o.dimensions?.join() === 'date' ? [] : reply(o); if (rows.length) on({ rows }); return rows.length; } });
 const run = (c, o = {}) => new GscSync(c, dir).run(site, { startDate: day(69), endDate: END, ...o }, () => {}, new AbortController().signal);
 const open = () => new AuditDatabase(dbPathFor(dir, site));
 

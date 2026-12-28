@@ -16,7 +16,7 @@ import { PAGE_ROWS } from './gscPageTotals.js';
 import { ensureGscRows, hasGscRows, GSC_ROWS, GSC_COUNTRY_ROWS, GSC_DEVICE_ROWS } from './gscRows.js';
 
 export const QUERYABLE_TABLES = [
-  'pages', 'links', 'search_analytics', 'gsc_page_totals', 'gsc_query_totals', 'gsc_surface_totals', 'url_inspection', 'sitemap_urls',
+  'pages', 'links', 'search_analytics', 'gsc_page_totals', 'gsc_query_totals', 'gsc_site_totals', 'gsc_surface_totals', 'url_inspection', 'sitemap_urls',
   'findings', 'image_assets', 'page_images', 'page_backlinks', 'redirect_sources', 'probes', 'page_resources', 'resource_assets', 'external_link_status',
   'referring_domains', 'backlink_anchors', 'backlink_history',
 ] as const;
@@ -61,6 +61,7 @@ const DEFAULT_ROW_COLUMNS: Record<QueryTable, string[]> = {
   gsc_surface_totals: ['surface', 'date', 'page_key', 'clicks', 'impressions'],
   gsc_page_totals: ['date', 'page_key', 'clicks', 'impressions', 'ctr', 'position'],
   gsc_query_totals: ['date', 'query', 'clicks', 'impressions', 'position'],
+  gsc_site_totals: ['date', 'clicks', 'impressions', 'position'],
   url_inspection: ['url_key', 'verdict', 'coverage_state', 'google_canonical', 'user_canonical', 'last_crawl_time'],
   sitemap_urls: ['url', 'lastmod'],
   findings: ['id', 'run_id', 'check_id', 'category', 'severity', 'url_key', 'priority'],

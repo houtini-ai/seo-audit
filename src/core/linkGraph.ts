@@ -23,16 +23,14 @@ import type Database from 'better-sqlite3';
  * null the crawl's own start page is used (depth 0): the most-linked page was the wrong one on 5 sites of 5.
  */
 export function finalizeLinkGraph(db: Database.Database, crawlId: string, seedKey: string | null): void {
-  db.prepare(
-    `UPDATE pages SET inlink_count = (
-      SELECT COUNT(*) FROM links
-      WHERE links.target_key = pages.url_key AND links.is_internal = 1
-        AND links.source_key != pages.url_key AND links.crawl_id = pages.crawl_id
-    ) WHERE crawl_id = ?`,
-  ).run(crawlId);
+  // Counted in one pass. As a count per page, SQLite read every internal link for each page: over ten
+  // minutes on a site with 10,000 pages and 1.2 million links.
+  const into = new Map((db.prepare('SELECT target_key k, COUNT(*) n FROM links WHERE crawl_id = ? AND +is_internal = 1 AND source_key != target_key GROUP BY target_key').all(crawlId) as { k: string; n: number }[]).map(r => [r.k, r.n]));
+  const setIn = db.prepare('UPDATE pages SET inlink_count = ? WHERE crawl_id = ? AND url_key = ?');
+  db.transaction(() => { for (const { k } of db.prepare('SELECT url_key k FROM pages WHERE crawl_id = ?').all(crawlId) as { k: string }[]) setIn.run(into.get(k) ?? 0, crawlId, k); })();
   // Links that reach a page through a redirect or a canonicalised duplicate count for the page they end at.
   const alias = linkAliases(db, crawlId);
-  const count = db.prepare('SELECT source_key s FROM links WHERE crawl_id = ? AND target_key = ? AND is_internal = 1');
+  const count = db.prepare('SELECT source_key s FROM links WHERE crawl_id = ? AND target_key = ? AND +is_internal = 1');
   const via = new Map<string, number>();
   for (const [from, to] of alias) {
     const n = (count.all(crawlId, from) as { s: string }[]).filter(l => l.s !== to && alias.get(l.s) !== to).length;

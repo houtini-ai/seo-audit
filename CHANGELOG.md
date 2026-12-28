@@ -12,6 +12,7 @@ Each release is tagged `vX.Y.Z` on the release commit (tagging lapsed between 0.
 
 - **Every figure was checked against its source, and the wrong ones are fixed.** The checks are in `tests/truth`, and each fault has a test of its own.
   - **Site health** counted pages that are gone, redirected or kept out of Google as healthy, so a domain that redirects on every address scored 97. It now covers pages Google may index, plus any other page with a critical or high finding, and gives no score where there are none. **Expect your score to change.** Past audits are scored again the same way where their crawl is still held.
+  - **Site totals are Search Console's own.** Clicks, impressions and position for the whole site were its pages added up, which counts a results page once for each of your pages on it: 17% too many impressions on one shop. The next sync fetches them.
   - **Searches just off the first page** were chosen by the position in one stored row, not the average.
   - **A site with 28 to 55 days of data** showed only the clicks Google names a search for, often a fifth of them.
   - **Page movers and falling pages** no longer compare with an earlier period that is only partly held.
@@ -26,6 +27,7 @@ Each release is tagged `vX.Y.Z` on the release commit (tagging lapsed between 0.
 - **Sync each property once to get them.** The first sync fetches the days you already hold, up to Google's 16 months. Until then the old figures stay, and the audit and the dashboard's data coverage say so.
 - A striking-distance finding is now one per search, on the page Google shows most for it. The first audit after the sync leaves the four checks this changes out of the opened and resolved counts.
 - `query_data` can read `gsc_query_totals`, and says so when you add up impressions or positions per search from the rows with a page.
+- **Audits of large sites are much faster when links need counting again:** 18 seconds instead of over 10 minutes on a site with 10,000 pages and 1.2 million links.
 
 ## [1.6.3] — 2026-12-28
 
