@@ -4,7 +4,7 @@
  */
 
 import vm from 'node:vm';
-import * as cheerio from 'cheerio';
+import * as cheerio from '../../vendor/cheerio.js';
 import { loadHtml } from '../safeHtml.js';
 import { collectTypedNodes, typesOf } from '../../audit/schemaTypes.js';
 import { LATEST_COMPLETED_RUN_WHERE } from '../../audit/history.js';

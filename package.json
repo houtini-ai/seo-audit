@@ -44,7 +44,8 @@
     "core-web-vitals"
   ],
   "scripts": {
-    "build:server": "tsc -p tsconfig.server.json",
+    "build:vendor": "node vendor/cheerio/build.mjs",
+    "build:server": "npm run build:vendor && tsc -p tsconfig.server.json",
     "build:ui:dashboard": "cross-env INPUT=src/ui/dashboard.html vite build",
     "build:ui:sync": "cross-env INPUT=src/ui/sync-progress.html vite build",
     "build:ui:portfolio": "cross-env INPUT=src/ui/portfolio.html vite build",
@@ -54,9 +55,10 @@
     "dev": "tsc -p tsconfig.server.json --watch",
     "start": "node dist/index.js",
     "test": "npm run build:server && npm run test:unit && npm run test:probes && npm run test:mcp",
-    "test:unit": "vitest run",
+    "test:unit": "npm run build:vendor && vitest run",
     "test:probes": "node scripts/run-probes.mjs",
     "test:install": "node tests/install/check.mjs",
+    "test:built-in": "node tests/install/built-in.mjs",
     "test:mcp": "vitest run --config tests/mcp/vitest.config.ts",
     "test:browser": "playwright test --config tests/browser/playwright.config.ts",
     "smoke": "node scripts/smoke.mjs",
@@ -173,7 +175,6 @@
     "@modelcontextprotocol/ext-apps": "^1.7.4",
     "@modelcontextprotocol/sdk": "^1.29.0",
     "better-sqlite3": "^12.11.1",
-    "cheerio": "^1.0.0",
     "google-auth-library": "^11.3.2",
     "undici": "^8.7.0",
     "zod": "^4.6.7"
@@ -197,17 +198,33 @@
     "@huggingface/transformers": "^4.2.0",
     "@playwright/test": "^1.64.1",
     "@types/better-sqlite3": "^7.6.13",
-    "@types/node": "^20.11.0",
+    "@types/node": "^22.20.8",
+    "cheerio": "1.2.0",
     "cross-env": "^10.1.0",
     "echarts": "^6.0.0",
+    "esbuild": "0.25.12",
     "rimraf": "^6.0.1",
     "typescript": "^5.9.3",
     "vite": "^6.4.1",
     "vite-plugin-singlefile": "^2.3.3",
-    "vitest": "^3.2.7"
+    "vitest": "^5.1.2"
   },
   "homepage": "https://github.com/houtini-ai/seo-audit#readme",
   "bugs": {
     "url": "https://github.com/houtini-ai/seo-audit/issues"
+  },
+  "overrides": {
+    "cheerio": {
+      "domutils": "4.1.2",
+      "domhandler": "6.0.1",
+      "domelementtype": "3.0.0",
+      "dom-serializer": "3.2.0",
+      "htmlparser2": "12.0.0",
+      "parse5": "8.1.1",
+      "parse5-htmlparser2-tree-adapter": "8.0.2",
+      "parse5-parser-stream": "8.0.0",
+      "css-select": "5.2.2",
+      "css-what": "8.1.0"
+    }
   }
 }

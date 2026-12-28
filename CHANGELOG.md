@@ -10,6 +10,13 @@ Each release is tagged `vX.Y.Z` on the release commit (tagging lapsed between 0.
 
 ## [Unreleased]
 
+### Security
+- **No known advisories in the install.** The part that reads HTML (cheerio) now comes inside the program, with fixed versions of the packages it uses, so a fresh install has nothing for `npm audit` to report. Pages with very deep nesting are read faster too.
+
+### Changed
+- **A much smaller install: about 70 MB, down from 526.** The package that runs the text models on your computer is now an add-on. Anything that needs it says so, with the one command that adds it. Before, if that package failed to load, the whole server failed to start.
+- **Reports that compare what your pages say are much faster after the first time.** What the small model made of each passage is kept, so only new or changed text is read again. On a site with 19,000 passages, AI winners and losers went from 59 to 14 seconds, and Site plan from 44 to 16.
+
 ## [1.4.1] — 2026-12-28
 
 A security release, with fixes for what a new test suite found.
@@ -29,8 +36,6 @@ Please update. In 1.4.0 and earlier, a website you point the console at could ma
 - **Sitemaps and robots.txt on another host are read again.** On current versions of Node, a sitemap kept on a separate host, or a robots.txt that redirects to one, was reported as not responding.
 
 ### Changed
-- **Reports that compare what your pages say are much faster after the first time.** What the small model made of each passage is kept, so only new or changed text is read again. On a site with 19,000 passages, AI winners and losers went from 59 to 14 seconds, and Site plan from 44 to 16.
-- **A much smaller install: about 76 MB, down from 526.** The package that runs the text models on your computer is now an add-on. Anything that needs it says so, with the one command that adds it. Before, if that package failed to load, the whole server failed to start.
 - **The licence is named on every page.** The foot of each dashboard page and the A4 report say it is a single user licence, with an address for agency enquiries.
 
 ### Tests
