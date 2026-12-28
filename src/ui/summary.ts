@@ -14,11 +14,13 @@
 //   - every number carries class "n" so redact mode (?redact=1) blurs it, and charts drop their
 //     numeric axes and tooltips when redacted.
 import { pagesText } from '../core/issueText.js';
-import { esc, fmtNum, fmtCompact, sparkline, countDelta, axisDefaults, tooltipDefaults, monoFont, type ChartPalette, type EChartWrapper } from './lib/index.js';
-import { shareText, capHealth, runLabels, categoryLabel, shortDay } from '../core/displayRules.js';
+import { esc, fmtNum, fmtCompact, countDelta, axisDefaults, tooltipDefaults, monoFont, type ChartPalette, type EChartWrapper } from './lib/index.js';
+import { shareText, capHealth, criticalOpen, healthWord, runLabels, categoryLabel, shortDay } from '../core/displayRules.js';
 import { buildVerdict, direction } from '../core/summaryVerdict.js';
-import { ago, SEV_LABEL, freshVerdict } from './panels.js';
-import { cwvTile, cwvCoverage } from './cwv.js';
+import { ago, SEV_LABEL } from './panels.js';
+import { speedTile, cwvCoverage } from './cwv.js';
+import { PLAIN_TITLES } from '../audit/plainTitles.js';
+import { WORKSTREAMS, workstreamOf } from '../audit/workstreams.js';
 import { clickCta, clickText, askChip, askClaudePrompt, promptTarget, actionTo, actionPhrase, getCtaMode } from './askClaude.js';
 
 const fmt = fmtNum;
@@ -63,29 +65,14 @@ const SEV_BAR: Record<string, string> = { crit: 'var(--intent-danger)', high: 'v
 const clicks28 = (d: any): { current: number; prior: number | null } | null =>
   d.clickWindows ? { current: d.clickWindows.current, prior: d.clickWindows.prior ?? null } : d.summary ? { current: d.summary.current.clicks, prior: d.summary.prior?.clicks ?? null } : null;
 
-// ── Panel 0: freshness strip ──────────────────────────────────────────────────────────────────
-function freshness(d: any): string {
-  const src: any[] = d.freshness?.sources ?? [];
-  const LABEL: Record<string, string> = { sync: 'Search Console', crawl: 'Crawl', audit: 'Audit', inspect: 'URL inspection', ranks: 'Ranks' };
-  const cells: string[] = [];
-  const problems: string[] = [];
-  for (const kind of ['sync', 'crawl', 'audit', 'inspect', 'ranks']) {
-    const s = src.find(r => r.kind === kind);
-    if (!s) continue;
-    let line = s.state === 'never' ? 'never' : s.state === 'running' ? 'running now' : s.state === 'completed' ? ago(s.at) : `${s.state} ${ago(s.at)}`;
-    const end = d.dateRange?.rawMaxDate ?? d.coverage?.gsc?.maxDate;
-    if (kind === 'sync' && s.state !== 'never' && end) line += ` · to ${dayLabel(end)}`;
-    // The same verdict the sidebar shows (panels.ts freshVerdict): one rule, one dot.
-    const { dot, flag, rule } = freshVerdict(d, kind, s);
-    const tip = [s.detail, rule].filter(Boolean).join(' ');
-    cells.push(`<div class="sf-cell" title="${esc(tip)}"><div class="sf-k"><span class="dot ${dot}"></span>${esc(LABEL[kind])}</div>` +
-      `<div class="sf-v">${esc(line)}${flag ? ` <span class="sf-flag">${esc(flag)}</span>` : ''}</div></div>`);
-    if (s.error) problems.push(`<div class="sf-err"><b>${esc(LABEL[kind])}:</b> ${esc(String(s.error).slice(0, 160))}</div>`);
-  }
-  if (!cells.length) return empty(getCtaMode() === 'actions' ? 'No data sources recorded yet. Use Crawl and Sync search data in the Actions panel.' : getCtaMode() === 'ask' ? 'No data sources recorded yet. Ask Claude to crawl the site and sync Search Console.' : 'No data sources recorded yet.');
+// ── Anything wrong with the data itself. How recent it is stands under the domain, on every page (panels.ts).
+function problems(d: any): string {
+  const LABEL: Record<string, string> = { sync: 'Search Console', crawl: 'Crawl', audit: 'Audit', inspect: 'URL inspection', ranks: 'Ranks' }, src: any[] = d.freshness?.sources ?? [];
+  if (!src.length) return empty(getCtaMode() === 'actions' ? 'No data sources recorded yet. Use Crawl and Sync search data in the Actions panel.' : getCtaMode() === 'ask' ? 'No data sources recorded yet. Ask Claude to crawl the site and sync Search Console.' : 'No data sources recorded yet.');
+  const errors = src.filter(s => s.error && LABEL[s.kind]).map(s => `<div class="sf-err"><b>${esc(LABEL[s.kind])}:</b> ${esc(String(s.error).slice(0, 160))}</div>`);
   const sh = d.gscShape;
   const shapeNote = sh ? `<div class="sf-warn">Search Console history holds two row shapes (${esc((sh.shapes ?? ['all-country', 'per-country']).join(' and '))} rows) on <span class="n">${fmt(sh.mixedDays)}</span> days, ${esc(dayLabel(sh.from))} to ${esc(dayLabel(sh.to))}. Every figure in the dashboard reads one shape per day (the fuller one), so each of those days counts once.</div>` : '';
-  return `<div class="sf-row">${cells.join('')}</div>${problems.join('')}${shapeNote}`;
+  return errors.join('') + shapeNote;
 }
 
 // ── Panel 1: verdict line ─────────────────────────────────────────────────────────────────────
@@ -121,92 +108,54 @@ function verdict(d: any): string {
   const v = buildVerdict({
     clicks: sum ? clicks28(d) : null,
     nonBrand: sum && bs ? { current: bs.nonBranded.clicks, prior: bs.priorNonBrandedClicks, brand: bs.brand } : null,
-    criticalOpen: fc ? (fc.byCheck ?? []).filter((b: any) => b.severity === 'crit').reduce((s: number, b: any) => s + b.count, 0) : null,
+    criticalOpen: fc ? criticalOpen(fc) : null,
     resolvedSinceLastAudit: lastDelta && !lastDelta.skipped ? lastDelta.resolved : null,
     resolvedNote: lastDelta && !lastDelta.skipped ? lastDelta.excluded?.note ?? null : null,
     pagesChanged: dr?.counts && !dr.staleness ? dr.counts.pagesChanged : null,
   });
   if (v.empty) return empty(getCtaMode() === 'actions' ? 'Nothing to summarise yet. Sync Search Console, then run a crawl and an audit, from the Actions panel.' : getCtaMode() === 'ask' ? 'Nothing to summarise yet. Ask Claude to sync Search Console, then crawl and audit the site.' : 'Nothing to summarise yet.');
   const sentence = v.segments.map(s => (s.n ? `<b class="n">${esc(s.text)}</b>` : esc(s.text))).join('');
-  const chipCls: Record<string, string> = { up: 'vc-up', down: 'vc-down', flat: 'vc-flat', neutral: 'vc-flat' };
-  // Open critical issues read as critical, not as a neutral count.
-  const cls = (c: typeof v.chips[number]): string => (c.key === 'critical' && !/^0\b/.test(c.label) ? 'vc-crit' : chipCls[c.direction]);
-  const chips = v.chips.map(c => `<span class="vchip ${cls(c)}"><span class="n">${esc(c.label)}</span></span>`).join('');
-  return `<div><p class="verdict-text" title="${esc(v.tooltip)}">${sentence}</p>${whyMoved(d)}</div><div class="vchips">${chips}</div>`;
+  return `<p class="verdict-text" title="${esc(v.tooltip)}">${sentence}</p>${whyMoved(d)}`;
 }
 
-// ── Panel 2: the five tiles ───────────────────────────────────────────────────────────────────
-interface Tile { label: string; value: string; foot?: string; sub?: string; cls?: string; title?: string }
+// ── Panel 3: four tiles, each a label, a number and one line ──────────────────────────────────
+interface Tile { label: string; value: string; line: string; title?: string }
 const tile = (t: Tile): string =>
-  `<div class="metric-card${t.cls ? ` ${t.cls}` : ''}"${t.title ? ` title="${esc(t.title)}"` : ''}><div class="label">${esc(t.label)}</div>` +
-  `<div class="value">${t.value}</div>${t.foot ? `<div class="metric-foot">${t.foot}</div>` : ''}${t.sub ? `<div class="metric-sub">${t.sub}</div>` : ''}</div>`;
+  `<div class="metric-card"${t.title ? ` title="${esc(t.title)}"` : ''}><div class="label">${esc(t.label)}</div><div class="value">${t.value}</div><div class="metric-sub">${t.line}</div></div>`;
+const NONE = '<span class="kpi-none">Not measured</span>';
 
+function clicksTile(d: any): string {
+  const c28 = d.summary ? clicks28(d) : null;
+  if (!c28) return tile({ label: 'Clicks', value: NONE, line: esc(actionTo('sync', 'to see traffic and trends.')) });
+  const { current: c, prior: p } = c28, yoy = d.yoy;
+  let line = '';
+  if (yoy?.available) {
+    const yp = direction(yoy.clicks, yoy.priorYearClicks).pct;
+    line = yp == null ? 'No clicks a year ago' : `${yp >= 0 ? 'Up' : 'Down'} <span class="n">${Math.abs(Math.round(yp))}%</span> on a year ago`;
+  } else if (yoy?.reason === 'prior-year-gaps') line = `No comparison with last year: <span class="n">${yoy.priorYearDays}</span> of those <span class="n">${yoy.currentDays}</span> days are held`;
+  else if (yoy) line = 'A comparison with last year needs 13 months';
+  return tile({
+    label: 'Clicks in 28 days', value: `<span class="n">${fmtCompact(c)}</span>${p ? ` <span class="kpi-chg n">${countDelta(c, p)}</span>` : ''}`,
+    line: p == null ? 'The 28 days before are not fully held' : line || 'Against the 28 days before',
+    title: `Last 28 days to ${d.dateRange?.maxDate ?? ''}. The change beside it is against the 28 days before.${yoy?.available ? ` A year ago: the same 28 days 52 weeks earlier (${yoy.priorWindow.start} to ${yoy.priorWindow.end}).` : ''}`,
+  });
+}
+function healthTile(d: any): string {
+  const hs = d.healthScore, hist = (d.healthHistory ?? []).filter((h: any) => h.score != null).map((h: any) => capHealth(h.score, h.errorPages));
+  if (!hs) return tile({ label: 'Site health', value: NONE, line: (d.coverage?.crawlPages ?? 0) > 0 ? esc(actionPhrase('audit')) : getCtaMode() === 'actions' ? 'Crawl, then Run audit, in Actions' : `${esc(actionPhrase('crawl'))}, then an audit` });
+  const say = healthWord(hs.band, criticalOpen(d.findings)), tone = { good: 'var(--intent-success)', warn: 'var(--intent-warning)', bad: 'var(--intent-danger)', plain: 'var(--text-primary)' }[say.tone];
+  const capNote = hs.errorPages > 0 ? ` Never shown as 100 while any page carries a critical or high issue: ${hs.errorPages} of ${hs.totalPages} ${hs.errorPages === 1 ? 'page does' : 'pages do'}${(1 - hs.errorPages / hs.totalPages) * 100 >= 99.5 ? ', so the score is capped at 99 rather than rounded up to 100' : ''}.` : '';
+  return tile({
+    label: 'Site health', value: `<span class="n" style="color:${tone}">${capHealth(hs.score, hs.errorPages)}</span> <span class="kpi-of">out of 100</span>`,
+    line: `${say.word ? `${esc(say.word)}. ` : ''}${hs.errorPages ? `<span class="n">${fmt(hs.errorPages)}</span> ${hs.errorPages === 1 ? 'page has' : 'pages have'} a critical or high issue` : 'No page has a critical or high issue'}${hist.length >= 2 && new Set(hist).size === 1 ? `; unchanged over ${hist.length} audits` : ''}`,
+    title: `${hs.definition} ${hs.totalPages - hs.errorPages} of ${hs.totalPages} pages.${capNote} Bands (Weak under 31, Fair, Good from 71, Excellent from 91) are a product convention, not an industry benchmark.${say.tone === 'plain' ? ' No band is shown while a critical issue is open.' : ''}`,
+  });
+}
 function tiles(d: any): string {
-  const out: string[] = [];
-  const sum = d.summary;
-  if (!sum) {
-    out.push(`<div class="metric-card tile-connect"><div class="label">Search Console</div><div class="connect-msg">Connect Search Console to see traffic and trends.</div><div class="metric-sub">${esc(actionTo('sync', '').trim())}.</div></div>`);
-  } else {
-    const { current: c, prior: p } = clicks28(d)!;
-    const months = (d.monthly?.months ?? []).filter((m: any) => !m.partial && m.clicks != null).map((m: any) => m.clicks);
-    const yoy = d.yoy;
-    let yoyTxt = '';
-    if (yoy?.available) {
-      const yp = direction(yoy.clicks, yoy.priorYearClicks).pct;
-      yoyTxt = yp == null ? 'no clicks a year ago' : `<span class="n">${yp >= 0 ? '+' : '−'}${Math.abs(Math.round(yp))}%</span> on a year ago`;
-    } else if (yoy?.reason === 'prior-year-gaps') yoyTxt = `year-on-year: the prior-year window holds ${yoy.priorYearDays} of ${yoy.currentDays} days`;
-    else if (yoy) yoyTxt = 'year-on-year needs 13 months';
-    out.push(tile({
-      label: 'Organic clicks · 28d', value: `<span class="n">${fmtCompact(c)}</span>`,
-      foot: `${p == null ? '<span class="chg flat" title="The prior 28 days are not fully held in the synced Search Console history.">no prior 28 days held</span>' : p ? `<span class="n">${countDelta(c, p)}</span>` : '<span class="chg flat">no prior clicks</span>'}${months.length >= 2 ? sparkline(months) : ''}`,
-      sub: yoyTxt, title: `Last 28 days to ${d.dateRange?.maxDate ?? ''} vs the prior 28.${yoy?.available ? ` Year-on-year: the same 28 days 52 weeks earlier (${yoy.priorWindow.start} to ${yoy.priorWindow.end}).` : ''}${months.length >= 2 ? ` Sparkline: ${months.length} complete months.` : ''}`,
-    }));
-    const bs = d.brandedSplit;
-    if (bs) {
-      const tot = bs.branded.clicks + bs.nonBranded.clicks;
-      const share = tot ? shareText(bs.nonBranded.clicks, tot) : null;
-      out.push(tile({
-        label: 'Non-brand share', value: share == null ? '–' : `<span class="n">${share}%</span>`,
-        foot: bs.priorNonBrandedClicks || bs.nonBranded.clicks ? `<span class="n">${countDelta(bs.nonBranded.clicks, bs.priorNonBrandedClicks)}</span><span class="tile-note">non-brand clicks</span>` : undefined,
-        sub: `of clicks · brand "${esc(bs.brand)}"${bs.uncertain ? ' <span class="brand-uncertain">uncertain (exact-match domain)</span>' : ''}`,
-        title: `Non-brand = queries that don't spell "${bs.brand}" in whole words, detected from the domain (a heuristic)${bs.variants?.length ? `. Counted as brand: ${bs.variants.map((v: string) => `"${v}"`).join(', ')}` : ''}.` +
-          (bs.uncertain ? ` Uncertain (exact-match domain): ${bs.uncertain.spellings.map((v: string) => `"${v}"`).join(', ')} counted as non-brand. On an exact-match domain the spaced spelling is also the generic search, so it counts as brand only when people also search the brand as one word: spaced spellings are set aside when they draw more impressions than the one-word brand and the one-word brand has earned no click.` : ''),
-      }));
-    } else {
-      out.push(tile({ label: 'Non-brand share', value: '–', sub: 'brand not detected from the domain' }));
-    }
-  }
-
-  const hs = d.healthScore;
-  const hist = (d.healthHistory ?? []).filter((h: any) => h.score != null).map((h: any) => capHealth(h.score, h.errorPages));
-  if (hs) {
-    const tone = hs.band === 'Excellent' || hs.band === 'Good' ? 'var(--intent-success)' : hs.band === 'Fair' ? 'var(--intent-warning)' : 'var(--intent-danger)';
-    const score = capHealth(hs.score, hs.errorPages);
-    const capNote = hs.errorPages > 0 ? ` Never shown as 100 while any page carries a critical or high issue: ${hs.errorPages} of ${hs.totalPages} ${hs.errorPages === 1 ? 'page does' : 'pages do'}${(1 - hs.errorPages / hs.totalPages) * 100 >= 99.5 ? ', so the score is capped at 99 rather than rounded up to 100' : ''}.` : '';
-    out.push(tile({
-      label: 'Site health', value: `<span class="n" style="color:${tone}">${score}</span><span class="kpi-of">/100</span>`,
-      foot: `<span class="tile-band" title="Bands are a product convention, not an industry benchmark">${esc(hs.band)}</span>${hist.length >= 2 && new Set(hist).size > 1 ? sparkline(hist, false, [0, 100]) : ''}`,
-      // A sparkline over identical scores is a stray flat line: say "unchanged" instead.
-      sub: (hs.errorPages ? `<span class="n">${fmt(hs.errorPages)}</span> ${hs.errorPages === 1 ? 'page has' : 'pages have'} a critical or high issue` : 'no page has a critical or high issue') +
-        (hist.length >= 2 && new Set(hist).size === 1 ? ` · unchanged over ${hist.length} audits` : ''),
-      title: `${hs.definition} ${hs.totalPages - hs.errorPages} of ${hs.totalPages} pages.${capNote} Bands (Weak under 31, Fair, Good from 71, Excellent from 91) are a product convention, not an industry benchmark.${hist.length >= 2 ? ` Sparkline: ${hist.length} audits.` : ''}`,
-    }));
-  } else {
-    out.push(tile({ label: 'Site health', value: '–', sub: (d.coverage?.crawlPages ?? 0) > 0 ? actionPhrase('audit') : getCtaMode() === 'actions' ? 'crawl, then Run audit, in Actions' : `${actionPhrase('crawl')}, then an audit` }));
-  }
-
   const ic = d.indexCoverage;
-  out.push(ic
-    ? tile({ label: 'Indexed', value: `<span class="n">${fmt(ic.indexed)}</span><span class="kpi-of"> of <span class="n">${fmt(ic.total)}</span></span>`, sub: 'inspected URLs (a sample)', title: 'From URL Inspection, which is quota-bound: a sample of URLs, never a share of the whole site.' })
-    : tile({ label: 'Indexed', value: '–', sub: actionPhrase('inspect') }));
-
-  out.push(cwvTile(d));
-
-  const ar = d.agentReadiness;
-  out.push(ar
-    ? tile({ label: 'AI readiness', value: `<span class="n">${ar.score}</span><span class="kpi-of">/100</span>`, foot: `<span class="tile-band">${esc(ar.level)}</span>`, sub: `checked ${esc(ago(ar.checkedAt))}`, title: 'Agent-readiness probe (check_agent_readiness): the share of discoverability, content, bot-access and capability checks the site passes. One stored result, so no trend yet.' })
-    : tile({ label: 'AI readiness', value: '–', sub: actionPhrase('readiness') }));
-  return out.join('');
+  return clicksTile(d) + healthTile(d) + (ic
+    ? tile({ label: 'Pages in Google', value: `<span class="n">${fmt(ic.indexed)}</span> <span class="kpi-of">of <span class="n">${fmt(ic.total)}</span> checked</span>`, line: ic.total > ic.indexed ? `<span class="n">${fmt(ic.total - ic.indexed)}</span> left out or not there yet` : 'Every page checked is there', title: 'From URL Inspection, which is quota-bound: a sample of URLs, never a share of the whole site.' })
+    : tile({ label: 'Pages in Google', value: NONE, line: esc(actionPhrase('inspect')) })) + tile(speedTile(d) ?? { label: 'Speed on phones', value: NONE, line: 'Ask Claude to pull real-visitor speed' });
 }
 
 // ── Panel 3a: 16-month trend with event ticks ─────────────────────────────────────────────────
@@ -301,7 +250,7 @@ function trend(d: any, ctx: SummaryCtx): void {
   if (nulls.length) notes.push(`<span class="n">${nulls.length}</span> month${nulls.length > 1 ? 's have' : ' has'} no Search Console rows (no bar, not zero).`);
   if (partial.length) notes.push('A hollow bar is a partial month, never compared as complete.');
   set('sumTrendNote', notes.join(' '));
-  set('sumTrendSrc', `GSC · ${months.length} months`);
+  set('sumTrendSrc', `Search Console, ${months.length} months`);
   const s = document.getElementById('sumTrendSummary');
   if (s) s.textContent = `Monthly organic clicks for ${months.length} months; ${complete.length} complete, ${partial.length} partial.` +
     (complete.length && !ctx.redacted ? ` Latest complete month ${monthLabel(complete[complete.length - 1].month)}: ${fmt(complete[complete.length - 1].clicks)} clicks.` : '');
@@ -384,7 +333,7 @@ function health(d: any, ctx: SummaryCtx): void {
   }
   if (histAll.length > MAX || d.auditHistoryTruncated) notes.push(`The last <span class="n">${hist.length}</span> of <span class="n">${d.auditHistoryTruncated?.totalRuns ?? histAll.length}</span> audits.`);
   set('sumHealthNotes', `<div class="sum-note">${notes.join(' ')}</div>`);
-  set('sumHealthSrc', `Audit · ${hist.length} run${hist.length > 1 ? 's' : ''}`);
+  set('sumHealthSrc', `${hist.length} audit${hist.length > 1 ? 's' : ''}`);
   const s = document.getElementById('sumHealthSummary');
   const last = hist[hist.length - 1];
   if (s) s.textContent = `Health score over ${hist.length} audits; latest ${last.score == null ? 'not computable' : `${last.score} out of 100`}. ${nComparable} comparable audit pairs.`;
@@ -418,53 +367,39 @@ function areas(d: any, ctx: SummaryCtx): string {
   }).join('');
   const judgement = rows.reduce((s, r) => s + (r.judgement || 0), 0);
   const notes: string[] = ['Each count is pages (or the site) with an issue of that severity.'];
-  if (judgement) notes.push(`Includes <span class="n">${fmt(judgement)}</span> judgement findings (the audit ran with <code>includeJudgement</code>).`);
-  if (rows.some(r => r.capped)) notes.push('≥: a check hit the 500-findings storage cap, so the count is a floor.');
+  if (judgement) notes.push(`<span class="n">${fmt(judgement)}</span> of them are judgements, to be checked by a person before acting.`);
+  if (rows.some(r => r.capped)) notes.push('≥ means at least: only the first 500 findings of a check are kept.');
   if (!d.summary && !rows.some(r => r.category === 'merged')) notes.push('Search-demand checks need Search Console, so they did not run.');
   notes.push(anyCompared ? 'Change: issues opened (+) and resolved (−) since the last comparable audit.' : 'Change needs two comparable audits.');
   if (anyCompared && excludedNote) notes.push(`${esc(excludedNote.charAt(0).toUpperCase() + excludedNote.slice(1))} (${esc(lastDelta.excluded.checkIds.join(', '))}).`);
   return `<div class="findings-table areas-table"><table><thead><tr><th>Area</th><th class="num">Pages</th>` +
-    `<th class="num sevs"><span class="sev-h" title="Critical">Crit.</span><span class="sev-h" title="High">High</span><span class="sev-h" title="Medium">Med.</span><span class="sev-h" title="Low and info">Low</span></th>` +
+    `<th class="num sevs"><span class="sev-h" title="Critical">Critical</span><span class="sev-h" title="High">High</span><span class="sev-h" title="Medium">Medium</span><span class="sev-h" title="Low and info">Low</span></th>` +
     `<th class="num" title="Opened (+) and resolved (−) since the last comparable audit">Change</th></tr></thead><tbody>${body}</tbody></table></div>` +
     `<div class="sum-note">${notes.join(' ')}</div>`;
 }
 
-/** The finding's evidence labels as a chip: D deterministic, N judgement, G from Search Console data. */
-const evidenceLabel = (labels: string[]): string => { const l = labels.filter(x => ['D', 'N', 'G'].includes(x)); return l.length ? l.join('·') : 'D'; };
-const evidenceTitle = (labels: string[]): string => [
-  labels.includes('N') ? 'N: judgement, verify before acting' : 'deterministic: backed by the crawled bytes or stored rows',
-  labels.includes('G') ? 'G: built from Search Console data' : '',
-].filter(Boolean).join('; ');
-
-// ── Panel 5: do this first ────────────────────────────────────────────────────────────────────
+// ── Panel 2: do this first ────────────────────────────────────────────────────────────────────
+// Five lines anyone can read. The score is in Issues & fixes, with the kind of evidence in words, one click away.
 function actions(d: any, ctx: SummaryCtx): string {
   const fc = d.findings;
   if (!fc?.top?.length) return empty(fc ? 'The latest audit found nothing to fix.' : clickCta('audit', 'No audit yet.'));
   const seen = new Set<string>(); const top: any[] = [];
   for (const f of fc.top) { if (top.length >= 5) break; if (seen.has(f.check_id)) continue; seen.add(f.check_id); top.push(f); }
   const byCheck = new Map((fc.byCheck ?? []).map((b: any) => [b.check_id, b]));
-  const maxImpact = Math.max(...top.map(f => Number(f.impact) || 0), 1);
+  const jobs = new Set((fc.byCheck ?? []).map((b: any) => workstreamOf(b.check_id, b.category))).size;
   return `<ol class="do-first">${top.map((f, i) => {
-    const rec = ctx.safeJson(f.recommendation);
-    const b: any = byCheck.get(f.check_id) ?? {};
-    const pages = b.urls ?? 0;
+    const own = ctx.safeJson(f.recommendation).title || f.check_id, b: any = byCheck.get(f.check_id) ?? {};
     const labels: string[] = (() => { try { return JSON.parse(f.labels || '[]'); } catch { return []; } })();
-    const judgement = labels.includes('N');
-    const w = Math.max(4, Math.round(((Number(f.impact) || 0) / maxImpact) * 100));
-    const sz = String(f.size ?? '');
-    const risk = b.clicksAtRisk != null && d.summary
-      ? ` · <span class="n">${fmt(b.clicksAtRisk)}</span> clicks (28d) on affected pages` : '';
-    return `<li><div class="df-row" data-check="${esc(f.check_id)}" tabindex="0" role="button" title="Show this check's findings">` +
-      `<span class="df-n">${i + 1}</span><div class="df-main"><div class="df-title" title="${esc(rec.title || f.check_id)}">${esc(rec.title || f.check_id)}</div>` +
-      `<div class="df-sub">${pages ? pagesText(b, n => `<span class="n">${fmt(n)}</span>`) : 'site-wide'}${risk}</div></div>` +
-      `<span class="df-chips"><span class="impact impact-${(sz || 's').toLowerCase()}" title="Impact band ${esc(sz)}: XL 50-100, L 20-49, M 5-19, S under 5">${esc(sz)}</span>` +
-      `<span class="tag-badge ${judgement ? 'tag-warning' : 'tag-neutral'}" title="${esc(evidenceTitle(labels))}">${esc(evidenceLabel(labels))}</span></span>` +
-      `<span class="df-impact" title="Impact ${f.impact ?? ''} of 100 (relative to this audit's top finding); bar colour = ${esc(SEV_LABEL[f.severity] ?? f.severity)} severity">` +
-      `<b class="n">${f.impact ?? '–'}</b><span class="ti-bar df-bar"><span style="width:${w}%;background:${SEV_BAR[f.severity] ?? SEV_BAR.low}"></span></span></span></div></li>`;
+    const job = WORKSTREAMS.find(w => w.id === workstreamOf(f.check_id, f.category))?.label;
+    const where = [b.urls ? pagesText(b, n => `<span class="n">${fmt(n)}</span>`) : '', job ? `${b.urls ? 'part' : 'Part'} of "${esc(job)}"` : ''].filter(Boolean).join(', ');
+    return `<li><div class="df-row" data-check="${esc(f.check_id)}" tabindex="0" role="button" title="${esc(`${own}. Show the pages and the fix.`)}">` +
+      `<span class="df-n">${i + 1}</span><div class="df-main"><div class="df-title">${esc(PLAIN_TITLES[f.check_id] ?? own)}</div>` +
+      `<div class="df-sub">${where}${labels.includes('N') ? '. A judgement: check it before acting' : ''}</div></div>` +
+      `<span class="df-sev s-${esc(f.severity)}">${esc(SEV_LABEL[f.severity] ?? f.severity)}</span>` +
+      `<span class="df-stake">${b.clicksAtRisk != null && d.summary ? `<b class="n">${fmt(b.clicksAtRisk)}</b> clicks on these pages` : b.urls ? '' : 'Whole site'}</span></div></li>`;
   }).join('')}</ol>` +
-    `<div class="df-key"><span><b>Impact</b> 0-100 vs this audit's top finding; bar colour = severity</span>` +
-    `<span><b>XL / L / M / S</b> impact band</span><span><b>D</b> deterministic · <b>N</b> judgement · <b>G</b> uses Search Console data</span></div>` +
-    `<div class="sum-note">Ranked by impact for the effort (clicks at stake × yield × certainty ÷ hours). Clicks are what the affected pages earn now, not a forecast.</div>`;
+    `<div class="df-foot"><button class="link-btn" type="button" data-goto="issues">${jobs > 1 ? `See all ${jobs} jobs` : 'See every issue'}</button>` +
+    `<span>Most to gain for the effort first. Clicks are for 28 days.</span></div>`;
 }
 
 // ── Panel 6: changed since last crawl ─────────────────────────────────────────────────────────
@@ -500,8 +435,8 @@ function rankingMix(d: any): string {
   const cur = sumOf(dist.slice(-28));
   const prior = dist.length >= 56 ? sumOf(dist.slice(-56, -28)) : null;
   const B = [
-    { k: 'Pos 1-3', c: 'var(--chart-categorical-1)' }, { k: 'Pos 4-10', c: 'var(--chart-categorical-2)' },
-    { k: 'Pos 11-20', c: 'var(--chart-categorical-3)' }, { k: 'Pos 21+', c: 'var(--chart-context)' },
+    { k: 'Position 1-3', c: 'var(--chart-categorical-1)' }, { k: '4-10', c: 'var(--chart-categorical-2)' },
+    { k: '11-20', c: 'var(--chart-categorical-3)' }, { k: '21 or lower', c: 'var(--chart-context)' },
   ];
   const tot = (v: number[]): number => v.reduce((a, b) => a + b, 0);
   const pct = (v: number[], i: number): string => shareText(v[i], tot(v));
@@ -591,10 +526,10 @@ function coverageFooter(d: any): string {
     chip(cv.inspected > 0, 'URL inspection', !cv.inspected ? 'none' : cv.inspectedIndexable == null ? `<span class="n">${fmt(cv.inspected)}</span> URLs (a sample)`
       : `<span class="n">${fmt(cv.inspectedIndexable)}</span> of <span class="n">${fmt(cv.indexablePages)}</span> indexable pages`,
       `A quota-bound sample: ${cv.inspected} URLs inspected in all, ${cv.inspectedIndexable ?? 0} of them indexable crawled pages.`),
-    chip(cv.cwvPages > 0, 'Lab CWV', cv.cwvPages ? `<span class="n">${fmt(cv.cwvPages)}</span> pages` : 'none', 'Lighthouse lab data (page_lighthouse), not field data.'),
+    chip(cv.cwvPages > 0, 'Speed, lab test', cv.cwvPages ? `<span class="n">${fmt(cv.cwvPages)}</span> pages` : 'none', 'Lighthouse lab data (page_lighthouse), not field data.'),
     chip(cv.backlinkPages > 0, 'Backlinks', cv.backlinkPages ? `<span class="n">${fmt(cv.backlinkPages)}</span> pages` : (d.apiKeys && !d.apiKeys.dataforseo ? 'no DataForSEO key' : 'none')),
     // Derived from the payload (cwvField), never hard-coded.
-    ((c) => chip(c.on, 'Field CWV', c.value, c.title))(cwvCoverage(d)),
+    ((c) => chip(c.on, 'Speed, real visitors', c.value, c.title))(cwvCoverage(d)),
     chip(false, 'Server logs', 'not collected', 'Log analysis is out of scope.'),
   ];
   return `<span class="cov-title">Data coverage</span>${chips.join('')}`;
@@ -602,20 +537,20 @@ function coverageFooter(d: any): string {
 
 /** Repaint the panels that carry a relative time ("3h ago"). None of them holds a listener or a chart. */
 export function repaintAges(d: any): void {
-  set('sumFresh', freshness(d));
+  set('sumFresh', problems(d));
   set('sumTiles', tiles(d));
-  set('sumAreasSrc', d.findings?.finishedAt ? `Audit · ${ago(d.findings.finishedAt)}` : 'Audit');
+  set('sumAreasSrc', d.findings?.finishedAt ? `Audited ${dayLabel(d.findings.finishedAt)}` : '');
   set('sumAi', aiSignalsHtml(d));
 }
 
 export function renderSummary(d: any, ctx: SummaryCtx): void {
-  set('sumFresh', freshness(d));
+  set('sumFresh', problems(d));
   set('sumVerdict', verdict(d));
   set('sumTiles', tiles(d));
   trend(d, ctx);
   health(d, ctx);
   set('sumAreas', areas(d, ctx));
-  set('sumAreasSrc', d.findings?.finishedAt ? `Audit · ${ago(d.findings.finishedAt)}` : 'Audit');
+  set('sumAreasSrc', d.findings?.finishedAt ? `Audited ${dayLabel(d.findings.finishedAt)}` : '');
   set('sumActions', actions(d, ctx));
   set('sumDrift', drift(d, ctx));
   set('sumMix', rankingMix(d));

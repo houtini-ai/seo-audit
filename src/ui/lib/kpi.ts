@@ -4,6 +4,7 @@
  */
 
 // StatBlock + KpiGrid - label + tabular number + delta + optional sparkline.
+import { DEAD_BAND_PCT } from '../../core/summaryVerdict.js';
 import { icons } from './icons.js';
 import { fmtNum } from './h.js';
 import { countChange, rankChange, SMALL_BASE_MIN } from '../../core/displayRules.js';
@@ -62,9 +63,10 @@ export function rankDelta(current: number, prior: number | null, opts: { short?:
   return `<span class="chg ${r.better ? 'up' : 'down'}" title="${title}">${r.better ? icons.triangleUp : icons.triangleDown} ${r.positions.toFixed(1)}${unit}</span>`;
 }
 
-/** Signed delta with triangle glyph; colour reflects better/worse, not up/down. */
+/** Signed delta with triangle glyph; colour reflects better/worse, not up/down. A change the Summary calls flat is grey here too. */
 export function delta(change: number, lowerIsBetter = false): string {
   if (!change) return `<span class="chg flat">flat</span>`;
+  if (Math.abs(change) < DEAD_BAND_PCT) return `<span class="chg flat" title="Under ${DEAD_BAND_PCT}%, too small to call a rise or a fall">${Math.abs(change) < 0.5 ? '<1' : Math.abs(Math.round(change))}% ${change > 0 ? 'up' : 'down'}</span>`;
   const better = lowerIsBetter ? change < 0 : change > 0;
   const arrow = change > 0 ? icons.triangleUp : icons.triangleDown;
   return `<span class="chg ${better ? 'up' : 'down'}">${arrow} ${Math.abs(change) < 0.5 ? "<1" : Math.abs(Math.round(change))}%</span>`;

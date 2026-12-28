@@ -6,7 +6,7 @@
 // Issues & fixes, grouped: jobs (Fix broken pages, Win more clicks...) holding issues, each opening to its
 // fix and its pages. An audit of thousands of findings reads as about ten decisions; the flat list of
 // every finding is one click away.
-import { pagesText } from '../core/issueText.js';
+import { evidenceText, pagesText } from '../core/issueText.js';
 import { showSort, type SortChange, type SortDir } from './lib/data-grid.js';
 import type { DashboardData } from '../core/dashboardData.js';
 import { WORKSTREAMS, workstreamOf } from '../audit/workstreams.js';
@@ -65,9 +65,9 @@ export function renderJobs(el: HTMLElement, fc: Findings, ctx: IssuesCtx): (chec
     if (body.dataset.filled) return;
     body.dataset.filled = '1';
     const id = d.dataset.check!, rec = text.get(id), site = promptTarget(ctx.siteUrl);
-    const { count, capped: cap } = fc.byCheck.find(c => c.check_id === id)!;
+    const { count, capped: cap, labels } = fc.byCheck.find(c => c.check_id === id)!;
     const examples = (rec?.examples ?? []).map(e => e.urlKey).filter((u): u is string => !!u);
-    body.innerHTML = `<p class="rec-fix">${esc(rec?.fix || 'No fix text for this check.')}</p><div class="fi-actions">` +
+    body.innerHTML = `<p class="rec-fix">${esc(rec?.fix || 'No fix text for this check.')}</p>${evidenceText(labels) ? `<p class="rec-fix muted">${esc(evidenceText(labels))}</p>` : ''}<div class="fi-actions">` +
       askButton(issuePrompt(site, rec?.title ?? id, count, rec?.fix ?? '', examples), 'Ask Claude to fix these') +
       (ctx.live ? `${canExcel() ? '<button type="button" class="fi-btn" data-xl>Download Excel</button>' : ''}<button type="button" class="fi-btn" data-csv>Download CSV</button><button type="button" class="fi-btn" data-gh>Make a GitHub issue</button>` : '') + '</div><div data-ghbox hidden></div><div class="findings-table" data-list></div><p class="muted fi-count"></p>';
     const list = body.querySelector<HTMLElement>('[data-list]')!, foot = body.querySelector<HTMLElement>('.fi-count')!;

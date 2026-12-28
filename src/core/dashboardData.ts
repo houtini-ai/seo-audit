@@ -146,7 +146,7 @@ export interface DashboardData {
     runId: string;
     total: number;
     finishedAt: string | null;
-    byCheck: { check_id: string; category: string; severity: string; count: number; priority: number; best?: number; urls?: number; /** More were found than are kept. `found` = how many pages, null when an older audit did not note it. */ capped?: { found: number | null }; coveragePct?: number | null; clicksAtRisk?: number | null }[];
+    byCheck: { check_id: string; category: string; severity: string; count: number; /** JSON: D fact, N judgement, G uses Search Console. */ labels?: string | null; priority: number; best?: number; urls?: number; /** More were found than are kept. `found` = how many pages, null when an older audit did not note it. */ capped?: { found: number | null }; coveragePct?: number | null; clicksAtRisk?: number | null }[];
     /** Summary panel 4: findings by area (category), with the change since the previous comparable audit. */
     byCategory?: CategoryRow[];
     top: { check_id: string; category: string; severity: string; labels?: string; url_key: string | null; evidence: string; traffic_at_risk: string; effort: string; priority: number; recommendation: string; impact?: number; size?: string }[];
@@ -255,7 +255,7 @@ interface Totals { clicks: number; impressions: number; position: number }
 // 31: auditDeltas[].excluded and findings.byCategory[].regrouped (regrouped checks left out of the counts).
 // 32: segmentsLastDate + breakdownWindowStart (the device / country panels' empty state, the coverage chip).
 // 33: page/site totals read GSC page totals (date × page, #118); pageTotalsSource names the source.
-const PAYLOAD_VERSION = '42'; // 42: agent advice as written now. 41: pages found beyond the 500 kept. 40: full link lists. 39: drift size jump. 38: why clicks moved, comparable crawls, cluster positions. 37: jump links left out. 36: aiSearch. 34: link quality, gained and lost domain lists
+const PAYLOAD_VERSION = '43'; // 43: the kind of evidence behind each check. 42: agent advice as written now. 41: pages found beyond the 500 kept. 40: full link lists. 39: drift size jump. 38: why clicks moved, comparable crawls, cluster positions. 37: jump links left out. 36: aiSearch. 34: link quality, gained and lost domain lists
 
 /** Build the dashboard payload for a property from its synced GSC history. */
 /** The Search Console window lengths the dashboard offers; 28 is the default and the only one cached. */
@@ -1136,7 +1136,7 @@ function crawlSide(db: Database.Database, maxDate: string | null): Pick<Dashboar
   let findings: DashboardData['findings'] = null;
   if (lastRun) {
     const atRisk = clicksAtRiskByCheck(db, lastRun.run_id);
-    const byCheckRaw = db.prepare(`SELECT check_id, category, severity, COUNT(*) count, COUNT(DISTINCT url_key) urls, AVG(priority) priority, SUM(CASE WHEN n <= 10 THEN priority END) best
+    const byCheckRaw = db.prepare(`SELECT check_id, category, severity, COUNT(*) count, COUNT(DISTINCT url_key) urls, MAX(labels) labels, AVG(priority) priority, SUM(CASE WHEN n <= 10 THEN priority END) best
       FROM (SELECT *, ROW_NUMBER() OVER (PARTITION BY check_id ORDER BY priority DESC) n FROM findings WHERE run_id=?) GROUP BY check_id ORDER BY count DESC`).all(lastRun.run_id) as NonNullable<DashboardData['findings']>['byCheck'];
     let noted: Record<string, number> | null = null; try { noted = JSON.parse((db.prepare('SELECT capped FROM audit_runs WHERE run_id = ?').pluck().get(lastRun.run_id) as string | null) ?? 'null'); } catch { /* a database from before this was noted */ }
     const cut = noted ?? {};
