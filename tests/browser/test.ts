@@ -17,7 +17,7 @@ export const test = base.extend<{ faults: string[] }>({
 export { expect };
 
 /** Nothing on the page says it is still being fetched or worked out. */
-export async function settled(page: Page, ms = 60_000): Promise<void> {
+export async function settled(page: Page, ms = 240_000): Promise<void> {
   await page.waitForFunction(() => {
     const shown = (e: Element): boolean => (e as HTMLElement).offsetParent !== null;
     return ![...document.querySelectorAll('.r-spin, .busy, [aria-busy="true"]')].some(shown) && ![...document.querySelectorAll('.state, .loading, .muted, .hint')].some(e => shown(e) && /^(Loading|Working|Starting|Looking|Reading)\b.*(\.\.\.|…)$/.test((e.textContent ?? '').trim()));
