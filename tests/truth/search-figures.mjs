@@ -188,7 +188,10 @@ for (const p of properties()) {
   for (const x of d.contentDecay) { const g = lost.find(l => l.k === x.urlKey); eq(`decay: ${x.urlKey}`, `${x.prevClicks} ${x.clicks} ${x.dropPct}`, g ? `${g.was} ${g.now} ${Math.round((g.was - g.now) / g.was * 100)}` : 'not a fall of a fifth'); }
 
   // ── Searches ──
-  const q28 = between(Q, start, end).filter(r => r.query), q0 = between(Q, pStart, pEnd).filter(r => r.query), q90 = between(Q, day(end, -89), end), sq = group(q28, r => r.query), sq0 = group(q0, r => r.query);
+  // What a search did is Google's own total for it (numbers.mjs holds those against Google); what a page did for a
+  // search is the row that names both. A database not synced since totals were kept has only the second kind.
+  const totalsKept = has('gsc_query_totals') ? db.prepare('SELECT date, query, clicks, impressions, position FROM gsc_query_totals WHERE date > ?').all(from) : [], S1 = totalsKept.length ? totalsKept : Q, both = l => l.filter(r => r.query);
+  const q28 = both(between(S1, start, end)), q0 = both(between(S1, pStart, pEnd)), q90 = both(between(S1, day(end, -89), end)), sq = group(q28, r => r.query), sq0 = group(q0, r => r.query);
   eq('searches: most clicks first', d.topKeywords.map(x => x.clicks).join(), [...sq.values()].map(g => g.clicks).sort((a, b) => b - a).slice(0, 15).join());
   for (const x of d.topKeywords) eq(`search: ${x.query}`, `${x.clicks} ${x.prevClicks} ${x.clicksChange} ${x.position} ${x.prevPosition}`, `${sq.get(x.query).clicks} ${prior ? sq0.get(x.query)?.clicks ?? 0 : null} ${prior ? sq.get(x.query).clicks - (sq0.get(x.query)?.clicks ?? 0) : null} ${r1(place(sq.get(x.query)))} ${prior && sq0.has(x.query) ? r1(place(sq0.get(x.query))) : null}`);
   const near = [...sq].map(([q, g]) => ({ q, i: g.impressions, p: place(g) })).filter(x => x.p > 10 && x.p <= 20).sort((a, b) => b.i - a.i);
@@ -220,15 +223,15 @@ for (const p of properties()) {
 
   // Pairs of search and page.
   const pair = l => { const m = new Map(); for (const r of l) { if (!r.query || !r.key) continue; const t = m.get(r.query) ?? new Map(), g = t.get(r.key) ?? { clicks: 0, impressions: 0, pw: 0 }; g.clicks += r.clicks; g.impressions += r.impressions; g.pw += r.position * r.impressions; t.set(r.key, g); m.set(r.query, t); } return m; };
-  const p28 = pair(q28), p90 = pair(q90), kind = x => (x <= 10 ? 'covered' : x <= 20 ? 'thin' : 'gap'); let hidden = 0, gapsN = 0;
+  const p28 = pair(both(between(Q, start, end))), p90 = pair(between(Q, day(end, -89), end)), shown90 = group(q90, r => r.query), kind = x => (x <= 10 ? 'covered' : x <= 20 ? 'thin' : 'gap'); let hidden = 0, gapsN = 0;
   for (const t of d.topicClusters?.clusters ?? []) {
     let won = 0, seen = 0;
-    for (const m of t.members) { const l = [...p28.get(m.topic)], total = l.reduce((s, [, g]) => s + g.impressions, 0), lead = Math.max(...l.map(([, g]) => g.impressions)), g = p28.get(m.topic).get(m.page); eq(`cluster search: ${m.topic}`, `${m.impressions} ${m.position} ${m.status} ${g.impressions}`, `${total} ${r1(place(g))} ${kind(place(g))} ${lead}`); seen += total; if (place(g) <= 10) won += total; }
+    for (const m of t.members) { const l = [...p28.get(m.topic)], total = l.reduce((s, [, g]) => s + g.impressions, 0), lead = Math.max(...l.map(([, g]) => g.impressions)), g = p28.get(m.topic).get(m.page), own = totalsKept.length && sq.get(m.topic), at = place(own || g), all = own ? own.impressions : total; eq(`cluster search: ${m.topic}`, `${m.impressions} ${m.position} ${m.status} ${g.impressions}`, `${all} ${r1(at)} ${kind(at)} ${lead}`); seen += all; if (at <= 10) won += all; }
     const lo = Math.round(won / t.totalImpressions * 100), hi = Math.round((won + t.totalImpressions - seen) / t.totalImpressions * 100); // at most twelve searches are listed
     eq(`cluster covered: ${t.pillar.label}`, t.coverage >= lo && t.coverage <= hi, true);
     for (const g of t.gaps) { gapsN++; const best = [...p28.get(g.topic)].filter(([, x]) => x.impressions >= Math.max(5, g.impressions * 0.1) && place(x) <= 10); if (best.length) hidden++; eq(`cluster gap has no page in the top ten: ${g.topic}`, best.length ? `${best[0][0]} at ${r1(place(best[0][1]))}, shown ${best[0][1].impressions}` : 'none', 'none'); }
   }
-  const fights = [...p90].map(([q, m]) => ({ q, l: [...m].map(([k, g]) => ({ k, i: g.impressions, c: g.clicks, p: place(g) })).filter(x => x.p < 20 && x.i >= 30) })).filter(x => x.l.length > 1).map(x => { const i = x.l.reduce((s, y) => s + y.i, 0); return { ...x, i, c: x.l.reduce((s, y) => s + y.c, 0), one: Math.max(...x.l.map(y => y.i)) / i >= 0.7, cross: new Set(x.l.map(y => folder(y.k))).size > 1 }; }).sort((a, b) => b.cross - a.cross || a.one - b.one || b.i - a.i);
+  const fights = [...p90].map(([q, m]) => ({ q, l: [...m].map(([k, g]) => ({ k, i: g.impressions, c: g.clicks, p: place(g) })).filter(x => x.p < 20 && x.i >= 30) })).filter(x => x.l.length > 1).map(x => { const i = x.l.reduce((s, y) => s + y.i, 0); return { ...x, i: totalsKept.length ? shown90.get(x.q)?.impressions ?? i : i, c: x.l.reduce((s, y) => s + y.c, 0), one: Math.max(...x.l.map(y => y.i)) / i >= 0.7, cross: new Set(x.l.map(y => folder(y.k))).size > 1 }; }).sort((a, b) => b.cross - a.cross || a.one - b.one || b.i - a.i);
   eq('competing pages: the order', d.cannibalisationTable.map(x => x.totalImpressions).join(), fights.slice(0, 40).map(x => x.i).join());
   for (const x of d.cannibalisationTable) { const f = fights.find(f => f.q === x.query); eq(`competing pages: ${x.query}`, `${x.urlCount} ${x.totalImpressions} ${x.totalClicks} ${x.verdict} ${x.crossType}`, f ? `${f.l.length} ${f.i} ${f.c} ${f.one ? 'dominant' : 'split'} ${f.cross}` : 'not competing'); }
   if (has('search_analytics_segments')) for (const [what, col, list] of [['device', 'device', d.deviceBreakdown], ['country', 'country', d.countryBreakdown]]) {
@@ -283,10 +286,10 @@ for (const p of properties()) {
       if (stake === 'lost') T = ev.clicks; else if (t.impressions || t.clicks) T = stake ? Math.max(0, t.impressions * rateThen(stake === 'rank' ? 8 : t.position || 10, n2) - t.clicks) : t.clicks; else T = r.url_key ? 0 : site * SITEWIDE[r.severity];
       if (stake === 'lost' && r.check_id === 'stale-content') T = ev.clicks * 28 / 90; // its evidence is 90 days; a stake is said to be a month
       T = Math.max(T * (ef.stakeShare ?? 1), LEAST[r.severity]); const Y = /^discover-/.test(r.check_id) ? ef.yield : Math.min(1, (YIELD[r.category] ?? 0.25) * HARD[r.severity]);
-      eq(what, r.priority, T * Y * r.certainty / Math.max(ef.base * scale, 0.0001), { slack: 0.02, abs: 0.05 });
+      eq(what, r.priority, T * Y * r.certainty / Math.max(ef.base * scale, 0.0001), { slack: /^discover-/.test(r.check_id) ? 0.13 : 0.02, abs: 0.05 }); // their yield is stored to two places: 0.045 reads 0.05
     }
     if (notes && changed) console.log(`  note ${S}: ${changed} of the top 20 use page figures that have been synced again since the audit`);
-    eq('order: the list shown is by priority', f.top.map(x => x.priority).join(), order.slice(0, 50).map(x => x.priority).join()); const best = Math.max(1, order[0]?.priority ?? 1); eq('order: impact out of 100', f.top.map(x => x.impact).join(), order.slice(0, 50).map(x => Math.round(x.priority / best * 100)).join());
+    eq('order: the list shown is by priority', f.top.slice(0, 50).map(x => x.priority).join(), order.slice(0, 50).map(x => x.priority).join()); const best = Math.max(1, order[0]?.priority ?? 1); eq('order: impact out of 100', f.top.slice(0, 50).map(x => x.impact).join(), order.slice(0, 50).map(x => Math.round(x.priority / best * 100)).join());
     const kinds = l => [...new Set(l.map(x => x.check_id))], firstFive = kinds(order).slice(0, 5); eq('do this first: five different jobs, most to gain first', kinds(f.top).slice(0, 5).join(), firstFive.join());
     for (const b of f.byCheck) eq(`issue worth: ${b.check_id}`, b.best, order.filter(x => x.check_id === b.check_id).slice(0, 10).reduce((s, x) => s + x.priority, 0), { slack: 1e-6 });
   }

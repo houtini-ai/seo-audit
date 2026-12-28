@@ -1187,6 +1187,10 @@ function crawlSide(db: Database.Database, maxDate: string | null): Pick<Dashboar
       clicksAtRisk: atRisk.get(c.check_id) ?? null,
     }));
     const topRaw = db.prepare('SELECT check_id, category, severity, labels, url_key, evidence, traffic_at_risk, effort, priority, recommendation FROM findings WHERE run_id=? ORDER BY priority DESC LIMIT 50').all(lastRun.run_id) as NonNullable<DashboardData['findings']>['top'];
+    // One check can fill the 50 (every page with a large image), and "do this first" names five different jobs.
+    const jobs = new Set(topRaw.map(r => r.check_id));
+    if (jobs.size < 5) topRaw.push(...(db.prepare(`SELECT check_id, category, severity, labels, url_key, evidence, traffic_at_risk, effort, priority, recommendation FROM (SELECT *, ROW_NUMBER() OVER (PARTITION BY check_id ORDER BY priority DESC, rowid) nth FROM findings WHERE run_id = ?)
+      WHERE nth = 1 AND check_id NOT IN (SELECT value FROM json_each(?)) ORDER BY priority DESC LIMIT ?`).all(lastRun.run_id, JSON.stringify([...jobs]), 5 - jobs.size) as typeof topRaw));
     // Impact = priority normalised to the run's top finding (preserves magnitude), shown as a
     // 0–100 index + S/M/L/XL size instead of a clicks "forecast".
     const maxPrio = Math.max(1, ...topRaw.map(f => f.priority || 0));

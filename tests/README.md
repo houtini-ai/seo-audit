@@ -1,6 +1,6 @@
 # Tests
 
-Everything runs on invented data. Nothing here needs a key, spends money or leaves this computer.
+Everything but the truth checks runs on invented data. Nothing here spends money, and only the truth checks need a key or your own sites.
 
 | What | Run it | What it covers |
 |---|---|---|
@@ -19,3 +19,17 @@ Everything runs on invented data. Nothing here needs a key, spends money or leav
 - **A new page check** goes in `shared/page-checks.js`, with a planted fault in `browser/checks.spec.ts` that proves it can fail.
 - **The demo shop** is made once by `scripts/demo-property.mjs` and kept in `node_modules/.cache/sac-demo` until the program changes. Each run works on a copy.
 - **With your own eyes:** [chrome-mcp.md](chrome-mcp.md) is the pass Claude makes in Chrome.
+
+## Truth checks: are the numbers right?
+
+They compare your own properties with their sources, and print what differs. Expected values come from Google, from Chrome's own reading of the page, or from sums done in the check; the product only supplies the value being tested. Run `npm run build` first, and sync the properties. Nothing here is paid.
+
+| What | Run it | What it compares |
+|---|---|---|
+| Google | `npm run test:truth:google` | Clicks, impressions, positions, months, pages and searches, with Search Console asked directly |
+| Pages | `npm run test:truth:pages -- --sample 12` | Title, headings, canonical, robots, links, images, words and every schema block, with the page fetched again |
+| Search sums | `npm run test:truth:search -- --data <copies>` | Click rates, clicks to gain, movement, brand, priority, the PDF and the written audit's facts |
+| Crawl sums | `npm run test:truth:crawl -- --data <copies> --audit` | Site health, PageRank, depth, counts, every Crawl list and 20 checks in both directions |
+| Screen | `npm run test:truth:screen` | The numbers on the dashboard at port 8788, with the data the page was sent |
+
+All take `--only example.com,example.org` and `--show 50`. The two that need `--data` write to the databases they read, so give them a folder of copies. What they catch goes in `unit/truth.test.ts` as a case on invented data, so it runs everywhere.

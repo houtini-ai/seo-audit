@@ -84,7 +84,7 @@ This is the tab to hand someone who has never seen the site. It says how the sit
 - **Do this first**: the five most valuable fixes in plain words, with how many pages each affects, the job it belongs to and the clicks those pages get now (not a forecast). Click one to open its issue.
 - **Four numbers**:
   - Clicks in 28 days, against the 28 before, and against a year ago once you hold 13 months.
-  - Site health: the share of crawled pages with no critical or high issue. It is never called good while a critical issue is open.
+  - Site health: the share of working pages with no critical or high issue. Working pages are those Google may index, plus any other page with such an issue. Pages that are gone, redirected or kept out of Google on purpose are not counted. It is never called good while a critical issue is open.
   - Pages in Google, as *n of M checked*. URL Inspection reads a sample, so this is never a share of the whole site.
   - Speed on phones, from real Chrome visitors. It asks for a CrUX sync until there's data.
 - **Organic clicks by month**: up to 16 months. The current month is a hollow bar until it's complete, the dashed line is the same month last year, and each crawl and audit is marked under the axis.
