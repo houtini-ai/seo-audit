@@ -39,7 +39,11 @@ The package is on npm, so there is nothing to clone or build.
 
 **1. Give it access to Search Console.** Create a Google Cloud service account and download its JSON key. Then add the service account's email address as a user on your property in Search Console. That second part is the step everyone misses, and without it the tool can't see your data. [Getting started](manual/getting-started.md#2-connect-google-search-console) shows each screen.
 
-**2. Add it to Claude.** In Claude Code, use the command above. In Claude Desktop, open Settings > Developer > Edit Config and add this to `claude_desktop_config.json`:
+**2. Add it to Claude.** Pick the one that fits:
+
+- **Claude Desktop on Windows: the one-click install.** Download `seo-audit-console.mcpb` from the [latest release](https://github.com/houtini-ai/seo-audit/releases/latest). In Claude, open **Settings > Desktop app**, click **Manage** next to **Extensions** (**Settings > Extensions** in older versions) and install the file from there. It asks for your key file in a form, so there is no config to edit and no Node.js to install. It doesn't update itself: to update, install the newer file the same way. [Every step is here](manual/getting-started.md#one-click-install-claude-desktop-on-windows).
+- **Claude Code:** use the command above.
+- **Claude Desktop on a Mac, or by hand on Windows:** open Settings > Developer > Edit Config and add this to `claude_desktop_config.json`:
 
 ```json
 {
@@ -81,7 +85,7 @@ npm install --prefix ~/.seo-audit-console/model @huggingface/transformers@4.3.1
 
 On Windows, use `"%USERPROFILE%\.seo-audit-console\model"` (Command Prompt) or `"$HOME\.seo-audit-console\model"` (PowerShell) for the folder. The models themselves are a second download, about 175 MB, the first time you use them.
 
-**Other ways to install.** There is a [Claude plugin](https://github.com/houtini-ai/houtini-plugins/tree/main/plugins/houtini-seo). There is also a one-click extension for Claude Desktop on Windows: download `seo-audit-console.mcpb` from the [latest release](https://github.com/houtini-ai/seo-audit/releases/latest) and open it under Settings > Extensions. It asks for your key file in a form, so there is nothing to edit. To run from source, clone this repo, run `npm install` and `npm run build`, and use `"command": "node"` with `"args": ["C:/path/to/seo-audit/dist/index.js"]`.
+**Other ways to install.** There is a [Claude plugin](https://github.com/houtini-ai/houtini-plugins/tree/main/plugins/houtini-seo). To run from source, clone this repo, run `npm install` and `npm run build`, and use `"command": "node"` with `"args": ["C:/path/to/seo-audit/dist/index.js"]`.
 
 **After an update, restart Claude fully** (from the tray on Windows). It reads the list of tools once, when it connects, so new tools stay invisible until then.
 
