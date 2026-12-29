@@ -28,6 +28,7 @@ Each release is tagged `vX.Y.Z` on the release commit (tagging lapsed between 0.
 - A striking-distance finding is now one per search, on the page Google shows most for it. The first audit after the sync leaves the four checks this changes out of the opened and resolved counts.
 - `query_data` can read `gsc_query_totals`, and says so when you add up impressions or positions per search from the rows with a page.
 - **A crawl stops when a site's firewall refuses everything,** after a minute if it asks for a long wait and five minutes if not. It kept asking every 30 seconds for every page left, which could take days while the screen showed the same few minutes to go. Pages not read are kept as unknown, never as broken, and the result says why.
+- **Claude follows every background job to its end and tells you.** Only the full audit asked it to. A crawl, a sync or any other job now says so when it starts and each time it is checked, with a wait that suits the time left. When it ends, Claude is told to say what was read, what was refused or failed, and why. Claude cannot be woken by us once its reply is over, so where it cannot set a timer it tells you to ask.
 - **Audits of large sites are much faster when links need counting again:** 18 seconds instead of over 10 minutes on a site with 10,000 pages and 1.2 million links.
 
 ## [1.6.3] — 2026-12-28

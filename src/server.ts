@@ -19,7 +19,7 @@ import { researchHandlers } from './core/research/service.js';
 import { researchChat } from './core/research/chat.js';
 import { auditCardText, type AuditCard } from './core/auditCard.js';
 import { propertyFor } from './core/propertyFor.js';
-import { KEEP_GOING, latestRunId, nextStep, saveCommentary, WRITE_UP } from './core/auditCommentary.js';
+import { latestRunId, nextStep, saveCommentary, WRITE_UP } from './core/auditCommentary.js';
 import { DATAFORSEO_SIGNUP_HINT } from './core/partners.js';
 import { getDashboardDataAsync } from './core/dashboardAsync.js';
 import { listFindings } from './core/findingsQuery.js';
@@ -67,6 +67,7 @@ import { requireStoredProperty } from './core/auditGuard.js';
 import { dbPathFor, sanitizeProperty, jobScopeFor, CONFIG_PATH, DEFAULT_DATA_DIR, resolveDataDir } from './core/paths.js';
 import { npxInContainerWarning } from './core/startupHints.js';
 import { withToolHints } from './core/toolHints.js';
+import { followStart, followUp } from './core/followUp.js';
 import { fmtDuration, crawlNotes } from './core/crawlProgress.js';
 import Database from 'better-sqlite3';
 import { runQueryData, QUERYABLE_TABLES, FILTER_OPS, METRIC_FNS, truncateCell } from './core/queryData.js';
@@ -879,7 +880,9 @@ Ask the user in chat whether to ${action} ${prune.siteUrl}, and only if they say
   // A job-starting tool returns the same JSON in the text reply as in structuredContent, so a
   // client that reads only text content can still take the jobId without regexing prose (#27).
   // #56: with SAC_JOB_RUNNER=external the job is only queued here - say so, and whether a runner is there to take it.
+  // Every start also says to stay with the job (followUp.ts): nothing wakes Claude when it ends.
   const jobStarted = (sc: Record<string, unknown>, hint: string) => {
+    hint = `${hint} ${followStart(typeof sc.jobId === 'string' ? jobs.get(sc.jobId)?.type : undefined)}`;
     if (typeof sc.jobId === 'string' && jobs.get(sc.jobId)?.state === 'queued') { sc = { ...sc, status: 'queued' }; hint = `${hint} ${jobs.queuedHint()}`; }
     return { content: [{ type: 'text' as const, text: `${JSON.stringify(sc)}\n${hint}` }], structuredContent: { ...sc, next: hint } };
   };
@@ -909,6 +912,37 @@ Ask the user in chat whether to ${action} ${prune.siteUrl}, and only if they say
     if (p.stage === 'external-links' && typeof p.checked === 'number') return `external-links: ${n(p.checked)}/${n(p.total)} outbound targets checked, after ${n(p.crawled)} pages fetched${crawlNotes(p)}`;
     return `${p.stage}: post-crawl stage after ${n(p.crawled)} pages fetched${typeof p.linksSeen === 'number' ? ` and ${n(p.linksSeen)} links` : ''} (${secs(p.elapsedSeconds)} elapsed)${crawlNotes(p)}`;
   };
+  /** What a finished data job could not do (blocked, rate limited, skipped phases): in the text and, as `notes`, in the data, for clients that drop the text. */
+  const jobNotes = (job: Job): string => {
+    if (job.state !== 'completed' || !DATA_JOBS.has(job.type)) return '';
+    const res = job.result as { blocking?: { blockedAsBot: number; okAsChrome: number; switchedToChrome: boolean }; crawl?: { blocking?: { blockedAsBot: number; okAsChrome: number; switchedToChrome: boolean } } } | undefined;
+    const blk = res?.blocking ?? res?.crawl?.blocking; // refresh nests the crawl result
+    // #54: the finished crawl explains a slow run (rate limiting, Shopify start) from its RESULT.
+    type CrawlNotesSrc = { rateLimited?: { unfetched?: number; gaveUp?: unknown }; platform?: unknown };
+    const rlSrc = ((res as CrawlNotesSrc | undefined)?.rateLimited ? res : (res as { crawl?: CrawlNotesSrc } | undefined)?.crawl) as CrawlNotesSrc | undefined;
+    const rlNotes = crawlNotes(rlSrc);
+    const unfetchedN = rlSrc?.rateLimited?.unfetched ?? 0;
+    const rlLine = (rlNotes ? `\n\n⏱ Crawl${rlNotes.replace(/^; /, ': ')}.` : '')
+      + (unfetchedN > 0 ? `\n\n⏱ ${unfetchedN} URL(s) were still rate limited after every retry. They are stored with fetch_state "rate_limited" and no status: the audit treats them as unknown, not broken. ${rlSrc?.rateLimited?.gaveUp ? 'The site refused every request, so the crawl stopped asking. Wait at least as long as it asked, then crawl again with maxConcurrency 1-2, or allow this crawler in the site\'s firewall.' : 'Re-crawl with maxConcurrency 2-3 to fill them in.'}` : '');
+    const blockLine = blk ? `\n\n🛡 ${blk.blockedAsBot} request(s) were bot-blocked for the crawler's user agent; ${blk.okAsChrome} got through as Chrome${blk.switchedToChrome ? ' and the rest of the crawl ran as Chrome' : ''}. The site's bot protection is challenging non-browser clients: check it isn't also blocking crawlers you want (pages.fetched_as shows which pages).` : '';
+    // #65: the storage migration was deferred for lack of disk; the sync still ran (old layout).
+    const migDeferred = (res as { storageMigrationDeferred?: string; gsc?: { storageMigrationDeferred?: string } } | undefined);
+    const deferredMsg = migDeferred?.storageMigrationDeferred ?? migDeferred?.gsc?.storageMigrationDeferred;
+    const deferredLine = deferredMsg ? `\n\n⚠ GSC ${deferredMsg}` : '';
+    // A refresh completes even when a phase was skipped (no credentials) or failed on its own (ranks,
+    // inspection, CrUX): say which, in the text, so "completed" never hides a phase that did not run.
+    const phaseRes = (res ?? {}) as Record<string, unknown>;
+    const PHASE_NOTES: [string, string][] = [
+      ['gscSkipped', 'GSC sync skipped'], ['inspectSkipped', 'URL inspection skipped'], ['inspectError', 'URL inspection FAILED'],
+      ['ranksSkipped', 'rank history skipped'], ['ranksError', 'rank history FAILED'], ['cruxSkipped', 'CrUX skipped'], ['cruxError', 'CrUX FAILED'], ['auditError', 'the audit FAILED'],
+      ['stopped', 'URL inspection stopped early'],
+    ];
+    const phaseNotes = PHASE_NOTES.filter(([k]) => typeof phaseRes[k] === 'string' && phaseRes[k]).map(([k, label]) => `${label}: ${String(phaseRes[k]).slice(0, 300)}`);
+    const nestedStop = (phaseRes.inspect as { stopped?: string } | undefined)?.stopped; // refresh nests the inspect result
+    if (nestedStop) phaseNotes.push(`URL inspection stopped early: ${nestedStop.slice(0, 300)}`);
+    const phaseLine = phaseNotes.length ? `\n\n⚠ Not everything ran. ${phaseNotes.join('; ')}.` : '';
+    return (blockLine + rlLine + deferredLine + phaseLine).trim();
+  };
   const oneLineJob = (job: Job, detail = false): string => {
     const head = `Job ${job.id} (${job.type}): ${job.state}`;
     if (job.state === 'queued') return `${head}${job.noRunner ? ' (no runner)' : ''}: ${job.note ?? 'waiting for the job runner'}`; // #56
@@ -934,35 +968,10 @@ Ask the user in chat whether to ${action} ${prune.siteUrl}, and only if they say
     const link = (job.result as { dashboard?: string } | undefined)?.dashboard;
     const containerNote = (job.result as { dashboardNote?: string } | undefined)?.dashboardNote;
     const siteUrl = (job.result as { siteUrl?: string } | undefined)?.siteUrl;
-    const res = job.result as { blocking?: { blockedAsBot: number; okAsChrome: number; switchedToChrome: boolean }; crawl?: { blocking?: { blockedAsBot: number; okAsChrome: number; switchedToChrome: boolean } } } | undefined;
-    const blk = res?.blocking ?? res?.crawl?.blocking; // refresh nests the crawl result
-    // #54: the finished crawl explains a slow run (rate limiting, Shopify start) from its RESULT.
-    type CrawlNotesSrc = { rateLimited?: { unfetched?: number; gaveUp?: unknown }; platform?: unknown };
-    const rlSrc = ((res as CrawlNotesSrc | undefined)?.rateLimited ? res : (res as { crawl?: CrawlNotesSrc } | undefined)?.crawl) as CrawlNotesSrc | undefined;
-    const rlNotes = crawlNotes(rlSrc);
-    const unfetchedN = rlSrc?.rateLimited?.unfetched ?? 0;
-    const rlLine = (rlNotes && !prog.includes(rlNotes) ? `\n\n⏱ Crawl${rlNotes.replace(/^; /, ': ')}.` : '')
-      + (unfetchedN > 0 ? `\n\n⏱ ${unfetchedN} URL(s) were still rate limited after every retry. They are stored with fetch_state "rate_limited" and no status: the audit treats them as unknown, not broken. ${rlSrc?.rateLimited?.gaveUp ? 'The site refused every request, so the crawl stopped asking. Wait at least as long as it asked, then crawl again with maxConcurrency 1-2, or allow this crawler in the site\'s firewall.' : 'Re-crawl with maxConcurrency 2-3 to fill them in.'}` : '');
-    const blockLine = blk ? `\n\n🛡 ${blk.blockedAsBot} request(s) were bot-blocked for the crawler's user agent; ${blk.okAsChrome} got through as Chrome${blk.switchedToChrome ? ' and the rest of the crawl ran as Chrome' : ''}. The site's bot protection is challenging non-browser clients: check it isn't also blocking crawlers you want (pages.fetched_as shows which pages).` : '';
-    // #65: the storage migration was deferred for lack of disk; the sync still ran (old layout).
-    const migDeferred = (res as { storageMigrationDeferred?: string; gsc?: { storageMigrationDeferred?: string } } | undefined);
-    const deferredMsg = migDeferred?.storageMigrationDeferred ?? migDeferred?.gsc?.storageMigrationDeferred;
-    const deferredLine = deferredMsg ? `\n\n⚠ GSC ${deferredMsg}` : '';
-    // A refresh completes even when a phase was skipped (no credentials) or failed on its own (ranks,
-    // inspection, CrUX): say which, in the text, so "completed" never hides a phase that did not run.
-    const phaseRes = (res ?? {}) as Record<string, unknown>;
-    const PHASE_NOTES: [string, string][] = [
-      ['gscSkipped', 'GSC sync skipped'], ['inspectSkipped', 'URL inspection skipped'], ['inspectError', 'URL inspection FAILED'],
-      ['ranksSkipped', 'rank history skipped'], ['ranksError', 'rank history FAILED'], ['cruxSkipped', 'CrUX skipped'], ['cruxError', 'CrUX FAILED'], ['auditError', 'the audit FAILED'],
-      ['stopped', 'URL inspection stopped early'],
-    ];
-    const phaseNotes = PHASE_NOTES.filter(([k]) => typeof phaseRes[k] === 'string' && phaseRes[k]).map(([k, label]) => `${label}: ${String(phaseRes[k]).slice(0, 300)}`);
-    const nestedStop = (phaseRes.inspect as { stopped?: string } | undefined)?.stopped; // refresh nests the inspect result
-    if (nestedStop) phaseNotes.push(`URL inspection stopped early: ${nestedStop.slice(0, 300)}`);
-    const phaseLine = phaseNotes.length ? `\n\n⚠ Not everything ran. ${phaseNotes.join('; ')}.` : '';
+    const phaseRes = (job.result ?? {}) as Record<string, unknown>;
     const card = (phaseRes.audit as { card?: AuditCard | null } | undefined)?.card, facts = (phaseRes.audit as { brief?: string } | undefined)?.brief;
-    return head + (card ? `\n\n${auditCardText(card)}` : prog) + blockLine + rlLine + deferredLine + phaseLine + (link
-      ? `\n\n📊 The dashboard is updated with this data: ${link}\nIf you have a browser of your own, open that address in it now for the user; otherwise give them the link.`
+    return head + (card ? `\n\n${auditCardText(card)}` : prog) + (jobNotes(job) ? `\n\n${jobNotes(job)}` : '') + (link
+      ? `\n\n📊 The dashboard is updated with this data: ${link}${facts ? '\nIf you have a browser of your own, open that address in it now for the user; otherwise give them the link.' : ''}`
       : containerNote ? `\n\n📊 The dashboard is updated with this data. ${containerNote}`
       : `\n\n📊 The data is in. See it with get_dashboard${siteUrl ? ` for ${siteUrl}` : ''} (in chat), open_dashboard (browser tab) or export_report.`)
       + (facts ? `\n\n${facts}\n\n${WRITE_UP}` : '');
@@ -971,7 +980,7 @@ Ask the user in chat whether to ${action} ${prune.siteUrl}, and only if they say
     if (jobId) {
       const job = jobs.get(jobId);
       if (!job) return { content: [{ type: 'text' as const, text: `No job ${jobId}. It is not in this process or in the job registry (${jobs.durable ? 'the id may be wrong, or it was pruned' : "the registry could not be opened, so only this process's jobs are known"}). If this server runs under a per-call container setup (the Docker MCP gateway without longLived: true, or a data directory that is not a persistent volume), jobs can't be tracked between calls; see README, Docker.` }], structuredContent: { error: 'not_found', jobId } };
-      return { content: [{ type: 'text' as const, text: oneLineJob(job, true) }], structuredContent: { ...(nextStep(job) ? { next: nextStep(job) } : {}), ...job } as Record<string, unknown> };
+      return { content: [{ type: 'text' as const, text: `${oneLineJob(job, true)}${nextStep(job) ? '' : `\n\n${followUp(job)}`}` }], structuredContent: { next: followUp(job), ...(jobNotes(job) ? { notes: jobNotes(job) } : {}), ...job } as Record<string, unknown> };
     }
     const all = jobs.list();
     const lines = all.slice(0, 20).map(j => oneLineJob(j));
@@ -1210,7 +1219,7 @@ Ask the user in chat whether to ${action} ${prune.siteUrl}, and only if they say
       // Property is now populated: the shared helper starts the browser dashboard and puts its link
       // on the finished job (polled via check_sync_status), and skips that if the job was cancelled.
       const jobId = startFor(siteUrl, 'refresh', { siteUrl, gsc: doGsc, crawl, inspect, ranks, crux, segments, full, location, startDate, endDate, maxPages, inspectLimit });
-      return jobStarted({ jobId, status: 'running', siteUrl }, `Audit started for ${siteUrl} (job ${jobId}). ${KEEP_GOING}`);
+      return jobStarted({ jobId, status: 'running', siteUrl }, `Audit started for ${siteUrl} (job ${jobId}).`);
     },
   );
 
