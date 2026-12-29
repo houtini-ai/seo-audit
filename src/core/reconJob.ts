@@ -6,6 +6,8 @@
 import { clickRates } from './clickRates.js';
 import { AuditDatabase } from './AuditDatabase.js';
 import { dbPathFor } from './paths.js';
+import { requireStoredProperty } from './auditGuard.js';
+import { priceOf } from './spendGuard.js';
 import { urlKey, hostFormForProperty } from './url-key.js';
 import { gscFreshness } from './gscFreshness.js';
 import { fetchCompetitorContent, routeFor } from './reconResearch.js';
@@ -39,6 +41,23 @@ function browserLink(siteUrl?: string): string {
 const dfsHost = (t: string): string =>
   t.trim().replace(/^sc-domain:/, '').replace(/^https?:\/\//, '').replace(/[/?#].*$/, '').replace(/^www\./, '').toLowerCase();
 
+const SERP_DEPTH = 20;
+/** The one Google page looked at for each of ours, and the most it costs. */
+export const reconSerp = (client: DataForSeoClient, query: string, location?: string | number): ReturnType<DataForSeoClient['serpOrganic']> =>
+  client.serpOrganic(query, location, 'en', SERP_DEPTH, { loadAsyncAiOverview: true, resolvePoisonedResults: true, resolveGotoUrls: true });
+export const RECON_PRICE = priceOf('/v3/serp/google/organic/live/advanced', [{ depth: SERP_DEPTH, resolve_poisoned_results: true, load_async_ai_overview: true }]);
+
+function pickTargets(db: AuditDatabase, { siteUrl, urls, limit, minImpressions }: ReconJobArgs, maxDate: string): ReturnType<typeof selectReconTargets> {
+  if (!urls?.length) return selectReconTargets(db.db, { ...(limit != null ? { limit } : {}), ...(minImpressions != null ? { minImpressions } : {}), maxDate });
+  const hostForm = hostFormForProperty(siteUrl) ?? 'asis';
+  return urls.map(u => targetFor(db.db, urlKey(u, { hostForm }), maxDate)).filter(t => !!t);
+}
+/** The searches a run would look up, to learn whether they are stored already. */
+export function reconQueries(dataDir: string, args: ReconJobArgs): string[] {
+  const db = new AuditDatabase(requireStoredProperty(dataDir, args.siteUrl));
+  try { const max = gscFreshness(db.db).effectiveMax; return max ? pickTargets(db, args, max).map(t => t.query) : []; } finally { db.close(); }
+}
+
 /**
  * The recon_targets job body: per target page, our live page + the live SERP → a verdict, to-dos
  * and (optionally) the fetched competitors. Lifted out of server.ts unchanged so the job can run
@@ -51,7 +70,7 @@ export async function runReconJob(
   update: (p: Record<string, unknown>) => void,
   signal: AbortSignal,
 ): Promise<unknown> {
-  const { siteUrl, limit, minImpressions, location, urls, scrapeCompetitors, competitorLimit, crawlAs } = args;
+  const { siteUrl, minImpressions, location, scrapeCompetitors, competitorLimit, crawlAs } = args;
   const db = new AuditDatabase(dbPathFor(dataDir, siteUrl));
   try {
     const fresh = gscFreshness(db.db);
@@ -59,23 +78,12 @@ export async function runReconJob(
     const today = new Date().toISOString().slice(0, 10);
     const ownDomain = dfsHost(siteUrl);
     const hostForm = hostFormForProperty(siteUrl) ?? 'asis';
-    const SERP_DEPTH = 20;
     // Every GSC number below is this window and only this window. Undeclared, a 28-day figure
     // read against an all-time baseline looks exactly like a decline.
     const windowStart = db.db.prepare(`SELECT date(?, '-27 days') d`).get(fresh.effectiveMax) as { d: string };
     const gscWindow = { start: windowStart.d, end: fresh.effectiveMax, days: 28, metric: 'Search Console, last 28 days of synced data (not all-time)' };
 
-    let targets;
-    if (urls?.length) {
-      targets = [];
-      for (const u of urls) {
-        const key = urlKey(u, { hostForm });
-        const t = targetFor(db.db, key, fresh.effectiveMax);
-        if (t) targets.push(t);
-      }
-    } else {
-      targets = selectReconTargets(db.db, { ...(limit != null ? { limit } : {}), ...(minImpressions != null ? { minImpressions } : {}), maxDate: fresh.effectiveMax });
-    }
+    const targets = pickTargets(db, args, fresh.effectiveMax);
     if (!targets.length) return { siteUrl, targets: [], note: `No recon targets (declining/striking pages, position 3-15, ${minImpressions ?? 300}+ impressions). Lower minImpressions or pass urls.` };
 
     const rates = clickRates(db.db, siteUrl);
@@ -90,7 +98,7 @@ export async function runReconJob(
       try { own = await fetchOwnPage(t.urlKey, hostForm === 'asis' ? 'asis' : hostForm); } catch { /* page unreachable — classify on SERP alone */ }
       let serpResp;
       try {
-        serpResp = await client.serpOrganic(t.query, location, 'en', SERP_DEPTH, { loadAsyncAiOverview: true, resolvePoisonedResults: true, resolveGotoUrls: true });
+        serpResp = await reconSerp(client, t.query, location);
       } catch (e) {
         // One SERP failing (a timeout, an API error) must not throw away the targets already done.
         failed.push({ urlKey: t.urlKey, query: t.query, error: `SERP fetch failed: ${(e instanceof Error ? e.message : String(e)).slice(0, 200)}` });

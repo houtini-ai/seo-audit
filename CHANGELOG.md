@@ -10,6 +10,14 @@ Each release is tagged `vX.Y.Z` on the release commit (tagging lapsed between 0.
 
 ## [Unreleased]
 
+- **Nothing is bought from DataForSEO without your yes.** In the chat, 18 paid lookups, among them search volumes, competitors' links and "why is this page losing", were bought the moment they were asked for. Every paid tool now gives its price and waits, and an answer already stored still comes back at once, free. The rule sits in the DataForSEO client itself, so a tool that forgets to ask cannot spend.
+  - **"Audit my site" is free.** It bought your ranking history (about $0.21) whenever DataForSEO was connected. Ask for it if you want it: `ranks:true`.
+  - **A news search uses free Google News** unless you ask for DataForSEO's.
+  - **The dashboard inside the chat** shows the price of a keyword, Videos or Trend lookup, with a button to buy it.
+  - Lookups bought in the chat now count towards your monthly budget, if you set one.
+- **Chart tooltips** round their figures. On the Market tab an estimate read 6.856117994163222.
+- **The content opportunities report** lists groups of searches at positions 4 to 20 under Strengthen, as it always said. It also listed those far below.
+- **A writing brief no longer claims experience you do not have.** It told Claude to write every site's copy "from someone who owns and uses the gear", in British English. It now follows the page's own samples, and claims use or testing only where the page already does.
 - **A dashboard picture to share (`redact=1`) no longer shows figures or the site's name.** It blurred a list of places, and tables added since were not on it: most tables, the AI visibility and Market tabs, All domains, chart scales, and the brand in search queries were readable. It now blurs everything except plain labels and dates, on every screen, and a browser test reads each screen to check. **If you shared a picture made with an earlier version, look at it again.**
 - **The DataForSEO sign-up link opens the sign-up page itself.** It is our affiliate link, as before.
 

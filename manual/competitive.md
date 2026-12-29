@@ -28,7 +28,7 @@ The full config is in [getting-started.md](getting-started.md). **Backlinks has 
 DataForSEO charges your account there for each lookup. Nothing goes through Houtini.
 
 - **Calls happen when you ask a question that needs one.** The one scheduled exception is the portfolio refresh, which is off until you agree to a schedule and a monthly budget cap.
-- **`refresh_property` includes one paid call**: the rank history, about $0.21 when it isn't cached. It runs whenever DataForSEO credentials are set, and `ranks:false` skips it.
+- **Nothing is bought without a yes**: every paid tool gives its price first, and buys only when you agree. An answer you already have comes straight back, free.
 - **Every response is cached for 20 days** (`DATAFORSEO_CACHE_DAYS` changes that). Ask the same question twice in a fortnight and the second answer is free.
 - **Live responses show what the call cost**, and cached ones say "cached".
 - **Tools that make several calls have a limit.** `topic_gaps` makes four Labs calls at most, `market_sizing` one per domain (five at most), and `recon_targets` one results page per page in its batch (five by default).
@@ -104,7 +104,7 @@ What should this site cover to be seen as expert in its space? The tool takes up
 - **`page_lighthouse`** - lab Core Web Vitals for one URL. Pass `siteUrl` to persist, which switches on high-yield-cwv-fail.
 - **`pull_backlinks`** - your backlink profile with a live status check on every linked page, so backlinks pointing at 404s become `backlinks-to-404` findings, and `triage_404s` folds them into a paste-ready 301 map. Needs Backlinks activated, as above.
 - **`link_intersect`** - the domains that link to your competitors but not to you. Needs Backlinks activated. Covered in full below.
-- **`track_ranks`** - the monthly rank-distribution history that gives the dashboard's visibility chart its time axis. About $0.21, and part of `refresh_property` when credentials are set.
+- **`track_ranks`** - the monthly rank-distribution history that gives the dashboard's visibility chart its time axis. About $0.21. `refresh_property` adds it when you ask for it (`ranks:true`).
 
 ## Market sizing: `market_sizing` and `serp_features`
 
@@ -117,7 +117,7 @@ What should this site cover to be seen as expert in its space? The tool takes up
 
 ## Link intersect: `link_intersect`
 
-This answers the outreach question *what links do our competitors have that we don't?* It works for a single company too. One DataForSEO call, about $0.024, returns the domains that link to your competitors but not to you. Name the competitors yourself (up to 20), or leave them out and it finds your top ones first with one more call.
+This answers the outreach question *what links do our competitors have that we don't?* It works for a single company too. One DataForSEO call, up to about $0.035, returns the domains that link to your competitors but not to you. Name the competitors yourself (up to 20), or leave them out and it finds your top ones first with one more call.
 
 It pulls 300 domains (`poolLimit`), starting with those that link to the most competitors, drops those with a spam score over 30 (`maxSpamScore`), and keeps the top 100 (`topN`). For each you see how many of the competitors it links to, its domain trust, its worst spam score, whether the link is followed and what kind of link it is. **Followed links come first, then domain trust.**
 

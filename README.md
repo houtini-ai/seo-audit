@@ -8,7 +8,7 @@
 
 [![npm version](https://img.shields.io/npm/v/@houtini/seo-audit-console.svg?style=flat-square)](https://www.npmjs.com/package/@houtini/seo-audit-console)
 [![Licence: Houtini Single User](https://img.shields.io/badge/Licence-Houtini_Single_User-blue.svg?style=flat-square)](./LICENSE)
-[![Claude plugin](https://img.shields.io/badge/Claude-plugin-6D4AFF?style=flat-square)](https://github.com/houtini-ai/houtini-plugins/tree/main/plugins/houtini-seo)
+[![Listed in the Claude plugin directory](https://img.shields.io/badge/Claude_plugin_directory-listed-D97757?style=flat-square)](https://claude.ai/customize/plugins/id/00ef5ac1-2c75-479d-9cb1-0eff0377e786%40anthropic-plugin-directory?via=directory)
 [![MCP](https://img.shields.io/badge/Model_Context_Protocol-server-purple?style=flat-square)](https://modelcontextprotocol.io)
 [![Node](https://img.shields.io/badge/node-%E2%89%A522-339933?style=flat-square&logo=node.js&logoColor=white)](https://nodejs.org)
 [![Socket Badge](https://socket.dev/api/badge/npm/package/@houtini/seo-audit-console)](https://socket.dev/npm/package/@houtini/seo-audit-console)
@@ -85,7 +85,7 @@ npm install --prefix ~/.seo-audit-console/model @huggingface/transformers@4.3.1
 
 On Windows, use `"%USERPROFILE%\.seo-audit-console\model"` (Command Prompt) or `"$HOME\.seo-audit-console\model"` (PowerShell) for the folder. The models themselves are a second download, about 175 MB, the first time you use them.
 
-**Other ways to install.** There is a [Claude plugin](https://github.com/houtini-ai/houtini-plugins/tree/main/plugins/houtini-seo). To run from source, clone this repo, run `npm install` and `npm run build`, and use `"command": "node"` with `"args": ["C:/path/to/seo-audit/dist/index.js"]`.
+**Other ways to install.** There is a Claude plugin, listed in the [Claude plugin directory](https://claude.ai/customize/plugins/id/00ef5ac1-2c75-479d-9cb1-0eff0377e786%40anthropic-plugin-directory?via=directory) ([source](https://github.com/houtini-ai/houtini-plugins/tree/main/plugins/houtini-seo)). To run from source, clone this repo, run `npm install` and `npm run build`, and use `"command": "node"` with `"args": ["C:/path/to/seo-audit/dist/index.js"]`.
 
 **After an update, restart Claude fully** (from the tray on Windows). It reads the list of tools once, when it connects, so new tools stay invisible until then.
 

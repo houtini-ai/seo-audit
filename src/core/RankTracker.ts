@@ -3,6 +3,7 @@
  *  SPDX-License-Identifier: LicenseRef-Houtini-SUL-1.0
  */
 
+import { existsSync } from 'node:fs';
 import { AuditDatabase } from './AuditDatabase.js';
 import { DataForSeoClient } from './DataForSeoClient.js';
 import { dbPathFor } from './paths.js';
@@ -27,6 +28,12 @@ const n = (v: unknown): number => Number(v) || 0;
  */
 export class RankTracker {
   constructor(private readonly dfs: DataForSeoClient, private readonly dataDir: string) {}
+
+  /** The same lookup `run` makes, writing nothing: to learn whether its answer is already stored. */
+  async stored(siteUrl: string, location?: string | number): Promise<void> {
+    const file = dbPathFor(this.dataDir, siteUrl), db = existsSync(file) ? new AuditDatabase(file) : null;
+    try { await this.dfs.historicalRankOverview(targetForProperty(siteUrl), location ?? db?.getDfsLocation(siteUrl)); } finally { db?.close(); }
+  }
 
   async run(
     siteUrl: string,

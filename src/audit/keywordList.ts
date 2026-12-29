@@ -17,7 +17,7 @@ import { queryRowsFor, queryTotals } from '../core/gscQueryTotals.js';
  * for are grouped lexically (token Jaccard) - first into the nearest GSC cluster, else
  * among themselves.
  *
- * Verdicts are deterministic from GSC positions: OWN = best position <= 3, WEAK = 4-20,
+ * Verdicts are deterministic from GSC positions: OWN = best position <= 3, WEAK = any lower,
  * ABSENT = no ranking page. Impressions stand in for demand (real, first-party); pass
  * the clusters through keyword_volume for market-level volumes when needed.
  */
@@ -111,7 +111,7 @@ export function clusterKeywordList(db: Database.Database, keywordsIn: string[] |
   const clusters: KeywordCluster[] = [...working, ...lexical].map(w => {
     const withGsc = w.members.filter(m => m.inGsc);
     const bestPos = withGsc.length ? Math.min(...withGsc.map(m => m.pos ?? Infinity)) : null;
-    const verdict: KeywordCluster['verdict'] = bestPos == null || !isFinite(bestPos) ? 'absent' : bestPos <= 3 ? 'own' : bestPos <= 20 ? 'weak' : 'weak';
+    const verdict: KeywordCluster['verdict'] = bestPos == null || !isFinite(bestPos) ? 'absent' : bestPos <= 3 ? 'own' : 'weak';
     const sorted = [...w.members].sort((a, b) => b.imp - a.imp);
     return {
       head: sorted[0].keyword,

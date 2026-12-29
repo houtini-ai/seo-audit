@@ -12,7 +12,9 @@ import type { UrlInspector } from './UrlInspector.js';
 import type { Crawler } from './Crawler.js';
 import type { Refresh } from './Refresh.js';
 import type { RankTracker } from './RankTracker.js';
-import type { Backlinks } from './Backlinks.js';
+import { backlinksPrice, type Backlinks } from './Backlinks.js';
+import { buy } from './paidGate.js';
+import { agreed, priceOf } from './spendGuard.js';
 import type { Entities } from './Entities.js';
 import type { DataForSeoClient } from './DataForSeoClient.js';
 import type { CruxSync } from './CruxSync.js';
@@ -24,7 +26,7 @@ import { checkIntegrity, repairIndexes } from './integrity.js';
 import { backfillInWorker } from './fts.js';
 import { auditRender } from './renderAudit.js';
 import { findNearDuplicates } from './nearDuplicate.js';
-import { runReconJob, type ReconJobArgs } from './reconJob.js';
+import { RECON_PRICE, runReconJob, type ReconJobArgs } from './reconJob.js';
 import { runPortfolioRefresh, type PortfolioRefreshArgs } from './PortfolioRefresh.js';
 import { runKeywordCheck, type KeywordCheckArgs } from './keywordTracking.js';
 import { runPanel, type PanelRunArgs } from './aiPromptPanel.js';
@@ -116,6 +118,8 @@ export type JobKindName = keyof JobArgsByKind;
 
 type KindFn<K extends JobKindName> = (args: JobArgsByKind[K], deps: JobDeps, update: Update, signal: AbortSignal) => Promise<unknown>;
 
+/** These start only after a yes in the chat or on a schedule the user agreed to, so the work inside may buy. */
+const RANKS_USD = priceOf('/v3/dataforseo_labs/google/historical_rank_overview/live', [{}]);
 export const JOB_KINDS: { [K in JobKindName]: KindFn<K> } = {
   sync: ({ siteUrl, options }, deps, update, signal) =>
     dataJob(deps, siteUrl, (u, s) => need(deps.sync, NO_GSC).run(siteUrl, options, u, s))(update, signal),
@@ -125,7 +129,8 @@ export const JOB_KINDS: { [K in JobKindName]: KindFn<K> } = {
     dataJob(deps, siteUrl, (u, s) => need(deps.inspector, NO_GSC).run(siteUrl, { limit }, u, s))(update, signal),
   refresh: ({ siteUrl, ...opts }, deps, update, signal) =>
     dataJob(deps, siteUrl, async (u, s) => {
-      const out = await deps.refresh.run(siteUrl, opts, u, s);
+      const go = (): ReturnType<typeof deps.refresh.run> => deps.refresh.run(siteUrl, opts, u, s);
+      const out = opts.ranks === true && deps.rankTracker ? await buy(deps.dataDir(), { quotedUsd: RANKS_USD, note: 'ranking history, with an audit' }, go) : await go();
       // Nothing new to audit when only ranks or field speed were asked for.
       if (s.aborted || opts.audit === false || !(out.crawl || out.gsc)) return out;
       u({ phase: 'audit' }); (out.phases as string[]).push('audit');
@@ -139,9 +144,9 @@ export const JOB_KINDS: { [K in JobKindName]: KindFn<K> } = {
       return out;
     })(update, signal),
   rank_history: ({ siteUrl, location }, deps, update, signal) =>
-    need(deps.rankTracker, NO_DFS).run(siteUrl, { location }, update, signal),
+    buy(deps.dataDir(), { quotedUsd: RANKS_USD, note: 'ranking history' }, () => need(deps.rankTracker, NO_DFS).run(siteUrl, { location }, update, signal)),
   backlinks: ({ siteUrl, ...opts }, deps, update, signal) =>
-    need(deps.backlinks, NO_DFS).run(siteUrl, opts, update, signal),
+    buy(deps.dataDir(), { quotedUsd: backlinksPrice(opts), note: 'backlinks' }, () => need(deps.backlinks, NO_DFS).run(siteUrl, opts, update, signal)),
   entities: ({ siteUrl, limit, language }, deps, update, signal) =>
     deps.entities.run(siteUrl, { ...(limit != null ? { limit } : {}), ...(language ? { language } : {}) }, update, signal),
   render: ({ siteUrl, limit, urls }, deps, update, signal) =>
@@ -155,15 +160,16 @@ export const JOB_KINDS: { [K in JobKindName]: KindFn<K> } = {
     update({ dbFile, siteUrl, indexes });
     return backfillInWorker(dbFile, indexes, signal);
   },
-  recon: (args, deps, update, signal) => runReconJob(deps.dataDir(), need(deps.dfs, NO_DFS), args, update, signal),
+  recon: (args, deps, update, signal) =>
+    buy(deps.dataDir(), { quotedUsd: (args.urls?.length || args.limit || 5) * RECON_PRICE, note: 'content recon' }, () => runReconJob(deps.dataDir(), need(deps.dfs, NO_DFS), args, update, signal)),
   crux: ({ siteUrl, ...opts }, deps, update, signal) =>
     dataJob(deps, siteUrl, (u, s) => need(deps.cruxSync, NO_CRUX).run(siteUrl, opts, u, s))(update, signal),
   portfolio: (args, deps, update, signal) =>
-    runPortfolioRefresh(deps.dataDir(), need(deps.dfs, NO_DFS), deps.rankTracker, args, update, signal),
+    agreed(() => runPortfolioRefresh(deps.dataDir(), need(deps.dfs, NO_DFS), deps.rankTracker, args, update, signal)),
   keywords: (args, deps, update, signal) =>
-    runKeywordCheck(deps.dataDir(), need(deps.dfs, NO_DFS), args, update, signal),
+    agreed(() => runKeywordCheck(deps.dataDir(), need(deps.dfs, NO_DFS), args, update, signal)),
   ai_panel: (args, deps, update, signal) =>
-    runPanel(deps.dataDir(), need(deps.dfs, NO_DFS), args, update, signal),
+    agreed(() => runPanel(deps.dataDir(), need(deps.dfs, NO_DFS), args, update, signal)),
 };
 
 /** The fts-index job's database, resolved in THIS process's data dir from the stored bare file name. */

@@ -83,3 +83,4 @@ describe('a wrong question gets a clear answer', () => {
   it('a delete without a yes changes nothing', async () => { await call('data_storage', { ...S, prune: { action: 'delete-property' } }); expect(existsSync(path.join(copy.data, 'larchmere.example.db'))).toBe(true); expect((await call('list_findings', { ...S, limit: 1 })).data.total).toBeGreaterThan(1000); });
 });
 it('nothing but the protocol was ever written to the channel', () => expect(noise).not.toMatch(/PROTOCOL/));
+it('content opportunities: what is close to the top is at 4 to 20', async () => { const r = await call('content_opportunities', { ...S, limit: 30 }); for (const c of r.data.strengthen) { expect(c.bestPosition).toBeGreaterThanOrEqual(4); expect(c.bestPosition).toBeLessThanOrEqual(20); } });

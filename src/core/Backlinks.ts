@@ -3,6 +3,7 @@
  *  SPDX-License-Identifier: LicenseRef-Houtini-SUL-1.0
  */
 
+import { priceOf } from './spendGuard.js';
 import { AuditDatabase } from './AuditDatabase.js';
 import { DataForSeoClient } from './DataForSeoClient.js';
 import { MajesticClient } from './MajesticClient.js';
@@ -44,6 +45,14 @@ export interface BacklinksResult {
   cached: boolean; cost: number;
 }
 
+const historyFrom = (months = 12): string => { const d = new Date(); d.setUTCMonth(d.getUTCMonth() - months); d.setUTCDate(1); return d.toISOString().slice(0, 10); };
+interface PullSize { limit?: number; profile?: boolean; domainLimit?: number; anchorLimit?: number; historyMonths?: number }
+/** The most a pull costs. The lists are billed by the row, so it is usually less. */
+export const backlinksPrice = (o: PullSize): number => {
+  const row = (at: string, limit?: number): number => priceOf(`/v3/backlinks/${at}/live`, [{ limit }]);
+  return row('summary') + row('domain_pages_summary', o.limit ?? 1000) + (o.profile === false ? 0 : row('referring_domains', o.domainLimit ?? 1000) + row('anchors', o.anchorLimit ?? 500) + row('history'));
+};
+
 /**
  * On-demand backlink profile via DataForSEO (cheap endpoints): summary/live (overall
  * profile → property_meta) + domain_pages_summary/live (per-page backlink counts →
@@ -53,6 +62,13 @@ export interface BacklinksResult {
  */
 export class Backlinks {
   constructor(private readonly dfs: DataForSeoClient, private readonly dataDir: string, private readonly majestic: MajesticClient | null = null) {}
+
+  /** The same lookups `run` makes, writing nothing: to learn whether the answers are already stored. */
+  async stored(siteUrl: string, o: PullSize): Promise<void> {
+    const target = domainFromProperty(siteUrl);
+    await this.dfs.backlinksSummary(target); await this.dfs.domainPagesSummary(target, o.limit ?? 1000); if (o.profile === false) return;
+    await this.dfs.referringDomains(target, o.domainLimit ?? 1000, 'all'); await this.dfs.backlinkAnchors(target, o.anchorLimit ?? 500); await this.dfs.backlinksHistory(target, historyFrom(o.historyMonths));
+  }
 
   async run(
     siteUrl: string,
@@ -247,8 +263,8 @@ export class Backlinks {
         // History - MONTHLY (one item per month, dated the month end; verified live 2026-10-24), from `historyMonths` ago (default 12); rows are keyed by date so re-pulls update in place.
         try {
           update({ phase: 'history' });
-          const from = new Date(); from.setUTCMonth(from.getUTCMonth() - (opts.historyMonths ?? 12)); from.setUTCDate(1);
-          const r = await this.dfs.backlinksHistory(target, from.toISOString().slice(0, 10));
+          const from = historyFrom(opts.historyMonths);
+          const r = await this.dfs.backlinksHistory(target, from);
           profileCost += r.cost;
           const items = okTask(r, 'history');
           if (items) {

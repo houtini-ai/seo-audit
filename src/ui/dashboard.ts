@@ -658,7 +658,7 @@ function applyMode(data: DashboardData): void {
   renderAiSearch(data);
   // In chat, a click on a keyword bar runs paid lookups: say so where the click is offered.
   const cost = document.getElementById('kwCostHint');
-  if (cost) cost.textContent = __embedded && data.apiKeys?.dataforseo ? ' (paid DataForSEO lookups, cached 20 days)' : '';
+  if (cost) cost.textContent = __embedded && data.apiKeys?.dataforseo ? ' (paid DataForSEO lookups: you see the price first)' : '';
   // An exported report can't fetch: the Market tab (the DataForSEO overview) and Content research
   // (live lookups) would be empty pages, so they are left out of the menu.
   if (__isExport) for (const p of ['market', 'research']) {
@@ -1922,7 +1922,7 @@ function renderResearch(data: DashboardData): void {
   // and Trend are paid DataForSEO lookups and need the key.
   const paid = !(data.apiKeys && !data.apiKeys.dataforseo);
   el.innerHTML = `<div class="chart-card"><h2>Content research</h2>
-    <div class="hint">News search is free (Google News). ${paid ? 'Videos and Trend are paid DataForSEO lookups, each a live call cached for 20 days.' : 'Videos and Google Trends need a DataForSEO account.'}</div>
+    <div class="hint">News search is free (Google News). ${paid ? 'Videos and Trend are paid DataForSEO lookups: you see the price first.' : 'Videos and Google Trends need a DataForSEO account.'}</div>
     <div class="research-bar"><input id="researchKw" type="text" placeholder="Enter a topic or keyword…" aria-label="Research keyword" /><button class="btn" data-research="news">News</button>${paid ? '<button class="btn" data-research="youtube">Videos</button><button class="btn" data-research="topic_trend">Trend</button>' : ''}</div>
     <div id="researchOut" class="research-out"></div></div>` +
     (paid ? '' : upsellCard({ title: 'Content research - Videos & Trends', lead: 'The YouTube videos and Google-Trends interest behind any topic - the freshness and query-fan-out signals that feed AI answers. Needs a DataForSEO account.', provider: 'dataforseo', cta: 'Get DataForSEO' }));
@@ -1932,16 +1932,37 @@ function renderResearch(data: DashboardData): void {
   kw.addEventListener('keydown', e => { if (e.key === 'Enter') void runResearch('news', kw.value.trim(), out); });
 }
 
+/**
+ * Look something up that may cost money. An answer already stored comes straight back. Otherwise the price is
+ * shown in `out`, and only the button there buys it. Null when the user leaves it.
+ */
+async function lookUp(calls: [name: string, args: Record<string, unknown>][], out: HTMLElement): Promise<any[] | null> {
+  const got = await Promise.all(calls.map(([name, args]) => callServer(name, args))), waits = (r: any): boolean => r?.structuredContent?.confirmed === false;
+  if (!got.some(waits)) return got;
+  const usd = got.filter(waits).reduce((s, r) => s + Number(r.structuredContent.quote?.usd), 0), over = got.some(r => r?.structuredContent?.overBudget === true);
+  if (!Number.isFinite(usd)) throw new Error('No price could be worked out, so nothing was bought.');
+  out.innerHTML = `<div class="r-price"><div><b>This costs up to $${usd.toFixed(4)}.</b> DataForSEO charges it to your account there. The answer is kept for 20 days, so asking again is free.${over ? ' <b>It would go over your monthly budget.</b>' : ''}</div></div>
+    <div class="r-go"><button type="button" class="btn-primary" data-buy>${over ? 'Go over the budget' : 'Look it up'}</button><button type="button" class="btn" data-leave>Cancel</button></div>`;
+  const yes = await new Promise<boolean>(done => { out.querySelector<HTMLElement>('[data-buy]')!.onclick = (): void => done(true); out.querySelector<HTMLElement>('[data-leave]')!.onclick = (): void => done(false); });
+  if (!yes) { out.innerHTML = ''; return null; }
+  out.innerHTML = '<div class="empty-state">Looking it up...</div>';
+  const bought = await Promise.all(calls.map(([name, args], i) => (waits(got[i]) ? callServer(name, { ...args, confirm: true, ...(over ? { overBudget: true } : {}) }) : got[i])));
+  if (bought.some(waits)) throw new Error('That would go over your monthly budget, so it was not bought.');
+  return bought;
+}
+
 async function runResearch(kind: string, keyword: string, out: HTMLElement): Promise<void> {
   if (!keyword) { out.innerHTML = `<div class="empty-state">Enter a topic first.</div>`; return; }
   out.innerHTML = `<div class="empty-state">Looking up “${esc(keyword)}”…</div>`;
   const tbl = (head: string, body: string): string => `<div class="findings-table"><table><thead>${head}</thead><tbody>${body}</tbody></table></div>`;
   try {
     if (kind === 'youtube') {
-      const vids: any[] = ((await callServer('youtube_discovery', { keyword })) as any)?.structuredContent?.videos ?? [];
+      const r = await lookUp([['youtube_discovery', { keyword }]], out); if (!r) return;
+      const vids: any[] = r[0]?.structuredContent?.videos ?? [];
       out.innerHTML = vids.length ? tbl('<tr><th>Video</th><th>Channel</th><th class="num">Views</th><th>Published</th></tr>', vids.slice(0, 20).map(v => `<tr><td><a class="rec-url" href="${esc(v.url ?? '#')}" target="_blank" rel="noopener">${esc(v.title ?? '(untitled)')}</a></td><td>${esc(v.channel ?? '–')}</td><td class="num">${v.views != null ? Number(v.views).toLocaleString() : '–'}</td><td>${esc(v.published ?? '–')}</td></tr>`).join('')) : `<div class="empty-state">No videos for “${esc(keyword)}”.</div>`;
     } else if (kind === 'topic_trend') {
-      const series: any[] = ((await callServer('topic_trend', { keywords: [keyword] })) as any)?.structuredContent?.series ?? [];
+      const r = await lookUp([['topic_trend', { keywords: [keyword] }]], out); if (!r) return;
+      const series: any[] = r[0]?.structuredContent?.series ?? [];
       const vals = series.map(s => s.values?.[keyword]).filter((v: any): v is number => typeof v === 'number');
       if (!vals.length) { out.innerHTML = `<div class="empty-state">No trend data for “${esc(keyword)}”.</div>`; return; }
       const w = Math.max(1, Math.floor(vals.length / 4)), avg = (xs: number[]): number => xs.reduce((a, b) => a + b, 0) / xs.length;
@@ -1950,7 +1971,7 @@ async function runResearch(kind: string, keyword: string, out: HTMLElement): Pro
       out.innerHTML = `<div class="metric-card" style="max-width:340px"><div class="label">Google Trends - “${esc(keyword)}”</div><div class="value">${dir}</div><div class="hint">${series.length} points · ${Math.round(first)}→${Math.round(last)}, peak ${Math.max(...vals)}</div></div>`;
     } else {
       // source 'google' = the free Google News feed only. Without it the chat tool also runs the paid
-      // DataForSEO news search when a key is set (the browser's handler is free whatever is sent).
+      // DataForSEO news search when asked for it (the browser's handler is free whatever is sent).
       const news = ((await callServer('news_discovery', { keyword, source: 'google', siteUrl: currentData?.siteUrl })) as any)?.structuredContent;
       const arts: any[] = news?.articles ?? [], from: string | null = news?.staleFrom ?? null;
       if (!arts.length && news?.googleError) throw new Error(news.googleError);
@@ -1991,10 +2012,8 @@ async function loadRelated(keyword: string): Promise<void> {
   }
   el.innerHTML = `<div class="group-label">Looking up “${esc(keyword)}”…</div>`;
   try {
-    const [relRes, volRes] = await Promise.all([
-      callServer('related_terms', { keyword }),
-      callServer('keyword_volume', { keywords: [keyword] }).catch(() => null),
-    ]);
+    const got = await lookUp([['related_terms', { keyword }], ['keyword_volume', { keywords: [keyword] }]], el); if (!got) return;
+    const [relRes, volRes] = got;
     const sc = relRes?.structuredContent ?? {};
     const paa: string[] = sc.peopleAlsoAsk ?? [];
     const rel: string[] = sc.relatedSearches ?? [];

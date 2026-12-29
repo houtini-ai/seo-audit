@@ -22,7 +22,7 @@ const { user, pass } = creds();
 if (!user || !pass) { console.error('No DataForSEO creds (env or config).'); process.exit(1); }
 
 const dataDir = process.env.SAC_DATA_DIR ?? path.join(homedir(), 'Documents', 'seo-audit-console');
-const dfs = new DataForSeoClient(user, pass, path.join(dataDir, 'dataforseo-cache.db'), 20);
+const dfs = new DataForSeoClient(user, pass, path.join(dataDir, 'dataforseo-cache.db'), 20, { guard: false }); // run by hand, to buy
 const money = (r) => (r.cached ? 'cached' : `live $${r.cost.toFixed(4)}`);
 
 try {

@@ -6,6 +6,7 @@
 import type Database from 'better-sqlite3';
 import { PortfolioStore } from './PortfolioStore.js';
 import { readSchedule } from './portfolioData.js';
+import { agreed, fromStored } from './spendGuard.js';
 
 /**
  * The one gate every quoted DataForSEO operation passes. It takes a quote and what the user has
@@ -47,6 +48,7 @@ export function readBudget(dataDir: string): Budget {
 }
 
 type ToolReply = { content: { type: 'text'; text: string }[]; structuredContent: Record<string, unknown> };
+export const KEPT_NOTE = 'DataForSEO charges it to your own account there. The answer is kept for 20 days, and asking again in that time is free.';
 
 /**
  * The gate for a chat tool: a reply to send back (the quote, or the refusal), or null with the cap
@@ -89,14 +91,42 @@ export async function withLedger<T>(
       .run(new Date().toISOString(), status, spent, calls, hits, note, id);
   };
   try {
-    const value = await run((cost, cached) => {
+    const value = await agreed(() => run((cost, cached) => {
       calls++; if (cached) hits++; else spent += cost || 0;
       db.prepare('UPDATE portfolio_run SET spent_usd = ?, calls = ?, cache_hits = ? WHERE id = ?').run(spent, calls, hits, id);
-    });
+    }));
     close('completed', o.note);
     return { value, spentUsd: spent, cacheHits: hits };
   } catch (e) {
     close('failed', `${o.note}: ${(e instanceof Error ? e.message : String(e)).slice(0, 300)}`);
     throw e;
   }
+}
+
+/** Work the user agreed to, with its row in the ledger. */
+export async function buy<T>(dataDir: string, o: { quotedUsd: number; note: string }, work: () => Promise<T>): Promise<T> {
+  const st = new PortfolioStore(dataDir);
+  try { return (await withLedger(st.db, { tier: 'chat', ...o }, spend => agreed(work, spend))).value; } finally { st.close(); }
+}
+
+type Answer = { content: { type: 'text'; text: string }[]; structuredContent?: Record<string, unknown>; [k: string]: unknown };
+/**
+ * A chat tool that may buy something. From stored answers it just replies. Otherwise it gives the price and waits:
+ * called again with confirm:true, it buys. `price` is for tools that make several calls, where the first one missing
+ * is not the whole cost. `job` is for tools that hand the work to a job: what to look for among the stored answers,
+ * as the job keeps its own row in the ledger.
+ */
+export function askFirst<A extends object>(o: {
+  dataDir: () => string; tool: string; what: (a: A) => string; price?: (a: A) => number; cheaper?: string;
+  job?: (a: A) => Promise<unknown>;
+}, handler: (a: A) => Promise<Answer>): (a: A) => Promise<any> {
+  return async a => {
+    const { confirm, overBudget } = a as { confirm?: boolean; overBudget?: boolean };
+    const tried = await fromStored<unknown>(() => (o.job ? o.job(a) : handler(a)));
+    if (tried.wanted === null) return o.job ? handler(a) : tried.value;
+    const first = tried.wanted.reduce((s, w) => s + w.usd, 0), most = Math.ceil(Math.max(first, o.price?.(a) ?? 0) * 10000 - 1e-6) / 10000;
+    const gate = gateTool({ dataDir: o.dataDir(), quoteMd: `${o.what(a)} costs up to ${usd(most)}. ${KEPT_NOTE}`, quote: { usd: most }, confirm, overBudget, repeat: o.tool, cheaper: o.cheaper ?? 'Ask for less' });
+    if (gate.reply) return gate.reply;
+    return o.job ? handler(a) : buy(o.dataDir(), { quotedUsd: most, note: o.tool }, () => handler(a));
+  };
 }
