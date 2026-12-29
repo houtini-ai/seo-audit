@@ -25,7 +25,6 @@ export interface OverviewCtx {
   col: ChartPalette & { green: string; red: string; amber: string; grey: string; blue: string };
   shortPath: (u: string, max?: number) => string;
   safeJson: (s: string) => any;
-  redacted: boolean;
 }
 
 // One severity vocabulary for the whole UI (dashboard.ts imports these too).
@@ -116,7 +115,7 @@ function trendMultiples(d: Dash, ctx: OverviewCtx): void {
       name: s.name, type: 'line', xAxisIndex: i, yAxisIndex: i, showSymbol: false, smooth: 0.25, connectNulls: false,
       lineStyle: { width: 1.75, color: s.color }, itemStyle: { color: s.color },
       areaStyle: s.inverse ? undefined : { color: s.color, opacity: 0.08 },
-      endLabel: { show: !ctx.redacted, color: col.text, fontFamily: monoFont(), fontSize: 13, formatter: (p: any) => (p.value == null ? '' : s.fmtV(Number(p.value))) },
+      endLabel: { show: true, color: col.text, fontFamily: monoFont(), fontSize: 13, formatter: (p: any) => (p.value == null ? '' : s.fmtV(Number(p.value))) },
       data: s.data,
     })),
   });
@@ -197,7 +196,7 @@ export function drawNetwork(d: Dash, ctx: OverviewCtx, id: string, opts: { compa
       links: sg.edges.filter((e: any) => keep.has(e.source) && keep.has(e.target)).map((e: any) => ({ source: e.source, target: e.target })),
       lineStyle: { color: edgeColor, width: 0.7, opacity: 1, curveness: 0.06 },
       itemStyle: { borderColor: col.surface, borderWidth: 1.5 },
-      emphasis: { focus: 'adjacency', lineStyle: { color: col.main, width: 1.4, opacity: 1 }, label: { show: !ctx.redacted } },
+      emphasis: { focus: 'adjacency', lineStyle: { color: col.main, width: 1.4, opacity: 1 }, label: { show: true } },
       label: { position: 'right' },
       labelLayout: { hideOverlap: true },
       top: 12, bottom: 12, left: 12, right: 12,

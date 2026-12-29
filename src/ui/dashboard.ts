@@ -30,6 +30,11 @@ import { AI_TEXT, gainText, usualRateText, WIKI_TEXT } from '../core/estimates.j
 import { clickCta, askChip, askButton, askClaudePrompt, promptTarget, actionTo, actionPhrase, setCtaContext, getCtaMode, ctaButton } from './askClaude.js';
 import { diagnosePrompt, lostLinksPrompt, aiPagePrompt } from '../core/prompts.js';
 
+import { startRedacting } from './redact.js';
+
+// For a picture to share: before anything is drawn, so nothing is ever readable first.
+if ((window as any).__DASH_REDACT__ || new URLSearchParams(location.search).get('redact') === '1') startRedacting();
+
 // Local view types (avoid importing core, which pulls node-only deps into the bundle).
 interface Totals { clicks: number; impressions: number; ctr: number; position: number }
 // The dashboard payload's type is the server's own (src/core/dashboardData.ts), not a copy here -
@@ -712,11 +717,11 @@ function render(data: DashboardData): void {
 
   // The Summary (landing view), the crawl-health header + status mix, and the Search performance
   // trend + top tables (the last two moved from the retired Overview).
-  const octx: OverviewCtx = { wrap, col, shortPath, safeJson, redacted: document.documentElement.classList.contains('redacted') };
+  const octx: OverviewCtx = { wrap, col, shortPath, safeJson };
   renderSummary(data, summaryCtx(col));
   renderSearchTop(data, octx);
   renderHealthTop(data, octx);
-  renderFieldCwv(data, { wrap, col, redacted: octx.redacted });
+  renderFieldCwv(data, { wrap, col });
   startCrawlExplorer(data.siteUrl);
 
   renderBrandedSplit(data);
@@ -1437,7 +1442,6 @@ function openDeepLinkedTab(): void {
 function summaryCtx(col: ReturnType<typeof palette>): SummaryCtx {
   return {
     wrap, col, shortPath, safeJson, catLabel: CAT_LABEL,
-    redacted: document.documentElement.classList.contains('redacted'),
     gotoIssues: (f): void => {
       (document.querySelector('.tab-btn[data-panel="issues"]') as HTMLButtonElement | null)?.click();
       if (f.check && openCheck) { showIssuesView('grouped'); openIssue(f.check); return; }
@@ -2139,8 +2143,3 @@ document.getElementById('licenceLine')!.innerHTML = licenceHtml();
 setupThemeToggle();
 sortableTables();
 
-// Redact mode for public screenshots: ?redact=1 (or __DASH_REDACT__) blurs traffic figures and
-// link/page domains so real numbers + inbound links don't leak into repo images.
-if ((window as any).__DASH_REDACT__ || new URLSearchParams(location.search).get('redact') === '1') {
-  document.documentElement.classList.add('redacted');
-}

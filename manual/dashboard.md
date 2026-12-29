@@ -34,7 +34,7 @@ A line under the domain says how recent the data is: the last day of Search Cons
 
 **Finding your way.** Click a column heading to sort a table, or focus it and press Enter; do it again to reverse. Where only part of a list is on screen, the whole list is sorted. The Back button returns to the tab or crawl list you came from. **More** sections at the foot of some tabs hold the charts you need less often, and stay open or closed as you left them.
 
-**Sharing and screenshots.** Add `theme=dark` or `theme=light` to the address to open in a theme. `redact=1` blurs the property name, the traffic figures and the URLs in the tables, and hides the network map's labels. Put `?` before the first option in an address and `&` before the others.
+**Sharing and screenshots.** Add `theme=dark` or `theme=light` to the address to open in a theme. `redact=1` is for a picture you want to share: it blurs every figure, address, search, table cell and site name, and leaves the headings, labels and dates. Charts keep their shape and lose their scales, names and tooltips. It hides them from a reader of the picture, not from someone at the page, and the address bar still names the site, so leave that out of the picture. Look at the picture before you send it. Put `?` before the first option in an address and `&` before the others.
 
 ### Downloads
 

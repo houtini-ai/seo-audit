@@ -8,6 +8,7 @@
 // CSS tokens, axis discipline (M/k labels, whisper dashed gridlines),
 // zero-delay tooltips, and echarts.connect() groups for cross-chart crosshair
 // sync on the time-series stack.
+import { redactChart, redacting } from '../redact.js';
 import * as echarts from 'echarts';
 import { fmtAxis } from './h.js';
 
@@ -102,7 +103,7 @@ export class EChartWrapper {
     this.chart?.dispose();
     this.chart = echarts.init(this.el);
     const own = option.textStyle as Record<string, unknown> | undefined;
-    this.chart.setOption({ ...option, textStyle: { fontFamily: textFont(), ...own } });
+    this.chart.setOption({ ...(redacting() ? redactChart(option) : option), textStyle: { fontFamily: textFont(), ...own } });
     if (this.group) {
       this.chart.group = this.group;
       echarts.connect(this.group); // crosshair/tooltip sync across the stack
