@@ -132,7 +132,7 @@ function clicksTile(d: any): string {
   let line = '';
   if (yoy?.available) {
     const yp = direction(yoy.clicks, yoy.priorYearClicks).pct;
-    line = yp == null ? 'No clicks a year ago' : `${yp >= 0 ? 'Up' : 'Down'} <span class="n">${Math.abs(Math.round(yp))}%</span> on a year ago`;
+    line = yp == null ? 'No clicks a year ago' : yoy.priorYearClicks < 10 ? `<span class="n">${fmt(yoy.priorYearClicks)}</span> in the same days a year ago` : Math.round(yp) === 0 ? 'Level with a year ago' : `${yp >= 0 ? 'Up' : 'Down'} <span class="n">${Math.abs(Math.round(yp))}%</span> on a year ago`;
   } else if (yoy?.reason === 'prior-year-gaps') line = `No comparison with last year: <span class="n">${yoy.priorYearDays}</span> of those <span class="n">${yoy.currentDays}</span> days are held`;
   else if (yoy) line = 'A comparison with last year needs 13 months';
   return tile({
@@ -143,6 +143,7 @@ function clicksTile(d: any): string {
 }
 function healthTile(d: any): string {
   const hs = d.healthScore, hist = (d.healthHistory ?? []).filter((h: any) => h.score != null).map((h: any) => capHealth(h.score, h.errorPages));
+  if (!hs && d.findings && (d.coverage?.crawlPages ?? 0) > 0) return tile({ label: 'Site health', value: NONE, line: 'No page here can appear in Google, so there is nothing to score' });
   if (!hs) return tile({ label: 'Site health', value: NONE, line: ctaButton((d.coverage?.crawlPages ?? 0) > 0 ? 'audit' : 'crawl') || 'Needs a crawl and an audit' });
   const say = healthWord(hs.band, criticalOpen(d.findings)), tone = { good: 'var(--intent-success)', warn: 'var(--intent-warning)', bad: 'var(--intent-danger)', plain: 'var(--text-primary)' }[say.tone];
   const capNote = hs.errorPages > 0 ? ` Never shown as 100 while any page carries a critical or high issue: ${hs.errorPages} of ${hs.totalPages} ${hs.errorPages === 1 ? 'page does' : 'pages do'}${(1 - hs.errorPages / hs.totalPages) * 100 >= 99.5 ? ', so the score is capped at 99 rather than rounded up to 100' : ''}.` : '';
@@ -432,8 +433,10 @@ function rankingMix(d: any): string {
   if (!d.summary) return empty('Connect Search Console to see the ranking mix.');
   if (dist.length < 28) return empty('Needs 28 days of Search Console data.');
   const sumOf = (rows: any[]): number[] => ['b1', 'b2', 'b3', 'b4'].map(k => rows.reduce((s, r) => s + (r[k] || 0), 0));
-  const cur = sumOf(dist.slice(-28));
-  const prior = dist.length >= 56 ? sumOf(dist.slice(-56, -28)) : null;
+  // By date, not by row: a day with no data has no row, and the last 28 rows then reach further back.
+  const day = (n: number): string => new Date(Date.parse(`${d.dateRange?.maxDate ?? dist[dist.length - 1].date}T00:00:00Z`) - n * 86_400_000).toISOString().slice(0, 10);
+  const cur = sumOf(dist.filter(r => r.date > day(28)));
+  const prior = d.pageMovers?.priorHeld !== false && dist[0].date <= day(55) ? sumOf(dist.filter(r => r.date > day(56) && r.date <= day(28))) : null;
   const B = [
     { k: 'Position 1-3', c: 'var(--chart-categorical-1)' }, { k: '4-10', c: 'var(--chart-categorical-2)' },
     { k: '11-20', c: 'var(--chart-categorical-3)' }, { k: '21 or lower', c: 'var(--chart-context)' },
@@ -452,6 +455,7 @@ function rankingMix(d: any): string {
 function movers(d: any, ctx: SummaryCtx): string {
   const pm = d.pageMovers;
   if (!d.summary || !pm) return empty('Connect Search Console to see gaining and losing pages.');
+  if (pm.priorHeld === false) return empty('The 28 days before are not fully held yet, so there is nothing to compare with.');
   const list = (rows: any[], up: boolean): string => rows.length
     ? rows.map(r => `<li><span class="url" title="${esc(r.urlKey)}">${esc(ctx.shortPath(r.urlKey, 30))}</span><b class="n ${up ? 'mv-up' : 'mv-down'}">${up ? '+' : '−'}${fmt(Math.abs(r.change))}</b></li>`).join('')
     : '<li class="mv-none">none</li>';
@@ -522,6 +526,10 @@ function coverageFooter(d: any): string {
     ...(d.pageTotalsSource === undefined || !cv.gsc ? [] : [d.pageTotalsSource === 'page-totals'
       ? chip(true, 'Page totals', 'every click', 'Page and site clicks come from Search Console page totals, so clicks from anonymised queries are counted.')
       : chip(false, 'Page totals', 'query clicks only', 'Page and site clicks here count only clicks Search Console ties to a query, often half or fewer of the real total. ' + actionTo('sync', 'to fetch page totals.'))]),
+    // A search's position and impressions: Google's totals per search, or the rows with a page added up.
+    ...(d.queryTotalsSource === undefined || !cv.gsc ? [] : [d.queryTotalsSource === 'query-totals'
+      ? chip(true, 'Search positions', "Google's own", 'A search that shows several of your pages counts once, at its best position, as in Search Console.')
+      : chip(false, 'Search positions', 'added up', 'A search that shows several of your pages is counted once for each, at their average position. ' + actionTo('sync', "to fetch Google's own totals."))]),
     chip(cv.crawlPages > 0, 'Crawl', cv.crawlPages ? `<span class="n">${fmt(cv.crawlPages)}</span> pages` : 'none'),
     chip(cv.inspected > 0, 'URL inspection', !cv.inspected ? 'none' : cv.inspectedIndexable == null ? `<span class="n">${fmt(cv.inspected)}</span> URLs (a sample)`
       : `<span class="n">${fmt(cv.inspectedIndexable)}</span> of <span class="n">${fmt(cv.indexablePages)}</span> indexable pages`,

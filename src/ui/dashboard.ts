@@ -762,7 +762,7 @@ function render(data: DashboardData): void {
       ...lf.targets.map(t => ({ name: `→ ${t}`, itemStyle: { color: col.teal } })),
     ];
     wrap('linkFlowsChart').setOption({
-        tooltip: { ...tooltipDefaults(col), trigger: 'item', valueFormatter: (v: number) => `${v} iPR units` },
+        tooltip: { ...tooltipDefaults(col), trigger: 'item', valueFormatter: (v: number) => `${v}% of the site's link value` },
       series: [{
         type: 'sankey',
         left: 12, right: 110, top: 16, bottom: 16,
@@ -775,7 +775,7 @@ function render(data: DashboardData): void {
       }],
     });
     const top = lf.flows[0];
-    $('linkFlowsSummary').textContent = `${lf.flows.length} folder-to-folder equity flows; largest: ${top.source} into ${top.target} (${top.value} iPR units).`;
+    $('linkFlowsSummary').textContent = `${lf.flows.length} folder-to-folder equity flows; largest: ${top.source} into ${top.target} (${top.value}% of the site's link value).`;
   }
 
   const sc = data.equityScatter ?? [];
@@ -1269,7 +1269,7 @@ function render(data: DashboardData): void {
   }).join('');
   $('contentDecayTable').innerHTML = decay.length
     ? `<table><thead><tr><th>Page</th><th class="num">Was</th><th class="num">Now</th><th class="num">Drop</th><th class="num">Clicks lost</th><th class="num">Impressions</th><th class="num">Position</th></tr></thead><tbody>${decayRows}</tbody></table>`
-    : `<p class="muted">No significant content decay - no page lost 20%+ of its clicks vs the prior ${winDays} days.</p>`;
+    : data.pageMovers?.priorHeld === false ? `<p class="muted">The ${winDays} days before are not fully held yet, so there is nothing to compare with.</p>` : `<p class="muted">No significant content decay - no page lost 20%+ of its clicks vs the prior ${winDays} days.</p>`;
 
   // Market Sizing and Prioritisation (market_sizing tool) - 100% stacked SoV per topic cluster.
   const ms = data.marketSizing;
@@ -1376,8 +1376,8 @@ function render(data: DashboardData): void {
 
   const mv = data.keywordMovement ?? [];
   $('movementTable').innerHTML = mv.length
-    ? tableHtml(['Movement', 'Query', 'First position', 'Latest position', 'Change'], mv.map(m => `<tr><td><span class="cat ${catClass(m.category)}">${m.category}</span></td><td>${esc(m.query)}</td><td class="num">${Number(m.firstPos).toFixed(1)}</td><td class="num">${Number(m.lastPos).toFixed(1)}</td><td class="num" data-sort="${m.delta}">${rankDelta(m.lastPos, m.firstPos, { short: true })}</td></tr>`))
-    : '<div class="hint">No query moved: none with 50+ impressions in the last 90 days moved 3+ positions, or into or out of the top 3, between its first and latest day.</div>';
+    ? tableHtml(['Movement', 'Query', 'Position, first 28 days', 'Position, last 28 days', 'Change'], mv.map(m => `<tr><td><span class="cat ${catClass(m.category)}">${m.category}</span></td><td>${esc(m.query)}</td><td class="num">${Number(m.firstPos).toFixed(1)}</td><td class="num">${Number(m.lastPos).toFixed(1)}</td><td class="num" data-sort="${m.delta}">${rankDelta(m.lastPos, m.firstPos, { short: true })}</td></tr>`))
+    : '<div class="hint">No search moved 3 or more positions, or into or out of the top 3, between the first and last 28 days of the 90. Only searches shown 25 times or more in both are compared.</div>';
   $('movementSummary').textContent = `${mv.length} queries with rank movement.`;
 
   const dv = data.deviceBreakdown ?? [];

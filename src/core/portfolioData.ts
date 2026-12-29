@@ -3,7 +3,9 @@
  *  SPDX-License-Identifier: LicenseRef-Houtini-SUL-1.0
  */
 
+import { gscFreshness } from './gscFreshness.js';
 import { pageRowsFor } from './gscPageTotals.js';
+import { siteRowsFor } from './gscSiteTotals.js';
 import Database from 'better-sqlite3';
 import path from 'node:path';
 import { PortfolioStore, LOCATION_ISO, LOCATION_LABEL, type PortfolioDomain } from './PortfolioStore.js';
@@ -285,11 +287,8 @@ interface OwnedReads {
   tls: string[];
 }
 
-/** GSC finalises ~2-3 days late: windows end 3 days before the newest stored day (indexed MAX, cheap). */
-const gscWindowEnd = (db: Database.Database): string | null => {
-  const max = (db.prepare(`SELECT MAX(date) d FROM search_analytics`).get() as { d: string | null }).d;
-  return max ? new Date(Date.parse(max) - 3 * 86400000).toISOString().slice(0, 10) : null;
-};
+/** Where the 28 days end: the same day as on every other page, or two tabs show two totals for one site. */
+const gscWindowEnd = (db: Database.Database): string | null => gscFreshness(db).effectiveMax;
 
 /** Cheap reads from the property DB(s) behind an owned domain: the first property with data wins. */
 function readOwned(dataDir: string, files: Map<string, string>, siteUrls: string[]): OwnedReads | null {
@@ -541,7 +540,7 @@ export function getDomainOverview(dataDir: string, domainIn: string, locationCod
         if (end) {
           const start = new Date(Date.parse(end) - 27 * 86400000).toISOString().slice(0, 10);
           const src = pageRowsFor(ownedDb.db, end, 28).table; // site totals (#118)
-          const t = ownedDb.db.prepare(`SELECT COALESCE(SUM(clicks),0) c, COALESCE(SUM(impressions),0) i FROM ${src} WHERE date >= ? AND date <= ?`).get(start, end) as { c: number; i: number };
+          const t = ownedDb.db.prepare(`SELECT COALESCE(SUM(clicks),0) c, COALESCE(SUM(impressions),0) i FROM ${siteRowsFor(ownedDb.db, end, 28)} WHERE date >= ? AND date <= ?`).get(start, end) as { c: number; i: number };
           const p = ownedDb.db.prepare(`SELECT COUNT(*) n FROM (SELECT page_key FROM ${src} WHERE date >= ? AND date <= ? GROUP BY page_key HAVING SUM(clicks) > 0)`).get(start, end) as { n: number };
           gsc = { clicks28: t.c, impressions28: t.i, pagesWithClicks: p.n, window: { start, end } };
         }

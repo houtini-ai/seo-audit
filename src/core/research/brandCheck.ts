@@ -6,6 +6,7 @@
 import { scanTypedNodes, typesOf, ORGANIZATION_TYPES } from '../../audit/schemaTypes.js';
 import type { AuditDatabase } from '../AuditDatabase.js';
 import { gscFreshness } from '../gscFreshness.js';
+import { queryRowsFor } from '../gscQueryTotals.js';
 import { hasGscRows } from '../gscRows.js';
 import { each, NotRead } from '../politeReader.js';
 import { normaliseDomain } from '../portfolioTarget.js';
@@ -56,7 +57,7 @@ export const brandCheck: View = {
     const again = await reread(ctx, a.siteUrl!, [stored.u]), now = again.get(stored.u)?.page ?? null, home: Home = now ? { u: stored.u, title: now.title, j: now.jsonLd, og: now.ogTags } : stored;
     const d = withSite(ctx.dataDir, a.siteUrl, adb => {
       const end = hasGscRows(adb.db) ? gscFreshness(adb.db).effectiveMax : null;
-      const rank = (q: string): { i: number; p: number | null; c: number } | null => end ? adb.db.prepare(`SELECT COALESCE(SUM(impressions), 0) i, COALESCE(SUM(clicks), 0) c, SUM(position * impressions) * 1.0 / NULLIF(SUM(impressions), 0) p FROM gsc_rows WHERE query = ? AND date > date(?, '-90 days') AND date <= ?`).get(q, end, end) as { i: number; p: number | null; c: number } : null;
+      const rank = (q: string): { i: number; p: number | null; c: number } | null => end ? adb.db.prepare(`SELECT COALESCE(SUM(impressions), 0) i, COALESCE(SUM(clicks), 0) c, SUM(position * impressions) * 1.0 / NULLIF(SUM(impressions), 0) p FROM ${queryRowsFor(adb.db, end, 90).table} WHERE query = ? AND date > date(?, '-90 days') AND date <= ?`).get(q, end, end) as { i: number; p: number | null; c: number } : null;
       const scan = scanTypedNodes(home.j), org = scan.nodes.filter(n => typesOf(n).some(t => ORGANIZATION_TYPES.has(t))).sort((x, y) => Number(!!y.sameAs) - Number(!!x.sameAs))[0] ?? null;
       const name = typeof org?.name === 'string' ? org.name as string : null; let siteName: string | null = null;
       try { const og = JSON.parse(home.og ?? '{}'); siteName = og['og:site_name'] ?? og.site_name ?? null; } catch { /* none */ }

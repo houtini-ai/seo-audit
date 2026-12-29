@@ -10,6 +10,8 @@ import { gb, migrateGscStorage, type GscMigrationResult } from './gscMigrate.js'
 import { GscClient } from './GscClient.js';
 import { dbPathFor } from './paths.js';
 import { PAGE_TOTALS, pageTotalsRange } from './gscPageTotals.js';
+import { QUERY_TOTALS, queryTotalsRange } from './gscQueryTotals.js';
+import { SITE_TOTALS } from './gscSiteTotals.js';
 import { urlKey, hostFormForProperty } from './url-key.js';
 import { syncAppearance } from './gscAppearance.js';
 import { syncSurfaces, type SurfaceSyncResult } from './gscSurfaces.js';
@@ -84,12 +86,17 @@ export interface SyncResult {
    * sync after the upgrade backfills the span the query rows already cover (GSC keeps 16 months).
    */
   pageTotals?: { rowsFetched: number; startDate: string; endDate: string; backfill?: boolean };
+  /** The date × query totals fetched alongside: the source of every search's position and impressions. */
+  queryTotals?: { rowsFetched: number; startDate: string; endDate: string; backfill?: boolean };
   /** Google's AI features, Lens / image and Discover, by date and page: rows fetched, and any that failed. */
   surfaces?: SurfaceSyncResult;
 }
 
 /** The dimensions of the page-totals request: no query, so anonymised traffic is counted (#118). */
 export const PAGE_TOTAL_DIMENSIONS = ['date', 'page'];
+
+/** The dimensions of the query-totals request: no page, so a search shown with several pages counts once, at its best position. */
+export const QUERY_TOTAL_DIMENSIONS = ['date', 'query'];
 
 /** The earliest date GSC still serves: 16 months back. */
 export const gscRetentionStart = (now = new Date()): string => {
@@ -122,6 +129,15 @@ export function planPageTotals(
   const floor = gscRetentionStart(now);
   const before = plan.noop || plan.replaceFrom ? planBackfill(range.min, start < floor ? floor : start, end) : null;
   return { startDate: plan.startDate, endDate: end, replaceFrom: plan.replaceFrom, noop: plan.noop, backfill: false, ...(before ? { before } : {}) };
+}
+
+/**
+ * The query-totals window: planned from its own table by the page-totals rule, except that a full
+ * resync into an empty table still reaches back to the first stored day. Fetching the requested
+ * window alone would leave the older days on added-up figures for good: later syncs only go forward.
+ */
+export function planQueryTotals(range: { min: string | null; max: string | null }, saMin: string | null, start: string, end: string, full: boolean, now = new Date()): ReturnType<typeof planPageTotals> {
+  return planPageTotals(range, saMin, start, end, full && !!range.max, now);
 }
 
 /** True when a dimension set produces segment rows (a device or a country). */
@@ -293,7 +309,7 @@ export class GscSync {
       assertKeepsHistory(db.db, options);
       const wantType = options.searchType ?? 'web';
       if (storedSearchTypes(db.db).length > 1 && storedSearchTypes(db.db).includes(wantType)) {
-        db.db.transaction(() => { for (const t of ['search_analytics', SEGMENTS, PAGE_TOTALS]) db.db.prepare(`DELETE FROM ${t} WHERE COALESCE(search_type, 'web') <> ?`).run(wantType); })();
+        db.db.transaction(() => { for (const t of ['search_analytics', SEGMENTS, PAGE_TOTALS, QUERY_TOTALS]) db.db.prepare(`DELETE FROM ${t} WHERE COALESCE(search_type, 'web') <> ?`).run(wantType); })();
       }
       const stored = storedMaxDates(db.db);
       const { dimensions: dims, segmentsKept } = syncDimensions(asked, stored);
@@ -329,6 +345,14 @@ export class GscSync {
       db.db.exec('DELETE FROM pt_stage');
       const ptIns = db.db.prepare(`INSERT INTO pt_stage (${PT_COLS}) VALUES (@date, @page, @page_key, @search_type, @clicks, @impressions, @ctr, @position)`);
       const stagePt = db.db.transaction((records: Record<string, unknown>[]) => { for (const r of records) ptIns.run(r); });
+      // Query totals stage the same way too.
+      const QT_COLS = 'date, query, search_type, clicks, impressions, position';
+      db.db.exec(`CREATE TEMP TABLE IF NOT EXISTS qt_stage (${QT_COLS})`);
+      db.db.exec('DELETE FROM qt_stage');
+      const qtIns = db.db.prepare(`INSERT INTO qt_stage (${QT_COLS}) VALUES (?, ?, ?, ?, ?, ?)`);
+      const stageQt = db.db.transaction((rows: GscApiRow[]) => {
+        for (const r of rows) { const [date, query] = r.keys ?? []; if (date && query != null) qtIns.run(date, query, wantType, r.clicks, r.impressions, r.position); }
+      });
 
       let total = 0;
       // Search-type guard: the unique indexes (date,query,page,device,country) do NOT include
@@ -348,7 +372,7 @@ export class GscSync {
       // has aged out of Google's 16 months exists nowhere else.
       const still = (stage: string): string => `(date >= '${gscRetentionStart()}' OR date IN (SELECT DISTINCT date FROM ${stage}))`;
       const applyStaged = db.db.transaction((mode: 'wipe' | 'lag' | 'window' | 'upsert', from: string, to: string) => {
-        if (mode === 'wipe') db.db.exec(`DELETE FROM search_analytics; DELETE FROM ${SEGMENTS}; DELETE FROM gsc_day_shape; DELETE FROM ${PAGE_TOTALS};`);
+        if (mode === 'wipe') db.db.exec(`DELETE FROM search_analytics; DELETE FROM ${SEGMENTS}; DELETE FROM gsc_day_shape; DELETE FROM ${PAGE_TOTALS}; DELETE FROM ${QUERY_TOTALS};`);
         else if (mode === 'lag') {
           if (!legacy) db.db.prepare(`DELETE FROM ${table} WHERE date >= ? AND date <= ? AND ${still('sa_stage')}`).run(from, to);
           else {
@@ -375,6 +399,15 @@ export class GscSync {
             clicks = excluded.clicks, impressions = excluded.impressions, ctr = excluded.ctr, position = excluded.position`);
         db.db.exec('DELETE FROM pt_stage');
       });
+      /** Query totals land by the same three rules. In key order, so the table is written front to back. */
+      const applyQt = db.db.transaction((mode: 'wipe' | 'lag' | 'upsert', from: string, to: string) => {
+        if (mode === 'wipe') db.db.exec(`DELETE FROM ${QUERY_TOTALS}`);
+        else if (mode === 'lag') db.db.prepare(`DELETE FROM ${QUERY_TOTALS} WHERE date >= ? AND date <= ? AND ${still('qt_stage')}`).run(from, to);
+        db.db.exec(`INSERT INTO ${QUERY_TOTALS} (${QT_COLS}) SELECT ${QT_COLS} FROM qt_stage WHERE true ORDER BY date, query
+          ON CONFLICT(date, query) DO UPDATE SET search_type = excluded.search_type,
+            clicks = excluded.clicks, impressions = excluded.impressions, position = excluded.position`);
+        db.db.exec('DELETE FROM qt_stage');
+      });
 
       // ── Incremental resume ─────────────────────────────────────────────────────────────────
       // The first sync pulls the requested window; every sync after that only fetches from the
@@ -394,6 +427,8 @@ export class GscSync {
       // The page-totals window (#118), planned from its own table (a first sync backfills it).
       const saMin = (db.db.prepare(`SELECT MIN(date) d FROM search_analytics`).get() as { d: string | null }).d;
       const pt = planPageTotals(pageTotalsRange(db.db), saMin, options.startDate, options.endDate, !!options.fullResync || mustWipe);
+      const qt = mustWipe ? planQueryTotals({ min: null, max: null }, null, options.startDate, options.endDate, true)
+        : planQueryTotals(queryTotalsRange(db.db), saMin, options.startDate, options.endDate, !!options.fullResync);
       if (!options.fullResync && !mustWipe) {
         const plan = planIncremental(segments ? stored.segments : stored.totals, options2.startDate, options2.endDate);
         // Already synced past the requested window (e.g. a historical/comparison pull whose
@@ -408,7 +443,8 @@ export class GscSync {
           backfill = planBackfill(segments && !segmentsKept ? min.segments : min.totals, options.startDate, options.endDate);
         }
       }
-      if (mainNoop && pt.noop && !backfill && !pt.before) {
+      const siteHeld = !!db.db.prepare(`SELECT 1 FROM ${SITE_TOTALS} LIMIT 1`).get();
+      if (mainNoop && pt.noop && !backfill && !pt.before && qt.noop && !qt.before && siteHeld) {
         db.db.prepare(`UPDATE property_meta SET last_synced_at = datetime('now') WHERE site_url = ?`).run(siteUrl);
         return result(0);
       }
@@ -471,19 +507,46 @@ export class GscSync {
       const ptStart = pt.before && (pt.noop || pt.before.startDate < pt.startDate) ? pt.before.startDate : pt.startDate;
       const ptResult = pt.noop && !pt.before ? {} : { pageTotals: { rowsFetched: ptTotal, startDate: ptStart, endDate: pt.noop ? pt.before!.endDate : pt.endDate, ...(pt.backfill ? { backfill: true } : {}) } };
 
+      // Query totals: date × query, no page, so a search shown with several pages counts once.
+      let qtTotal = 0, qtMainRows = 0;
+      const stageQtPage = ({ rows }: { rows: GscApiRow[] }): void => {
+        stageQt(rows);
+        qtTotal += rows.length;
+        update({ siteUrl, rowsFetched: total, pageTotalsFetched: ptTotal, queryTotalsFetched: qtTotal });
+      };
+      if (!qt.noop && !signal.aborted) {
+        await this.gsc.fetchSearchAnalytics(siteUrl, { ...options, startDate: qt.startDate, endDate: qt.endDate, dimensions: QUERY_TOTAL_DIMENSIONS }, signal, stageQtPage);
+        qtMainRows = qtTotal;
+      }
+      if (qt.before && !signal.aborted) {
+        await this.gsc.fetchSearchAnalytics(siteUrl, { ...options, startDate: qt.before.startDate, endDate: qt.before.endDate, dimensions: QUERY_TOTAL_DIMENSIONS }, signal, stageQtPage);
+      }
+      const qtStart = qt.before && (qt.noop || qt.before.startDate < qt.startDate) ? qt.before.startDate : qt.startDate;
+      const qtResult = qt.noop && !qt.before ? {} : { queryTotals: { rowsFetched: qtTotal, startDate: qtStart, endDate: qt.noop ? qt.before!.endDate : qt.endDate, ...(qt.backfill ? { backfill: true } : {}) } };
+
+      // The site's own total for each day (gscSiteTotals.ts), as far back as Google keeps it.
+      const siteDays: GscApiRow[] = [];
+      if (!signal.aborted) await this.gsc.fetchSearchAnalytics(siteUrl, { ...options, startDate: gscRetentionStart(new Date()), dimensions: ['date'] }, signal, ({ rows }: { rows: GscApiRow[] }) => { siteDays.push(...rows); });
+
       // Cancelled part-way (the client stops paging on abort, it doesn't throw): nothing is written,
       // last_synced_at is not touched, and the staged rows go with the connection.
-      if (signal.aborted) return result(0, { discarded: total + ptTotal });
-      // Both row sets land in one transaction, or neither does. An empty response never wipes or
+      if (signal.aborted) return result(0, { discarded: total + ptTotal + qtTotal });
+      // All the row sets land in one transaction, or none does. An empty response never wipes or
       // replaces stored days: the destructive modes need rows from the MAIN range. Rows from the
       // earlier-days backfill alone are only ever upserted.
       const mainRows = total - backfillRows;
       db.db.transaction(() => {
+        if (siteDays.length) {
+          if (mustWipe) db.db.exec(`DELETE FROM ${SITE_TOTALS}`);
+          const put = db.db.prepare(`INSERT OR REPLACE INTO ${SITE_TOTALS} (date, search_type, clicks, impressions, position) VALUES (?, ?, ?, ?, ?)`);
+          for (const r of siteDays) if (r.keys?.[0]) put.run(r.keys[0], wantType, r.clicks, r.impressions, r.position);
+        }
         if (total > 0) {
           const mode = mainRows === 0 ? 'upsert' : mustWipe ? 'wipe' : replaceFrom ? 'lag' : replaceWindow ? 'window' : 'upsert';
           applyStaged(mode, replaceFrom ?? options2.startDate, options2.endDate);
         }
         if (ptTotal > 0) applyPt(ptMainRows === 0 ? 'upsert' : mustWipe && total === 0 ? 'wipe' : pt.replaceFrom ? 'lag' : 'upsert', pt.replaceFrom ?? pt.startDate, pt.endDate);
+        if (qtTotal > 0) applyQt(qtMainRows === 0 ? 'upsert' : mustWipe && total === 0 ? 'wipe' : qt.replaceFrom ? 'lag' : 'upsert', qt.replaceFrom ?? qt.startDate, qt.endDate);
       })();
       // The writer owns the totals: over the synced window, each day's totals in search_analytics
       // become the fuller of the all-country rows and the segment rows aggregated (#65). In the old
@@ -504,7 +567,7 @@ export class GscSync {
       const appearance = this.opts.surfaces !== false && wantType === 'web'
         ? await syncAppearance(db.db, this.gsc, siteUrl, { endDate: options.endDate, retentionStart: gscRetentionStart(), signal }) : undefined;
       // startDate / endDate stay the main (incremental) range; the earlier days ride in `backfill`.
-      return result(total, { ...(surfaces ? { surfaces } : {}), ...(appearance ? { appearance } : {}), ...(backfill ? { backfill: { ...backfill, rowsFetched: backfillRows } } : {}), ...(settled ? { settled } : {}), ...ptResult });
+      return result(total, { ...(surfaces ? { surfaces } : {}), ...(appearance ? { appearance } : {}), ...(backfill ? { backfill: { ...backfill, rowsFetched: backfillRows } } : {}), ...(settled ? { settled } : {}), ...ptResult, ...qtResult });
     } finally {
       db.close();
     }

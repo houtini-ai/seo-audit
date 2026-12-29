@@ -10,6 +10,7 @@ import { ANSWERED, modelReady, OwnPassages, type Coverage } from './coverage.js'
 import { cleanKeyword, withSite, withSiteAsync, words, wordOverlap } from './lists.js';
 import { languageFor, type Cell } from './types.js';
 import { gscFreshness } from '../gscFreshness.js';
+import { queryRowsFor } from '../gscQueryTotals.js';
 import { hasGscRows } from '../gscRows.js';
 
 /**
@@ -105,7 +106,7 @@ export const topicCover: View = {
     // How often the site was shown for searches that hold all of its words.
     const shown = withSite(ctx.dataDir, a.siteUrl, adb => {
       const end = hasGscRows(adb.db) ? gscFreshness(adb.db).effectiveMax : null; if (!end) return null;
-      const q = (adb.db.prepare(`SELECT query, SUM(impressions) i FROM gsc_rows WHERE query IS NOT NULL AND date > date(@end, '-90 days') AND date <= @end GROUP BY query HAVING SUM(impressions) >= 3 ORDER BY 2 DESC LIMIT 50000`).all({ end }) as { query: string; i: number }[]).map(r => ({ w: words(r.query), i: r.i }));
+      const q = (adb.db.prepare(`SELECT query, SUM(impressions) i FROM ${queryRowsFor(adb.db, end, 90).table} WHERE query IS NOT NULL AND date > date(@end, '-90 days') AND date <= @end GROUP BY query HAVING SUM(impressions) >= 3 ORDER BY 2 DESC LIMIT 50000`).all({ end }) as { query: string; i: number }[]).map(r => ({ w: words(r.query), i: r.i }));
       return new Map(list.map(b => { const w = [...words(b.phrase)]; return [b.phrase, q.reduce((s, r) => s + (w.every(x => r.w.has(x)) ? r.i : 0), 0)]; }));
     });
     const weighed: Weighed[] = list.map(b => ({ ...b, impressions: shown?.get(b.phrase) ?? null, volume: volumes.get(b.phrase) ?? null, own: null }));

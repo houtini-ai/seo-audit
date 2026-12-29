@@ -53,7 +53,7 @@
  * is ever interpolated into SQL.
  */
 import type Database from 'better-sqlite3';
-import { gscTotalsSource } from './gscRows.js';
+import { lifetimeQueryRows } from './gscQueryTotals.js';
 import { brandToken } from './url-key.js';
 import { brandNamesFor, brandTokenOf } from './siteProfileStore.js';
 
@@ -126,8 +126,8 @@ export function loadBrandQueries(db: Database.Database, siteUrl: string): BrandM
   const cands = db.prepare(`SELECT q FROM (SELECT DISTINCT query q FROM search_analytics WHERE query IS NOT NULL) WHERE ${tokens.map(() => `INSTR(${strip}, ?) > 0`).join(' OR ')}`)
     .all(...tokens) as { q: string }[];
   // Totals per matched query over the held history (an index lookup per query on query).
-  // Totals read the gsc_rows view: a day stored in two row shapes counts once.
-  const sums = db.prepare(`SELECT COALESCE(SUM(clicks),0) c, COALESCE(SUM(impressions),0) i FROM ${gscTotalsSource(db)} WHERE query = ?`);
+  // Google's totals per search where they cover it all, else the gsc_rows view (a day stored in two row shapes counts once).
+  const sums = db.prepare(`SELECT COALESCE(SUM(clicks),0) c, COALESCE(SUM(impressions),0) i FROM ${lifetimeQueryRows(db)} WHERE query = ?`);
   type Hit = { q: string; raw: string; run: string; spaced: boolean; named: boolean; c: number; i: number };
   const matched: Hit[] = [];
   for (const { q } of cands) {

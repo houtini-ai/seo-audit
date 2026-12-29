@@ -8,7 +8,28 @@ Each release is tagged `vX.Y.Z` on the release commit (tagging lapsed between 0.
 `package.json`, `server.json` (x2) and `mcpb/manifest.json`, retitle `[Unreleased]` here, commit as
 `chore(release): X.Y.Z`, `git tag -a vX.Y.Z -m "X.Y.Z - <headline>"`, push the tag, `npm publish`.
 
-## [Unreleased]
+## [1.6.4] — 2026-12-29
+
+- **Every figure was checked against its source, and the wrong ones are fixed.** The checks are in `tests/truth`, and each fault has a test of its own.
+  - **Site health** counted pages that are gone, redirected or kept out of Google as healthy, so a domain that redirects on every address scored 97. It now covers pages Google may index, plus any other page with a critical or high finding, and gives no score where there are none. **Expect your score to change.** Past audits are scored again the same way where their crawl is still held.
+  - **Site totals are Search Console's own.** Clicks, impressions and position for the whole site were its pages added up, which counts a results page once for each of your pages on it: 17% too many impressions on one shop. The next sync fetches them.
+  - **Searches just off the first page** were chosen by the position in one stored row, not the average.
+  - **A site with 28 to 55 days of data** showed only the clicks Google names a search for, often a fifth of them.
+  - **Page movers and falling pages** no longer compare with an earlier period that is only partly held.
+  - **Ranking movement** compares the first and last 28 days of the 90. It compared single days, many with one or two impressions.
+  - **Internal link share** by kind of page, and the flows between sections, added up a logarithmic score. They are now real shares of PageRank. Run an audit to fill them in.
+  - **Crawl depth** is clicks from the homepage. Pages found in the sitemap or Search Console counted as one click away.
+  - **Market and Summary** end their 28 days on the same date, so they show the same clicks.
+  - **Click rates:** one busy search can no longer hold more than a twentieth of a position.
+  - Fewer than 10 clicks before gives the numbers ("fell from 7 to 0"), not a percentage.
+  - Also corrected: word counts on pages with charts, images missing one of width and height, pages counted for structured data, hreflang and security headers, redirect chains of one hop, canonicals and sitemap entries that point at a redirect, the priority of out-of-date content, and click rates in `content_opportunities`, which were 100 times too high.
+- **A search's position and impressions are now Google's own.** They were added up from rows that also name the page, so a search that showed three of your pages counted three times, at the average of their places. On four sites, 1% to 13% of searches were more than half a place out: one brand search read 3.0 when Google says 1.4. Every sync now also fetches Google's totals per search (`gsc_query_totals`), and top keywords, keyword movement, striking distance, quick wins, the brand split, topic clusters, page ideas, content recon, Research and the Excel file use them. Clicks were right and stay the same.
+- **Sync each property once to get them.** The first sync fetches the days you already hold, up to Google's 16 months. Until then the old figures stay, and the audit and the dashboard's data coverage say so.
+- A striking-distance finding is now one per search, on the page Google shows most for it. The first audit after the sync leaves the four checks this changes out of the opened and resolved counts.
+- `query_data` can read `gsc_query_totals`, and says so when you add up impressions or positions per search from the rows with a page.
+- **A crawl stops when a site's firewall refuses everything,** after a minute if it asks for a long wait and five minutes if not. It kept asking every 30 seconds for every page left, which could take days while the screen showed the same few minutes to go. Pages not read are kept as unknown, never as broken, and the result says why.
+- **Claude follows every background job to its end and tells you.** Only the full audit asked it to. A crawl, a sync or any other job now says so when it starts and each time it is checked, with a wait that suits the time left. When it ends, Claude is told to say what was read, what was refused or failed, and why. Claude cannot be woken by us once its reply is over, so where it cannot set a timer it tells you to ask.
+- **Audits of large sites are much faster when links need counting again:** 18 seconds instead of over 10 minutes on a site with 10,000 pages and 1.2 million links.
 
 ## [1.6.3] — 2026-12-28
 

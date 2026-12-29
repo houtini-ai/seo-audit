@@ -19,7 +19,7 @@ import { researchHandlers } from './core/research/service.js';
 import { researchChat } from './core/research/chat.js';
 import { auditCardText, type AuditCard } from './core/auditCard.js';
 import { propertyFor } from './core/propertyFor.js';
-import { KEEP_GOING, latestRunId, nextStep, saveCommentary, WRITE_UP } from './core/auditCommentary.js';
+import { latestRunId, nextStep, saveCommentary, WRITE_UP } from './core/auditCommentary.js';
 import { DATAFORSEO_SIGNUP_HINT } from './core/partners.js';
 import { getDashboardDataAsync } from './core/dashboardAsync.js';
 import { listFindings } from './core/findingsQuery.js';
@@ -67,6 +67,7 @@ import { requireStoredProperty } from './core/auditGuard.js';
 import { dbPathFor, sanitizeProperty, jobScopeFor, CONFIG_PATH, DEFAULT_DATA_DIR, resolveDataDir } from './core/paths.js';
 import { npxInContainerWarning } from './core/startupHints.js';
 import { withToolHints } from './core/toolHints.js';
+import { followStart, followUp } from './core/followUp.js';
 import { fmtDuration, crawlNotes } from './core/crawlProgress.js';
 import Database from 'better-sqlite3';
 import { runQueryData, QUERYABLE_TABLES, FILTER_OPS, METRIC_FNS, truncateCell } from './core/queryData.js';
@@ -183,6 +184,8 @@ JOIN KEYS (memorise these):
 
 GRAIN (one line per source):
 - gsc_page_totals: date × page, every click (no query dimension, so anonymised queries are counted). The source for any page or site TOTAL; search_analytics misses the anonymised share (often half or more of clicks). Synced alongside search_analytics.
+- gsc_site_totals: one row a day, Google's own count for the whole site (pages added up count a results page once per page shown).
+- gsc_query_totals: date × query, Google's own count per search. The source for a search's impressions and position; search_analytics counts a search once per page of yours shown.
 - search_analytics: date × query × page, all-country totals rows only. Device/country rows (synced with segments) live in search_analytics_segments, the same columns. Rows are additive; position must be impression-weighted when aggregated. Totals read the gsc_rows view, breakdowns gsc_country_rows / gsc_device_rows (the segment rows); query_data on search_analytics picks the right one from the columns you name.
 - pages / links: the LATEST crawl only, one row per url_key (history lives in page_snapshots, diffed by detect_changes). Carries title/H1/meta, canonical, schema (json_ld), body_chunks, iPR, click_depth, inlink_count.
 - url_inspection: one row per inspected URL — Google's own view (coverage_state, google_canonical vs user_canonical, last_crawl_time, crawled_as, rich_results).
@@ -223,6 +226,7 @@ This server's value is composition: joining Search Console, the crawl, URL Inspe
 |---|---|---|---|---|---|
 | search_analytics (GSC) | date × query × page (+device/country with segments) | clicks, impressions, ctr, position | page_key (url_key), query, date | sync_gsc / refresh_property — incremental, GSC lags ~2–3 days | free |
 | gsc_page_totals (GSC) | date × page | clicks, impressions, ctr, position: every click, incl. anonymised queries (use for page/site totals and "does this page get traffic") | page_key (url_key), date | synced with search_analytics; first sync backfills up to 16 months | free |
+| gsc_query_totals (GSC) | date × query | clicks, impressions, position of a whole search, as Google counts it (search_analytics counts a search once for every page of yours it showed; use that only for which page ranks) | query, date | synced with search_analytics; first sync backfills up to 16 months | free |
 | pages + links (crawl) | one row per url_key, LATEST crawl | status, title, H1, meta (meta_description_length NULL = tag absent, 0 = empty), canonical_key, robots, json_ld, hreflang, redirects, body_chunks, word_count, ipr, click_depth, inlink_count, conditional_304, images_without_alt / images_empty_alt / images_empty_alt_content; links.href_form (absolute / protocol-relative / root-relative / relative, as written) | url_key | start_crawl / refresh_property (on demand) | free |
 | page_snapshots (drift) | url_key × crawl | field-level SEO snapshot per crawl | url_key, captured_at | every crawl, automatically | free |
 | url_inspection | one row per inspected URL (top pages by clicks, quota-limited) | coverage_state, page_fetch_state, google_canonical, user_canonical, last_crawl_time, crawled_as, rich_results | url_key | inspect_urls | free (GSC quota) |
@@ -245,7 +249,7 @@ This server's value is composition: joining Search Console, the crawl, URL Inspe
 | image_assets | one row per sampled image | bytes, status, content_type, used_on | url | every crawl (own-host images all, to 5,000; off-host top 500 by use) | free |
 | probes | one row per probe_urls fetch (persist:true), plus the crawl's site probes (source='site-probe': soft-404 + host variants) | status, redirect chain, canonical, verdict | url | on demand; site probes every crawl (latest only) | free |
 
-Raw access: query_data reads pages, links, search_analytics, gsc_page_totals, gsc_surface_totals, url_inspection, sitemap_urls, findings, image_assets, page_images, page_backlinks, redirect_sources, probes, page_resources, resource_assets, external_link_status, referring_domains, backlink_anchors and backlink_history (aggregate by default; filters eq/ne/gt/gte/lt/lte/like/in, and "match" for full-text search over GSC queries, page titles/H1s/body text and anchor text); query_audit runs any single check with full evidence; every table lives in one SQLite file per property (path via data_location) if you need direct SQL.
+Raw access: query_data reads pages, links, search_analytics, gsc_page_totals, gsc_query_totals, gsc_site_totals, gsc_surface_totals, url_inspection, sitemap_urls, findings, image_assets, page_images, page_backlinks, redirect_sources, probes, page_resources, resource_assets, external_link_status, referring_domains, backlink_anchors and backlink_history (aggregate by default; filters eq/ne/gt/gte/lt/lte/like/in, and "match" for full-text search over GSC queries, page titles/H1s/body text and anchor text); query_audit runs any single check with full evidence; every table lives in one SQLite file per property (path via data_location) if you need direct SQL.
 
 ## Worked recipes
 
@@ -676,7 +680,7 @@ Ask the user in chat whether to ${action} ${prune.siteUrl}, and only if they say
         return { content: [{ type: 'text', text: `No databases in ${s.dataDir}${siteUrl ? ` matching ${siteUrl}` : ''} — run refresh_property first.` }], structuredContent: s as unknown as Record<string, unknown> };
       }
       const rows = s.properties.map(p =>
-        `| ${p.siteUrl ?? p.file} | ${fmtBytes(p.bytes)} | ${p.searchAnalytics.toLocaleString('en-US')}${p.searchAnalyticsSegments ? ` (+${p.searchAnalyticsSegments.toLocaleString('en-US')} segment)` : ''} | ${p.pages.toLocaleString('en-US')} | ${p.links.toLocaleString('en-US')} | ${p.pageSnapshots.toLocaleString('en-US')} | ${p.findings.toLocaleString('en-US')} | ${p.lastSynced?.slice(0, 10) ?? '—'} | ${p.lastCrawl?.slice(0, 10) ?? '—'} | ${p.gscStorage.state} |`,
+        `| ${p.siteUrl ?? p.file} | ${fmtBytes(p.bytes)} | ${p.searchAnalytics.toLocaleString('en-US')}${p.searchAnalyticsSegments ? ` (+${p.searchAnalyticsSegments.toLocaleString('en-US')} segment)` : ''}${p.pageTotals || p.queryTotals ? ` (+${p.pageTotals.toLocaleString('en-US')} by page, ${p.queryTotals.toLocaleString('en-US')} by search)` : ''} | ${p.pages.toLocaleString('en-US')} | ${p.links.toLocaleString('en-US')} | ${p.pageSnapshots.toLocaleString('en-US')} | ${p.findings.toLocaleString('en-US')} | ${p.lastSynced?.slice(0, 10) ?? '—'} | ${p.lastCrawl?.slice(0, 10) ?? '—'} | ${p.gscStorage.state} |`,
       ).join('\n');
       // GSC storage (#65): spell out anything that isn't simply migrated, with the reason.
       const gscLines = s.properties.filter(p => p.gscStorage.state !== 'migrated').map(p => `- ${p.siteUrl ?? p.file}: ${p.gscStorage.note}`).join('\n');
@@ -737,6 +741,7 @@ Ask the user in chat whether to ${action} ${prune.siteUrl}, and only if they say
         content: [{ type: 'text', text: buildAuditMarkdown(result, siteUrl)
           // #118: say so when page traffic is the query rows only (missing anonymised clicks).
           + (result.pageTotalsSource === 'query-attributed' ? '\n\nNote: page traffic here counts only clicks GSC attributes to a query (anonymised queries are missing, often half or more of all clicks), so traffic at stake is understated and zero-traffic checks can flag pages that do get traffic. Sync Search Console once (it backfills page totals), then run the audit again.' : '')
+          + (result.queryTotalsSource === 'added-up' ? '\n\nNote: positions and impressions of searches here are added up from the pages shown, so a search with several of your pages reads too low and too often. Sync Search Console once to fetch Google\'s own totals per search, then run the audit again.' : '')
           + browserLink(siteUrl) }],
         structuredContent: { ...result, ...dashboardFields(siteUrl) } as unknown as Record<string, unknown>,
       };
@@ -794,7 +799,7 @@ Ask the user in chat whether to ${action} ${prune.siteUrl}, and only if they say
     'query_data',
     {
       title: 'Query the raw data (aggregate first)',
-      description: 'Read the property database directly. AGGREGATE IN THE DATABASE: the default mode groups by the columns you name and returns counts, percentages and sum/avg/min/max ("status codes by folder", "clicks by page_key"). mode:rows returns raw rows (curated columns, 120-char cells, paging footer). Filters exact/range/like/in/match, parameterised; op:"match" is FTS5 full-text (words, "phrases", prefix*, AND/OR/NOT, NEAR) on search_analytics.query, pages.title / h1 / body_chunks and links.anchor_text, faster than like on big tables; columns are validated against the live schema. Grain: search_analytics = date × query × page; pages/links = latest crawl; url_inspection / sitemap_urls / page_backlinks = one row per URL; findings = check × URL per audit run. Joins: url_key across pages/links/search_analytics.page_key/url_inspection/sitemap_urls/page_backlinks; query → keyword tools; run_id → audit runs.',
+      description: 'Read the property database directly. AGGREGATE IN THE DATABASE: the default mode groups by the columns you name and returns counts, percentages and sum/avg/min/max ("status codes by folder", "clicks by page_key"). mode:rows returns raw rows (curated columns, 120-char cells, paging footer). Filters exact/range/like/in/match, parameterised; op:"match" is FTS5 full-text (words, "phrases", prefix*, AND/OR/NOT, NEAR) on search_analytics.query, pages.title / h1 / body_chunks and links.anchor_text, faster than like on big tables; columns are validated against the live schema. Grain: search_analytics = date × query × page; gsc_query_totals = date × query (a search\'s own impressions and position); pages/links = latest crawl; url_inspection / sitemap_urls / page_backlinks = one row per URL; findings = check × URL per audit run. Joins: url_key across pages/links/search_analytics.page_key/url_inspection/sitemap_urls/page_backlinks; query → keyword tools; run_id → audit runs.',
       inputSchema: {
         siteUrl: z.string(),
         table: z.enum(QUERYABLE_TABLES),
@@ -875,7 +880,9 @@ Ask the user in chat whether to ${action} ${prune.siteUrl}, and only if they say
   // A job-starting tool returns the same JSON in the text reply as in structuredContent, so a
   // client that reads only text content can still take the jobId without regexing prose (#27).
   // #56: with SAC_JOB_RUNNER=external the job is only queued here - say so, and whether a runner is there to take it.
+  // Every start also says to stay with the job (followUp.ts): nothing wakes Claude when it ends.
   const jobStarted = (sc: Record<string, unknown>, hint: string) => {
+    hint = `${hint} ${followStart(typeof sc.jobId === 'string' ? jobs.get(sc.jobId)?.type : undefined)}`;
     if (typeof sc.jobId === 'string' && jobs.get(sc.jobId)?.state === 'queued') { sc = { ...sc, status: 'queued' }; hint = `${hint} ${jobs.queuedHint()}`; }
     return { content: [{ type: 'text' as const, text: `${JSON.stringify(sc)}\n${hint}` }], structuredContent: { ...sc, next: hint } };
   };
@@ -905,6 +912,37 @@ Ask the user in chat whether to ${action} ${prune.siteUrl}, and only if they say
     if (p.stage === 'external-links' && typeof p.checked === 'number') return `external-links: ${n(p.checked)}/${n(p.total)} outbound targets checked, after ${n(p.crawled)} pages fetched${crawlNotes(p)}`;
     return `${p.stage}: post-crawl stage after ${n(p.crawled)} pages fetched${typeof p.linksSeen === 'number' ? ` and ${n(p.linksSeen)} links` : ''} (${secs(p.elapsedSeconds)} elapsed)${crawlNotes(p)}`;
   };
+  /** What a finished data job could not do (blocked, rate limited, skipped phases): in the text and, as `notes`, in the data, for clients that drop the text. */
+  const jobNotes = (job: Job): string => {
+    if (job.state !== 'completed' || !DATA_JOBS.has(job.type)) return '';
+    const res = job.result as { blocking?: { blockedAsBot: number; okAsChrome: number; switchedToChrome: boolean }; crawl?: { blocking?: { blockedAsBot: number; okAsChrome: number; switchedToChrome: boolean } } } | undefined;
+    const blk = res?.blocking ?? res?.crawl?.blocking; // refresh nests the crawl result
+    // #54: the finished crawl explains a slow run (rate limiting, Shopify start) from its RESULT.
+    type CrawlNotesSrc = { rateLimited?: { unfetched?: number; gaveUp?: unknown }; platform?: unknown };
+    const rlSrc = ((res as CrawlNotesSrc | undefined)?.rateLimited ? res : (res as { crawl?: CrawlNotesSrc } | undefined)?.crawl) as CrawlNotesSrc | undefined;
+    const rlNotes = crawlNotes(rlSrc);
+    const unfetchedN = rlSrc?.rateLimited?.unfetched ?? 0;
+    const rlLine = (rlNotes ? `\n\n⏱ Crawl${rlNotes.replace(/^; /, ': ')}.` : '')
+      + (unfetchedN > 0 ? `\n\n⏱ ${unfetchedN} URL(s) were still rate limited after every retry. They are stored with fetch_state "rate_limited" and no status: the audit treats them as unknown, not broken. ${rlSrc?.rateLimited?.gaveUp ? 'The site refused every request, so the crawl stopped asking. Wait at least as long as it asked, then crawl again with maxConcurrency 1-2, or allow this crawler in the site\'s firewall.' : 'Re-crawl with maxConcurrency 2-3 to fill them in.'}` : '');
+    const blockLine = blk ? `\n\n🛡 ${blk.blockedAsBot} request(s) were bot-blocked for the crawler's user agent; ${blk.okAsChrome} got through as Chrome${blk.switchedToChrome ? ' and the rest of the crawl ran as Chrome' : ''}. The site's bot protection is challenging non-browser clients: check it isn't also blocking crawlers you want (pages.fetched_as shows which pages).` : '';
+    // #65: the storage migration was deferred for lack of disk; the sync still ran (old layout).
+    const migDeferred = (res as { storageMigrationDeferred?: string; gsc?: { storageMigrationDeferred?: string } } | undefined);
+    const deferredMsg = migDeferred?.storageMigrationDeferred ?? migDeferred?.gsc?.storageMigrationDeferred;
+    const deferredLine = deferredMsg ? `\n\n⚠ GSC ${deferredMsg}` : '';
+    // A refresh completes even when a phase was skipped (no credentials) or failed on its own (ranks,
+    // inspection, CrUX): say which, in the text, so "completed" never hides a phase that did not run.
+    const phaseRes = (res ?? {}) as Record<string, unknown>;
+    const PHASE_NOTES: [string, string][] = [
+      ['gscSkipped', 'GSC sync skipped'], ['inspectSkipped', 'URL inspection skipped'], ['inspectError', 'URL inspection FAILED'],
+      ['ranksSkipped', 'rank history skipped'], ['ranksError', 'rank history FAILED'], ['cruxSkipped', 'CrUX skipped'], ['cruxError', 'CrUX FAILED'], ['auditError', 'the audit FAILED'],
+      ['stopped', 'URL inspection stopped early'],
+    ];
+    const phaseNotes = PHASE_NOTES.filter(([k]) => typeof phaseRes[k] === 'string' && phaseRes[k]).map(([k, label]) => `${label}: ${String(phaseRes[k]).slice(0, 300)}`);
+    const nestedStop = (phaseRes.inspect as { stopped?: string } | undefined)?.stopped; // refresh nests the inspect result
+    if (nestedStop) phaseNotes.push(`URL inspection stopped early: ${nestedStop.slice(0, 300)}`);
+    const phaseLine = phaseNotes.length ? `\n\n⚠ Not everything ran. ${phaseNotes.join('; ')}.` : '';
+    return (blockLine + rlLine + deferredLine + phaseLine).trim();
+  };
   const oneLineJob = (job: Job, detail = false): string => {
     const head = `Job ${job.id} (${job.type}): ${job.state}`;
     if (job.state === 'queued') return `${head}${job.noRunner ? ' (no runner)' : ''}: ${job.note ?? 'waiting for the job runner'}`; // #56
@@ -930,35 +968,10 @@ Ask the user in chat whether to ${action} ${prune.siteUrl}, and only if they say
     const link = (job.result as { dashboard?: string } | undefined)?.dashboard;
     const containerNote = (job.result as { dashboardNote?: string } | undefined)?.dashboardNote;
     const siteUrl = (job.result as { siteUrl?: string } | undefined)?.siteUrl;
-    const res = job.result as { blocking?: { blockedAsBot: number; okAsChrome: number; switchedToChrome: boolean }; crawl?: { blocking?: { blockedAsBot: number; okAsChrome: number; switchedToChrome: boolean } } } | undefined;
-    const blk = res?.blocking ?? res?.crawl?.blocking; // refresh nests the crawl result
-    // #54: the finished crawl explains a slow run (rate limiting, Shopify start) from its RESULT.
-    type CrawlNotesSrc = { rateLimited?: { unfetched?: number }; platform?: unknown };
-    const rlSrc = ((res as CrawlNotesSrc | undefined)?.rateLimited ? res : (res as { crawl?: CrawlNotesSrc } | undefined)?.crawl) as CrawlNotesSrc | undefined;
-    const rlNotes = crawlNotes(rlSrc);
-    const unfetchedN = rlSrc?.rateLimited?.unfetched ?? 0;
-    const rlLine = (rlNotes && !prog.includes(rlNotes) ? `\n\n⏱ Crawl${rlNotes.replace(/^; /, ': ')}.` : '')
-      + (unfetchedN > 0 ? `\n\n⏱ ${unfetchedN} URL(s) were still rate limited after every retry. They are stored with fetch_state "rate_limited" and no status: the audit treats them as unknown, not broken. Re-crawl with maxConcurrency 2-3 to fill them in.` : '');
-    const blockLine = blk ? `\n\n🛡 ${blk.blockedAsBot} request(s) were bot-blocked for the crawler's user agent; ${blk.okAsChrome} got through as Chrome${blk.switchedToChrome ? ' and the rest of the crawl ran as Chrome' : ''}. The site's bot protection is challenging non-browser clients: check it isn't also blocking crawlers you want (pages.fetched_as shows which pages).` : '';
-    // #65: the storage migration was deferred for lack of disk; the sync still ran (old layout).
-    const migDeferred = (res as { storageMigrationDeferred?: string; gsc?: { storageMigrationDeferred?: string } } | undefined);
-    const deferredMsg = migDeferred?.storageMigrationDeferred ?? migDeferred?.gsc?.storageMigrationDeferred;
-    const deferredLine = deferredMsg ? `\n\n⚠ GSC ${deferredMsg}` : '';
-    // A refresh completes even when a phase was skipped (no credentials) or failed on its own (ranks,
-    // inspection, CrUX): say which, in the text, so "completed" never hides a phase that did not run.
-    const phaseRes = (res ?? {}) as Record<string, unknown>;
-    const PHASE_NOTES: [string, string][] = [
-      ['gscSkipped', 'GSC sync skipped'], ['inspectSkipped', 'URL inspection skipped'], ['inspectError', 'URL inspection FAILED'],
-      ['ranksSkipped', 'rank history skipped'], ['ranksError', 'rank history FAILED'], ['cruxSkipped', 'CrUX skipped'], ['cruxError', 'CrUX FAILED'], ['auditError', 'the audit FAILED'],
-      ['stopped', 'URL inspection stopped early'],
-    ];
-    const phaseNotes = PHASE_NOTES.filter(([k]) => typeof phaseRes[k] === 'string' && phaseRes[k]).map(([k, label]) => `${label}: ${String(phaseRes[k]).slice(0, 300)}`);
-    const nestedStop = (phaseRes.inspect as { stopped?: string } | undefined)?.stopped; // refresh nests the inspect result
-    if (nestedStop) phaseNotes.push(`URL inspection stopped early: ${nestedStop.slice(0, 300)}`);
-    const phaseLine = phaseNotes.length ? `\n\n⚠ Not everything ran. ${phaseNotes.join('; ')}.` : '';
+    const phaseRes = (job.result ?? {}) as Record<string, unknown>;
     const card = (phaseRes.audit as { card?: AuditCard | null } | undefined)?.card, facts = (phaseRes.audit as { brief?: string } | undefined)?.brief;
-    return head + (card ? `\n\n${auditCardText(card)}` : prog) + blockLine + rlLine + deferredLine + phaseLine + (link
-      ? `\n\n📊 The dashboard is updated with this data: ${link}\nIf you have a browser of your own, open that address in it now for the user; otherwise give them the link.`
+    return head + (card ? `\n\n${auditCardText(card)}` : prog) + (jobNotes(job) ? `\n\n${jobNotes(job)}` : '') + (link
+      ? `\n\n📊 The dashboard is updated with this data: ${link}${facts ? '\nIf you have a browser of your own, open that address in it now for the user; otherwise give them the link.' : ''}`
       : containerNote ? `\n\n📊 The dashboard is updated with this data. ${containerNote}`
       : `\n\n📊 The data is in. See it with get_dashboard${siteUrl ? ` for ${siteUrl}` : ''} (in chat), open_dashboard (browser tab) or export_report.`)
       + (facts ? `\n\n${facts}\n\n${WRITE_UP}` : '');
@@ -967,7 +980,7 @@ Ask the user in chat whether to ${action} ${prune.siteUrl}, and only if they say
     if (jobId) {
       const job = jobs.get(jobId);
       if (!job) return { content: [{ type: 'text' as const, text: `No job ${jobId}. It is not in this process or in the job registry (${jobs.durable ? 'the id may be wrong, or it was pruned' : "the registry could not be opened, so only this process's jobs are known"}). If this server runs under a per-call container setup (the Docker MCP gateway without longLived: true, or a data directory that is not a persistent volume), jobs can't be tracked between calls; see README, Docker.` }], structuredContent: { error: 'not_found', jobId } };
-      return { content: [{ type: 'text' as const, text: oneLineJob(job, true) }], structuredContent: { ...(nextStep(job) ? { next: nextStep(job) } : {}), ...job } as Record<string, unknown> };
+      return { content: [{ type: 'text' as const, text: `${oneLineJob(job, true)}${nextStep(job) ? '' : `\n\n${followUp(job)}`}` }], structuredContent: { next: followUp(job), ...(jobNotes(job) ? { notes: jobNotes(job) } : {}), ...job } as Record<string, unknown> };
     }
     const all = jobs.list();
     const lines = all.slice(0, 20).map(j => oneLineJob(j));
@@ -1206,7 +1219,7 @@ Ask the user in chat whether to ${action} ${prune.siteUrl}, and only if they say
       // Property is now populated: the shared helper starts the browser dashboard and puts its link
       // on the finished job (polled via check_sync_status), and skips that if the job was cancelled.
       const jobId = startFor(siteUrl, 'refresh', { siteUrl, gsc: doGsc, crawl, inspect, ranks, crux, segments, full, location, startDate, endDate, maxPages, inspectLimit });
-      return jobStarted({ jobId, status: 'running', siteUrl }, `Audit started for ${siteUrl} (job ${jobId}). ${KEEP_GOING}`);
+      return jobStarted({ jobId, status: 'running', siteUrl }, `Audit started for ${siteUrl} (job ${jobId}).`);
     },
   );
 
@@ -1669,7 +1682,7 @@ Ask the user in chat whether to ${action} ${prune.siteUrl}, and only if they say
         : '_No significant decay - nothing lost 20%+ of its clicks._'));
       sect.push(`## 3. Rewrite snippets - ranking well, under-clicked\n` + (snippets.length
         ? `| Query | Position | CTR | Expected | Clicks recoverable/mo |\n|---|---|---|---|---|\n` +
-          snippets.map(q => `| ${q.query.replace(/\|/g, '\\|')} | ${q.position} | ${(q.ctr * 100).toFixed(1)}% | ${(q.expectedCtr * 100).toFixed(1)}% | ${fmtNum(Math.round(q.potential))} |`).join('\n')
+          snippets.map(q => `| ${q.query.replace(/\|/g, '\\|')} | ${q.position} | ${q.ctr.toFixed(1)}% | ${q.expectedCtr.toFixed(1)}% | ${fmtNum(Math.round(q.potential))} |`).join('\n')
         : '_No page-1 CTR gaps found._'));
       sect.push(`## 4. Strengthen - clusters one push from the money positions\n` + (weak.length
         ? `| Cluster | Best pos | Impressions 90d | Keywords | Ranking URL |\n|---|---|---|---|---|\n` +

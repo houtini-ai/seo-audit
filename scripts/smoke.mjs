@@ -37,7 +37,7 @@ const PAGE_DEFAULTS = {
   h1: 'Default H1', h1_count: 1, word_count: 600, lang: 'en', canonical_url: null, canonical_key: null, robots: null, x_robots_tag: null, viewport: 'width=device-width, initial-scale=1',
   json_ld: null, og_tags: '{"og:title":"x"}', hreflang: null, redirects: null, internal_links: 5, external_links: 1,
   canonical_count: 0, canonical_relative: 0, h2_count: 2, heading_skips: 0, rel_next: 0, rel_prev: 0, mixed_content_count: 0, twitter_tags: '{"twitter:card":"summary"}',
-  inlink_count: 3, ipr: 10, click_depth: 2, security_headers: '{"hsts":"max-age=63072000"}',
+  inlink_count: 3, ipr: 10, ipr_share: 0.01, click_depth: 2, security_headers: '{"hsts":"max-age=63072000"}',
 };
 const COLS = Object.keys(PAGE_DEFAULTS);
 const pStmt = db.prepare(`INSERT INTO pages (${COLS.join(',')}) VALUES (${COLS.map(c => '@' + c).join(',')})`);
@@ -304,7 +304,7 @@ ok(Array.isArray(dash2?.freshness?.sources) && dash2.freshness.sources.length ==
   const live = computeHealth(h1.db, r1.runId);
   h1.close();
   const ids = row?.check_ids ? JSON.parse(row.check_ids) : [];
-  ok(row?.health_basis === 'audit' && row.health_score === live?.score && row.health_total_pages === live?.totalPages && row.crawl_id === 'c1'
+  ok(row?.health_basis === 'audit-2' && row.health_score === live?.score && row.health_total_pages === live?.totalPages && row.crawl_id === 'c1'
     && Array.isArray(ids) && ids.includes('missing-title') && typeof row.server_version === 'string',
     `runAudit stores health ${row?.health_score} (${row?.health_error_pages}/${row?.health_total_pages}), crawl ${row?.crawl_id}, ${ids.length} check ids, v${row?.server_version}`);
   const dashNow = getDashboardData(dataDir, site);
@@ -327,7 +327,7 @@ ok(Array.isArray(dash2?.freshness?.sources) && dash2.freshness.sources.length ==
   const ha = new AuditDatabase(dbPathFor(dataDir, hs));
   const hd = ha.db;
   const crawl = (id, s, f) => hd.prepare(`INSERT INTO crawl_metadata (crawl_id,base_url,base_domain,status,started_at,finished_at) VALUES (?,?,?,'completed',?,?)`).run(id, 'https://history.test', 'history.test', s, f);
-  const snap = (cid, urls) => urls.forEach(u => hd.prepare(`INSERT INTO page_snapshots (crawl_id,url_key,captured_at,status_code) VALUES (?,?,?,200)`).run(cid, u, '2026-05-01 00:00:00'));
+  const snap = (cid, urls) => urls.forEach(u => hd.prepare(`INSERT INTO page_snapshots (crawl_id,url_key,captured_at,status_code,indexable) VALUES (?,?,?,200,1)`).run(cid, u, '2026-05-01 00:00:00'));
   const CK = JSON.stringify(['a', 'b']);
   const run = (id, started, o = {}) => hd.prepare(`INSERT INTO audit_runs (run_id,scope,started_at,finished_at,status,check_ids) VALUES (?,?,?,?,?,?)`)
     .run(id, 'core', started, started, o.status === undefined ? 'completed' : o.status, o.checks === undefined ? CK : o.checks);
@@ -347,7 +347,7 @@ ok(Array.isArray(dash2?.freshness?.sources) && dash2.freshness.sources.length ==
 
   const emptyH = getDashboardData(dataDir, hs); // no GSC → the empty payload, but the history still ships
   const hh = new Map((emptyH.healthHistory ?? []).map(p => [p.runId, p]));
-  ok(hh.get('L1')?.score === 75 && hh.get('L1').errorPages === 1 && hh.get('L1').totalPages === 4 && hh.get('L1').basis === 'snapshot:k1',
+  ok(hh.get('L1')?.score === 75 && hh.get('L1').errorPages === 1 && hh.get('L1').totalPages === 4 && hh.get('L1').basis === 'snapshot-2:k1',
     `backfill rebuilds a past run from its crawl's snapshots (${JSON.stringify(hh.get('L1'))})`);
   ok(hh.get('L2')?.score === null && hh.get('L2').basis === 'none:no-snapshot', `backfill leaves NULL when the crawl has no snapshots (${JSON.stringify(hh.get('L2'))})`);
   ok(!hh.has('F1'), 'failed runs are not in the health history');

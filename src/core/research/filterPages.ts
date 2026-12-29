@@ -8,6 +8,7 @@ import { parseJsonLdNodes } from '../../audit/templates.js';
 import { typesOf } from '../../audit/schemaTypes.js';
 import { itemsOf } from '../dfsTypes.js';
 import { gscFreshness } from '../gscFreshness.js';
+import { queryRowsFor } from '../gscQueryTotals.js';
 import { hasGscRows } from '../gscRows.js';
 import { fetchMetrics, keywordData, metricsPrice, notes, short, shortTitle, type View } from './base.js';
 import { cleanKeyword, withSite, words } from './lists.js';
@@ -79,7 +80,7 @@ export const filterPages: View = {
       const shelf = shelves(adb, new Set(products.keys()));
       const titles = (adb.db.prepare(`SELECT url_key page, title, h1 FROM pages WHERE status_code = 200 AND indexable = 1`).all() as { page: string; title: string | null; h1: string | null }[]).filter(p => !products.has(p.page) && !/\/(?:blogs?|news|articles?)\//i.test(p.page)).map(p => ({ page: p.page, w: words(shortTitle(p.h1 || p.title || '')) }));
       const end = hasGscRows(adb.db) ? gscFreshness(adb.db).effectiveMax : null;
-      const asked = end ? (adb.db.prepare(`SELECT query, SUM(impressions) i FROM gsc_rows WHERE query IS NOT NULL AND date > date(@end, '-90 days') AND date <= @end GROUP BY query HAVING SUM(impressions) >= 3 ORDER BY 2 DESC LIMIT 50000`).all({ end }) as { query: string; i: number }[]).map(r => ({ w: words(r.query), i: r.i })) : null;
+      const asked = end ? (adb.db.prepare(`SELECT query, SUM(impressions) i FROM ${queryRowsFor(adb.db, end, 90).table} WHERE query IS NOT NULL AND date > date(@end, '-90 days') AND date <= @end GROUP BY query HAVING SUM(impressions) >= 3 ORDER BY 2 DESC LIMIT 50000`).all({ end }) as { query: string; i: number }[]).map(r => ({ w: words(r.query), i: r.i })) : null;
       return { products, shelf, titles, asked };
     });
     if (!d) throw new Error('This site has no data here yet. Crawl it first: it is free.');

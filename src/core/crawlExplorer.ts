@@ -234,7 +234,7 @@ export const EXPLORER_GROUPS: GroupDef[] = [
     ] },
   { id: 'speed', label: 'Speed', about: 'How fast the server answered the crawl, and how much HTML it sent. Real visitors\' timings are in Core Web Vitals below.', cols: ['url', 'clicks', 'ms', 'kb', 'images', 'inlinks'], views: [
     v('fast', 'Answered in under half a second', 'info', `${HTML200} AND p.response_time_ms < 500`),
-    v('slow', 'Took 1 to 3 seconds', 'warn', `${HTML200} AND p.response_time_ms BETWEEN 1001 AND 3000`),
+    v('slow', 'Took 1 to 3 seconds', 'warn', `${HTML200} AND p.response_time_ms BETWEEN 1000 AND 3000`),
     v('very-slow', 'Took over 3 seconds', 'issue', `${HTML200} AND p.response_time_ms > 3000`),
     v('heavy-html', 'HTML over 500 KB', 'warn', `${HTML200} AND p.bytes > 512000`),
   ] },
@@ -299,7 +299,7 @@ export const EXPLORER_GROUPS: GroupDef[] = [
   { id: 'urls', label: 'URL format', about: 'Tidy addresses are easier to share and report on. Rarely worth changing on a live page.', cols: ['url', 'clicks', 'urlLen', 'indexable', 'canonical', 'inlinks'], views: [
     v('params', 'Has parameters', 'info', `p.status_code = 200 AND INSTR(p.url, '?') > 0`),
     v('long', 'Over 115 characters', 'info', 'p.status_code = 200 AND LENGTH(p.url) > 115'),
-    v('uppercase', 'Uppercase letters', 'info', `p.status_code = 200 AND ${PATH} GLOB '*[A-Z]*' AND INSTR(p.url, '%') = 0`),
+    v('uppercase', 'Uppercase letters', 'info', `p.status_code = 200 AND (${PATH} GLOB '*[G-Z]*' OR (${PATH} GLOB '*[A-F]*' AND INSTR(p.url, '%') = 0))`),
     v('underscores', 'Underscores', 'info', `p.status_code = 200 AND INSTR(${PATH}, '_') > 0`),
     v('encoded', 'Spaces or non-ASCII characters', 'info', `p.status_code = 200 AND INSTR(${PATH}, '%') > 0`),
     v('slashes', 'Double slashes', 'warn', `p.status_code = 200 AND INSTR(${PATH}, '//') > 0`),

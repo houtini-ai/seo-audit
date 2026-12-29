@@ -92,7 +92,7 @@ export async function buildQueue(dataDir: string, siteUrl: string, store: Resear
         if (!c || c.state === 'yes') continue; // answered already: a ranking problem, not a missing page
         planned.push(words(p.headTerm));
         const clicks = gain(p.totalImpressions, p.bestPosition, TARGET, p.nearestExistingPage), many = p.queries.length > 1 ? ` and ${p.queries.length - 1} like it` : '';
-        const evidence = `Shown ${short(p.totalImpressions)} times for "${p.headTerm}"${many}, best place ${n1(p.bestPosition)}, ${range}`;
+        const evidence = `Shown ${short(p.totalImpressions)} times for "${p.headTerm}"${many}, ${p.queries.length > 1 ? 'best average' : 'average'} place ${n1(p.bestPosition)}, ${range}`;
         rows.push(c.state === 'no'
           ? { type: 'Create', what: `Write a page about "${p.headTerm}"`, term: p.headTerm, why: 'People search for it, you are not on page one, and no passage on your site answers it.', page: null, clicks, sure: 0.4, hours: HOURS.Create, evidence, from: 'Search Console and your crawl' }
           : { type: 'Extend', what: `Add a section about "${p.headTerm}"`, why: `Your nearest passage${c.heading ? `, under "${c.heading}",` : ''} only touches on it. A section here comes before a new page.`, page: c.page, clicks, sure: 0.4, hours: HOURS.Extend, evidence, from: 'Search Console and your crawl' });

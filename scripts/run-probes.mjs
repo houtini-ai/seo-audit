@@ -21,7 +21,7 @@ const SUITE = [
   'stories', 'features', 'web', 'runner-stopped', 'audience', 'smoke', 'jobs', 'fts',
   'review-0-15', 'summary', 'gsc-rows', 'brand', 'redirects', 'ecommerce', 'gsc-storage', 'hreflang',
   'assets', 'soft404', 'dashboard-rules', 'dashboard-container', 'audit-size', 'priority-calibration', 'a11y-rollup', 'data-storage',
-  'regrouped-deltas', 'portfolio', 'portfolio-tracking', 'ai-panel', 'ssrf', 'schema-parsing', 'quick-wins', 'page-totals',
+  'regrouped-deltas', 'portfolio', 'portfolio-tracking', 'ai-panel', 'ssrf', 'schema-parsing', 'quick-wins', 'page-totals', 'query-totals',
   'destructive-confirm', 'collection', 'crawl-rules', 'db-management', 'audit-engine', 'dfs-client', 'ai-search', 'plugin-options',
   'crawl-explorer', 'accuracy', 'paid-gate', 'site-profile', 'research', 'next', 'site-plan', 'merchant',
   'industry', 'industry-views', 'links-from-others', 'search-history', 'crawl-workflow', 'schedule', 'connections', 'keys',

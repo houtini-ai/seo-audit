@@ -17,7 +17,7 @@ import { dbPathFor } from '../dist/core/paths.js';
 import { CHECKS } from '../dist/audit/checks.js';
 import { diffLatest } from '../dist/audit/drift.js';
 import { urlKey, hostFormForProperty } from '../dist/core/url-key.js';
-import { AimdLimiter, parseRetryAfter, rateLimitWaitMs, isRateLimited, looksLikeShopify, rateLimitSummary, RETRY_AFTER_CAP_MS } from '../dist/core/rateLimit.js';
+import { AimdLimiter, parseRetryAfter, rateLimitWaitMs, isRateLimited, looksLikeShopify, rateLimitSummary, RETRY_AFTER_CAP_MS, shouldGiveUp } from '../dist/core/rateLimit.js';
 import { crawlNotes } from '../dist/core/crawlProgress.js';
 import { probeUrls } from '../dist/core/probeUrls.js';
 import { looksBotBlocked } from '../dist/core/userAgents.js';
@@ -123,7 +123,7 @@ const server = http.createServer(async (req, res) => {
   if (state.requests > 10 && state.requests <= 20) state.peakWindow = Math.max(state.peakWindow, state.inFlight);
   const done = () => { state.inFlight--; if (isCollection) state.prefixInFlight--; };
   const tooMany = (state.mode === 'throttle' && (state.inFlight > state.globalLimit || (isCollection && state.prefixInFlight > state.prefixLimit)))
-    || (state.mode === 'wall' && isCollection);
+    || (state.mode === 'wall' && isCollection) || (state.mode === 'refuse' && state.requests > 4);
   await new Promise(r => setTimeout(r, 25));
   if (tooMany) {
     state.served429++;
@@ -241,6 +241,18 @@ try {
     const [walled, open] = await probeUrls([{ url: `${origin}/collections/c1` }, { url: `${origin}/products/p1` }], '127.0.0.1', { budgetMs: 10000 });
     check('probe_urls: rate-limited URL has no status, a rateLimited flag and a reason', walled.rateLimited === true && walled.status === null && walled.finalStatus === null && /rate limited by the host \(HTTP 429/.test(walled.error ?? ''), JSON.stringify(walled));
     check('probe_urls: other URLs on the host are unaffected', open.status === 200 && !open.rateLimited, JSON.stringify(open));
+  }
+
+  // 2b) A firewall that refuses everything: the crawl stops asking, keeps what it read, and says so.
+  {
+    const dir = mkdtempSync(path.join(tmpdir(), 'sac-rl-')); dirs.push(dir);
+    reset('refuse');
+    const t = Date.now(), { result, progress } = await crawl(dir, { maxConcurrency: 1, giveUpAfterMs: 3000 }), took = Date.now() - t, rl = result.rateLimited;
+    check('refused: the crawl stops asking', rl.gaveUp?.retryAfterSeconds === 1 && took < 15_000 && state.served429 < 10, JSON.stringify({ took, asked: state.served429, rl }));
+    check('refused: every page not read is counted, and the ones read are kept', result.crawled >= 3 && rl.unfetched === ALL.length - result.crawled, JSON.stringify({ crawled: result.crawled, rl }));
+    check('refused: it says why', /stopped early because the site refused every request and asked for a wait/.test(rateLimitSummary(rl)), rateLimitSummary(rl));
+    check('refused: progress moves while it waits', progress.filter(p => p.rateLimited?.events > 0).length >= 2);
+    check('a long wait is believed after a minute, a short one after five, and never while pages get through', shouldGiveUp(4, 60_000, 3_600_000) && !shouldGiveUp(4, 60_000, 5000) && shouldGiveUp(9, 300_000, null) && !shouldGiveUp(1, 900_000, 3_600_000));
   }
 
   // 3) Shopify: detected from headers on the first responses; starts at 3 unless maxConcurrency is set.

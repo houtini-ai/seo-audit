@@ -18,6 +18,8 @@ import { ensureFtsSchema } from './fts.js';
 import { ensureExternalSchema } from './externalLinks.js';
 import { ensureGscRows } from './gscRows.js';
 import { ensurePageTotalsSchema } from './gscPageTotals.js';
+import { ensureQueryTotalsSchema } from './gscQueryTotals.js';
+import { ensureSiteTotalsSchema } from './gscSiteTotals.js';
 import { ensureSurfaceSchema } from './gscSurfaces.js';
 import { ensureCruxSchema } from './cruxSchema.js';
 import { refreshAgentFixes } from './agentFixes.js';
@@ -726,6 +728,8 @@ export class AuditDatabase {
     ensureSurfaceSchema(this.db); // Google's AI features, Lens / image and Discover, by date and page
     ensureResultHistory(this.db); // every reading of the results whose own table holds only the newest
     ensurePageTotalsSchema(this.db); // date × page totals: every page/site total reads these (#118)
+    ensureSiteTotalsSchema(this.db); // one row a day: the number at the top of Search Console
+    ensureQueryTotalsSchema(this.db); // date × query totals: every search's own position and impressions read these
     ensureCruxSchema(this.db);      // CrUX field data (#55): crux_metrics / crux_fractions / crux_targets
     ensureRobotsTxtSchema(this.db); // robots.txt bytes per origin, written by the crawl (#55)
   }
@@ -752,7 +756,7 @@ export class AuditDatabase {
     ensure('audit_runs', 'health_score', 'health_score INTEGER');
     ensure('audit_runs', 'health_error_pages', 'health_error_pages INTEGER');
     ensure('audit_runs', 'health_total_pages', 'health_total_pages INTEGER');
-    ensure('audit_runs', 'health_basis', 'health_basis TEXT');   // audit | snapshot:<crawlId> | none:<reason>
+    ensure('audit_runs', 'health_basis', 'health_basis TEXT');   // audit-2 | snapshot-2:<crawlId> | none:<reason>
     ensure('audit_runs', 'check_ids', 'check_ids TEXT');         // JSON array of the check ids that ran (sorted); a regrouped check as id@N (its finding grain, history.ts)
     ensure('audit_runs', 'server_version', 'server_version TEXT');
     ensure('audit_runs', 'capped', 'capped TEXT');               // JSON {check id: pages with the issue} where more were found than are kept
@@ -850,6 +854,7 @@ export class AuditDatabase {
     ensure('property_meta', 'total_backlinks', 'total_backlinks INTEGER');
     // How well each page was linked, as each crawl found it (NULL = crawled before 1.6.0).
     ensure('page_snapshots', 'ipr', 'ipr REAL');
+    ensure('pages', 'ipr_share', 'ipr_share REAL'); // the page's part of all internal PageRank (they add up to 1); ipr is its 0-100 log score, which can't be summed
     ensure('page_snapshots', 'click_depth', 'click_depth INTEGER');
     ensure('page_snapshots', 'inlink_count', 'inlink_count INTEGER');
     ensure('property_meta', 'referring_domains', 'referring_domains INTEGER');

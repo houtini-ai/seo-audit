@@ -5,6 +5,7 @@
 
 import type Database from 'better-sqlite3';
 import { gscFreshness } from '../core/gscFreshness.js';
+import { queryTotalsMap } from '../core/gscQueryTotals.js';
 import { tokenize, jaccard } from './lexical.js';
 
 /**
@@ -56,6 +57,9 @@ export function contentArchitecture(db: Database.Database, opts: Opts = {}): { c
 
   // Collapse to per-query: total impressions, the best-ranking page + its position.
   interface Q { query: string; toks: Set<string>; impr: number; topPage: string | null; bestPos: number }
+  // How often each search was shown, and at what place, are Google's totals: added up from the pages, one
+  // results page counted once for each page of ours on it. Which page leads still comes from the rows above.
+  const totals = queryTotalsMap(db, maxDate, 28);
   const byQuery = new Map<string, { impr: number; pages: { key: string; impr: number; pos: number }[] }>();
   for (const r of qp) {
     let q = byQuery.get(r.query);
@@ -65,13 +69,14 @@ export function contentArchitecture(db: Database.Database, opts: Opts = {}): { c
   }
   const queries: Q[] = [];
   for (const [query, q] of byQuery) {
-    if (q.impr < minImpr) continue;
+    const google = totals?.get(query), impr = google?.impressions ?? q.impr;
+    if (impr < minImpr) continue;
     const toks = new Set(tokenize(query));
     if (!toks.size) continue;
     const topPage = q.pages.reduce((a, b) => (b.impr > a.impr ? b : a));           // page that earns the most for this query
-    // Our position is the leading page's. The best of every page would be 1 for a page shown once.
-    const bestPos = topPage.pos ?? 999;
-    queries.push({ query, toks, impr: q.impr, topPage: topPage.key, bestPos });
+    // Without Google's figure, the leading page's: the best of every page would be 1 for a page shown once.
+    const bestPos = google?.position ?? topPage.pos ?? 999;
+    queries.push({ query, toks, impr, topPage: topPage.key, bestPos });
   }
   if (!queries.length) return { clusters: [], totalClusters: 0 };
   queries.sort((a, b) => b.impr - a.impr);
@@ -108,7 +113,9 @@ export function contentArchitecture(db: Database.Database, opts: Opts = {}): { c
       }
       const covered = members.filter(m => status(m.bestPos) === 'covered').reduce((s, m) => s + m.impr, 0);
       // nearestPage = the page already associated with the gap query in GSC (where to improve / link from).
-      const gaps = members.filter(m => status(m.bestPos) === 'gap')
+      // A page of ours in the top ten for a fair part of the searches is no gap, whatever the average says.
+      const inTop = (q: string): boolean => (byQuery.get(q)?.pages ?? []).some(p => p.pos <= 10 && p.impr >= Math.max(5, (byQuery.get(q)?.impr ?? 0) * 0.1));
+      const gaps = members.filter(m => status(m.bestPos) === 'gap' && !inTop(m.query))
         .slice(0, 6)
         .map(m => ({ topic: m.query, impressions: m.impr, nearestPage: m.topPage }));
       // Simple link suggestions: interlink the pillar page with the distinct member pages (V1).

@@ -5,6 +5,7 @@
 
 import { CHUNK_CHARS, MAX_CHUNKS } from '../core/extract.js';
 import { pageRowsFor } from '../core/gscPageTotals.js';
+import { QUERY_BASIS_DAYS, queryRowsFor, queryTotals } from '../core/gscQueryTotals.js';
 import { rollupA11y } from './templateRollup.js';
 import type Database from 'better-sqlite3';
 import type { SiteType } from '../core/siteProfileStore.js';
@@ -127,8 +128,17 @@ const iterRows = (ctx: CheckContext, sql: string, ...args: unknown[]): IterableI
 // it so checks never count unfinalised days. winPrev already caps below d, so it's unaffected.
 // Page and site totals (#118): GSC page totals (date × page) when they cover the window, else the
 // query rows. `days` is how far back the check reads (both windows of a period comparison), so one
-// check never mixes sources. Anything that needs the query column stays on gsc_rows.
+// check never mixes sources. Anything that needs the query AND the page stays on gsc_rows.
 const PT = (c: CheckContext, days: number): string => pageRowsFor(c.db, c.gscMaxDate, days).table;
+// A search's own position and impressions: Google's totals per search (date × query) when they cover the
+// window, else the rows with a page, which count a search once for every page of ours it showed.
+// One source for every check that reads it, chosen for the longest window any of them compares.
+const QT = (c: CheckContext): string => queryRowsFor(c.db, c.gscMaxDate, QUERY_BASIS_DAYS).table;
+/** The page of ours Google showed most for a search in the last 28 days. */
+const leadingPage = (c: CheckContext): ((query: string) => string | null) => {
+  const q = c.db.prepare(`SELECT page_key FROM gsc_rows WHERE query = ? AND page_key IS NOT NULL AND ${win(c.gscMaxDate!)} GROUP BY page_key ORDER BY SUM(impressions) DESC, SUM(clicks) DESC, page_key LIMIT 1`).pluck();
+  return query => (q.get(query) as string | undefined) ?? null;
+};
 const win = (d: string): string => `date > date('${d}', '-28 days') AND date <= '${d}'`;
 // Prior 28-day window (the 28 days BEFORE the current window) — for period-over-period checks.
 const winPrev = (d: string): string => `date <= date('${d}', '-28 days') AND date > date('${d}', '-56 days')`;
@@ -610,7 +620,9 @@ export const CHECKS: CheckDef[] = [
   {
     id: 'striking-distance', category: 'merged', severity: 'high', labels: ['G'], certainty: 1, effortBase: 5, fixType: 'per-page', stakeModel: 'rank-gap',
     title: 'Striking-distance query (page 2)', fix: 'Small on-page + internal-link push could reach page 1.',
-    run: (c) => c.gscMaxDate ? rows(c, `SELECT page_key urlKey, query, SUM(position*impressions)*1.0/NULLIF(SUM(impressions),0) position, SUM(impressions) impressions, SUM(clicks) clicks FROM gsc_rows WHERE query IS NOT NULL AND ${win(c.gscMaxDate)} GROUP BY query, page_key HAVING SUM(position*impressions)*1.0/NULLIF(SUM(impressions),0)>10 AND SUM(position*impressions)*1.0/NULLIF(SUM(impressions),0)<=20 AND SUM(impressions)>=20 ORDER BY impressions DESC LIMIT 50`).map(r => ({ urlKey: r.urlKey, evidence: { query: r.query, position: Math.round(r.position * 10) / 10, impressions: r.impressions, clicks: r.clicks } })) : [],
+    // One finding per search, on the page Google shows most for it. Judged per page, a second page at #15
+    // was called striking distance for a search the site already ranks #2 for.
+    run: (c) => { if (!c.gscMaxDate) return []; const lead = leadingPage(c); return rows(c, `SELECT query, SUM(position*impressions)*1.0/NULLIF(SUM(impressions),0) position, SUM(impressions) impressions, SUM(clicks) clicks FROM ${QT(c)} WHERE query IS NOT NULL AND ${win(c.gscMaxDate)} GROUP BY query HAVING SUM(position*impressions)*1.0/NULLIF(SUM(impressions),0)>10 AND SUM(position*impressions)*1.0/NULLIF(SUM(impressions),0)<=20 AND SUM(impressions)>=20 ORDER BY impressions DESC, query LIMIT 50`).map(r => ({ urlKey: lead(r.query), evidence: { query: r.query, position: Math.round(r.position * 10) / 10, impressions: r.impressions, clicks: r.clicks } })); },
     generateFix: internalLinksFix,
   },
   // ── Additions from industry checklist review (buildable on current data) ──
@@ -746,7 +758,10 @@ export const CHECKS: CheckDef[] = [
         HAVING COUNT(*) >= 2 AND SUM(impressions) >= 50 AND NOT (MAX(pos) <= 2)
         ORDER BY impressions DESC LIMIT 40`);
       const titleOf = c.db.prepare('SELECT title FROM pages WHERE url_key = ?');
+      // The search's own figures are Google's: added up, one results page counted once for each page of ours on it.
+      const overall = queryTotals(c.db, c.gscMaxDate, 28);
       return flagged.map(r => {
+        const all = overall?.(r.query);
         const keys = String(r.pk || '').split('\x1f'), imps = String(r.im || '').split('\x1f'), poss = String(r.ps || '').split('\x1f');
         const items = keys.map((u, i) => ({ url: u, impressions: Number(imps[i]) || 0, position: Number(poss[i]) || 0, title: (titleOf.get(u) as { title?: string } | undefined)?.title ?? null }))
           .sort((a, b) => b.impressions - a.impressions);
@@ -758,7 +773,7 @@ export const CHECKS: CheckDef[] = [
         const differentiated = sig.length === 2 && items[0].title != null && items[1].title != null
           && sig[0].filter((w: string) => sig[1].includes(w)).length < 2;
         const ev: Record<string, unknown> = {
-          query: r.query, competingUrls: r.urls, clicks: r.clicks, impressions: r.impressions,
+          query: r.query, competingUrls: r.urls, clicks: all?.clicks ?? r.clicks, impressions: all?.impressions ?? r.impressions,
           positions: `${Math.round(r.bestPos * 10) / 10}–${Math.round(r.worstPos * 10) / 10}`,
           urls: items.slice(0, 4).map(it => ({ url: it.url, impressions: it.impressions, position: it.position, title: it.title })),
         };
@@ -816,8 +831,8 @@ export const CHECKS: CheckDef[] = [
     id: 'lost-queries', category: 'merged', severity: 'med', labels: ['G'], certainty: 1, effortBase: 5, fixType: 'per-page',
     title: 'Query dropped out of rankings', fix: 'This query drove clicks last period and drives none now - find the page that ranked, check for de-indexing or lost rankings, and win it back.',
     run: (c) => (!c.gscMaxDate || spanDays(c) < 56) ? [] : rows(c, `
-      WITH cur AS (SELECT query, SUM(clicks) c FROM gsc_rows WHERE query IS NOT NULL AND ${win(c.gscMaxDate)} GROUP BY query),
-           prev AS (SELECT query, SUM(clicks) c, SUM(impressions) i FROM gsc_rows WHERE query IS NOT NULL AND ${winPrev(c.gscMaxDate)} GROUP BY query)
+      WITH cur AS (SELECT query, SUM(clicks) c FROM ${QT(c)} WHERE query IS NOT NULL AND ${win(c.gscMaxDate)} GROUP BY query),
+           prev AS (SELECT query, SUM(clicks) c, SUM(impressions) i FROM ${QT(c)} WHERE query IS NOT NULL AND ${winPrev(c.gscMaxDate)} GROUP BY query)
       SELECT prev.query query, prev.c prevC, prev.i prevI FROM prev LEFT JOIN cur ON cur.query=prev.query
       WHERE prev.c >= 10 AND COALESCE(cur.c,0)=0
       ORDER BY prev.c DESC LIMIT 40`)
@@ -825,11 +840,24 @@ export const CHECKS: CheckDef[] = [
   },
   {
     id: 'position-slipping', category: 'merged', severity: 'high', labels: ['G'], certainty: 1, effortBase: 3, fixType: 'per-page',
-    title: 'Page-1 ranking slipping', fix: 'Average position for this query on this page worsened by 3+ spots vs the previous 28 days while it was still on page one - investigate the ranking loss before the clicks follow it down.',
-    // Measured per (query, page), with real impressions in BOTH windows. Per query alone, a second
+    title: 'Page-1 ranking slipping', fix: 'The average position for this search worsened by 3 or more places against the previous 28 days, from page one. The page named is the one Google shows most for it - find out why it lost ground before the clicks follow.',
+    // Measured on Google's totals per search: its best place on each results page, so a second page of ours
+    // at #30 changes nothing. Without them it is measured per (query, page): added up per query, a second
     // page starting to show at #30 dragged the query's average from 3 to 13 while the ranking page
     // never moved; and one prior impression at #2 against 150 now at #6 read as a 4-place slip.
-    run: (c) => (!c.gscMaxDate || spanDays(c) < 56) ? [] : rows(c, `
+    // Either way with real impressions in BOTH windows.
+    run: (c) => {
+      if (!c.gscMaxDate || spanDays(c) < 56) return [];
+      const lead = leadingPage(c), src = queryRowsFor(c.db, c.gscMaxDate, QUERY_BASIS_DAYS);
+      const slipped = src.source === 'query-totals' ? rows(c, `
+      WITH cur AS (SELECT query, SUM(position*impressions)*1.0/NULLIF(SUM(impressions),0) pos, SUM(impressions) i, SUM(clicks) c
+                   FROM ${src.table} WHERE ${win(c.gscMaxDate)} GROUP BY query HAVING SUM(impressions) >= 100),
+           prev AS (SELECT query, SUM(position*impressions)*1.0/NULLIF(SUM(impressions),0) pos, SUM(impressions) i
+                    FROM ${src.table} WHERE ${winPrev(c.gscMaxDate)} GROUP BY query HAVING SUM(impressions) >= 100)
+      SELECT cur.query query, prev.pos prevPos, prev.i prevI, cur.pos curPos, cur.i i, cur.c c
+      FROM cur JOIN prev ON prev.query = cur.query
+      WHERE prev.pos <= 10 AND cur.pos - prev.pos >= 3
+      ORDER BY (cur.pos - prev.pos) * cur.i DESC, cur.query LIMIT 40`).map(r => ({ ...r, page: lead(r.query) })) : rows(c, `
       WITH cur AS (SELECT query, page_key, SUM(position*impressions)*1.0/NULLIF(SUM(impressions),0) pos, SUM(impressions) i, SUM(clicks) c
                    FROM gsc_rows WHERE query IS NOT NULL AND page_key IS NOT NULL AND ${win(c.gscMaxDate)} GROUP BY query, page_key HAVING SUM(impressions) >= 100),
            prev AS (SELECT query, page_key, SUM(position*impressions)*1.0/NULLIF(SUM(impressions),0) pos, SUM(impressions) i
@@ -837,8 +865,9 @@ export const CHECKS: CheckDef[] = [
       SELECT cur.query query, cur.page_key page, prev.pos prevPos, prev.i prevI, cur.pos curPos, cur.i i, cur.c c
       FROM cur JOIN prev ON prev.query = cur.query AND prev.page_key = cur.page_key
       WHERE prev.pos <= 10 AND cur.pos - prev.pos >= 3
-      ORDER BY (cur.pos - prev.pos) * cur.i DESC LIMIT 40`)
-      .map(r => ({ urlKey: null, evidence: { query: r.query, page: r.page, previousPosition: Math.round(r.prevPos * 10) / 10, currentPosition: Math.round(r.curPos * 10) / 10, slippedBy: Math.round((r.curPos - r.prevPos) * 10) / 10, previousImpressions: r.prevI, impressions: r.i, clicks: r.c, position: Math.round(r.curPos * 10) / 10 } })),
+      ORDER BY (cur.pos - prev.pos) * cur.i DESC LIMIT 40`);
+      return slipped.map(r => ({ urlKey: null, evidence: { query: r.query, page: r.page, previousPosition: Math.round(r.prevPos * 10) / 10, currentPosition: Math.round(r.curPos * 10) / 10, slippedBy: Math.round((r.curPos - r.prevPos) * 10) / 10, previousImpressions: r.prevI, impressions: r.i, clicks: r.c, position: Math.round(r.curPos * 10) / 10 } }));
+    },
   },
   {
     id: 'index-bloat', category: 'indexation', severity: 'med', labels: ['D', 'G'], certainty: 1, effortBase: 5, fixType: 'per-page',
@@ -1092,7 +1121,7 @@ export const CHECKS: CheckDef[] = [
         const dm = newestSchemaDate(x.jl); if (!dm) continue;
         const ageDays = (Date.parse(d) - Date.parse(dm)) / 86400000;
         if (!(ageDays >= 365)) continue; // only genuinely stale pages (>12 months since last schema date)
-        out.push({ urlKey: x.url, evidence: { url: x.url, dateModified: dm.slice(0, 10), clicksYoY: `${x.pyC}→${x.curC} (-${Math.round((1 - x.curC / x.pyC) * 100)}%)`, impressionsYoY: `${x.pyI}→${x.curI}`, clicks: x.pyC - x.curC, impressions: x.pyI } });
+        out.push({ urlKey: x.url, evidence: { url: x.url, dateModified: dm.slice(0, 10), clicksYoY: `${x.pyC}→${x.curC} (-${Math.round((1 - x.curC / x.pyC) * 100)}%)`, impressionsYoY: `${x.pyI}→${x.curI}`, /* a month's worth of the 90 days lost: priority counts in months */ clicks: Math.round(((x.pyC - x.curC) * 28) / 90), impressions: x.pyI } });
       }
       return out;
     },
@@ -1317,7 +1346,9 @@ export const CHECKS: CheckDef[] = [
       WHERE p.canonical_key IS NOT NULL AND p.status_code = 200
         AND ((p.canonical_key != p.url_key AND (t.status_code != 200 OR t.noindex = 1
             OR (t.canonical_key IS NOT NULL AND t.canonical_key != t.url_key)))
-          OR (p.url LIKE 'https://%' AND p.canonical_url LIKE 'http://%'))`)
+          OR (p.url LIKE 'https://%' AND p.canonical_url LIKE 'http://%'))
+      UNION ALL SELECT p.url_key, p.canonical_url, p.canonical_key, r.status, 0, NULL FROM pages p JOIN redirect_sources r ON r.url_key = p.canonical_key
+        WHERE p.status_code = 200 AND p.canonical_key != p.url_key AND p.canonical_key NOT IN (SELECT url_key FROM pages)`)
       .map(r => {
         const self = r.ck === r.urlKey; // only the https -> http downgrade reaches here self-canonical
         const reason = self ? 'HTTPS page canonicalises to an HTTP URL'
@@ -1490,7 +1521,8 @@ export const CHECKS: CheckDef[] = [
     title: 'Sitemap lists non-indexable URLs', fix: 'Remove URLs from the XML sitemap that are 4xx/5xx, redirected, noindex, canonicalised or robots-blocked - the sitemap should list only canonical, indexable pages, or Google loses trust in it.',
     run: (c) => {
       if (!sitemapHasRows(c)) return [];
-      return rows(c, `SELECT s.url_key urlKey, p.indexable_reason reason, p.status_code st FROM sitemap_urls s JOIN pages p ON p.url_key = s.url_key WHERE p.indexable = 0 AND COALESCE(p.indexable_reason,'') != 'non-html'`) // a PDF or feed in the sitemap is a legitimate entry
+      return rows(c, `SELECT s.url_key urlKey, p.indexable_reason reason, p.status_code st FROM sitemap_urls s JOIN pages p ON p.url_key = s.url_key WHERE p.indexable = 0 AND COALESCE(p.indexable_reason,'') != 'non-html'
+        UNION ALL SELECT s.url_key, 'redirected', r.status FROM sitemap_urls s JOIN redirect_sources r ON r.url_key = s.url_key WHERE s.url_key NOT IN (SELECT url_key FROM pages)`) // a PDF or feed in the sitemap is a legitimate entry
         .map(r => ({ urlKey: r.urlKey, evidence: { reason: r.reason ?? 'not-indexable', status: r.st } }));
     },
   },

@@ -37,6 +37,9 @@ export interface PropertyStorage {
   searchAnalytics: number;
   /** Device/country rows (search_analytics_segments, #65). */
   searchAnalyticsSegments: number;
+  /** Google's totals per page and per search, by day. */
+  pageTotals: number;
+  queryTotals: number;
   pages: number;
   links: number;
   pageSnapshots: number;
@@ -155,7 +158,7 @@ const safeCount = (db: Database.Database, table: string): number => {
  * cache just means counting.
  */
 export const COUNTS_CACHE_FILE = '_storage-counts.json';
-const COUNTED_TABLES = ['search_analytics', 'search_analytics_segments', 'pages', 'links', 'page_snapshots', 'findings', 'link_prospects'] as const;
+const COUNTED_TABLES = ['search_analytics', 'search_analytics_segments', 'gsc_page_totals', 'gsc_query_totals', 'pages', 'links', 'page_snapshots', 'findings', 'link_prospects'] as const;
 type Counts = Record<(typeof COUNTED_TABLES)[number], number>;
 interface CountsEntry { stamp: string; counts: Counts }
 const fileStamp = (dbFile: string): string => ['', '-wal'].map(sfx => {
@@ -227,7 +230,8 @@ export function storageSummary(dataDir: string, siteUrl?: string): StorageSummar
       try {
         linkProspectsFetched = (db.prepare(`SELECT MAX(fetched_at) t FROM link_prospects`).get() as { t: string | null }).t;
       } catch { /* no link_prospects table (pre-link_intersect DB) */ }
-      let counts = countsCache[file]?.stamp === stamp ? countsCache[file].counts : null;
+      const kept = countsCache[file]; // counted by an older version: a table added since is missing
+      let counts = kept?.stamp === stamp && COUNTED_TABLES.every(t => t in kept.counts) ? kept.counts : null;
       if (!counts) {
         const db2 = db;
         counts = Object.fromEntries(COUNTED_TABLES.map(t => [t, safeCount(db2, t)])) as Counts;
@@ -240,6 +244,8 @@ export function storageSummary(dataDir: string, siteUrl?: string): StorageSummar
         bytes,
         searchAnalytics: counts.search_analytics,
         searchAnalyticsSegments: counts.search_analytics_segments,
+        pageTotals: counts.gsc_page_totals,
+        queryTotals: counts.gsc_query_totals,
         pages: counts.pages,
         links: counts.links,
         pageSnapshots: counts.page_snapshots,

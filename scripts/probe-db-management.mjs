@@ -77,13 +77,15 @@ try {
     check('plannedRange: incremental from the lag days, with the earlier days announced',
       plan.incremental && plan.startDate === d(24) && !plan.noop && plan.backfill?.startDate === d(150) && plan.backfill?.endDate === d(61), JSON.stringify(plan));
     const r2 = await syncer.run(site, { startDate: d(150), endDate: d(18) }, noop, sig);
-    const qp = s2.calls.filter(c => c.dimensions.includes('query')).map(c => `${c.startDate}..${c.endDate}`);
+    const qp = s2.calls.filter(c => c.dimensions.includes('query') && c.dimensions.includes('page')).map(c => `${c.startDate}..${c.endDate}`);
     check('run fetches the lag days and the days before the stored history', qp.join() === `${d(24)}..${d(18)},${d(150)}..${d(61)}`, qp.join());
     const after = days('search_analytics');
     check('the earlier days are stored, each day once', after.lo === d(150) && after.hi === d(18) && after.n === 133 && after.r === 133, JSON.stringify(after));
     check('the result reports the backfill', r2.backfill?.startDate === d(150) && r2.backfill?.rowsFetched === 90 && r2.startDate === d(24), JSON.stringify(r2));
     const pt = days('gsc_page_totals');
     check('page totals reach back as far', pt.lo === d(150) && pt.hi === d(18) && pt.n === 133 && pt.r === 133, JSON.stringify(pt));
+    const qt = days('gsc_query_totals');
+    check('query totals reach back as far', qt.lo === d(150) && qt.hi === d(18) && qt.n === 133 && qt.r === 133, JSON.stringify(qt));
 
     // Truthful no-op: a window inside the stored history fetches nothing...
     const s3 = stub();
@@ -99,7 +101,7 @@ try {
       !p4.noop && p4.startDate === d(200) && p4.endDate === d(151), JSON.stringify(p4));
     await older.run(site, { startDate: d(200), endDate: d(170) }, noop, sig);
     const a4 = days('search_analytics');
-    check('...and stored through to the first stored day, leaving no gap and the later days untouched', a4.lo === d(200) && a4.r === 133 + 50 && a4.n === a4.r && s4.calls.every(c => c.startDate === d(200) && c.endDate === d(151)), JSON.stringify({ a4, calls: s4.calls }));
+    check('...and stored through to the first stored day, leaving no gap and the later days untouched', a4.lo === d(200) && a4.r === 133 + 50 && a4.n === a4.r && s4.calls.filter(c => c.dimensions.join() !== 'date').every(c => c.startDate === d(200) && c.endDate === d(151)), JSON.stringify({ a4, calls: s4.calls }));
   }
 
   // ── 2. clear-crawl-history keeps completed runs ────────────────────────────────────────────
