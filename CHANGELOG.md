@@ -8,6 +8,10 @@ Each release is tagged `vX.Y.Z` on the release commit (tagging lapsed between 0.
 `package.json`, `server.json` (x2) and `mcpb/manifest.json`, retitle `[Unreleased]` here, commit as
 `chore(release): X.Y.Z`, `git tag -a vX.Y.Z -m "X.Y.Z - <headline>"`, push the tag, `npm publish`.
 
+## [Unreleased]
+
+- **The DataForSEO sign-up link opens the sign-up page itself.** It is our affiliate link, as before.
+
 ## [1.6.4] — 2026-12-29
 
 - **Every figure was checked against its source, and the wrong ones are fixed.** The checks are in `tests/truth`, and each fault has a test of its own.

@@ -4,7 +4,7 @@
  */
 
 // Partner sign-up links. The only place a provider sign-up URL may be written in server code.
-export const DATAFORSEO_SIGNUP_URL = 'https://dataforseo.com/?aff=5a26ffe8-1cee-437e-ac44-b612ed76e955';
+export const DATAFORSEO_SIGNUP_URL = 'https://app.dataforseo.com/?aff=5a26ffe8-1cee-437e-ac44-b612ed76e955';
 
 /** Appended to every "DataForSEO is not set up" message. */
 export const DATAFORSEO_SIGNUP_HINT =
