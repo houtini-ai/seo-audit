@@ -93,7 +93,7 @@ describe('small numbers', () => {
 });
 
 describe('page text and images', () => {
-  const x = extractPage('<html><body><h1>Chart</h1><svg><text>North</text><text>South</text></svg><img src="/a.png" width="10"><img src="/b.png" width="10" height="10"></body></html>', K('a'), 'example.com') as unknown as { wordCount: number; imagesMissingDimensions: number };
+  const x = extractPage('<html><body><h1>Chart</h1><svg><text>North</text><text>South</text></svg><img src="/a.png" width="10"><img src="/b.png" width="10" height="10"></body></html>', K('a'), 'example.com', {}) as unknown as { wordCount: number; imagesMissingDimensions: number };
   it('labels in a chart are separate words', () => expect(x.wordCount).toBe(3));
   it('an image needs both sizes', () => expect(x.imagesMissingDimensions).toBe(1));
 });
