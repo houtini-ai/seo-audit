@@ -8,7 +8,7 @@ Each release is tagged `vX.Y.Z` on the release commit (tagging lapsed between 0.
 `package.json`, `server.json` (x2) and `mcpb/manifest.json`, retitle `[Unreleased]` here, commit as
 `chore(release): X.Y.Z`, `git tag -a vX.Y.Z -m "X.Y.Z - <headline>"`, push the tag, `npm publish`.
 
-## [Unreleased]
+## [1.6.4] — 2026-12-29
 
 - **Every figure was checked against its source, and the wrong ones are fixed.** The checks are in `tests/truth`, and each fault has a test of its own.
   - **Site health** counted pages that are gone, redirected or kept out of Google as healthy, so a domain that redirects on every address scored 97. It now covers pages Google may index, plus any other page with a critical or high finding, and gives no score where there are none. **Expect your score to change.** Past audits are scored again the same way where their crawl is still held.
