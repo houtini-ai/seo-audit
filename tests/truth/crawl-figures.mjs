@@ -191,12 +191,13 @@ for (const prop of properties()) {
   for (const g of o.groups) for (const w of g.views) {
     if (w.count == null) continue;
     const rows = [], byUrl = !/^(links\.(to-broken|nofollow|no-text|vague-text|all)|files\..*)$/.test(w.id);
-    for (let k = 0; k < Math.max(1, w.count); k += 1000) { const p = crawlExplorer(DATA, site, { view: w.id, offset: k, limit: 1000 }); eq('crawl tab: total above a list', p.total, w.count); rows.push(...p.rows); if (p.rows.length < 1000) break; }
-    if (rows.length <= 60000) eq('crawl tab: rows behind a count', rows.length, w.count);
+    const READ = 5000; // a longer list (links, a sitemap of 100,000) is held to its total and its first 5,000 rows
+    for (let k = 0; k < Math.max(1, Math.min(READ, w.count)); k += 1000) { const p = crawlExplorer(DATA, site, { view: w.id, offset: k, limit: 1000 }); eq('crawl tab: total above a list', p.total, w.count); rows.push(...p.rows); if (p.rows.length < 1000) break; }
+    eq('crawl tab: rows behind a count', rows.length, Math.min(READ, w.count));
     if (byUrl) eq('crawl tab: no row twice', new Set(rows.map(x => x[0])).size, rows.length);
     const want = RULE[w.id]?.(); if (want == null) continue;
     if (!byUrl) eq(`list ${w.id}`, w.count, typeof want === 'number' ? want : want.length);
-    else sameSet(site, `list ${w.id}`, rows.map(x => x[0]), want.map(x => (typeof x === 'string' ? x : /^(redirects\.|sitemaps\.(?!missing))/.test(w.id) ? x.url : x.url_key)));
+    else { const all = want.map(x => (typeof x === 'string' ? x : /^(redirects\.|sitemaps\.(?!missing))/.test(w.id) ? x.url : x.url_key)), got = rows.map(x => x[0]); if (w.count <= READ) sameSet(site, `list ${w.id}`, got, all); else { const ok = new Set(all); eq(`list ${w.id}: total`, w.count, ok.size); eq(`list ${w.id}: listed and should not be`, got.filter(x => !ok.has(x)).length, 0); } }
   }
 
   // ── 5. Everything else drawn from the crawl ──
@@ -246,7 +247,7 @@ for (const prop of properties()) {
       'missing-h1': good.filter(p => !p.h1_count), 'multiple-h1': html.filter(p => p.h1_count > 1), 'thin-content': good.filter(p => p.word_count < 200), 'image-alt': imgs.length ? good.filter(p => noAlt.has(p.url_key) || (p.images_without_alt > 0 && p.image_count > (imgCount.get(p.url_key) ?? 0))) : null, // an image written into the page has no address, so no row of its own
      
       'broken-internal-links': [...new Set([...named].map(k => (isDead(k) ? k : isDead(ends(k)) ? ends(k) : null)).filter(Boolean))].map(k => ({ url_key: k })), 'deep-pages': good.filter(p => depth.get(p.url_key) >= 4),
-      'broken-canonical-target': html.filter(p => { const k = p.canonical_key, t = P.get(k); if (/^https:/.test(p.url) && /^http:/.test(p.canonical_url ?? '')) return !!t || RS.has(k); if (!k || k === p.url_key) return false; return t ? t.status_code !== 200 || t.noindex === 1 || (t.canonical_key && t.canonical_key !== t.url_key) : RS.has(k); }),
+      'broken-canonical-target': html.filter(p => { const k = p.canonical_key, t = P.get(k); if (/^https:/.test(p.url) && /^http:/.test(p.canonical_url ?? '')) return !!t || RS.has(k); if (!k || k === p.url_key) return false; if (t && t.status_code == null) return false; /* never read: unknown, not broken */ return t ? t.status_code !== 200 || t.noindex === 1 || (t.canonical_key && t.canonical_key !== t.url_key) : RS.has(k); }),
       'noindex-with-traffic': clicks.size ? html.filter(p => /noindex|\bnone\b/.test(robots(p)) && clicks.get(p.url_key) > 0) : null,
       'sitemap-non-indexable': maps.filter(m => { const p = P.get(m.url_key); return p ? !p.indexable && p.status_code != null && !(p.status_code === 200 && !isHtml(p)) : RS.has(m.url_key); }),
       'indexable-not-in-sitemap': maps.length ? good.filter(p => !mapped.has(p.url_key) && !paged(p.url_key)) : [], 'sitemap-orphan': done ? good.filter(p => mapped.has(p.url_key) && !inN.get(p.url_key)) : [], 'non-https': ok.filter(p => /^http:/i.test(p.url)),

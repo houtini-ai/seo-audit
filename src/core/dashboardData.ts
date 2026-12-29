@@ -643,6 +643,8 @@ export function getDashboardData(dataDir: string, siteUrl: string, opts: { days?
             if (Array.isArray(hopsArr) && hopsArr.length > 1) chains.push({ from: hopsArr[0].from ?? r.url, to: hopsArr[hopsArr.length - 1].to, status: hopsArr[0].status, hops: hopsArr.length });
           } catch { /* skip */ }
         }
+        const once = new Set<string>(); // the same redirect can be kept with its source and with the page it ended at
+        for (let i = chains.length - 1; i >= 0; i--) if (once.has(chains[i].from)) chains.splice(i, 1); else once.add(chains[i].from);
         chains.sort((a, b) => b.hops - a.hops);
         if (chains.length) redirectChains = { total: chains.length, chains: chains.slice(0, 50) };
       }

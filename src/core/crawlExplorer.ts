@@ -234,7 +234,7 @@ export const EXPLORER_GROUPS: GroupDef[] = [
     ] },
   { id: 'speed', label: 'Speed', about: 'How fast the server answered the crawl, and how much HTML it sent. Real visitors\' timings are in Core Web Vitals below.', cols: ['url', 'clicks', 'ms', 'kb', 'images', 'inlinks'], views: [
     v('fast', 'Answered in under half a second', 'info', `${HTML200} AND p.response_time_ms < 500`),
-    v('slow', 'Took 1 to 3 seconds', 'warn', `${HTML200} AND p.response_time_ms BETWEEN 1001 AND 3000`),
+    v('slow', 'Took 1 to 3 seconds', 'warn', `${HTML200} AND p.response_time_ms BETWEEN 1000 AND 3000`),
     v('very-slow', 'Took over 3 seconds', 'issue', `${HTML200} AND p.response_time_ms > 3000`),
     v('heavy-html', 'HTML over 500 KB', 'warn', `${HTML200} AND p.bytes > 512000`),
   ] },
