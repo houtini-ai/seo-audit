@@ -15,6 +15,7 @@ Each release is tagged `vX.Y.Z` on the release commit (tagging lapsed between 0.
   - **A news search uses free Google News** unless you ask for DataForSEO's.
   - **The dashboard inside the chat** shows the price of a keyword, Videos or Trend lookup, with a button to buy it.
   - Lookups bought in the chat now count towards your monthly budget, if you set one.
+- **Chart tooltips** round their figures. On the Market tab an estimate read 6.856117994163222.
 - **The content opportunities report** lists groups of searches at positions 4 to 20 under Strengthen, as it always said. It also listed those far below.
 - **A writing brief no longer claims experience you do not have.** It told Claude to write every site's copy "from someone who owns and uses the gear", in British English. It now follows the page's own samples, and claims use or testing only where the page already does.
 - **A dashboard picture to share (`redact=1`) no longer shows figures or the site's name.** It blurred a list of places, and tables added since were not on it: most tables, the AI visibility and Market tabs, All domains, chart scales, and the brand in search queries were readable. It now blurs everything except plain labels and dates, on every screen, and a browser test reads each screen to check. **If you shared a picture made with an earlier version, look at it again.**

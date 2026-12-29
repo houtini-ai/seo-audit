@@ -72,12 +72,15 @@ export function axisDefaults(col: ChartPalette, opts: { numeric?: boolean } = {}
   };
 }
 
+/** A figure as a tooltip says it: an estimate arrives as 6.856117994163222. A chart with a formatter of its own keeps it. */
+export const tipFigure = (v: unknown): string => (v == null || v === '' || v === '-' ? '-' : typeof v === 'number' ? v.toLocaleString('en-GB', { maximumFractionDigits: Math.abs(v) < 1 ? 3 : Math.abs(v) < 100 ? 1 : 0 }) : String(v));
 /** Zero-delay themed tooltip (brief pattern #5 - density via tooltips). */
 export function tooltipDefaults(col: ChartPalette, trigger: 'axis' | 'item' = 'axis') {
   return {
     trigger,
     showDelay: 0,
     transitionDuration: 0.18,
+    valueFormatter: tipFigure,
     backgroundColor: col.surface,
     borderColor: col.border,
     textStyle: { color: col.text, fontSize: 13 },
