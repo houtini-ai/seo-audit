@@ -2,9 +2,9 @@
 
 SEO Audit Console gets its *market* data from [DataForSEO](https://app.dataforseo.com/?aff=5a26ffe8-1cee-437e-ac44-b612ed76e955), a pay-as-you-go service for search volumes, live results pages (SERPs), competitor data, backlinks and Lighthouse. DataForSEO charges your own account there.
 
-Most calls cost from under a cent to a few cents. Rank history is dearer, because it's billed by the month returned: `track_ranks`, which `refresh_property` runs unless you pass `ranks:false`, pulls the history back to October 2020 for about $0.21, and `domain_visibility` costs about $0.13 for its default 12 months. Answers are **kept on your computer for 20 days**, so a repeat question is free. Older ones are archived, not deleted.
+Most calls cost from under a cent to a few cents. Rank history is dearer, because it's billed by the month returned: `track_ranks` pulls the history back to October 2020 for about $0.21, and `domain_visibility` costs about $0.13 for its default 12 months. Answers are **kept on your computer for 20 days**, so a repeat question is free. Older ones are archived, not deleted.
 
-Research reports, portfolio refreshes, keyword checks, AI prompt runs and competitor suggestions show a price first and wait for your yes. The other tools on this page run when asked and give the cost in the reply. Nothing here runs on its own, unless you set up a [portfolio schedule](#schedule_portfolio_refresh) with a budget.
+Every tool on this page shows a price first and waits for your yes. The price is the most it should cost, and the reply gives what it did cost. An answer already on your computer comes back at once, with no question. Nothing here runs on its own, unless you set up a [portfolio schedule](#schedule_portfolio_refresh) with a budget.
 
 Set `DATAFORSEO_USERNAME` + `DATAFORSEO_PASSWORD` ([getting-started](getting-started.md#environment-variables)). Settings on the dashboard shows whether they're set, with a button that checks them. Each tool below names the DataForSEO endpoint it calls, so you can price it against DataForSEO's own docs.
 
@@ -54,7 +54,7 @@ Endpoint: `/v3/serp/youtube/organic/live/advanced`
 > Which YouTube videos rank for "how to set up a standing desk"?
 
 ### `news_discovery`
-Recent news articles for a keyword: title, source, publish time and URL. The paid DataForSEO News SERP is one of two sources: Google News' own RSS search feed is free and needs no key. The default `source:"both"` merges the two (calling DataForSEO only when your credentials are set); `source:"google"` is the free lookup alone.
+Recent news articles for a keyword: title, source, publish time and URL. The paid DataForSEO News SERP is one of two sources: Google News' own RSS search feed is free and needs no key. The free one is the default. `source:"both"` adds the paid one, and `source:"dataforseo"` uses it alone.
 Endpoint: `/v3/serp/google/news/live/advanced` (+ the free Google News feed)
 > What news is there on "standing desks" this month?
 
@@ -98,7 +98,7 @@ Endpoint: `/v3/dataforseo_labs/google/historical_rank_overview/live`
 > How has mysite.com's visibility moved this year?
 
 ### `track_ranks`
-The same rank history for your own property, written to `rank_history` for the dashboard's search-visibility chart (full history back to October 2020). A background job. `refresh_property` runs it too whenever DataForSEO is configured (`ranks:false` skips it).
+The same rank history for your own property, written to `rank_history` for the dashboard's search-visibility chart (full history back to October 2020). A background job. `refresh_property` adds it when you pass `ranks:true`.
 Endpoint: `/v3/dataforseo_labs/google/historical_rank_overview/live`
 > Track ranks for mysite.com in the UK
 
@@ -172,4 +172,4 @@ Endpoint: `/v3/backlinks/domain_intersection/live` (+ `competitors_domain` when 
 
 **Also paid, on the SERP endpoint:** `recon_targets` makes one `/v3/serp/google/organic/live/advanced` call per page it analyses (about $0.006 for the top 20 with a repair for made-up rankings, plus up to $0.002 when the AI Overview loads late), and `recon_todos` makes one more per to-do when you ask it to `remeasure` - see [recon.md](recon.md). **Free, from stored data:** `keyword_list` and `content_opportunities` make no DataForSEO call at all. See [tools.md](tools.md) and [composition.md](composition.md).
 
-**To keep costs down:** use Labs and Keywords tools for the whole picture, SERP tools for a handful of named keywords, and ask Claude for the price before a long list.
+**To keep costs down:** use Labs and Keywords tools for the whole picture, and SERP tools for a handful of named keywords.

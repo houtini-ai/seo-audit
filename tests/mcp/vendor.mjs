@@ -1,0 +1,9 @@
+// Stands in for DataForSEO inside the server under test (node --import): every purchase is written down, and nothing leaves this computer.
+import { appendFileSync } from 'node:fs';
+const real = globalThis.fetch;
+globalThis.fetch = async (url, init) => {
+  if (!String(url).startsWith('https://api.dataforseo.com/')) return real(url, init);
+  if (/trends\/categories/.test(url)) return Response.json({ status_code: 20000, cost: 0, tasks: [{ status_code: 20000, result: [] }] });
+  appendFileSync(process.env.PURCHASES, `${new URL(url).pathname}\n`);
+  return Response.json({ status_code: 20000, cost: 0.01, tasks: [{ status_code: 20000, result: [{ items: [{ domain: 'rival.example', keyword: 'tents' }] }] }] });
+};

@@ -4,7 +4,7 @@ Every tool the server exposes, grouped by job. Each entry says what the tool doe
 
 Most DataForSEO tools also take `location` (a market name or code; US unless the tool or the property says otherwise), `languageCode` and a `limit`. The entries below leave these out unless they change the answer. A property's saved market, set by `track_ranks` or `portfolio`, is used by `track_ranks`, `refresh_property`, `topic_gaps`, `serp_features`, `market_sizing` and `link_intersect`.
 
-Tools marked **[paid]** buy data from DataForSEO, which charges your account there. Most calls cost from under a cent to a few cents, and the dearer ones give their price below. An answer is kept for 20 days, so asking again in that time is free. Setup and costs: [dataforseo.md](dataforseo.md) and [competitive.md](competitive.md). `link_intersect` and `pull_backlinks` can also use **Majestic**, a second paid service with its own units, when `MAJESTIC_API_KEY` is set.
+Tools marked **[paid]** buy data from DataForSEO, which charges your account there. Each gives its price and waits: Claude calls it again with `confirm:true` once you say yes. Most calls cost from under a cent to a few cents, and the dearer ones give their price below. An answer is kept for 20 days, so asking again in that time is free. Setup and costs: [dataforseo.md](dataforseo.md) and [competitive.md](competitive.md). `link_intersect` and `pull_backlinks` can also use **Majestic**, a second paid service with its own units, when `MAJESTIC_API_KEY` is set.
 
 ## The data pipeline
 
@@ -17,11 +17,11 @@ Lists the Search Console properties the service account can see. Your connectivi
 ### `refresh_property`
 "Audit my site" in one job: Search Console sync, crawl, URL inspection, rank history, CrUX field data (when `CRUX_API_KEY` is set), then the audit and the dashboard. A plain domain is enough: it finds the matching Search Console property. In a chat that draws apps, a card follows each step and then shows site health, Google clicks, serious findings and the first three things to fix. Claude then gets the facts, writes an SEO audit and a content audit from them, and asks if you want the PDF.
 
-The rank history step is the one paid part: DataForSEO charges about $0.21 for it, and the answer is kept for 20 days. `ranks:false` leaves it out. Turn off any other step the same way (`gsc`, `crawl`, `inspect`, `crux`). The audit runs whenever the sync or the crawl did. A step that fails or has no key is named in the result, and the others still run.
+This is free. `ranks:true` adds your rank history from DataForSEO, the one paid part: about $0.21, asked for first, and kept for 20 days. Turn off any other step with `false` (`gsc`, `crawl`, `inspect`, `crux`). The audit runs whenever the sync or the crawl did. A step that fails or has no key is named in the result, and the others still run.
 
 The Search Console sync is **incremental**: the first run pulls the last 90 days (`startDate` goes deeper, `endDate` stops early), and later runs fetch only the new days. `segments:true` also pulls device and country breakdowns, which is much heavier on a large site, and `full:true` pulls the whole window again. `maxPages` caps the crawl, `inspectLimit` the URLs inspected, and `location` sets the market for rank history.
 > Audit my site, mysite.com
-> Refresh sc-domain:mysite.com without the paid rank history
+> Refresh sc-domain:mysite.com and add the paid rank history
 > Refresh mysite.com but skip the crawl
 
 ### `sync_gsc`

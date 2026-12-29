@@ -3,6 +3,7 @@
  *  SPDX-License-Identifier: LicenseRef-Houtini-SUL-1.0
  */
 
+import { mustBeAgreed, tellSpent } from './spendGuard.js';
 import { gzipSync, gunzipSync } from 'node:zlib';
 import Database from 'better-sqlite3';
 import { useWal } from './wal.js';
@@ -81,6 +82,8 @@ export interface DfsCallOptions { timeoutMs?: number; maxAgeDays?: number }
 export interface DfsClientHooks {
   fetchImpl?: typeof fetch;
   onCost?: (endpoint: string, usd: number) => void;
+  /** Refuse a live call outside `agreed` (src/core/spendGuard.ts). On whenever the calls are real. */
+  guard?: boolean;
 }
 
 export class DataForSeoClient {
@@ -89,10 +92,12 @@ export class DataForSeoClient {
   private readonly cache: Database.Database;
   private chain: Promise<unknown> = Promise.resolve();
   private readonly fetchImpl: typeof fetch;
+  private readonly guard: boolean;
   onCost?: (endpoint: string, usd: number) => void;
 
   constructor(login: string, password: string, cacheDbPath: string, ttlDays = DEFAULT_DFS_CACHE_DAYS, hooks: DfsClientHooks = {}) {
     this.fetchImpl = hooks.fetchImpl ?? fetch;
+    this.guard = hooks.guard ?? !hooks.fetchImpl;
     this.onCost = hooks.onCost;
     this.auth = 'Basic ' + Buffer.from(`${login}:${password}`).toString('base64');
     this.ttlMs = ttlDays * 86400000;
@@ -160,8 +165,10 @@ export class DataForSeoClient {
       .prepare('SELECT response_json, cost, fetched_at FROM dataforseo_cache WHERE cache_key = ?')
       .get(key) as { response_json: string; cost: number; fetched_at: string } | undefined;
     if (row && Date.now() - parseSqliteUtc(row.fetched_at) < ttlMs) {
+      tellSpent(0, true);
       return { tasks: JSON.parse(row.response_json), cached: true, cost: 0 };
     }
+    if (this.guard) mustBeAgreed(endpoint, body);
 
     return this.serialize(async () => {
       // Re-check the cache now that we hold the single-worker slot: a concurrent identical
@@ -170,6 +177,7 @@ export class DataForSeoClient {
         .prepare('SELECT response_json, fetched_at FROM dataforseo_cache WHERE cache_key = ?')
         .get(key) as { response_json: string; fetched_at: string } | undefined;
       if (again && Date.now() - parseSqliteUtc(again.fetched_at) < ttlMs) {
+        tellSpent(0, true);
         return { tasks: JSON.parse(again.response_json), cached: true, cost: 0 };
       }
       const res = await this.fetchImpl(`${BASE_URL}${endpoint}`, {
@@ -195,6 +203,7 @@ export class DataForSeoClient {
       }
       const cost = Number(json.cost) || 0;
       if (cost > 0) this.onCost?.(endpoint, cost);
+      tellSpent(cost, false);
       // Only cache genuinely successful responses — a task-level failure (40xxx) or
       // all-null results must not be cached for the TTL; let a later call retry.
       const taskOk = tasks.length > 0 && (tasks[0]?.status_code ?? 20000) < 40000 && tasks.some((t: any) => t?.result != null);

@@ -67,7 +67,7 @@ console.log('refresh_property');
     { run: async () => { ran.push('ranks'); throw new Error('DataForSEO 402 Payment Required'); } },
     { run: async () => { ran.push('crux'); return { ok: 1 }; } },
   );
-  const out = await refresh.run('https://refresh.test/', {}, noUpdate, live());
+  const out = await refresh.run('https://refresh.test/', { ranks: true }, noUpdate, live());
   check('ranks failing does not fail the refresh: it is reported as ranksError', /402/.test(out.ranksError ?? '') && out.ranks === undefined, JSON.stringify(out));
   check('inspect failing is reported as inspectError', /quota/.test(out.inspectError ?? ''), JSON.stringify(out));
   check('CrUX still runs after the failed phases', ran.join(',') === 'crawl,inspect,ranks,crux' && out.crux?.ok === 1, ran.join(','));

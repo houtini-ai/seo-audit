@@ -77,7 +77,8 @@ export async function buildDraftBrief(
     const brief = [
       `Make the SMALLEST change that closes the gap for the query “${topQuery ?? '(unknown)'}”: draft ONE self-contained passage to slot in (a clear heading + ~50–90 words) — not a rewrite. Preserve the rest of the page; this is a surgical addition (less intervention is better).`,
       `Lead with a one-sentence direct answer, then support it.`,
-      `VOICE: match the tone, pace and lexicon of the voice samples exactly — first-person, from someone who owns and uses the gear, naming specific products. British English, contractions, no tidy "in conclusion" bow.`,
+      `VOICE: ${voice.length ? 'match the voice samples below in everything: who is speaking ("I", "we" or nobody), spelling, formality, sentence length and vocabulary' : 'this page has no passage long enough to copy the voice from, so write plainly, in the third person, with the spelling the page uses'}. No tidy "in conclusion" bow.`,
+      `EXPERIENCE: never say or suggest that the writer or the business has used, owned, tested, visited or measured something unless the samples or facts below say so. A shop's page is not a review.`,
       `AVOID AI slop: no em dashes; no clichés ("landscape", "elevate", "whether you're…", "in today's…", "dive in", "it's worth noting"); no formal-transition padding.`,
       `GROUND STRICTLY: use only facts present in the facts/voice content below — invent no specs, prices, dates or claims. If a needed fact is missing, write around what's there and flag the gap rather than guessing.`,
     ].join(' ');

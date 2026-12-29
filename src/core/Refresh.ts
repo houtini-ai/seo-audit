@@ -95,7 +95,7 @@ export class Refresh {
     }
     if (signal.aborted) return out;
 
-    if (opts.ranks !== false) {
+    if (opts.ranks === true) { // paid: only when asked for and agreed to
       if (!this.rankTracker) { out.ranksSkipped = 'no DataForSEO credentials'; }
       else {
         update({ phase: 'ranks' });

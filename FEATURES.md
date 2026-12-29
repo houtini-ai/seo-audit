@@ -2,15 +2,15 @@
 
 What the console does, written as the job it helps you finish. Ask Claude in your own words; the dashboard has the same things under the headings named here.
 
-**Paid** means it buys data from DataForSEO, which charges your own account there. On the dashboard you see the price first, and nothing is bought until you click. In the chat, Claude should tell you before it runs one. Everything else runs on your own Search Console data and crawl, or on free sources.
+**Paid** means it buys data from DataForSEO, which charges your own account there. On the dashboard you see the price first, and nothing is bought until you click. In the chat you get the price too, and nothing is bought until you say yes. Everything else runs on your own Search Console data and crawl, or on free sources.
 
-There is one exception: Facts to check lists the facts for free. If you ask it to compare them with their sources, it uses your own Gemini key, which Google bills.
+Three reports marked paid also run free with their paid part left out: Topic coverage and Filter pages without search volumes, and Facts to check as a list of the facts. If you ask Facts to check to compare them with their sources, it uses your own Gemini key, which Google bills.
 
 ## Audit a site
 
 | Feature | What it is for |
 |---|---|
-| Audit my site | Give it a domain. It reads Search Console, crawls the site, asks Google how it sees your top pages, checks everything and updates the dashboard, in one go. With DataForSEO set up it can add your ranking history, the one paid step, at about $0.21 |
+| Audit my site | Give it a domain. It reads Search Console, crawls the site, asks Google how it sees your top pages, checks everything and updates the dashboard, in one go. Free. With DataForSEO set up you can ask for your ranking history too, at about $0.21 |
 | Written SEO and content audit | Claude explains what is happening, why it matters and what to do in what order, then offers it as a PDF |
 | Do this first | Know the next five fixes, ordered by what they gain for the effort |
 | Issues & fixes | Work through every finding as jobs, each with the pages, the evidence and the fix |
@@ -26,7 +26,7 @@ There is one exception: Facts to check lists the facts for free. If you ask it t
 | Top linked pages and their status | Get your most linked pages by the status the server gives, to fix the links that point to a 404 or a redirect |
 | 404 triage | Turn a long list of dead addresses into a short redirect map, the ones with clicks and links first |
 | Redirect chains | Find links that take the long way round, and send them straight to the end |
-| Trapped authority | Find pages other sites link to that your own site has buried |
+| Trapped authority | Find pages other sites link to that your own site has buried. It needs your backlinks, which are **Paid** |
 | Equity vs reality | See which pages your internal links favour but nobody visits, and which earn visits without the links |
 | Site network | See how sections link to each other, and which pages stand alone |
 | Crawl | Browse every page, image and link by what is wrong with it, and download any list |
