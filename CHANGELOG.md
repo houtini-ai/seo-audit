@@ -10,6 +10,7 @@ Each release is tagged `vX.Y.Z` on the release commit (tagging lapsed between 0.
 
 ## [Unreleased]
 
+- **A dashboard picture to share (`redact=1`) no longer shows figures or the site's name.** It blurred a list of places, and tables added since were not on it: most tables, the AI visibility and Market tabs, All domains, chart scales, and the brand in search queries were readable. It now blurs everything except plain labels and dates, on every screen, and a browser test reads each screen to check. **If you shared a picture made with an earlier version, look at it again.**
 - **The DataForSEO sign-up link opens the sign-up page itself.** It is our affiliate link, as before.
 
 ## [1.6.4] — 2026-12-29

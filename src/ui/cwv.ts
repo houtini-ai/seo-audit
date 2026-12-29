@@ -123,7 +123,7 @@ function breakdown(cf: any, ff: FF): string {
     `<div class="fb-key">${parts.map(([k, l], i) => `<span><i class="fb-${i}"></i>${l} <b class="n">${b[k] == null ? '–' : `${Math.round(b[k])} ms`}</b></span>`).join('')}</div></div>`;
 }
 
-export interface CwvCtx { wrap: (id: string) => EChartWrapper; col: ChartPalette & { green: string }; redacted: boolean }
+export interface CwvCtx { wrap: (id: string) => EChartWrapper; col: ChartPalette & { green: string } }
 
 export function renderFieldCwv(d: any, ctx: CwvCtx): void {
   const card = document.getElementById('fieldCwvCard');
@@ -181,7 +181,7 @@ export function renderFieldCwv(d: any, ctx: CwvCtx): void {
   ctx.wrap('fieldCwvTrend').setOption({
     animation: false,
     legend: { top: 0, right: 0, itemWidth: 12, itemHeight: 8, textStyle: { color: col.text, fontSize: 13 }, data: ffs.map(f => FF_LABEL[f]) },
-    tooltip: ctx.redacted ? { show: false } : { ...tooltipDefaults(col), trigger: 'axis' },
+    tooltip: { ...tooltipDefaults(col), trigger: 'axis' },
     axisPointer: { link: [{ xAxisIndex: 'all' }] },
     grid: metrics.map((_, i) => ({ left: 52, right: 16, top: 40 + i * 96, height: 62 })),
     title: metrics.map((m, i) => ({ text: `${METRIC[m].label} p75${unit[m] ? ` (${unit[m]})` : ''}`, left: 52, top: 22 + i * 96, textStyle: { color: col.text, fontSize: 13, fontWeight: 600 } })),
@@ -196,7 +196,7 @@ export function renderFieldCwv(d: any, ctx: CwvCtx): void {
       const step = { lcp: 1, inp: 100, cls: 0.05 }[m];
       const dataMax = Math.max(0, ...ffs.flatMap(ff => (cf.formFactors[ff].history?.[m] ?? []).map((h: any) => toUnit(m, h.p75) ?? 0)));
       const max = Math.max(floor, Math.ceil(dataMax / step) * step);
-      return { type: 'value', gridIndex: i, min: 0, max, interval: max / 3, ...ax, axisLabel: { ...ax.axisLabel, show: !ctx.redacted, formatter: (v: number) => (m === 'cls' ? v.toFixed(2) : String(+v.toFixed(1))) }, axisLine: { show: false } };
+      return { type: 'value', gridIndex: i, min: 0, max, interval: max / 3, ...ax, axisLabel: { ...ax.axisLabel, formatter: (v: number) => (m === 'cls' ? v.toFixed(2) : String(+v.toFixed(1))) }, axisLine: { show: false } };
     }),
     series: metrics.flatMap((m, i) => ffs.map((ff, j) => {
       const byDate = new Map<string, number | null>((cf.formFactors[ff].history?.[m] ?? []).map((h: any) => [h.periodLast, toUnit(m, h.p75)]));

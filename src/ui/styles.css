@@ -595,34 +595,12 @@ select, select.sel, #cannSelect {
 .research-bar input:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-bg); }
 .research-out { margin-top: 10px; }
 
-/* Redact mode (?redact=1) — blur the property name, real traffic figures + link/page domains for public screenshots. */
-.redacted .site,
-.redacted .property-switcher,
-.redacted .exec-where,
-.redacted .metric-card .value,
-.redacted .es-num,
-.redacted #execSummary strong,
-.redacted .split-v,
-.redacted td.url,
-.redacted #linksPanel td:first-child,
-.redacted #trappedTable td.url,
-.redacted #topLinkedTable td:first-child,
-.redacted .fi-link,
-.redacted .rec-url,
-.redacted .ca-pillar,
-.redacted .ca-member,
-.redacted .ca-gaps,
-.redacted .redact-n,
-.redacted .job-detail,
-.redacted .metric-card .metric-sub,
-.redacted .mix-legend b,
-.redacted .stat-row .sr-top b,
-.redacted .stat-row .sr-top em,
-.redacted .sev-key b,
-.redacted .area-row .ar-top b,
-.redacted #urlFlow td.num,
-.redacted #spKeywords td.num,
-.redacted #spPages td.num { filter: blur(5px); user-select: none; }
+/* ?redact=1, a picture to share: src/ui/redact.ts marks all that is not a plain label. Never list a table here: every cell is covered. */
+.redacted .rd,
+.redacted td,
+.redacted select,
+.redacted textarea:not(:placeholder-shown),
+.redacted input:not([type="checkbox"], [type="radio"], [type="file"], :placeholder-shown) { filter: blur(max(6px, .5em)); user-select: none; } /* by the size of the words: a big figure shows through a small blur */
 
 .kpi-of { font-size: 14px; font-weight: 500; color: var(--text-faint); margin-left: 2px; }
 .findings-table td.q { max-width: 260px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -794,14 +772,6 @@ select, select.sel, #cannSelect {
   /* Two-column KPI grids: an odd last tile spans the row instead of sitting alone at half width. */
   .kpis > :last-child:nth-child(odd) { grid-column: 1 / -1; }
 }
-
-/* Redact mode covers every number on the Summary (charts drop their numeric axes and tooltips). */
-.redacted [data-panel="summary"] .n,
-.redacted [data-panel="summary"] .chg,
-.redacted [data-panel="summary"] .url,
-.redacted [data-panel="summary"] .sf-v,
-.redacted [data-panel="summary"] .metric-sub,
-.redacted #healthMix .mix-legend b { filter: blur(5px); user-select: none; }
 
 /* ── Field Core Web Vitals (CrUX): Summary tile + Crawl health section ─────────────────── */
 /* Two wide chips leave no room beside them: the LCP sparkline wraps under them instead of

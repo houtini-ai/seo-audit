@@ -11,8 +11,7 @@
 //   - every number comes from the payload; nothing is estimated or written by a model;
 //   - missing renders as words (an empty state naming the action that fills it), never as 0;
 //   - samples say "n of M"; thresholds are stated product rules, shown where they apply;
-//   - every number carries class "n" so redact mode (?redact=1) blurs it, and charts drop their
-//     numeric axes and tooltips when redacted.
+//   - nothing here is written for ?redact=1: src/ui/redact.ts blurs all that is not a plain label.
 import { pagesText } from '../core/issueText.js';
 import { esc, fmtNum, fmtCompact, countDelta, axisDefaults, tooltipDefaults, monoFont, type ChartPalette, type EChartWrapper } from './lib/index.js';
 import { isSmallPct, rankChange, RANK_STEADY, shareText, capHealth, criticalOpen, healthWord, runLabels, categoryLabel, shortDay } from '../core/displayRules.js';
@@ -30,7 +29,6 @@ export interface SummaryCtx {
   col: ChartPalette & { green: string; red: string; amber: string; grey: string; blue: string };
   shortPath: (u: string, max?: number) => string;
   safeJson: (s: string) => any;
-  redacted: boolean;
   /** Jump to Issues & fixes, optionally filtered to one check or one area. */
   gotoIssues: (f: { check?: string; area?: string }) => void;
   catLabel: Record<string, string>;
@@ -196,7 +194,7 @@ function trend(d: any, ctx: SummaryCtx): void {
   const evColor = { crawl: col.categorical[1], audit: col.categorical[2] } as const;
   ctx.wrap('sumTrendChart').setOption({
     animation: false,
-    tooltip: ctx.redacted ? { show: false } : {
+    tooltip: {
       ...tooltipDefaults(col), trigger: 'axis', axisPointer: { type: 'shadow' },
       formatter: (ps: any[]) => {
         const p = ps.find(q => q.seriesName === 'Clicks') ?? ps[0];
@@ -213,7 +211,7 @@ function trend(d: any, ctx: SummaryCtx): void {
       { type: 'value', gridIndex: 1, min: -0.5, max: months.length - 0.5, show: false },
     ],
     yAxis: [
-      { type: 'value', gridIndex: 0, ...ax, axisLabel: { ...ax.axisLabel, show: !ctx.redacted }, axisLine: { show: false }, splitNumber: 3 },
+      { type: 'value', gridIndex: 0, ...ax, axisLabel: ax.axisLabel, axisLine: { show: false }, splitNumber: 3 },
       { type: 'value', gridIndex: 1, min: 0, max: 2, show: false },
     ],
     series: [
@@ -255,7 +253,7 @@ function trend(d: any, ctx: SummaryCtx): void {
   set('sumTrendSrc', `Search Console, ${months.length} months`);
   const s = document.getElementById('sumTrendSummary');
   if (s) s.textContent = `Monthly organic clicks for ${months.length} months; ${complete.length} complete, ${partial.length} partial.` +
-    (complete.length && !ctx.redacted ? ` Latest complete month ${monthLabel(complete[complete.length - 1].month)}: ${fmt(complete[complete.length - 1].clicks)} clicks.` : '');
+    (complete.length ? ` Latest complete month ${monthLabel(complete[complete.length - 1].month)}: ${fmt(complete[complete.length - 1].clicks)} clicks.` : '');
 }
 
 // ── Panel 3b: health per audit + opened / resolved ────────────────────────────────────────────
@@ -288,7 +286,7 @@ function health(d: any, ctx: SummaryCtx): void {
   const xLabel = { color: col.axisText, fontSize: 13, fontFamily: monoFont(), hideOverlap: true };
   ctx.wrap('sumHealthChart').setOption({
     animation: false,
-    tooltip: ctx.redacted ? { show: false } : {
+    tooltip: {
       ...tooltipDefaults(col), trigger: 'axis',
       formatter: (ps: any[]) => {
         const i = ps[0].dataIndex, h = hist[i], a = byRun.get(h.runId);
@@ -307,8 +305,8 @@ function health(d: any, ctx: SummaryCtx): void {
       ...(bars ? [{ type: 'category', gridIndex: 1, data: labels, axisTick: { show: false }, axisLine: { lineStyle: { color: col.border } }, axisLabel: xLabel }] : []),
     ],
     yAxis: [
-      { type: 'value', gridIndex: 0, min: 0, max: 100, splitNumber: 2, name: 'health /100', nameGap: 14, nameTextStyle: { ...ax.nameTextStyle, align: 'left', fontSize: 13, padding: [0, 0, 0, -30] }, ...{ axisLabel: { ...ax.axisLabel, show: !ctx.redacted }, axisLine: { show: false }, splitLine: ax.splitLine } },
-      ...(bars ? [{ type: 'value', gridIndex: 1, splitNumber: 2, minInterval: 1, name: 'issues', nameGap: 14, nameTextStyle: { ...ax.nameTextStyle, align: 'left', fontSize: 13, padding: [0, 0, 0, -30] }, ...{ axisLabel: { ...ax.axisLabel, show: !ctx.redacted }, axisLine: { show: false }, splitLine: ax.splitLine } }] : []),
+      { type: 'value', gridIndex: 0, min: 0, max: 100, splitNumber: 2, name: 'health /100', nameGap: 14, nameTextStyle: { ...ax.nameTextStyle, align: 'left', fontSize: 13, padding: [0, 0, 0, -30] }, axisLabel: ax.axisLabel, axisLine: { show: false }, splitLine: ax.splitLine },
+      ...(bars ? [{ type: 'value', gridIndex: 1, splitNumber: 2, minInterval: 1, name: 'issues', nameGap: 14, nameTextStyle: { ...ax.nameTextStyle, align: 'left', fontSize: 13, padding: [0, 0, 0, -30] }, axisLabel: ax.axisLabel, axisLine: { show: false }, splitLine: ax.splitLine }] : []),
     ],
     series: [
       { name: 'Health', type: 'line', step: 'end', xAxisIndex: 0, yAxisIndex: 0, connectNulls: false, data: hist.map(h => h.score), symbol: 'circle', symbolSize: 5, lineStyle: { width: 1.75, color: col.main }, itemStyle: { color: col.main } },
