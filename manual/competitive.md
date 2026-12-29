@@ -10,7 +10,7 @@ You can use all of this from chat, as below. The browser dashboard's **Research*
 
 ## Setting up DataForSEO
 
-[DataForSEO](https://dataforseo.com/?aff=5a26ffe8-1cee-437e-ac44-b612ed76e955) is a pay-as-you-go API: no subscription for the core APIs, no seat licence. You register, top up a balance, and calls draw it down at fractions of a cent to a few cents each. Then copy the **API login** and **API password** from the [API Access](https://app.dataforseo.com/api-access) tab of their dashboard. DataForSEO generates these, and they differ from the login you sign in with. Put them into the MCP config:
+[DataForSEO](https://app.dataforseo.com/?aff=5a26ffe8-1cee-437e-ac44-b612ed76e955) is a pay-as-you-go API: no subscription for the core APIs, no seat licence. You register, top up a balance, and calls draw it down at fractions of a cent to a few cents each. Then copy the **API login** and **API password** from the [API Access](https://app.dataforseo.com/api-access) tab of their dashboard. DataForSEO generates these, and they differ from the login you sign in with. Put them into the MCP config:
 
 ```json
 "env": {

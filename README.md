@@ -202,7 +202,7 @@ During a migration, *"detect changes"* is the difference between catching a stra
 
 ## What DataForSEO adds (and what it costs)
 
-Search Console only describes searches where you already appear. For the size of a market, or what competitors rank for that you don't, you need third-party data. [DataForSEO](https://dataforseo.com/?aff=5a26ffe8-1cee-437e-ac44-b612ed76e955) is a pay-as-you-go API that has it.
+Search Console only describes searches where you already appear. For the size of a market, or what competitors rank for that you don't, you need third-party data. [DataForSEO](https://app.dataforseo.com/?aff=5a26ffe8-1cee-437e-ac44-b612ed76e955) is a pay-as-you-go API that has it.
 
 It switches on keyword volumes and ideas, live results pages, competitors, content gaps, market sizing, content recon, lab speed tests, the paid Research reports and the [portfolio](manual/portfolio.md), which puts every domain you look after or watch in one table.
 
@@ -303,7 +303,7 @@ Questions, licensing, or something you'd like automated: **hello@houtini.com**
 
 ## Credits
 
-The console uses [Google Search Console](https://search.google.com/search-console), and optionally [DataForSEO](https://dataforseo.com/?aff=5a26ffe8-1cee-437e-ac44-b612ed76e955) (an affiliate link) and [Majestic](https://majestic.com). Trust Flow and Topical Trust Flow are trademarks of Majestic (Majestic-12 Ltd).
+The console uses [Google Search Console](https://search.google.com/search-console), and optionally [DataForSEO](https://app.dataforseo.com/?aff=5a26ffe8-1cee-437e-ac44-b612ed76e955) (an affiliate link) and [Majestic](https://majestic.com). Trust Flow and Topical Trust Flow are trademarks of Majestic (Majestic-12 Ltd).
 
 It is built with [better-sqlite3](https://github.com/WiseLibs/better-sqlite3), [cheerio](https://cheerio.js.org) and [Apache ECharts](https://echarts.apache.org). Passages are scored by a local [ms-marco cross-encoder](https://huggingface.co/Xenova/ms-marco-MiniLM-L-6-v2), run with [Transformers.js](https://github.com/huggingface/transformers.js).
 
