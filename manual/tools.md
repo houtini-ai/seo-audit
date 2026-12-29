@@ -285,7 +285,7 @@ Your backlink profile - summary metrics plus per-page backlink and referring-dom
 > Pull the backlinks for mysite.com
 
 ### `link_intersect`
-The links your competitors have that you don't - the classic outreach prospect list. One DataForSEO `domain_intersection` call over the competitor set (excluding your domain) returns every domain linking to your rivals but not to you, aggregated per prospect: how many of them it links to, its domain trust, worst spam score, whether the link is followed, the link types. The list is sorted **followed links first, then domain trust**, with spam filtered out. The call costs about $0.024. Pass a single company (`competitors:["companyx.example"]`) to answer "what links does company X have that we don't?". Needs the separate Backlinks subscription. Pass competitors explicitly (max 20) or let it take the top five by ranking overlap, which adds one Labs call. Tuning: `poolLimit` (rows pulled, default 300), `minIntersections`, `maxSpamScore` (default 30), `dofollowOnly`, `topN` (returned and persisted, default 100), `sort:"intersections"` to lead with the broadest overlap instead. Results persist to `link_prospects`; `data_storage` flags when the set is going stale (rivals keep earning links).
+The links your competitors have that you don't - the classic outreach prospect list. One DataForSEO `domain_intersection` call over the competitor set (excluding your domain) returns every domain linking to your rivals but not to you, aggregated per prospect: how many of them it links to, its domain trust, worst spam score, whether the link is followed, the link types. The list is sorted **followed links first, then domain trust**, with spam filtered out. The call costs up to about $0.035. Pass a single company (`competitors:["companyx.example"]`) to answer "what links does company X have that we don't?". Needs the separate Backlinks subscription. Pass competitors explicitly (max 20) or let it take the top five by ranking overlap, which adds one Labs call. Tuning: `poolLimit` (rows pulled, default 300), `minIntersections`, `maxSpamScore` (default 30), `dofollowOnly`, `topN` (returned and persisted, default 100), `sort:"intersections"` to lead with the broadest overlap instead. Results persist to `link_prospects`; `data_storage` flags when the set is going stale (rivals keep earning links).
 > Link intersect for mysite.com vs rival1.com, rival2.com
 > What links does rival.com have that we don't?
 
@@ -303,7 +303,7 @@ The SERP-feature footprint: how much of your keyword universe carries each featu
 ## Content and recon
 
 ### `keyword_list`
-Groups a keyword list from stored data, with no paid calls. Give it up to 2,000 keywords, or let it use your top 500 GSC queries. It groups them by the page Google already shows for them and gives each group a verdict: **own** (position ≤3), **weak** (4-20), **absent** (no ranking page), with the ranking URL and 90-day impressions.
+Groups a keyword list from stored data, with no paid calls. Give it up to 2,000 keywords, or let it use your top 500 GSC queries. It groups them by the page Google already shows for them and gives each group a verdict: **own** (position ≤3), **weak** (lower than 3), **absent** (no ranking page), with the ranking URL and 90-day impressions.
 > Cluster these keywords for mysite.com: [ ... ]
 
 ### `content_opportunities`

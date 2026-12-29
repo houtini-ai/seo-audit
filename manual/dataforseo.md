@@ -164,7 +164,7 @@ Endpoints: `/v3/backlinks/summary/live`, `/v3/backlinks/domain_pages_summary/liv
 > Pull the backlink profile for mysite.com
 
 ### `link_intersect`
-Sites that link to your competitors and not to you, followed links first, then by domain trust. About $0.024 a run. With a [Majestic](majestic.md) key the list is sorted by Trust Flow, which moves directories down.
+Sites that link to your competitors and not to you, followed links first, then by domain trust. Up to about $0.035 a run, or $0.048 if it has to find your competitors as well. With a [Majestic](majestic.md) key the list is sorted by Trust Flow, which moves directories down.
 Endpoint: `/v3/backlinks/domain_intersection/live` (+ `competitors_domain` when you don't name the competitors, + optional Majestic)
 > What links do my top 3 competitors share that I don't have?
 

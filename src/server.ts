@@ -1672,7 +1672,7 @@ Ask the user in chat whether to ${action} ${prune.siteUrl}, and only if they say
         proposals = sp.proposals; crawling = sp.crawlInProgress;
         const fresh = gscFreshness(db.db);
         weak = clusterKeywordList(db.db, undefined, { maxDate: fresh.effectiveMax }).clusters
-          .filter(c => c.verdict === 'weak' && c.bestPosition != null && c.bestPosition >= 4).slice(0, n);
+          .filter(c => c.verdict === 'weak' && c.bestPosition != null && c.bestPosition >= 4 && c.bestPosition <= 20).slice(0, n);
       } finally { db.close(); }
       const dash = await getDashboardDataAsync(dataDir(), siteUrl);
       const decay = (dash.contentDecay ?? []).slice(0, n);
@@ -1693,7 +1693,7 @@ Ask the user in chat whether to ${action} ${prune.siteUrl}, and only if they say
       sect.push(`## 4. Strengthen - clusters one push from the money positions\n` + (weak.length
         ? `| Cluster | Best pos | Impressions 90d | Keywords | Ranking URL |\n|---|---|---|---|---|\n` +
           weak.map(c => `| ${c.head.replace(/\|/g, '\\|')} | ${c.bestPosition} | ${fmtNum(c.impressions)} | ${c.keywords.length} | ${c.url ?? '-'} |`).join('\n')
-        : '_No weak clusters - your rankings are polarised own/absent._'));
+        : '_No group of searches has its best page at position 4 to 20._'));
       const md = `# Content opportunity report - ${siteUrl}\n\nEverything below is from your own Search Console + crawl data (no paid calls, no invented keywords).\n\n` +
         sect.join('\n\n') +
         `\n\nNext moves: draft_content for a brief on any row · keyword_volume to size a cluster against the market · topic_gaps to add what competitors own.` +
@@ -1866,7 +1866,7 @@ Ask the user in chat whether to ${action} ${prune.siteUrl}, and only if they say
     'keyword_list',
     {
       title: 'Cluster a keyword list into topics with own/weak/absent verdicts',
-      description: 'Demand-first keyword clustering from stored data - NO paid calls. Give it a keyword list (or omit keywords to use your top 500 GSC queries) and it clusters them by the page Google ALREADY answers them with (two keywords that rank via the same URL belong together - the strongest clustering signal, free from your own GSC data), then groups non-ranking keywords lexically. Each cluster gets a deterministic verdict: OWN (best position <=3), WEAK (4-20), ABSENT (no ranking page), plus the ranking URL, summed 90-day impressions and clicks. The keyword-research workhorse: paste a client keyword list, get the topic map and where you stand. Chain with keyword_volume for market volumes on the interesting clusters, or draft_content for the absent ones.',
+      description: 'Demand-first keyword clustering from stored data - NO paid calls. Give it a keyword list (or omit keywords to use your top 500 GSC queries) and it clusters them by the page Google ALREADY answers them with (two keywords that rank via the same URL belong together - the strongest clustering signal, free from your own GSC data), then groups non-ranking keywords lexically. Each cluster gets a deterministic verdict: OWN (best position <=3), WEAK (lower than that), ABSENT (no ranking page), plus the ranking URL, summed 90-day impressions and clicks. The keyword-research workhorse: paste a client keyword list, get the topic map and where you stand. Chain with keyword_volume for market volumes on the interesting clusters, or draft_content for the absent ones.',
       inputSchema: {
         siteUrl: z.string(),
         keywords: z.array(z.string()).max(2000).optional().describe('The keyword list. Omit to derive from your top 500 GSC queries by impressions'),
@@ -3187,13 +3187,13 @@ Ask the user in chat whether to ${action} ${prune.siteUrl}, and only if they say
   );
 
   // link_intersect — "what links do our competitors have that we don't?". One DataForSEO
-  // backlinks/domain_intersection call (paid, ~$0.024, 20-day cached), aggregated + prioritised
+  // backlinks/domain_intersection call (paid by the row: up to ~$0.035 at the default 300, 20-day cached), aggregated + prioritised
   // client-side. Default sort = the link-builder's: followed links first, then domain trust.
   server.registerTool(
     'link_intersect',
     {
       title: 'Link intersect — links your competitors have that you don’t (DataForSEO + Majestic)',
-      description: '[Paid: Backlinks subscription (separate - 40204 = not activated), ~$0.024 | Use for: prospect list for link outreach] Answers "what links do our competitors have that we don’t?" One competitor works too (competitors:["companyx.com"]). One domain_intersection call over the targets (excluding your domain), aggregated per prospect: targets linked, domain trust (rank 0-1000), worst spam score, followed or not, anchor mix. Sorted FOLLOWED first, then domain trust, spam filtered out. When MAJESTIC_API_KEY is set, prospects get Majestic Trust Flow + Topical Trust Flow and are RE-SORTED by Trust Flow, which drops directories. Results persist to link_prospects. Pass targets (max 20) or let it derive the top few.',
+      description: '[Paid: Backlinks subscription (separate - 40204 = not activated), up to ~$0.035, or ~$0.048 when it finds the competitors too | Use for: prospect list for link outreach] Answers "what links do our competitors have that we don’t?" One competitor works too (competitors:["companyx.com"]). One domain_intersection call over the targets (excluding your domain), aggregated per prospect: targets linked, domain trust (rank 0-1000), worst spam score, followed or not, anchor mix. Sorted FOLLOWED first, then domain trust, spam filtered out. When MAJESTIC_API_KEY is set, prospects get Majestic Trust Flow + Topical Trust Flow and are RE-SORTED by Trust Flow, which drops directories. Results persist to link_prospects. Pass targets (max 20) or let it derive the top few.',
       inputSchema: { ...PAY,
         siteUrl: z.string(),
         competitors: z.array(z.string()).max(20).optional().describe('Target domains - your competitors, or a single company (max 20, e.g. ["rival.com"]). Omitted → top few derived via competitors_domain'),

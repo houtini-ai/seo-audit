@@ -117,7 +117,7 @@ What should this site cover to be seen as expert in its space? The tool takes up
 
 ## Link intersect: `link_intersect`
 
-This answers the outreach question *what links do our competitors have that we don't?* It works for a single company too. One DataForSEO call, about $0.024, returns the domains that link to your competitors but not to you. Name the competitors yourself (up to 20), or leave them out and it finds your top ones first with one more call.
+This answers the outreach question *what links do our competitors have that we don't?* It works for a single company too. One DataForSEO call, up to about $0.035, returns the domains that link to your competitors but not to you. Name the competitors yourself (up to 20), or leave them out and it finds your top ones first with one more call.
 
 It pulls 300 domains (`poolLimit`), starting with those that link to the most competitors, drops those with a spam score over 30 (`maxSpamScore`), and keeps the top 100 (`topN`). For each you see how many of the competitors it links to, its domain trust, its worst spam score, whether the link is followed and what kind of link it is. **Followed links come first, then domain trust.**
 
