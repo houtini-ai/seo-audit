@@ -6,6 +6,7 @@
 import * as cheerio from '../vendor/cheerio.js';
 import { loadHtml } from './safeHtml.js';
 import { urlKey, type UrlKeyOptions } from './url-key.js';
+import { readMicrodata } from './microdata.js';
 import { extractDetail, type PageDetail } from './pageDetail.js';
 import { metaNoindex, headerNoindex } from './robotsDirectives.js';
 
@@ -108,6 +109,7 @@ export interface ExtractedPage {
   viewport: string | null;
   noindex: boolean;
   jsonLd: string | null; // JSON array string of raw blocks
+  microdata: string | null; // the same shape, read from itemscope/itemprop (microdata.ts)
   ogTags: string | null;
   hreflang: string | null;
   internalLinks: number;
@@ -328,7 +330,9 @@ export function extractPage(
   }
 
   const jsonLdBlocks: string[] = [];
-  $('script[type="application/ld+json"]').each((_, el) => {
+  // The type can carry a parameter (`application/ld+json; charset=utf-8`): the media type is the part before it.
+  $('script[type]').each((_, el) => {
+    if (($(el).attr('type') ?? '').split(';')[0].trim().toLowerCase() !== 'application/ld+json') return;
     const t = $(el).contents().text().trim();
     if (t) jsonLdBlocks.push(t);
   });
@@ -391,6 +395,7 @@ export function extractPage(
 
   // Structured-data formats beyond JSON-LD (RDFa via typeof/vocab, not property — OG meta uses property).
   const hasMicrodata = $('[itemscope]').length > 0;
+  const microdata = hasMicrodata ? readMicrodata($, docBase) : [];
   const hasRdfa = $('[typeof], [vocab]').length > 0;
 
   // Favicon: any icon link relation (icon / shortcut icon / apple-touch-icon).
@@ -675,6 +680,7 @@ export function extractPage(
     viewport,
     noindex,
     jsonLd: jsonLdBlocks.length ? JSON.stringify(jsonLdBlocks) : null,
+    microdata: microdata.length ? JSON.stringify(microdata) : null,
     ogTags: Object.keys(og).length ? JSON.stringify(og) : null,
     hreflang: hreflang.length ? JSON.stringify(hreflang) : null,
     internalLinks,

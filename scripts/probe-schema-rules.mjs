@@ -35,9 +35,9 @@ t('AggregateRating missing ratingValue → required flag',
   col({ '@context': 'https://schema.org', '@type': 'AggregateRating', reviewCount: '10' }),
   g => g.some(x => x.startsWith('required') && /ratingValue/.test(x)));
 
-t('SoftwareApplication with aggregateRating, no offers → NOT flagged for offers',
+t('SoftwareApplication with aggregateRating, no offers → flagged: Google requires offers.price (0 when free)',
   col({ '@context': 'https://schema.org', '@type': 'SoftwareApplication', name: 'App', aggregateRating: { '@type': 'AggregateRating', ratingValue: '4.5', ratingCount: '20' } }),
-  g => g.length === 0);
+  g => g.length === 1 && /offers/.test(g[0]));
 
 t('valid Product → no flags',
   col({ '@context': 'https://schema.org', '@type': 'Product', name: 'X', offers: { '@type': 'Offer', price: '19.99', priceCurrency: 'GBP' } }),

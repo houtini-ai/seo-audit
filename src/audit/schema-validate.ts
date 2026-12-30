@@ -4,92 +4,80 @@
  */
 
 /**
- * Structured-data validation. Google has NO public Rich-Results validation API and
- * validator.schema.org has none either (it's a Google-run service; the /validate endpoint
- * is undocumented + anti-scraped), so we validate captured JSON-LD locally against a
- * maintained map. Grounded in research/11 and research/01 §5 (#109–123). Deterministic by
- * design: we ONLY flag documented-required fields and unambiguous value errors —
- * recommended-only fields, unknown properties, and unknown @types are deliberately NOT
- * flagged (Google ignores them; flagging them is false-positive noise that erodes trust).
+ * Structured-data validation. Neither Google nor validator.schema.org has a public API, so stored
+ * JSON-LD and microdata are checked here against Google's own property tables (read again on
+ * 30 December 2026). Deterministic by design: only properties Google documents as REQUIRED and values
+ * that are plainly wrong are reported. Recommended properties, unknown properties and unknown types
+ * are not: Google ignores them, and reporting them would be noise.
  *
- * Coverage (~30 @types):
- *  - Content: Article/BlogPosting/NewsArticle, FAQPage/QAPage, Review/AggregateRating,
- *    Movie/Book, VideoObject, Recipe, Course, SoftwareApplication, BreadcrumbList, WebSite, Organization.
- *  - Commerce: Product (name + one-of offers/review/aggregateRating).
- *  - Jobs: JobPosting (title/description/datePosted/hiringOrganization + one-of
- *    jobLocation/jobLocationType/applicantLocationRequirements — so remote jobs aren't flagged).
- *  - Datasets: Dataset (name, description).
- *  - Travel: Hotel/LodgingBusiness/Resort/BedAndBreakfast/Restaurant (name, address);
- *    TouristAttraction/TouristDestination/Trip/TouristTrip (name); LocalBusiness; Event.
- *  - ONE_OF groups: "at least one of" required-sets (Google treats some fields as alternatives).
- *  - Nested required (Product/SoftwareApplication.offers → price+priceCurrency;
- *    Review.reviewRating → ratingValue; JobPosting.jobLocation → address), only when present.
- *  - Value sanity: absolute URLs, ISO-8601 dates, ISO-4217 priceCurrency, bare-number price.
- *  - Type-level dedup so a complete + partial node of the same type doesn't false-flag.
- * The `pages.json_ld` column is JSON.stringify(arrayOfRawBlockStrings).
+ * What is read (`nodesToCheck`): each block's own items (@graph included) and the items they name as
+ * theirs through OWN_EDGES, and the products in a list. Google does judge listed products: on the sites
+ * whose URL Inspection results were compared (30 December 2026) it called 654 of 660 listed products with
+ * no offer, review or rating an error. Not every nested item: a review's itemReviewed or a page's `about`
+ * and `mentions` only name a thing.
+ * An `{"@id": ...}` reference is followed to the item it names, and two items with one @id are one item.
+ *
+ * `pages.json_ld` and `pages.microdata` are both JSON.stringify(arrayOfRawBlockStrings).
  */
+import { LOCAL_BUSINESS_TYPES, typesOf } from './schemaTypes.js';
 
-// Google "Required properties" per type (the fields Google actually rewards). Kept conservative
-// on purpose — only fields Google documents as REQUIRED, and only for the standalone @type
-// (nested objects like Product.review/aggregateRating aren't extracted as nodes, so requiring
-// `author`/`ratingValue` here can't false-flag a nested review that inherits context).
-// Article types and Organization are not here: Google lists no required property for either (docs
-// checked 2026-12-22). Their recommended ones have their own checks (org-entity-incomplete, Discover).
+type Node = Record<string, unknown>;
+
+/** Google's required properties by lower-case type. Article and Organization have none (their checks are elsewhere). */
 const REQUIRED: Record<string, string[]> = {
-  Product: ['name'], // + one-of(offers/review/aggregateRating) below
-  BreadcrumbList: ['itemListElement'],
-  WebSite: ['url'],
-  Event: ['name', 'startDate', 'location'],
-  Recipe: ['name', 'image'],
-  VideoObject: ['name', 'thumbnailUrl', 'uploadDate'],
-  JobPosting: ['title', 'description', 'datePosted', 'hiringOrganization'], // + one-of(location…) below
-  LocalBusiness: ['name', 'address'],
-  Course: ['name', 'description', 'provider'],
-  FAQPage: ['mainEntity'],
-  QAPage: ['mainEntity'],
-  Review: ['author', 'reviewRating'],
-  AggregateRating: ['ratingValue'],
-  Movie: ['name'],
-  Book: ['name', 'author'],
-  SoftwareApplication: ['name'],
-  Dataset: ['name', 'description'],
-  // Travel — lodging/food are LocalBusiness subtypes (need name+address); places/trips need a name.
-  Hotel: ['name', 'address'],
-  LodgingBusiness: ['name', 'address'],
-  Resort: ['name', 'address'],
-  BedAndBreakfast: ['name', 'address'],
-  Restaurant: ['name', 'address'],
-  TouristAttraction: ['name'],
-  TouristDestination: ['name'],
-  Trip: ['name'],
-  TouristTrip: ['name'],
+  product: ['name'], productgroup: ['name'],
+  breadcrumblist: ['itemListElement'],
+  website: ['url'],
+  event: ['name', 'startDate', 'location'],
+  recipe: ['name', 'image'],
+  videoobject: ['name', 'thumbnailUrl', 'uploadDate'],
+  jobposting: ['title', 'description', 'datePosted', 'hiringOrganization'],
+  localbusiness: ['name', 'address'],
+  course: ['name', 'description'],
+  faqpage: ['mainEntity'], qapage: ['mainEntity'], profilepage: ['mainEntity'],
+  discussionforumposting: ['author', 'datePublished'],
+  review: ['author', 'reviewRating'],
+  aggregaterating: ['ratingValue'],
+  movie: ['name', 'image'],
+  book: ['name', 'author'],
+  softwareapplication: ['name', 'offers'],
+  dataset: ['name', 'description'],
+  touristattraction: ['name'], touristdestination: ['name'], trip: ['name'], touristtrip: ['name'],
 };
-// One-of required: at least one of the group must be present. Google treats these as "any of"
-// (a remote JobPosting uses jobLocationType instead of jobLocation; a Product can qualify via
-// review/aggregateRating instead of offers) — so flatly requiring one member is a false positive.
+/** At least one of each group. A remote job has no jobLocation, and a product can qualify through its reviews. */
 const ONE_OF: Record<string, string[][]> = {
-  Product: [['offers', 'review', 'aggregateRating']],
-  JobPosting: [['jobLocation', 'jobLocationType', 'applicantLocationRequirements']],
+  product: [['offers', 'review', 'aggregateRating']],
+  softwareapplication: [['aggregateRating', 'review']],
+  aggregaterating: [['ratingCount', 'reviewCount']],
+  jobposting: [['jobLocation', 'jobLocationType', 'applicantLocationRequirements']],
 };
-// Nested required: e.g. Product.offers must carry price + priceCurrency. Only checked when the
-// parent field is present (so a SoftwareApplication relying on aggregateRating instead of offers
-// isn't flagged for a missing offers.price, and a remote JobPosting isn't flagged for jobLocation).
+/** Required inside a property, checked only where that property is present. */
 const NESTED_REQUIRED: Record<string, { field: string; sub: string[] }> = {
-  Product: { field: 'offers', sub: ['price', 'priceCurrency'] },
-  SoftwareApplication: { field: 'offers', sub: ['price', 'priceCurrency'] },
-  Review: { field: 'reviewRating', sub: ['ratingValue'] },
-  JobPosting: { field: 'jobLocation', sub: ['address'] },
+  product: { field: 'offers', sub: ['price', 'priceCurrency'] },
+  softwareapplication: { field: 'offers', sub: ['price'] }, // Google works the currency out when an app gives none
+  review: { field: 'reviewRating', sub: ['ratingValue'] },
+  jobposting: { field: 'jobLocation', sub: ['address'] },
 };
-// Types whose Google result is gone: FAQ on 7 May 2026, How-to in September 2023 (developers.google.com/search/updates).
-const FORBIDDEN = new Set(['FAQPage', 'HowTo']);
+/** Types whose Google result is gone: FAQ on 7 May 2026, How-to in September 2023 (developers.google.com/search/updates). */
+const FORBIDDEN: Record<string, string> = { faqpage: 'FAQ', howto: 'How-to' };
+/** Not something people attend: a broadcast, a delivery, an episode going out. */
+const NOT_ATTENDED = new Set(['broadcastevent', 'ondemandevent', 'publicationevent', 'deliveryevent']);
+
+/** The rule a type follows: its own, or the one of the type it belongs to (a Dentist is a LocalBusiness). */
+function ruleOf(type: string): string {
+  if (LOCAL_BUSINESS_TYPES.has(type)) return 'localbusiness';
+  if (/(?:event|festival|hackathon)$/.test(type)) return NOT_ATTENDED.has(type) ? type : 'event';
+  if (type === 'mobileapplication' || type === 'webapplication') return 'softwareapplication';
+  if (type === 'productmodel' || type === 'individualproduct') return 'product'; // Google lists both as products
+  return type;
+}
 
 const URL_FIELDS = /^(image|logo|thumbnailurl|contenturl|url)$/i;
 const DATE_FIELDS = /^(datepublished|datemodified|startdate|enddate|uploaddate|dateposted|validfrom)$/i;
-const ISO_DATE = /^\d{4}-\d{2}-\d{2}(T\d{2}:\d{2}(:\d{2})?(\.\d+)?(Z|[+-]\d{2}:\d{2})?)?$/;
-const CURRENCY_FIELD = /^pricecurrency$/i;
-const ISO_4217 = /^[A-Z]{3}$/;            // e.g. USD, GBP, AUD
-const PRICE_FIELD = /^price$/i;
-const PLAIN_NUMBER = /^\d+(\.\d+)?$/;     // Google requires a bare number — no "$", commas, or "Free"
+const ISO_DATE = /^(\d{4})-(\d{2})-(\d{2})(T([01]\d|2[0-4]):[0-5]\d(:[0-5]\d)?(\.\d+)?(Z|[+-]\d{2}:\d{2})?)?$/;
+const PRICE_FIELD = /^(price|lowprice|highprice)$/i;
+const PLAIN_NUMBER = /^\d+(\.\d+)?$/;     // Google requires a bare number: no "$", commas, or "Free"
+const CURRENCIES = new Set(Intl.supportedValuesOf('currency'));
 
 export type SchemaIssueKind = 'parse' | 'context' | 'type' | 'required' | 'value' | 'forbidden';
 export interface SchemaIssue {
@@ -97,115 +85,88 @@ export interface SchemaIssue {
   type?: string;          // the @type the issue relates to
   detail: string;         // human-readable
   fields?: string[];      // missing/offending field names
+  format?: 'microdata';   // absent = JSON-LD
 }
 
-/** An offer's price can sit in priceSpecification, and an AggregateOffer gives a lowPrice instead of one price. */
-const nestedMissing = (o: Record<string, unknown>, sub: string[]): string[] => {
-  const has = (x: unknown, f: string): boolean => isObj(x) && x[f] !== undefined && x[f] !== null && x[f] !== '';
-  const spec = Array.isArray(o.priceSpecification) ? o.priceSpecification : [o.priceSpecification];
-  const range = typeOf(o) === 'AggregateOffer';
-  return sub.map(f => (range && f === 'price' ? 'lowPrice' : f))
-    .filter(f => !has(o, f) && !(f.startsWith('price') && spec.some(x => has(x, f))));
+const isObj = (v: unknown): v is Node => typeof v === 'object' && v !== null && !Array.isArray(v);
+const list = (v: unknown): unknown[] => (Array.isArray(v) ? v : v === undefined || v === null ? [] : [v]);
+/** Nothing there: absent, null, spaces, an empty list or an empty object. Zero is a value. */
+const isEmpty = (v: unknown): boolean => v === undefined || v === null || (typeof v === 'string' && !v.trim())
+  || (Array.isArray(v) ? v.every(isEmpty) : typeof v === 'object' && !Object.keys(v as object).length);
+/** Only a pointer to an item described elsewhere. */
+const isRef = (v: unknown): v is { '@id': string } => isObj(v) && typeof v['@id'] === 'string' && Object.keys(v).every(k => k === '@id' || k === '@type');
+/** Every type a rule is written for. */
+const RULES = new Set([...Object.keys(REQUIRED), ...Object.keys(FORBIDDEN)]);
+/** The type as written, without its schema.org prefix: of several, the one the rule is about. */
+const nameOf = (n: Node, rule?: string): string => {
+  const written = list(n['@type']).map(t => String(t).trim().replace(/^(?:https?:\/\/(?:www\.)?schema\.org\/|schema:)/i, ''));
+  return written.find(t => ruleOf(t.toLowerCase()) === rule) ?? written.find(t => RULES.has(ruleOf(t.toLowerCase()))) ?? written[0] ?? '';
 };
 
-const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
+type Lookup = (v: unknown) => unknown;
 
-/** Normalise @type (may be a string or array) to the first concrete type string. */
-function typeOf(node: Record<string, unknown>): string | null {
-  const t = node['@type'];
-  if (typeof t === 'string') return t;
-  if (Array.isArray(t) && typeof t[0] === 'string') return t[0];
-  return null;
+/** What an offer, rating or place lacks. A price can sit in priceSpecification, and a range has a lowPrice. */
+function nestedMissing(o: Node, sub: string[], find: Lookup): string[] {
+  const spec = list(o.priceSpecification).map(find);
+  const range = typesOf(o).includes('aggregateoffer');
+  return sub.map(f => (range && f === 'price' ? 'lowPrice' : f))
+    .filter(f => isEmpty(o[f]) && !(f.startsWith('price') && spec.some(x => isObj(x) && !isEmpty(x[f]))));
 }
 
-/** Flatten a parsed block into its constituent nodes (handles arrays + @graph). */
-function nodesOf(parsed: unknown, out: Record<string, unknown>[]): void {
-  if (Array.isArray(parsed)) { for (const p of parsed) nodesOf(p, out); return; }
-  if (!isObj(parsed)) return;
-  if (Array.isArray(parsed['@graph'])) { nodesOf(parsed['@graph'], out); return; }
-  out.push(parsed);
+function urlIsAbsolute(v: unknown, find: Lookup): boolean {
+  if (typeof v === 'string') return /^https?:\/\//i.test(v.trim());
+  if (Array.isArray(v)) return v.every(x => urlIsAbsolute(x, find));
+  const o = find(v);
+  if (isObj(o)) { const u = o.url ?? o.contentUrl; return u === undefined || u === v || urlIsAbsolute(u, find); }
+  return true; // an @id is a name, not an address
 }
 
-function urlIsAbsolute(v: unknown): boolean {
-  if (typeof v === 'string') return /^https?:\/\//i.test(v);
-  if (isObj(v)) return urlIsAbsolute(v.url ?? v['@id']); // ImageObject etc.
-  if (Array.isArray(v)) return v.every(urlIsAbsolute);
-  return true; // not a URL-bearing shape we can judge → don't flag
+function badDate(v: string): string | null {
+  const m = ISO_DATE.exec(v.trim());
+  if (!m) return 'is not ISO-8601';
+  const [y, mo, d] = [Number(m[1]), Number(m[2]), Number(m[3])], t = new Date(Date.UTC(y, mo - 1, d));
+  return t.getUTCMonth() === mo - 1 && t.getUTCDate() === d ? null : 'is not a real date';
 }
 
-// Value sanity on a node's present fields: absolute URLs (#120), ISO-8601 dates (#121),
-// ISO-4217 currency, and bare-number prices. Run on the node AND on nested offer objects
-// (price/priceCurrency live inside offers, not at the top level).
-function checkValues(obj: Record<string, unknown>, type: string | undefined, issues: SchemaIssue[]): void {
+/** Values that are plainly wrong, on an item or on one of its offers. */
+function checkValues(obj: Node, type: string, issues: SchemaIssue[], find: Lookup): void {
   for (const [k, v] of Object.entries(obj)) {
-    if (URL_FIELDS.test(k) && v != null && !urlIsAbsolute(v)) {
-      issues.push({ kind: 'value', type, detail: `${k} is not an absolute URL.`, fields: [k] });
-    }
-    if (DATE_FIELDS.test(k) && typeof v === 'string' && !ISO_DATE.test(v)) {
-      issues.push({ kind: 'value', type, detail: `${k} is not ISO-8601 ("${v}").`, fields: [k] });
-    }
-    if (CURRENCY_FIELD.test(k) && typeof v === 'string' && !ISO_4217.test(v)) {
-      issues.push({ kind: 'value', type, detail: `priceCurrency "${v}" is not a 3-letter ISO-4217 code (e.g. USD).`, fields: ['priceCurrency'] });
-    }
-    if (PRICE_FIELD.test(k) && v != null && typeof v !== 'number' && !(typeof v === 'string' && PLAIN_NUMBER.test(v))) {
-      issues.push({ kind: 'value', type, detail: `price "${String(v)}" is not a plain number (no currency symbols or thousands separators).`, fields: ['price'] });
+    if (v === undefined || v === null) continue;
+    if (URL_FIELDS.test(k) && !urlIsAbsolute(v, find)) issues.push({ kind: 'value', type, detail: `${k} is not an absolute URL.`, fields: [k] });
+    if (DATE_FIELDS.test(k) && typeof v === 'string' && v.trim()) { const bad = badDate(v); if (bad) issues.push({ kind: 'value', type, detail: `${k} ${bad} ("${v}").`, fields: [k] }); }
+    if (/^pricecurrency$/i.test(k) && typeof v === 'string' && v.trim() && !CURRENCIES.has(v.trim())) issues.push({ kind: 'value', type, detail: `priceCurrency "${v}" is not a 3-letter ISO-4217 code (e.g. USD).`, fields: ['priceCurrency'] });
+    if (PRICE_FIELD.test(k) && !isEmpty(v)) {
+      const ok = typeof v === 'number' ? v >= 0 : typeof v === 'string' && PLAIN_NUMBER.test(v.trim());
+      if (!ok) issues.push({ kind: 'value', type, detail: `${k} "${typeof v === 'object' ? 'an object' : String(v)}" is not a plain number (no currency symbols, thousands separators or minus sign).`, fields: [k] });
     }
   }
 }
 
-function validateNode(node: Record<string, unknown>, issues: SchemaIssue[]): void {
-  const type = typeOf(node);
-  if (!type) { issues.push({ kind: 'type', detail: 'Node has no @type.' }); return; }
+const required = (type: string, fields: string[], detail = `${type} missing required field(s): ${fields.join(', ')}.`): SchemaIssue => ({ kind: 'required', type, detail, fields });
 
-  if (FORBIDDEN.has(type)) {
-    issues.push({ kind: 'forbidden', type, detail: `Google no longer shows ${type === 'HowTo' ? 'How-to' : 'FAQ'} results.` });
-  }
-
-  const required = REQUIRED[type];
-  if (required) {
-    const missing = required.filter(f => node[f] === undefined || node[f] === null || node[f] === '');
-    if (missing.length) issues.push({ kind: 'required', type, detail: `${type} missing required field(s): ${missing.join(', ')}.`, fields: missing });
-
-    const nested = NESTED_REQUIRED[type];
-    if (nested && node[nested.field] !== undefined) {
-      const offers = Array.isArray(node[nested.field]) ? (node[nested.field] as unknown[]) : [node[nested.field]];
-      for (const off of offers) {
-        if (!isObj(off)) continue;
-        const missSub = nestedMissing(off, nested.sub);
-        if (missSub.length) issues.push({ kind: 'required', type, detail: `${type}.${nested.field} missing: ${missSub.join(', ')}.`, fields: missSub.map(f => `${nested.field}.${f}`) });
-        checkValues(off, type, issues); // price/priceCurrency value sanity inside offers
-      }
-    }
-  }
-
-  for (const group of ONE_OF[type] ?? []) {
-    if (!group.some(f => node[f] !== undefined && node[f] !== null && node[f] !== '')) {
-      issues.push({ kind: 'required', type, detail: `${type} needs at least one of: ${group.join(', ')}.`, fields: group });
-    }
-  }
-
-  checkValues(node, type, issues);
+/** Each step of a breadcrumb needs a position, a name (its own or its item's) and, except the last, a link. */
+function breadcrumb(node: Node, type: string, find: Lookup): SchemaIssue[] {
+  const steps = list(node.itemListElement).map(find), lack = new Map<string, number[]>();
+  const miss = (f: string, i: number): void => { lack.set(f, [...(lack.get(f) ?? []), i + 1]); };
+  steps.forEach((s, i) => {
+    if (!isObj(s) || isRef(s)) return;
+    const item = find(s.item);
+    if (isEmpty(s.position)) miss('position', i);
+    if (isEmpty(s.name) && !(isObj(item) && !isEmpty(item.name))) miss('name', i);
+    if (i < steps.length - 1 && (isObj(item) ? isEmpty(item['@id']) && isEmpty(item.url) : isEmpty(item))) miss('item', i);
+  });
+  if (!lack.size) return [];
+  const say = [...lack].map(([f, at]) => `${f} (step ${at.slice(0, 5).join(', ')}${at.length > 5 ? ` and ${at.length - 5} more` : ''})`).join('; ');
+  return [required(type, [...lack.keys()].map(f => `itemListElement.${f}`), `${type} steps missing: ${say}.`)];
 }
 
-/** Does this node fully satisfy its type's required (incl. nested) fields? */
-function fullyComplete(node: Record<string, unknown>, type: string): boolean {
-  const required = REQUIRED[type];
-  if (!required) return false;
-  if (!required.every(f => node[f] !== undefined && node[f] !== null && node[f] !== '')) return false;
-  for (const group of ONE_OF[type] ?? []) {
-    if (!group.some(f => node[f] !== undefined && node[f] !== null && node[f] !== '')) return false;
-  }
-  const nested = NESTED_REQUIRED[type];
-  if (nested) {
-    const fv = node[nested.field];
-    if (fv === undefined || fv === null) return false;
-    const offers = Array.isArray(fv) ? fv : [fv];
-    if (!offers.length) return false;
-    for (const off of offers) {
-      if (!isObj(off) || nestedMissing(off, nested.sub).length) return false;
-    }
-  }
-  return true;
+/** A question page's question needs a name, a count of answers and at least one answer. */
+function question(node: Node, type: string, find: Lookup): SchemaIssue[] {
+  const q = list(node.mainEntity).map(find).find(isObj);
+  if (!q || isRef(q)) return [];
+  const lack = ['name', 'answerCount'].filter(f => isEmpty(q[f])).map(f => `mainEntity.${f}`);
+  if (isEmpty(q.acceptedAnswer) && isEmpty(q.suggestedAnswer)) lack.push('mainEntity.acceptedAnswer or suggestedAnswer');
+  return lack.length ? [required(type, lack)] : [];
 }
 
 /** Coerce a schema numeric field (number or numeric string) to a number, else undefined. */
@@ -215,71 +176,204 @@ function asNum(v: unknown): number | undefined {
   return undefined;
 }
 
-// Rating-scale sanity + CROSS-NODE consistency. A page's AggregateRating and its Review(s) must use
-// the same scale, and ratingValue must sit within [worstRating, bestRating]. Catches the real bug a
-// per-node check misses: an AggregateRating on a 0–5 scale (worstRating:0) alongside a Review added
-// on the default 1–5 scale — Google reads them as contradictory. Defaults: worst 1, best 5.
-function checkRatingScales(allNodes: Record<string, unknown>[], issues: SchemaIssue[]): void {
-  const descs: { src: string; value?: number; best?: number; worst?: number }[] = [];
-  for (const n of allNodes) {
-    const t = typeOf(n);
-    if (t === 'AggregateRating') descs.push({ src: 'AggregateRating', value: asNum(n.ratingValue), best: asNum(n.bestRating), worst: asNum(n.worstRating) });
-    if (t === 'Review' && isObj(n.reviewRating)) {
-      const rr = n.reviewRating; descs.push({ src: 'Review.reviewRating', value: asNum(rr.ratingValue), best: asNum(rr.bestRating), worst: asNum(rr.worstRating) });
+/** Everything Google requires that one item lacks. `standalone`: no other item claims it as its review or rating. */
+function requiredIssues(node: Node, find: Lookup, standalone: boolean): SchemaIssue[] {
+  const out: SchemaIssue[] = [];
+  for (const rule of new Set(typesOf(node).map(ruleOf))) {
+    const type = nameOf(node, rule);
+    const missing = (REQUIRED[rule] ?? []).filter(f => isEmpty(node[f]));
+    if (standalone && (rule === 'review' || rule === 'aggregaterating') && isEmpty(node.itemReviewed)) missing.push('itemReviewed');
+    if (missing.length) out.push(required(type, missing));
+    for (const group of ONE_OF[rule] ?? []) if (group.every(f => isEmpty(node[f]))) out.push(required(type, group, `${type} needs at least one of: ${group.join(', ')}.`));
+    const nested = NESTED_REQUIRED[rule];
+    for (const v of nested ? list(node[nested.field]) : []) {
+      const o = find(v);
+      if (!isObj(o) || isRef(o) || isEmpty(o)) continue; // text, or described on another page: nothing to judge
+      const lack = nestedMissing(o, nested.sub, find);
+      if (lack.length) out.push(required(type, lack.map(f => `${nested.field}.${f}`), `${type}.${nested.field} missing: ${lack.join(', ')}.`));
     }
-  }
-  if (!descs.length) return;
-  for (const d of descs) {
-    const best = d.best ?? 5, worst = d.worst ?? 1;
-    if (d.best != null && d.worst != null && worst > best) {
-      issues.push({ kind: 'value', type: d.src, detail: `worstRating (${worst}) is greater than bestRating (${best}).`, fields: ['worstRating', 'bestRating'] });
+    if (rule === 'breadcrumblist') out.push(...breadcrumb(node, type, find));
+    if (rule === 'qapage') out.push(...question(node, type, find));
+    if (rule === 'profilepage' || rule === 'discussionforumposting') {
+      const f = rule === 'profilepage' ? 'mainEntity' : 'author', who = list(node[f]).map(find).find(isObj);
+      if (who && !isRef(who) && isEmpty(who.name) && isEmpty(who.alternateName)) out.push(required(type, [`${f}.name`]));
     }
-    if (d.value != null && (d.value < worst || d.value > best)) {
-      issues.push({ kind: 'value', type: d.src, detail: `ratingValue ${d.value} is outside its ${worst}–${best} scale.`, fields: ['ratingValue'] });
-    }
+    // A post listed with a link to its own page needs none of these.
+    if (rule === 'discussionforumposting' && isEmpty(node.url) && ['text', 'image', 'video'].every(f => isEmpty(node[f]))) out.push(required(type, ['text', 'image', 'video'], `${type} needs at least one of: text, image, video.`));
   }
-  // Cross-node: only among nodes that explicitly declare a scale (an implicit 1–5 isn't a "choice").
-  const scales = new Set(descs.filter(d => d.best != null || d.worst != null).map(d => `${d.worst ?? 1}–${d.best ?? 5}`));
-  if (scales.size > 1) {
-    issues.push({ kind: 'value', detail: `Inconsistent rating scales across nodes (${[...scales].join(', ')}) — AggregateRating and Review must share the same worstRating/bestRating.`, fields: ['bestRating', 'worstRating'] });
+  // Stars come from the rating inside the item, so a rating without a value or a count shows nothing.
+  for (const v of list(node.aggregateRating)) {
+    const r = find(v);
+    if (!isObj(r) || isRef(r)) continue;
+    const lack = [...(isEmpty(r.ratingValue) ? ['aggregateRating.ratingValue'] : []), ...(isEmpty(r.ratingCount) && isEmpty(r.reviewCount) ? ['aggregateRating.ratingCount or reviewCount'] : [])];
+    if (lack.length) out.push(required(nameOf(node), lack));
   }
+  return out;
 }
 
-/** Validate the raw `pages.json_ld` column. Returns all issues found across blocks. */
-export function validateJsonLdColumn(col: string | null): SchemaIssue[] {
-  if (!col) return [];
-  const issues: SchemaIssue[] = [];
-  let blocks: unknown;
-  try { blocks = JSON.parse(col); } catch { return [{ kind: 'parse', detail: 'json_ld column is not valid JSON.' }]; }
-  const rawBlocks: string[] = Array.isArray(blocks) ? blocks.filter((b): b is string => typeof b === 'string') : [];
+/**
+ * Rating scales. A value must sit within [worstRating, bestRating] (defaults 1 and 5), a count can't be
+ * zero, and the ratings of ONE thing must share one scale: its AggregateRating from 0 to 5 beside its
+ * Review from 1 to 5 reads as a contradiction. A shop's own scale beside its product's is not one.
+ */
+function checkRatings(nodes: Node[], issues: SchemaIssue[], find: Lookup): void {
+  const all = new Map<unknown, { src: string; of: string }>();
+  const about = (v: unknown): string => { const o = find(v); return isObj(o) ? String(o['@id'] ?? o.name ?? '') : typeof o === 'string' ? o : ''; };
+  nodes.forEach((n, at) => {
+    const types = typesOf(n), own = `item ${at}`;
+    if (types.includes('aggregaterating')) all.set(n, { src: 'AggregateRating', of: about(n.itemReviewed) });
+    const one = find(n.reviewRating);
+    if (types.includes('review') && isObj(one)) all.set(one, { src: 'Review.reviewRating', of: about(n.itemReviewed) });
+    for (const x of list(n.aggregateRating).map(find)) if (isObj(x) && !all.has(x)) all.set(x, { src: `${nameOf(n)}.aggregateRating`, of: own });
+    for (const x of list(n.review).map(find)) { const y = isObj(x) ? find(x.reviewRating) : null; if (isObj(y) && !all.has(y)) all.set(y, { src: `${nameOf(n)}.review.reviewRating`, of: own }); }
+  });
+  const scales = new Map<string, Set<string>>();
+  for (const [o, { src, of }] of all) {
+    const r = o as Node, best = asNum(r.bestRating), worst = asNum(r.worstRating), value = asNum(r.ratingValue), hi = best ?? 5, lo = worst ?? 1;
+    const say = (detail: string, fields: string[]): void => { issues.push({ kind: 'value', type: src, detail, fields }); };
+    const counts = [asNum(r.ratingCount), asNum(r.reviewCount)].filter(x => x !== undefined);
+    const none = counts.length > 0 && counts.every(x => x <= 0);
+    if (none) say('the number of ratings is zero: leave the rating out until there is one.', ['ratingCount', 'reviewCount']);
+    if (best !== undefined && worst !== undefined && worst > best) say(`worstRating (${worst}) is greater than bestRating (${best}).`, ['worstRating', 'bestRating']);
+    if (value !== undefined && !none && (value < lo || value > hi)) say(`ratingValue ${value} is outside its ${lo}–${hi} scale.`, ['ratingValue']);
+    if (best !== undefined || worst !== undefined) scales.set(of, (scales.get(of) ?? new Set()).add(`${lo}–${hi}`)); // an implicit 1–5 isn't a choice
+  }
+  for (const one of scales.values()) if (one.size > 1) issues.push({ kind: 'value', detail: `Inconsistent rating scales for one item (${[...one].join(', ')}): they must share the same worstRating/bestRating.`, fields: ['bestRating', 'worstRating'] });
+}
 
-  const allNodes: Record<string, unknown>[] = [];
-  for (const raw of rawBlocks) {
-    let parsed: unknown;
-    try { parsed = JSON.parse(raw); } catch { issues.push({ kind: 'parse', detail: 'A JSON-LD block does not parse (check trailing commas / escaped quotes).' }); continue; }
-    const nodes: Record<string, unknown>[] = [];
-    nodesOf(parsed, nodes);
-    allNodes.push(...nodes);
-    for (const node of nodes) {
-      const ctx = node['@context'];
-      const ctxOk = typeof ctx === 'string' ? /schema\.org/i.test(ctx) : Array.isArray(ctx) ? ctx.some(c => typeof c === 'string' && /schema\.org/i.test(c)) : isObj(ctx);
-      // @context lives on the top-level node; nested @graph nodes inherit it — only flag when absent everywhere.
-      if (ctx !== undefined && !ctxOk) issues.push({ kind: 'context', detail: '@context is not https://schema.org.' });
-      validateNode(node, issues);
-    }
-    // A block whose top node carries no @context at all.
-    if (isObj(parsed) && parsed['@context'] === undefined && !Array.isArray(parsed['@graph'])) {
-      issues.push({ kind: 'context', detail: 'JSON-LD block has no @context.' });
+/** Properties whose item belongs to the page itself. */
+const OWN_EDGES = ['mainEntity', 'breadcrumb', 'hasVariant'];
+/** What a product group can say once for all its variants. */
+const SHARED = ['name', 'image', 'offers', 'review', 'aggregateRating'];
+
+/** The items Google would judge on this page, references followed, one entry per item. */
+function nodesToCheck(roots: Node[], find: Lookup): Node[] {
+  const out: Node[] = [], seen = new Set<unknown>();
+  const visit = (v: unknown, group?: Node): void => {
+    const n = find(v);
+    if (!isObj(n) || seen.has(n) || isRef(n)) return;
+    seen.add(n);
+    // A variant sold on its own page is given here as a link and nothing else.
+    if (group && (!typesOf(n).map(ruleOf).includes('product') || Object.keys(n).every(k => /^(?:@type|@id|url)$/.test(k)))) return;
+    out.push(group ? { ...Object.fromEntries(SHARED.filter(k => !isEmpty(group[k])).map(k => [k, group[k]])), ...n } : n);
+    // Google also judges a dataset the page says it is built on.
+    for (const x of list(n.isBasedOn)) if (typesOf(find(x)).includes('dataset')) visit(x);
+    for (const e of OWN_EDGES) for (const x of list(n[e])) if (typeof x === 'object') visit(x, e === 'hasVariant' ? n : undefined);
+  };
+  // Groups first: a variant also listed at the top level still takes what its group says.
+  for (const r of [...roots].sort((a, b) => Number(typesOf(b).includes('productgroup')) - Number(typesOf(a).includes('productgroup')))) visit(r);
+  return out;
+}
+
+/** The products a page lists: ItemList > ListItem > item, or the products directly in the list. */
+function listedProducts(nodes: Node[], find: Lookup): Node[] {
+  const own = new Set(nodes), out = new Set<Node>();
+  for (const l of nodes) {
+    if (!typesOf(l).some(t => t === 'itemlist' || t === 'offercatalog')) continue;
+    for (const e of list(l.itemListElement).map(find)) {
+      const p = isObj(e) && typesOf(e).includes('listitem') ? find(e.item) : e;
+      if (isObj(p) && !isRef(p) && !own.has(p) && typesOf(p).map(ruleOf).includes('product')) out.add(p);
     }
   }
+  return [...out];
+}
 
-  // Type-level dedup: if the page has at least one FULLY-complete node of a type, don't flag a
-  // sibling incomplete node of that type for "missing required fields" — Google uses the valid
-  // one. (A common WP/RankMath pattern: a complete @graph Article + a second partial Article for
-  // entity SEO.) Only suppresses 'required'; parse/context/value/forbidden issues always stand.
-  checkRatingScales(allNodes, issues); // cross-node rating-scale consistency (page-level)
+/** What tells one item of a type from another. */
+const IDENTITY = ['@id', 'name', 'headline', 'title', 'url', 'sku'];
+const identity = (n: Node): string[] => IDENTITY.flatMap(k => (typeof n[k] === 'string' && (n[k] as string).trim() ? [`${k}:${(n[k] as string).trim().toLowerCase()}`] : []));
 
-  const satisfied = new Set<string>();
-  for (const n of allNodes) { const t = typeOf(n); if (t && fullyComplete(n, t)) satisfied.add(t); }
-  return satisfied.size ? issues.filter(i => !(i.kind === 'required' && i.type && satisfied.has(i.type))) : issues;
+const parseColumn = (col: string | null | undefined): string[] | null => {
+  if (!col) return [];
+  try { const b = JSON.parse(col) as unknown; return Array.isArray(b) ? b.filter((x): x is string => typeof x === 'string') : []; } catch { return null; }
+};
+
+/** Validate a page's stored JSON-LD, and its microdata where the crawl kept it. */
+export function validateJsonLdColumn(col: string | null, microdata?: string | null): SchemaIssue[] {
+  const issues: SchemaIssue[] = [];
+  const blocks = parseColumn(col);
+  if (!blocks) return [{ kind: 'parse', detail: 'json_ld column is not valid JSON.' }];
+
+  const roots: Node[] = [], fromMicrodata = new Set<unknown>();
+  const take = (raw: string, micro: boolean): void => {
+    let parsed: unknown;
+    try { parsed = JSON.parse(raw); } catch { issues.push({ kind: 'parse', detail: 'A JSON-LD block does not parse (check trailing commas / escaped quotes).' }); return; }
+    let noContext = false;
+    const add = (v: unknown, inherits: boolean): void => {
+      if (Array.isArray(v)) { v.forEach(x => add(x, inherits)); return; }
+      if (!isObj(v)) return;
+      const ctx = v['@context'];
+      const ok = typeof ctx === 'string' ? /schema\.org/i.test(ctx) : Array.isArray(ctx) ? ctx.some(c => typeof c === 'string' && /schema\.org/i.test(c)) : isObj(ctx);
+      if (ctx === undefined) noContext ||= !inherits; else if (!ok) issues.push({ kind: 'context', detail: '@context is not https://schema.org.' });
+      if (v['@graph'] && typeof v['@graph'] === 'object') { add(v['@graph'], true); if (!typesOf(v).length) return; }
+      roots.push(v); if (micro) fromMicrodata.add(v);
+    };
+    add(parsed, micro);
+    if (noContext) issues.push({ kind: 'context', detail: 'JSON-LD block has no @context.' });
+  };
+  for (const b of blocks) take(b, false);
+  for (const b of parseColumn(microdata) ?? []) take(b, true);
+
+  // Items by @id, wherever on the page they are described, and which of them another item owns as its review or rating.
+  const byId = new Map<string, Node>(), owned = new Set<unknown>(), mainOf = new Map<string, Node>();
+  const walked = new Set<unknown>();
+  const index = (v: unknown, depth: number): void => {
+    if (typeof v !== 'object' || v === null || depth > 16 || walked.has(v)) return;
+    walked.add(v);
+    if (Array.isArray(v)) { v.forEach(x => index(x, depth)); return; }
+    const o = v as Node, id = o['@id'], pointer: boolean = isRef(o);
+    if (typeof id === 'string' && !pointer) {
+      const first = byId.get(id);
+      if (!first) byId.set(id, o);
+      else if (first !== o && typesOf(first).some(t => typesOf(o).includes(t))) for (const [k, x] of Object.entries(o)) if (isEmpty(first[k])) first[k] = x;
+    }
+    // `mainEntityOfPage` says from the other side what `mainEntity` says: SEO plugins link an author page this way.
+    for (const x of list(o.mainEntityOfPage)) if (isObj(x) && typeof x['@id'] === 'string') mainOf.set(x['@id'], o);
+    for (const [k, x] of Object.entries(o)) {
+      if (/^(?:reviews?|aggregateRating)$/.test(k)) for (const y of list(x)) owned.add(isRef(y) ? y['@id'] : y);
+      index(x, depth + 1);
+    }
+  };
+  for (const r of roots) index(r, 0);
+  for (const r of roots) { const m = typesOf(r).includes('profilepage') && typeof r['@id'] === 'string' ? mainOf.get(r['@id']) : undefined; if (m && isEmpty(r.mainEntity)) r.mainEntity = m; }
+  const find: Lookup = v => {
+    if (!isObj(v) || typeof v['@id'] !== 'string') return v;
+    const o = byId.get(v['@id']);
+    return o && (isRef(v) || typesOf(o).some(t => typesOf(v).includes(t))) ? o : v;
+  };
+
+  const nodes = nodesToCheck(roots, find);
+  const checked = nodes.map(n => {
+    const own: SchemaIssue[] = [], type = nameOf(n);
+    if (!typesOf(n).length) { own.push({ kind: 'type', detail: 'Node has no @type.' }); return { n, own, lack: [] as SchemaIssue[] }; }
+    for (const t of typesOf(n)) if (FORBIDDEN[t]) own.push({ kind: 'forbidden', type: nameOf(n, t), detail: `Google no longer shows ${FORBIDDEN[t]} results.` });
+    checkValues(n, type, own, find);
+    for (const v of list(n.offers)) {
+      const o = find(v); if (!isObj(o)) continue;
+      checkValues(o, type, own, find);
+      for (const s of list(o.priceSpecification).map(find)) if (isObj(s)) checkValues(s, type, own, find);
+    }
+    return { n, own, lack: requiredIssues(n, find, !owned.has(n) && !owned.has(n['@id'])) };
+  });
+  // A partial copy of a complete item is not a fault: Google uses the complete one (SEO plugins often
+  // write both). It is a copy when it shares a name, link, @id or SKU, or carries nothing to tell them
+  // apart. A different item of the same type stands on its own. A breadcrumb trail always does.
+  const complete = checked.filter(c => !c.lack.length);
+  for (const c of checked) {
+    const rules = typesOf(c.n).map(ruleOf), id = identity(c.n);
+    const copy = c.lack.length > 0 && !rules.includes('breadcrumblist') && complete.some(x => typesOf(x.n).map(ruleOf).some(r => rules.includes(r) && REQUIRED[r]) && (!id.length || identity(x.n).some(k => id.includes(k))));
+    const mark = fromMicrodata.has(c.n) ? { format: 'microdata' as const } : {};
+    for (const i of [...c.own, ...(copy ? [] : c.lack)]) issues.push({ ...i, ...mark });
+  }
+  // One line per fault for a whole list, with how many of its products have it.
+  const listed = listedProducts(nodes, find), faults = new Map<string, { issue: SchemaIssue; names: string[] }>();
+  for (const p of listed) {
+    const own = requiredIssues(p, find, false);
+    for (const v of list(p.offers).map(find)) if (isObj(v)) checkValues(v, nameOf(p), own, find);
+    for (const i of own) { const f = faults.get(i.detail) ?? { issue: i, names: [] }; f.names.push(String(p.name ?? p.url ?? 'unnamed').slice(0, 80)); faults.set(i.detail, f); }
+  }
+  for (const { issue, names } of faults.values()) issues.push({ ...issue, detail: `${issue.detail} ${names.length} of the ${listed.length} products listed on this page: ${names.slice(0, 3).join(', ')}${names.length > 3 ? '...' : '.'}` });
+  checkRatings(nodes, issues, find);
+  // One theme fault repeated by thirty variants is one line, not thirty.
+  const said = new Set<string>();
+  return issues.filter(i => { const k = `${i.kind}|${i.type}|${i.detail}|${i.format ?? ''}`; return !said.has(k) && !!said.add(k); });
 }

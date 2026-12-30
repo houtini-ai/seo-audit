@@ -69,7 +69,7 @@ export function parseJsonLdNodes(col: string | null): any[] {
     else obj = raw; // already an object (defensive)
     for (const o of Array.isArray(obj) ? obj : [obj]) {
       if (!o || typeof o !== 'object') continue;
-      if (Array.isArray(o['@graph'])) nodes.push(...o['@graph']);
+      if (o['@graph'] && typeof o['@graph'] === 'object') nodes.push(...[o['@graph']].flat());
       else nodes.push(o);
     }
   }

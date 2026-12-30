@@ -15,6 +15,14 @@ Each release is tagged `vX.Y.Z` on the release commit (tagging lapsed between 0.
   - **A news search uses free Google News** unless you ask for DataForSEO's.
   - **The dashboard inside the chat** shows the price of a keyword, Videos or Trend lookup, with a button to buy it.
   - Lookups bought in the chat now count towards your monthly budget, if you set one.
+- **Structured data is checked properly.** The rules were read again on Google's own pages, and the results compared with what Google reports in Search Console.
+  - **Two false alarms are gone:** an offer or image described elsewhere on the page and named by its `@id`, and a course with no provider.
+  - **Items that were skipped are checked:** the item a page is about, a product group's variants, types written with a prefix or second in a list, kinds of local business, event and app, and a second faulty product beside a good one.
+  - **Products in a list are checked**, because Google does: on the sites compared it called 654 of 660 listed products with no offer, review or rating an error. One line per page says how many.
+  - **New rules:** breadcrumb steps, ratings inside a product, reviews that don't say what they review, question, profile and forum pages, app prices and ratings, dates that don't exist, made-up currency codes and negative prices.
+  - **Microdata is read** and held to the same rules. A page that has its Product, Organization or breadcrumb in microdata is no longer told it has none. RDFa is still only counted. Crawl again to read it.
+  - **JSON-LD whose script type names a character set** is read.
+  - The first audit after the update leaves the three schema checks out of "new" and "fixed", since your site didn't change.
 - **Chart tooltips** round their figures. On the Market tab an estimate read 6.856117994163222.
 - **The content opportunities report** lists groups of searches at positions 4 to 20 under Strengthen, as it always said. It also listed those far below.
 - **A writing brief no longer claims experience you do not have.** It told Claude to write every site's copy "from someone who owns and uses the gear", in British English. It now follows the page's own samples, and claims use or testing only where the page already does.

@@ -467,7 +467,7 @@ export class Crawler {
          json_ld, og_tags, hreflang, redirects, internal_links, external_links,
          image_count, images_without_alt, images_empty_alt, images_empty_alt_content, fetched_as, images_missing_dimensions, canonical_count, canonical_relative,
          h2_count, heading_skips, rel_next, rel_prev, rel_amphtml, mixed_content_count, twitter_tags,
-         has_microdata, has_rdfa, has_favicon, has_analytics, non_crawlable_links, nosnippet,
+         has_microdata, microdata, has_rdfa, has_favicon, has_analytics, non_crawlable_links, nosnippet,
          title_count, meta_description_count, meta_keywords, h1_second, h2_first, headings, meta_refresh, rel_next_url, rel_prev_url, canonical_http, head_tags_in_body, text_ratio, content_hash, sentence_count, reading_ease, iframe_count, insecure_forms, placeholder_text, shown_amounts, body_chunks, security_headers,
          a11y_links_no_name, a11y_buttons_no_name, a11y_inputs_no_label, a11y_viewport_zoom_disabled, a11y_positive_tabindex, a11y_duplicate_ids, a11y_samples)
        VALUES (@crawl_id,@url,@url_key,@status_code,@content_type,@content_encoding,@cache_control,
@@ -477,7 +477,7 @@ export class Crawler {
          @json_ld,@og_tags,@hreflang,@redirects,@internal_links,@external_links,
          @image_count,@images_without_alt,@images_empty_alt,@images_empty_alt_content,@fetched_as,@images_missing_dimensions,@canonical_count,@canonical_relative,
          @h2_count,@heading_skips,@rel_next,@rel_prev,@rel_amphtml,@mixed_content_count,@twitter_tags,
-         @has_microdata,@has_rdfa,@has_favicon,@has_analytics,@non_crawlable_links,@nosnippet,
+         @has_microdata,@microdata,@has_rdfa,@has_favicon,@has_analytics,@non_crawlable_links,@nosnippet,
          @title_count,@meta_description_count,@meta_keywords,@h1_second,@h2_first,@headings,@meta_refresh,@rel_next_url,@rel_prev_url,@canonical_http,@head_tags_in_body,@text_ratio,@content_hash,@sentence_count,@reading_ease,@iframe_count,@insecure_forms,@placeholder_text,@shown_amounts,@body_chunks,@security_headers,
          @a11y_links_no_name,@a11y_buttons_no_name,@a11y_inputs_no_label,@a11y_viewport_zoom_disabled,@a11y_positive_tabindex,@a11y_duplicate_ids,@a11y_samples)
        ON CONFLICT(url_key) DO NOTHING`,
@@ -761,7 +761,7 @@ export class Crawler {
           h2_count: ex?.h2Count ?? 0, heading_skips: ex?.headingSkips ?? 0,
           rel_next: ex?.relNext ? 1 : 0, rel_prev: ex?.relPrev ? 1 : 0, rel_amphtml: ex?.relAmphtml ?? null,
           mixed_content_count: ex?.mixedContentCount ?? 0, twitter_tags: ex?.twitterTags ?? null,
-          has_microdata: ex?.hasMicrodata ? 1 : 0, has_rdfa: ex?.hasRdfa ? 1 : 0,
+          has_microdata: ex?.hasMicrodata ? 1 : 0, microdata: ex?.microdata ?? null, has_rdfa: ex?.hasRdfa ? 1 : 0,
           has_favicon: ex ? (ex.hasFavicon ? 1 : 0) : null, has_analytics: ex ? (ex.hasAnalytics ? 1 : 0) : null,
           // Always written for an extracted page (an empty summary when none), so NULL means "not measured".
           non_crawlable_links: ex ? JSON.stringify(ex.nonCrawlableLinks ?? { total: 0, items: [] }) : null,
