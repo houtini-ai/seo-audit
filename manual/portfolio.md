@@ -88,13 +88,13 @@ portfolio action:add domain:rival.com group:competitors location:"United Kingdom
 portfolio action:remove domain:rival.com
 portfolio action:group domain:rival.com group:prospects
 portfolio action:location domain:mysite.com.au location:2036
-portfolio action:suggest domain:mysite.com             quote; then confirm:true (paid)
+portfolio action:suggest domain:mysite.com             paid; confirm:false for the price only
 portfolio action:add domains:["a.com","b.com"] location:2840   group defaults to competitors
 track_keywords action:add keywords:["sim racing cockpit"] location:2840
-track_keywords action:check                              quote; then confirm:true (paid)
+track_keywords action:check                              paid; confirm:false for the price only
 track_keywords                                           latest positions and change (free)
 ai_prompt_panel action:add prompts:["What are the best sim racing cockpits?"] location:2840
-ai_prompt_panel action:run                               quote per engine; then confirm:true (paid)
+ai_prompt_panel action:run                               paid; confirm:false for the price only
 ai_prompt_panel domain:mysite.com                        mentioned / cited per engine and prompt (free)
 ```
 

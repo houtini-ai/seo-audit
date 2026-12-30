@@ -317,7 +317,7 @@ A plain domain is enough: the console finds the matching property. One backgroun
 - collects real-visitor speed, if you've added a CrUX key;
 - checks everything and updates the dashboard.
 
-One more step is paid. If you've connected DataForSEO, the job can fetch your ranking history, for which DataForSEO charges about $0.21. Claude asks you first.
+One more step is paid. If you've connected DataForSEO, the job can fetch your ranking history, for which DataForSEO charges about $0.21. It does so only if you ask for it.
 
 A card in the chat follows each step. The first run takes a few minutes on a small site and longer on a large one, and you can carry on with something else, but don't quit Claude until it's done. If you're curious, ask *"check the sync status"*.
 

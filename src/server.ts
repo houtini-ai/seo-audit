@@ -1198,7 +1198,7 @@ Ask the user in chat whether to ${action} ${prune.siteUrl}, and only if they say
     'refresh_property',
     {
       title: 'Audit a site: sync, crawl, check and update the dashboard',
-      description: 'Use for "audit my site" or a domain: one job syncs Search Console, crawls, inspects URLs, reads field speed (CrUX, with its key), audits it all and updates the dashboard. A card in chat follows each step, then shows the results. [Free] ranks:true adds the paid DataForSEO ranking history (about $0.21; asks first). Set gsc/crawl/inspect/crux=false to run part. Search Console is incremental: 90 days first (startDate goes deeper), then new days only; full=true re-pulls everything; segments=true adds device and country (much heavier). To update one thing, use its own tool.',
+      description: 'Use for "audit my site" or a domain: one job syncs Search Console, crawls, inspects URLs, reads field speed (CrUX, with its key), audits it all and updates the dashboard. A card in chat follows each step, then shows the results. [Free] ranks:true adds the paid DataForSEO ranking history (about $0.21; only when asked for). Set gsc/crawl/inspect/crux=false to run part. Search Console is incremental: 90 days first (startDate goes deeper), then new days only; full=true re-pulls everything; segments=true adds device and country (much heavier). To update one thing, use its own tool.',
       inputSchema: { ...PAY,
         siteUrl: z.string(),
         gsc: z.boolean().optional(),

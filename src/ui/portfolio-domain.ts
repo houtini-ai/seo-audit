@@ -338,7 +338,7 @@ export function renderDomainOverview(root: HTMLElement, o: any, opts: { onBack: 
     if (half && !half.parentElement!.querySelector(':scope > div:not([hidden])')) half.closest('.pf-card')?.setAttribute('hidden', '');
   }
   if (missing.length) rootEl.querySelector('.pf-wrap')!.insertAdjacentHTML('beforeend', `<section class="pf-card"><h2 class="pf-section-label">Not collected yet</h2>
-    <p class="pf-muted">${esc(missing.map(m => m.what).join(', ').replace(/^./, c => c.toUpperCase()))}. These come from DataForSEO, which charges per request. Claude quotes the price before anything is spent.</p>${askChip(askClaudePrompt.portfolioRefresh())}</section>`);
+    <p class="pf-muted">${esc(missing.map(m => m.what).join(', ').replace(/^./, c => c.toUpperCase()))}. These come from DataForSEO, which charges your account there. The reply says what it cost.</p>${askChip(askClaudePrompt.portfolioRefresh())}</section>`);
 
   /** Measures with different scales, one chart under another on the same months. */
   function stacked(x: string[], parts: { title: string; series: any[] }[]): object {

@@ -4,7 +4,7 @@ You can look at everything in three ways: the interactive dashboard inside the c
 
 Each site has ten tabs: Summary, Issues & fixes, Crawl, Site structure, Search performance, Opportunities, Links, Market, AI visibility and Content research. The browser adds Research and Settings below them. An exported file leaves out Market and Content research, because both need a live server.
 
-To fill it, ask Claude to *"audit my site"*. That runs `refresh_property`, which syncs Search Console, crawls the site, checks indexing, audits it all and updates the dashboard. It's free. If you've connected DataForSEO you can add its rank history, about $0.21, and Claude asks first. Some cards need a tool of their own, such as `pull_backlinks` for your backlinks or `market_sizing` for share of voice. An empty card says what it needs, with a button or a request to copy for Claude.
+To fill it, ask Claude to *"audit my site"*. That runs `refresh_property`, which syncs Search Console, crawls the site, checks indexing, audits it all and updates the dashboard. It's free. If you've connected DataForSEO you can ask for its rank history too, about $0.21. Some cards need a tool of their own, such as `pull_backlinks` for your backlinks or `market_sizing` for share of voice. An empty card says what it needs, with a button or a request to copy for Claude.
 
 **How to read it.** Purple marks what you can click, what is selected and the main line of a chart. Green only ever means good. A missing value shows as a dash, never a zero. Changes under 5%, or under 0.3 of a position, stay grey. An arrow beside a position shows which way it moved. An **i** beside an estimate opens a note on how it was worked out, with your own figures.
 
