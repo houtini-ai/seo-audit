@@ -18,7 +18,10 @@ jobs:
 
       - name: Install mcp-publisher
         run: |
-          curl -sL "https://github.com/modelcontextprotocol/registry/releases/download/v1.8.0/mcp-publisher_linux_amd64.tar.gz" | tar xz
+          # The checksum is from the v1.8.0 release page: a changed file stops here, before it is given our identity.
+          curl -fsSL -o publisher.tgz "https://github.com/modelcontextprotocol/registry/releases/download/v1.8.0/mcp-publisher_linux_amd64.tar.gz"
+          echo "1370446bbe74d562608e8005a6ccce02d146a661fbd78674e11cc70b9618d6cf  publisher.tgz" | sha256sum -c -
+          tar xzf publisher.tgz
           chmod +x mcp-publisher
 
       - name: Login (GitHub OIDC)

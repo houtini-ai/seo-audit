@@ -10,6 +10,7 @@ Each release is tagged `vX.Y.Z` on the release commit (tagging lapsed between 0.
 
 ## [Unreleased]
 
+- **A robots.txt made to do harm can't freeze the server.** One rule with several stars could hold up a crawl, and everything else, for hours.
 - **Claude can't move your data folder without your yes.** A page it had read could have told it to, even to a folder on another computer. Ask for a move and it happens as before; if you did not ask, you are asked first. A folder on another computer is always put to you.
 
 ## [1.7.0] — 2026-12-30
