@@ -10,6 +10,8 @@ Each release is tagged `vX.Y.Z` on the release commit (tagging lapsed between 0.
 
 ## [Unreleased]
 
+- **Backlinks and ranking history say what they cost** when they finish, as every other paid lookup does.
+
 ## [1.8.0] — 2026-12-30
 
 - **Paid lookups in the chat run when you ask for them.** Version 1.7.0 stopped to ask about each one, even at under a cent. Now it runs and the reply says what it cost. Ask what something would cost and you get the price only.

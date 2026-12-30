@@ -958,6 +958,11 @@ Ask the user in chat whether to ${action} ${prune.siteUrl}, and only if they say
     const phaseLine = phaseNotes.length ? `\n\n⚠ Not everything ran. ${phaseNotes.join('; ')}.` : '';
     return (blockLine + rlLine + deferredLine + phaseLine).trim();
   };
+  /** What a finished job bought, in the text: many clients show nothing else. A refresh nests its ranking history. */
+  const jobCost = (job: Job): string => {
+    const r = job.result as { cost?: unknown; ranks?: { cost?: unknown } } | undefined, cost = Number(r?.cost ?? r?.ranks?.cost);
+    return cost > 0 ? `\n\nThis cost ${usd(cost)}, charged to the user's DataForSEO account.` : '';
+  };
   const oneLineJob = (job: Job, detail = false): string => {
     const head = `Job ${job.id} (${job.type}): ${job.state}`;
     if (job.state === 'queued') return `${head}${job.noRunner ? ' (no runner)' : ''}: ${job.note ?? 'waiting for the job runner'}`; // #56
@@ -979,13 +984,13 @@ Ask the user in chat whether to ${action} ${prune.siteUrl}, and only if they say
       if (typeof r?.summary === 'string' && r.summary) return `${head}\n\n${r.summary.length > 12000 ? `${r.summary.slice(0, 12000)}\n... (summary cut at 12,000 characters; the full result is in structuredContent)` : r.summary}`;
       if (typeof r?.note === 'string' && r.note) return `${head}: ${r.note}.`;
     }
-    if (!detail || job.state !== 'completed' || !DATA_JOBS.has(job.type)) return head + prog;
+    if (!detail || job.state !== 'completed' || !DATA_JOBS.has(job.type)) return head + prog + (detail && job.state === 'completed' ? jobCost(job) : '');
     const link = (job.result as { dashboard?: string } | undefined)?.dashboard;
     const containerNote = (job.result as { dashboardNote?: string } | undefined)?.dashboardNote;
     const siteUrl = (job.result as { siteUrl?: string } | undefined)?.siteUrl;
     const phaseRes = (job.result ?? {}) as Record<string, unknown>;
     const card = (phaseRes.audit as { card?: AuditCard | null } | undefined)?.card, facts = (phaseRes.audit as { brief?: string } | undefined)?.brief;
-    return head + (card ? `\n\n${auditCardText(card)}` : prog) + (jobNotes(job) ? `\n\n${jobNotes(job)}` : '') + (link
+    return head + (card ? `\n\n${auditCardText(card)}` : prog) + jobCost(job) + (jobNotes(job) ? `\n\n${jobNotes(job)}` : '') + (link
       ? `\n\n📊 The dashboard is updated with this data: ${link}${facts ? '\nIf you have a browser of your own, open that address in it now for the user; otherwise give them the link.' : ''}`
       : containerNote ? `\n\n📊 The dashboard is updated with this data. ${containerNote}`
       : `\n\n📊 The data is in. See it with get_dashboard${siteUrl ? ` for ${siteUrl}` : ''} (in chat), open_dashboard (browser tab) or export_report.`)

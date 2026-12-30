@@ -37,7 +37,7 @@ describe('a paid tool in the chat', () => {
     const before = bought().length, q = await call(name, { ...args, confirm: false });
     expect(q.isError, q.text).toBe(false); expect(bought().length, 'bought when only the price was asked for').toBe(before);
     expect(q.data.confirmed).toBe(false); expect(q.data.quote.usd).toBeGreaterThan(0); expect(q.data.quote.usd).toBeLessThan(0.6); expect(q.text).toMatch(/costs up to \$\d/); expect(q.text).toMatch(/nothing has been spent/);
-    const r = await call(name, args); expect(r.isError, r.text).toBe(false); if (job) await finished(r.data.jobId);
+    const r = await call(name, args); expect(r.isError, r.text).toBe(false); if (job) expect((await finished(r.data.jobId)).text, 'a finished job says what it cost').toMatch(/\$0\.\d/);
     if (!job) { expect(r.text).toMatch(/This cost \$\d/); expect(r.data.spentUsd).toBeGreaterThan(0); }
     const made = bought().length - before; if (job) expect(made).toBeGreaterThanOrEqual(calls); else expect(made).toBe(calls);
     const again = await call(name, args); expect(again.data?.confirmed, 'a stored answer is free').not.toBe(false); if (!job) expect(again.text).not.toMatch(/This cost/); if (job) await finished(again.data.jobId);
@@ -49,7 +49,7 @@ describe('what used to spend without being asked', () => {
     const off = { ...S, gsc: false, crawl: false, inspect: false, crux: false, location: 'United Kingdom' }, before = bought().length;
     expect((await call('refresh_property', off)).data.status).toBe('noop');
     expect(bought().length).toBe(before); const q = await call('refresh_property', { ...off, ranks: true, confirm: false }); expect(q.data.confirmed).toBe(false); expect(q.text).toMatch(/The audit is free\. The ranking history asked for with it costs up to \$0\.2/); expect(bought().length).toBe(before);
-    const r = await call('refresh_property', { ...off, ranks: true }); await finished(r.data.jobId); expect(bought().length).toBe(before + 1);
+    const r = await call('refresh_property', { ...off, ranks: true }); expect((await finished(r.data.jobId)).text).toMatch(/This cost \$/); expect(bought().length).toBe(before + 1);
   });
   it('a schedule is never set up without a yes', async () => { const r = await call('schedule_portfolio_refresh', { budgetUsd: 5 }); expect(r.text).toMatch(/Nothing saved/); });
   it('news comes from the free source unless the paid one is named', async () => { const before = bought().length, r = await call('news_discovery', { keyword: 'boots' }); expect(r.data.confirmed).toBeUndefined(); expect(bought().length).toBe(before); });
