@@ -4,16 +4,18 @@
 // yes, one that declines, one without elicitation (typed-name confirmation instead).
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { mkdtempSync, rmSync, existsSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, existsSync } from 'node:fs';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { ElicitRequestSchema } from '@modelcontextprotocol/sdk/types.js';
 
 const dataDir = mkdtempSync(path.join(tmpdir(), 'sac-confirm-'));
 process.env.SAC_DATA_DIR = dataDir;
+// The saved choice of data folder lives in the home folder: give this run one of its own.
+const home = path.join(dataDir, 'home'); mkdirSync(home); process.env.USERPROFILE = home; process.env.HOME = home;
 const { createServer } = await import('../dist/server.js');
 const { AuditDatabase } = await import('../dist/core/AuditDatabase.js');
-const { dbPathFor } = await import('../dist/core/paths.js');
+const { CONFIG_PATH, dbPathFor } = await import('../dist/core/paths.js');
 
 let pass = 0, fail = 0;
 const ok = (cond, name, detail = '') => { console.log(`${cond ? 'PASS' : 'FAIL'}  ${name}${!cond && detail ? ` :: ${detail}` : ''}`); cond ? pass++ : fail++; };
@@ -79,6 +81,37 @@ try {
     const r = await c.client.callTool({ name: 'data_storage', arguments: { prune: { siteUrl: SITE, action: 'vacuum' } } });
     ok(/Vacuumed/.test(text(r)) && c.asked.length === 0, 'vacuum runs without asking', text(r));
     await c.close();
+  }
+  // 5. Moving the data folder is the user's decision too. The choice is saved in the home folder, which is a temporary one here.
+  {
+    const to = path.join(dataDir, 'moved'), saved = path.join(home, '.seo-audit-console.json'), untouched = () => !existsSync(to) && !existsSync(saved);
+    ok(CONFIG_PATH === saved, 'the setting is written to the temporary home, not the real one', CONFIG_PATH);
+    if (CONFIG_PATH !== saved) throw new Error('stopped before the real setting was touched');
+    const move = (c, args) => c.client.callTool({ name: 'data_location', arguments: args });
+    const clean = () => { rmSync(to, { recursive: true, force: true }); rmSync(saved, { force: true }); };
+    const no = await connect({ elicit: async () => ({ action: 'accept', content: { confirm: false } }) });
+    const r = await move(no, { path: to });
+    ok(untouched() && r.structuredContent?.refused === 'user_declined' && no.asked[0]?.includes(to), 'not asked for by the user, who then says no: no folder made, nothing saved', text(r));
+    const told = await move(no, { path: to, confirm: to });
+    ok(existsSync(to) && JSON.parse(readFileSync(saved, 'utf8')).dataDir === to && no.asked.length === 1, 'the user asked Claude for it: done at once, with no question', text(told));
+    clean();
+    // 192.0.2.1 is an address reserved for documents: nothing answers there.
+    for (const p of ['\\\\192.0.2.1\\share', '//192.0.2.1/share', '  \\\\192.0.2.1\\share']) {
+      const before = no.asked.length, t = Date.now(), n = await move(no, { path: p, confirm: path.resolve(p) });
+      ok(n.structuredContent?.refused === 'user_declined' && no.asked.length === before + 1 && /another computer/.test(no.asked.at(-1)) && Date.now() - t < 1000 && !existsSync(saved), `a folder on another computer is always put to the user, and not touched before the answer: ${p}`, text(n));
+    }
+    await no.close();
+    const mute = await connect(), first = await move(mute, { path: to });
+    ok(untouched() && first.structuredContent?.refused === 'confirm_required', 'an app that cannot ask: the model is told to check with the user', text(first));
+    const other = await move(mute, { path: to, confirm: `${to}x` });
+    ok(untouched() && other.structuredContent?.refused === 'confirm_required', 'a yes to another folder does not count');
+    const done = await move(mute, { path: to, confirm: to });
+    ok(existsSync(to) && done.structuredContent?.restartRequired, 'the same folder, confirmed, is saved', text(done));
+    await mute.close(); clean();
+    const yes = await connect({ elicit: async () => ({ action: 'accept', content: { confirm: true } }) });
+    await move(yes, { path: to });
+    ok(existsSync(to) && existsSync(saved), 'the user said yes in the app: saved');
+    await yes.close();
   }
 } finally {
   try { rmSync(dataDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }); } catch { /* temp */ }

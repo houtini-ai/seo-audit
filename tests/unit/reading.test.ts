@@ -3,7 +3,7 @@ import { gzipSync } from 'node:zlib';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { hasOrganizationSchema, hasWebSiteSchema, schemaTypePresence, typesOf, WEBSITE_TYPES } from '../../src/audit/schemaTypes.js';
 import { validateJsonLdColumn } from '../../src/audit/schema-validate.js';
-import { robotsTokenFor, robotsUnreachable, robotsVerdict, rulesFromText } from '../../src/core/robots.js';
+import { patternMatcher, robotsTokenFor, robotsUnreachable, robotsVerdict, rulesFromText } from '../../src/core/robots.js';
 
 const col = (...o: unknown[]): string => JSON.stringify(o.map(x => JSON.stringify(x))), C = { '@context': 'https://schema.org' };
 describe('structured data on a page', () => {
@@ -31,6 +31,18 @@ describe('robots.txt', () => {
   const ok = (p: string, ua = 'anybot'): boolean => rulesFromText(txt, ua).isAllowed(p);
   it('the longest rule wins, and * and $ mean what Google says', () => expect(['/', '/private/x', '/private/open/x', '/a.pdf', '/a.pdf?x', '/caf%C3%A9/'].map(p => ok(p))).toEqual([true, false, true, false, true, false]));
   it('a bot with rules of its own follows only those', () => { expect(['/private/x', '/only'].map(p => ok(p, 'GoodBot'))).toEqual([true, false]); expect(robotsVerdict(txt, 'other')).toEqual({ named: true, allowed: true }); expect(robotsVerdict(txt, 'anybot').named).toBe(false); });
+  it('reads stars and $ as a pattern would, on 20,000 made-up rules', () => {
+    let seed = 7; const pick = (n: number): number => (seed = (seed * 48271) % 2147483647) % n, make = (letters: string, most: number): string => Array.from({ length: pick(most) }, () => letters[pick(letters.length)]).join('');
+    const as = (p: string): RegExp => { const end = p.endsWith('$'); return new RegExp(`^${(end ? p.slice(0, -1) : p).split('*').map(x => x.replace(/[.+?^${}()|[\]\\]/g, '\\$&')).join('[^]*')}${end ? '$' : ''}`); };
+    let yes = 0;
+    for (let i = 0; i < 20000; i++) { const rule = `/${make('ab.*', 7)}${pick(3) ? '' : '$'}`, path = `/${make('ab.', 9)}`, want = as(rule).test(path); if (want) yes++; expect(patternMatcher(rule)(path), `${rule} on ${path}`).toBe(want); }
+    expect(yes).toBeGreaterThan(2000);
+  });
+  it('is not held up by a rule made of stars', () => {
+    const began = performance.now(), rules = rulesFromText(`User-agent: *\nDisallow: /${'*a'.repeat(200)}*b`, 'x');
+    expect(rules.isAllowed(`/${'a'.repeat(5000)}`)).toBe(true); expect(rules.isAllowed(`/${'a'.repeat(5000)}b`)).toBe(false);
+    expect(performance.now() - began).toBeLessThan(500);
+  });
   it('of two rules as long as each other, the one that allows wins', () => { for (const t of ['Disallow: /a\nAllow: /a', 'Allow: /a\nDisallow: /a']) expect(rulesFromText(`User-agent: *\n${t}`, 'x').isAllowed('/a')).toBe(true); });
   it('an empty rule, an empty file and a page of HTML forbid nothing', () => { for (const t of ['User-agent: *\nDisallow:', '', '<html><body>Not found</body></html>']) expect(rulesFromText(t, 'x').isAllowed('/a')).toBe(true); });
   it('no answer means keep out, not found means come in', () => expect([0, 429, 500, 503, 404, 403, 200].map(robotsUnreachable)).toEqual([true, true, true, true, false, false, false]));

@@ -370,7 +370,7 @@ Returns the `url_key` for any URL - the normalised join key everything matches o
 > What's the url_key for https://www.mysite.com/page?utm_source=x
 
 ### `data_location`
-Reports where the per-property databases live, or sets a new location (persisted; restart the client to apply).
+Reports where the per-property databases live, or sets a new one. Ask for a folder and Claude sets it; if you did not ask, you are asked first, and always for a folder on another computer. It applies after a restart, and your files stay where they are until you move them.
 > Where is my audit data stored?
 
 ### `data_storage`

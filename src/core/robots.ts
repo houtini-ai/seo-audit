@@ -23,7 +23,7 @@ export interface RobotsRules {
   isAllowed(pathAndQuery: string): boolean;
 }
 
-interface Rule { path: string; allow: boolean; re: RegExp }
+interface Rule { path: string; allow: boolean; matches: (path: string) => boolean }
 const ALLOW_ALL: RobotsRules = { isAllowed: () => true };
 /** RFC 9309 §2.3.1.4: a 5xx, a 429 or no response means robots.txt is unreachable, so nothing may be
  *  crawled (complete disallow). A 4xx means there is no robots.txt: everything may be crawled. */
@@ -57,12 +57,21 @@ export function robotsTokenFor(userAgent: string | null | undefined): string {
   return first && first !== 'mozilla' ? first : DEFAULT_ROBOTS_TOKEN;
 }
 
-/** A robots.txt path pattern as an anchored RegExp: `*` = any run, a trailing `$` = end of URL. */
-function patternRe(pattern: string): RegExp {
-  const anchored = pattern.endsWith('$');
-  const body = (anchored ? pattern.slice(0, -1) : pattern)
-    .split('*').map(part => part.replace(/[.+?^${}()|[\]\\]/g, '\\$&')).join('.*');
-  return new RegExp(`^${body}${anchored ? '$' : ''}`);
+/**
+ * A robots.txt path pattern: `*` = any run, a trailing `$` = end of URL. Each piece between the stars is looked for
+ * once, after the one before it. As a regular expression, `/*a*a*a*a*a*a*b` in a hostile file could hold up the whole
+ * server for hours on one long address.
+ */
+export function patternMatcher(pattern: string): (path: string) => boolean {
+  const anchored = pattern.endsWith('$'), [first, ...rest] = (anchored ? pattern.slice(0, -1) : pattern).split('*');
+  const last = anchored ? rest.pop() : undefined;
+  return (path) => {
+    if (!path.startsWith(first)) return false;
+    let at = first.length;
+    for (const piece of rest) { const i = path.indexOf(piece, at); if (i < 0) return false; at = i + piece.length; }
+    if (!anchored) return true;
+    return last === undefined ? at === path.length : path.length - last.length >= at && path.endsWith(last);
+  };
 }
 /** The product token at the start of a user-agent line (`Googlebot/2.1` -> `googlebot`). */
 const productToken = (agent: string): string => (/^[a-z0-9_-]+/i.exec(agent)?.[0] ?? '').toLowerCase();
@@ -91,7 +100,7 @@ function matchGroup(txt: string, uaToken: string): { rules: Rule[]; named: boole
       lastWasAgent = true;
     } else if ((field === 'disallow' || field === 'allow') && current) {
       // An empty Disallow value means "allow everything" — carries no restriction.
-      if (value) { const path = normaliseRobotsPath(value); current.rules.push({ path, allow: field === 'allow', re: patternRe(path) }); }
+      if (value) { const path = normaliseRobotsPath(value); current.rules.push({ path, allow: field === 'allow', matches: patternMatcher(path) }); }
       lastWasAgent = false;
     } else {
       lastWasAgent = false;
@@ -128,7 +137,7 @@ function makeRules(rules: Rule[]): RobotsRules {
       if (p === '/robots.txt') return true;
       let best: Rule | null = null;
       for (const r of rules) {
-        if (!r.re.test(p)) continue;
+        if (!r.matches(p)) continue;
         // longest match wins; Allow beats Disallow at equal length
         if (!best || r.path.length > best.path.length || (r.path.length === best.path.length && r.allow)) best = r;
       }

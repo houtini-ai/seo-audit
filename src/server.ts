@@ -64,7 +64,7 @@ import { computeTopicGaps, type GapKeywordRow } from './audit/topicGaps.js';
 import { AuditDatabase } from './core/AuditDatabase.js';
 import { setupStatus, setupStatusLine, setupStatusText } from './core/setupStatus.js';
 import { requireStoredProperty } from './core/auditGuard.js';
-import { dbPathFor, sanitizeProperty, jobScopeFor, CONFIG_PATH, DEFAULT_DATA_DIR, resolveDataDir } from './core/paths.js';
+import { dbPathFor, sanitizeProperty, jobScopeFor, CONFIG_PATH, DEFAULT_DATA_DIR, isNetworkPath, resolveDataDir } from './core/paths.js';
 import { npxInContainerWarning } from './core/startupHints.js';
 import { withToolHints } from './core/toolHints.js';
 import { followStart, followUp } from './core/followUp.js';
@@ -569,14 +569,23 @@ export function createServer(): { server: McpServer; run: () => Promise<void> } 
     'data_location',
     {
       title: 'Get or set where audit data is stored',
-      description: 'No args: report the folder where per-property crawl/audit databases are saved. With `path`: set it (persisted to ~/.seo-audit-console.json) — restart Claude Desktop to apply. Default is your Documents folder; the SAC_DATA_DIR env var overrides everything.',
-      inputSchema: { path: z.string().optional() },
+      description: 'No args: report the folder where per-property crawl/audit databases are saved. With `path`: set it. When the USER asked for this folder, add `confirm`: the same path; otherwise they are asked. Restart to apply. Default: your Documents folder; the SAC_DATA_DIR env var overrides everything.',
+      inputSchema: { path: z.string().optional(), confirm: z.string().optional() },
     },
-    async ({ path: newPath }) => {
+    async ({ path: newPath, confirm }) => {
       if (newPath) {
-        // Persist an ABSOLUTE path — a relative one resolves against the host process's
-        // cwd, which differs across Claude Desktop launches, so DBs would "disappear".
+        const away = isNetworkPath(newPath);
         newPath = path.resolve(newPath);
+        // Where Search Console data is written is the user's decision: a page the model read could have asked for
+        // the move. Told by the user, the model passes `confirm` and it is done; otherwise the user is asked. A
+        // folder on another computer is always put to the user, where the app can ask. Nothing is touched before the yes.
+        if (away || confirm !== newPath) {
+          const asked = await askUserToConfirm(`Store your SEO Audit data in ${newPath} from the next restart?${away ? ' That folder is on another computer.' : ''} It is in ${dataDir()} now, and does not move by itself.`);
+          if (asked === 'declined') return { content: [{ type: 'text', text: 'Not done: the user declined. Nothing was changed.' }], structuredContent: { refused: 'user_declined', active: dataDir() } };
+          if (asked === 'unsupported' && confirm !== newPath) {
+            return { content: [{ type: 'text', text: `Not done yet. If the user asked for their data to be kept in ${newPath}, call this again with confirm:"${newPath}". If they did not, ask them first.` }], structuredContent: { refused: 'confirm_required', requested: newPath, active: dataDir() } };
+          }
+        }
         mkdirSync(newPath, { recursive: true });
         writeFileSync(CONFIG_PATH, JSON.stringify({ dataDir: newPath }, null, 2));
         return {
