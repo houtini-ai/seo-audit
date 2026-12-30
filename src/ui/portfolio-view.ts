@@ -98,7 +98,7 @@ function flashCopied(button: HTMLButtonElement): void {
 async function copyRefreshPrompt(button: HTMLButtonElement): Promise<void> {
   if (await copyText(REFRESH_PROMPT)) flashCopied(button);
 }
-// The prompt never carries "confirm": the model must quote the cost and ask first.
+// Asking for the refresh is the yes; the reply says what it cost.
 async function askToRefresh(button: HTMLButtonElement): Promise<void> {
   try {
     const res = await host!.sendMessage?.(REFRESH_PROMPT);
@@ -369,7 +369,7 @@ function renderTable(el: HTMLElement): void {
         ${notes}${warn}
       </div>
       <div class="refresh-actions">
-        <button class="btn link" type="button" id="copy-prompt" title="Paste this into chat: Claude quotes the cost before spending anything">Copy refresh prompt</button>
+        <button class="btn link" type="button" id="copy-prompt" title="Paste this into chat: it fetches the figures from DataForSEO, which charges your account there">Copy refresh prompt</button>
         ${canMessage ? '<button class="btn" type="button" id="ask-refresh">Ask Claude to refresh</button>' : ''}
         ${host!.canRefresh ? '<button class="btn" type="button" id="pf-reload" title="Re-read the stored data (free). New DataForSEO numbers need a portfolio refresh from chat.">Reload data</button>' : ''}
       </div>

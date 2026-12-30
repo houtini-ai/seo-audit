@@ -26,7 +26,7 @@ A line under the domain says how recent the data is: the last day of Search Cons
 
 **Actions** in the sidebar start free jobs: **Run audit**, **Crawl**, **Check AI access**, **Sync search data** and **Check indexing**. Each job shows its progress, with a Cancel link. One job of a kind runs per property at a time, and a button that can't run yet says why. On a phone the actions fold behind one button and the menu is a row you slide sideways.
 
-**What costs money.** Paid DataForSEO work starts in the browser from one place only, Research, and only after you agree to its price. Portfolio refreshes, backlinks and rank history start from chat, where Claude gives the price first. Where a card needs one of those, it shows a request with a Copy button for you to paste into Claude.
+**What costs money.** Paid DataForSEO work starts in the browser from one place only, Research, and only after you agree to its price. Portfolio refreshes, backlinks and rank history start from chat, where asking for one runs it and the reply says what it cost. Where a card needs one of those, it shows a request with a Copy button for you to paste into Claude.
 
 **Hiding a property**: "Hide this property" at the foot of the actions leaves it out of the dropdown and the portfolio. It suits a stray URL-prefix twin of an `sc-domain:` property. Its data is kept, and All domains lists hidden properties with a Show button. In chat: `data_storage` with `hide: {siteUrl}` (`hidden: false` to show it again).
 
@@ -220,7 +220,7 @@ Anything never collected says **not collected** rather than zero.
 
 ## Market
 
-What DataForSEO holds about your domain, refreshed from chat with *"refresh my SEO Console portfolio"*. Claude gives the price first.
+What DataForSEO holds about your domain, refreshed from chat with *"refresh my SEO Console portfolio"*, which DataForSEO charges for.
 
 You'll see estimated organic and paid traffic and keywords beside your measured Search Console clicks, and your share of traffic among the domains you watch. Below them are the traffic trend, keyword positions by month, the mix of result types, countries, backlinks by month, top pages by traffic and by links, and your tracked keywords. Anything not collected yet is named in one card at the foot. [portfolio.md](portfolio.md#the-domain-overview) covers each part.
 
@@ -241,7 +241,7 @@ There is no single 0 to 100 "visibility score".
 
 ![The Content research tab: recent news for a topic](../assets/research.png)
 
-Type a topic and press **News** to see what's being published and by whom, free from Google News. **In chat** the tab also has **Videos** (the ranking YouTube videos) and **Trend** (whether Google Trends interest is rising, falling or flat). Those two are paid DataForSEO lookups, kept for 20 days, and the price is shown before anything is bought. In the browser, ask Claude to run them.
+Type a topic and press **News** to see what's being published and by whom, free from Google News. **In chat** the tab also has **Videos** (the ranking YouTube videos) and **Trend** (whether Google Trends interest is rising, falling or flat). Those two are paid DataForSEO lookups, kept for 20 days, and the cost is shown once they have run. In the browser, ask Claude to run them.
 
 ## Research
 

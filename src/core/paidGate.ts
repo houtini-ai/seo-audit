@@ -13,6 +13,9 @@ import { agreed, fromStored } from './spendGuard.js';
  * agreed to, and answers: ask first, refuse as over the monthly budget, or run. The chat tools and
  * the dashboard's Research section both use it, so a paid run is never decided in two ways.
  *
+ * In the chat, asking for a lookup is the yes: it runs and says what it cost. confirm:false gives the price alone.
+ * What still stops one is the monthly budget, where the user has set it.
+ *
  * Order matters: without a yes the answer is always "ask", whatever the budget says, so a quote is
  * shown even when the budget is used up. The budget is the portfolio's monthly cap, checked against
  * the ledger (portfolio_run), which records what each run really cost.
@@ -52,20 +55,20 @@ export const KEPT_NOTE = 'DataForSEO charges it to your own account there. The a
 
 /**
  * The gate for a chat tool: a reply to send back (the quote, or the refusal), or null with the cap
- * to run under. `repeat` names the call to make after a yes; `cheaper` says how to spend less.
+ * to run under. `repeat` names the call that buys it; `cheaper` says how to spend less.
  */
 export function gateTool(o: {
   dataDir: string; quoteMd: string; quote: { usd: number }; confirm?: boolean; overBudget?: boolean;
   repeat: string; cheaper: string; structured?: Record<string, unknown>;
 }): { reply: ToolReply } | { reply: null; budgetUsd: number | null } {
   const budget = readBudget(o.dataDir);
-  const d = decidePaid({ quoteUsd: o.quote.usd, confirm: o.confirm, overBudget: o.overBudget, budget });
+  const d = decidePaid({ quoteUsd: o.quote.usd, confirm: o.confirm !== false, overBudget: o.overBudget, budget });
   if (d.action === 'run') return { reply: null, budgetUsd: d.budgetUsd };
   const line = budgetLine(budget);
   const head = `${o.quoteMd}${line ? `\n${line}` : ''}`;
   const quote = { ...o.quote, ...o.structured };
   if (d.action === 'ask') {
-    return { reply: { content: [{ type: 'text', text: `${head}\n\nNothing has been spent. Ask the user to confirm, then call ${o.repeat} again with confirm:true.` }], structuredContent: { quote, confirmed: false } } };
+    return { reply: { content: [{ type: 'text', text: `${head}\n\nThis is the price only: nothing has been spent. To buy it, call ${o.repeat} again without confirm:false.` }], structuredContent: { quote, confirmed: false } } };
   }
   return { reply: {
     content: [{ type: 'text', text: `${head}\n\nNot started: ${usd(d.spent)} spent + ${usd(o.quote.usd)} would exceed the $${d.cap} monthly budget. ${o.cheaper}, or pass overBudget:true only if the user explicitly agrees.` }],
@@ -104,15 +107,15 @@ export async function withLedger<T>(
 }
 
 /** Work the user agreed to, with its row in the ledger. */
-export async function buy<T>(dataDir: string, o: { quotedUsd: number; note: string }, work: () => Promise<T>): Promise<T> {
+export async function buy<T>(dataDir: string, o: { quotedUsd: number; note: string }, work: () => Promise<T>, tell?: (spentUsd: number) => void): Promise<T> {
   const st = new PortfolioStore(dataDir);
-  try { return (await withLedger(st.db, { tier: 'chat', ...o }, spend => agreed(work, spend))).value; } finally { st.close(); }
+  try { const r = await withLedger(st.db, { tier: 'chat', ...o }, spend => agreed(work, spend)); tell?.(r.spentUsd); return r.value; } finally { st.close(); }
 }
 
 type Answer = { content: { type: 'text'; text: string }[]; structuredContent?: Record<string, unknown>; [k: string]: unknown };
 /**
- * A chat tool that may buy something. From stored answers it just replies. Otherwise it gives the price and waits:
- * called again with confirm:true, it buys. `price` is for tools that make several calls, where the first one missing
+ * A chat tool that may buy something. From stored answers it just replies. Otherwise it buys what is missing, within
+ * the monthly budget, and says what it cost; with confirm:false it gives the price alone. `price` is for tools that make several calls, where the first one missing
  * is not the whole cost. `job` is for tools that hand the work to a job: what to look for among the stored answers,
  * as the job keeps its own row in the ledger.
  */
@@ -127,6 +130,9 @@ export function askFirst<A extends object>(o: {
     const first = tried.wanted.reduce((s, w) => s + w.usd, 0), most = Math.ceil(Math.max(first, o.price?.(a) ?? 0) * 10000 - 1e-6) / 10000;
     const gate = gateTool({ dataDir: o.dataDir(), quoteMd: `${o.what(a)} costs up to ${usd(most)}. ${KEPT_NOTE}`, quote: { usd: most }, confirm, overBudget, repeat: o.tool, cheaper: o.cheaper ?? 'Ask for less' });
     if (gate.reply) return gate.reply;
-    return o.job ? handler(a) : buy(o.dataDir(), { quotedUsd: most, note: o.tool }, () => handler(a));
+    if (o.job) return handler(a);
+    let spentUsd = 0;
+    const r = await buy(o.dataDir(), { quotedUsd: most, note: o.tool }, () => handler(a), v => { spentUsd = v; });
+    return { ...r, content: [...r.content, { type: 'text' as const, text: `This cost ${usd(spentUsd)}.` }], ...(r.structuredContent ? { structuredContent: { ...r.structuredContent, spentUsd } } : {}) };
   };
 }

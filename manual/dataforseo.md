@@ -4,7 +4,12 @@ SEO Audit Console gets its *market* data from [DataForSEO](https://app.dataforse
 
 Most calls cost from under a cent to a few cents. Rank history is dearer, because it's billed by the month returned: `track_ranks` pulls the history back to October 2020 for about $0.21, and `domain_visibility` costs about $0.13 for its default 12 months. Answers are **kept on your computer for 20 days**, so a repeat question is free. Older ones are archived, not deleted.
 
-Every tool on this page shows a price first and waits for your yes. The price is the most it should cost, and the reply gives what it did cost. An answer already on your computer comes back at once, with no question. Nothing here runs on its own, unless you set up a [portfolio schedule](#schedule_portfolio_refresh) with a budget.
+Asking for one of these lookups buys it: it runs straight away, and the reply says what it cost, or for a longer job, about what it will. DataForSEO charges that to your account. An answer already on your computer is free.
+
+- **To see a price first,** ask what the lookup would cost. Nothing is bought.
+- **To set a limit,** set up a [portfolio schedule](#schedule_portfolio_refresh) with a monthly budget. Lookups you ask for count towards it, and going over it needs your yes.
+
+Nothing here runs on its own, unless you set up a [portfolio schedule](#schedule_portfolio_refresh) with a budget.
 
 Set `DATAFORSEO_USERNAME` + `DATAFORSEO_PASSWORD` ([getting-started](getting-started.md#environment-variables)). Settings on the dashboard shows whether they're set, with a button that checks them. Each tool below names the DataForSEO endpoint it calls, so you can price it against DataForSEO's own docs.
 
@@ -121,7 +126,7 @@ The Research page on the dashboard, and the same reports in chat. The free ones 
 ## The portfolio - Labs + Backlinks + LLM Mentions
 
 ### `refresh_portfolio`
-Fills the [portfolio](portfolio.md) for every owned and watched domain. It quotes first and spends nothing until you confirm. Prices below are measured on a live run (24 Oct 2026); cached responses cost nothing.
+Fills the [portfolio](portfolio.md) for every owned and watched domain. Asking for it runs it; ask for the price only and nothing is spent. Prices below are measured on a live run (24 Oct 2026); cached responses cost nothing.
 
 | Tier | Endpoints | Calls | Cost |
 |---|---|---|---|
@@ -138,12 +143,12 @@ Fills the [portfolio](portfolio.md) for every owned and watched domain. It quote
 Runs the two tiers on a cadence under a monthly budget cap that you confirm. The cap is checked before each family of calls, and one that would pass it is skipped.
 
 ### `track_keywords`
-Positions for every portfolio domain, from one live results page per keyword. `action:"check"` quotes first: about $0.0175 a keyword for the top 100, less with a lower `depth`. A keyword checked in the last 24 hours is free.
+Positions for every portfolio domain, from one live results page per keyword. `action:"check"` costs about $0.0175 a keyword for the top 100, less with a lower `depth`. A keyword checked in the last 24 hours is free.
 Endpoint: `/v3/serp/google/organic/live/advanced`
 > Quote a keyword check for my portfolio
 
 ### `ai_prompt_panel`
-Your own prompts asked of five AI engines. `action:"run"` quotes first: about $0.09 a prompt for all five.
+Your own prompts asked of five AI engines. `action:"run"` costs about $0.09 a prompt for all five.
 Endpoints: `/v3/ai_optimization/{chat_gpt|claude|gemini|perplexity}/llm_responses/live` and `/v3/serp/google/ai_mode/live/advanced`
 > Quote this month's AI prompt run
 

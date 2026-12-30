@@ -85,7 +85,7 @@ const open = () => new AuditDatabase(dbPathFor(dir, site));
 }
 {
   const d = diagnosePrompt('example.com', { title: 'CTR far below position-expected', url: P, evidence: ['Position: 4', 'CTR: 1%'], clicks: 280, impressions: 28000 });
-  ok(d.includes(P) && d.includes('CTR: 1%') && /ruled out/.test(d) && /quote the cost and ask me first/.test(d), 'the diagnosis prompt holds the evidence, asks what was ruled out, and guards spending');
+  ok(d.includes(P) && d.includes('CTR: 1%') && /ruled out/.test(d) && /tell me what it cost/.test(d), 'the diagnosis prompt holds the evidence, asks what was ruled out, and has a paid lookup say its cost');
   ok(!/[a-z]+_[a-z]+/.test(d.replace(P, '') + aiPagePrompt('example.com', { url: '', aiImpressions: 1, aiClicks: 0, aiShare: '1%', ctrOutside: '1%' })), 'no prompt names a tool');
   const sent = [];
   const c = new DataForSeoClient('u', 'p', path.join(dir, 'c.db'), 20, { fetchImpl: async (_u, i) => { sent.push(JSON.parse(i.body)[0]); return new Response(JSON.stringify({ status_code: 20000, tasks: [{ status_code: 20000, result: [{ items: [] }] }] })); } });

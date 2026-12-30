@@ -53,9 +53,9 @@ Click a domain for its overview. For your own sites it adds your crawl and Searc
 
 ## Refreshing, and what it costs
 
-DataForSEO charges for these figures. Refreshes, keyword checks and AI prompt runs start from chat, and Claude shows you the price before anything is spent. The All domains page itself spends nothing: adding or removing a watched domain there is free. The dashboard's **Research** section can run paid reports, and shows each price first.
+DataForSEO charges for these figures. Refreshes, keyword checks and AI prompt runs start from chat, and run when you ask for them. Ask what one would cost and you get the price only. The All domains page itself spends nothing: adding or removing a watched domain there is free. The dashboard's **Research** section can run paid reports, and shows each price first.
 
-- **`refresh_portfolio`** quotes first: the number of calls and the cost of each group of figures. When you say yes, it runs as a background job (`confirm: true`) and records what DataForSEO charged. Answers already in the cache cost nothing.
+- **`refresh_portfolio`** runs as a background job and records what DataForSEO charged. Ask what it would cost (`confirm: false`) for the number of calls and the cost of each group of figures. Answers already in the cache cost nothing.
   - **Weekly tier:** current estimates, Domain Rank, referring domains, backlinks, new and lost, and the search-results mix. Most of these calls cover the whole portfolio at once. One domain costs about $0.12, and each extra one in the same country about $0.012.
   - **Monthly tier:** history, countries, top pages, AI mentions, cited pages and sources. These are per domain, about $0.68 each.
 - **Measured on a live run (24 October 2026):** 8 domains on the weekly tier cost $0.22. Two domains on the monthly tier cost $1.40.

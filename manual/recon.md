@@ -4,7 +4,7 @@ An audit tells you what is wrong on a page. Recon answers a harder question: **w
 
 Recon runs on demand and costs a little, because each page needs a live results page. You get back a prioritised to-do board you can annotate, and you can measure again after you ship the fix.
 
-> **Needs a DataForSEO key.** Each page is a paid call of about $0.006, which DataForSEO charges to your account there. Claude gives the total and waits for your yes. Fetching competitors' pages needs no key. See [getting-started.md](getting-started.md#environment-variables).
+> **Needs a DataForSEO key.** Each page is a paid call of about $0.006, which DataForSEO charges to your account there. Asking for it runs it: ask what it would cost if you want the total first. Fetching competitors' pages needs no key. See [getting-started.md](getting-started.md#environment-variables).
 
 ## The one prompt
 
