@@ -154,7 +154,6 @@ scripts/*
 !scripts/probe-schedule.mjs
 !scripts/probe-schema-parsing.mjs
 !scripts/probe-schema-rules.mjs
-!scripts/probe-schema.mjs
 !scripts/probe-search-history.mjs
 !scripts/probe-signals.mjs
 !scripts/probe-site-plan.mjs

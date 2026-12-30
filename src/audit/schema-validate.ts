@@ -12,8 +12,8 @@
  *
  * What is read (`nodesToCheck`): each block's own items (@graph included) and the items they name as
  * theirs through OWN_EDGES, and the products in a list. Google does judge listed products: on the sites
- * whose URL Inspection results were compared (30 December 2026) it called 654 of 660 listed products with
- * no offer, review or rating an error. Not every nested item: a review's itemReviewed or a page's `about`
+ * whose URL Inspection results were compared (30 December 2026) it named 531 listed products with
+ * no offer, review or rating, and called every one an error. Not every nested item: a review's itemReviewed or a page's `about`
  * and `mentions` only name a thing.
  * An `{"@id": ...}` reference is followed to the item it names, and two items with one @id are one item.
  *
@@ -68,7 +68,6 @@ function ruleOf(type: string): string {
   if (LOCAL_BUSINESS_TYPES.has(type)) return 'localbusiness';
   if (/(?:event|festival|hackathon)$/.test(type)) return NOT_ATTENDED.has(type) ? type : 'event';
   if (type === 'mobileapplication' || type === 'webapplication') return 'softwareapplication';
-  if (type === 'productmodel' || type === 'individualproduct') return 'product'; // Google lists both as products
   return type;
 }
 
@@ -132,7 +131,7 @@ function badDate(v: string): string | null {
 function checkValues(obj: Node, type: string, issues: SchemaIssue[], find: Lookup): void {
   for (const [k, v] of Object.entries(obj)) {
     if (v === undefined || v === null) continue;
-    if (URL_FIELDS.test(k) && !urlIsAbsolute(v, find)) issues.push({ kind: 'value', type, detail: `${k} is not an absolute URL.`, fields: [k] });
+    if (URL_FIELDS.test(k) && !urlIsAbsolute(v, find)) issues.push({ kind: 'value', type, detail: typeof v === 'string' && !v.trim() ? `${k} is there but empty.` : `${k} is not an absolute URL.`, fields: [k] });
     if (DATE_FIELDS.test(k) && typeof v === 'string' && v.trim()) { const bad = badDate(v); if (bad) issues.push({ kind: 'value', type, detail: `${k} ${bad} ("${v}").`, fields: [k] }); }
     if (/^pricecurrency$/i.test(k) && typeof v === 'string' && v.trim() && !CURRENCIES.has(v.trim())) issues.push({ kind: 'value', type, detail: `priceCurrency "${v}" is not a 3-letter ISO-4217 code (e.g. USD).`, fields: ['priceCurrency'] });
     if (PRICE_FIELD.test(k) && !isEmpty(v)) {

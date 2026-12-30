@@ -30,8 +30,9 @@ describe('an item described in one place and named in another', () => {
 
 describe('which items are checked', () => {
   it('a type with a prefix, in lower case or second in a list', () => { for (const t of ['schema:Product', 'https://schema.org/Product', 'product', ['Thing', 'Product']]) { expect(wrong({ ...product, '@type': t }), String(t)).toEqual([]); expect(wrong({ '@type': t, name: 'A' }), String(t)).toEqual(['required:offers,review,aggregateRating']); } });
-  it('a kind of local business, event, app or product, and what a dataset is built on', () => {
-    expect(wrong({ '@type': 'ProductModel', name: 'M' })).toEqual(['required:offers,review,aggregateRating']);
+  it('a kind of local business, event or app, not a product model, and what a dataset is built on', () => {
+    // A model is not for sale: Google stopped reporting a site's lists the day it marked them up as ProductModel.
+    expect(wrong({ '@type': 'ProductModel', name: 'M' })).toEqual([]);
     expect(wrong({ '@type': 'Dataset', name: 'D', description: 'E', isBasedOn: [{ '@type': 'Dataset', name: 'F' }] })).toEqual(['required:description']);
     expect([wrong({ '@type': 'Dentist', name: 'D' }), wrong({ '@type': 'MusicEvent', name: 'M' })]).toEqual([['required:address'], ['required:startDate,location']]);
     expect(wrong({ '@type': 'Dentist', name: 'D', address: 'High St' }, { '@type': 'BroadcastEvent' }, { '@type': 'OnlineStore', name: 'S' })).toEqual([]);
@@ -110,6 +111,7 @@ describe('values that can\'t be right', () => {
     expect(wrong({ ...product, offers: { price: -5, priceCurrency: 'XXQ' } }).sort()).toEqual(['value:price', 'value:priceCurrency']);
     expect(wrong({ ...product, offers: { priceSpecification: { price: '1,299', priceCurrency: 'GBP' } } })).toEqual(['value:price']);
   });
+  it('an address that is there but empty', () => expect(validateJsonLdColumn(col({ ...C, '@type': 'BlogPosting', image: '' })).map(i => i.detail)).toEqual(['image is there but empty.']));
   it('a missing @context, in a list too, and a graph that is one item', () => {
     expect(validateJsonLdColumn(col([product])).map(i => i.kind)).toEqual(['context']);
     expect(wrong({ '@graph': { ...product } })).toEqual([]);

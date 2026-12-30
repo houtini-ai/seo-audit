@@ -47,7 +47,7 @@ Many limits on this page are Google's, such as the Core Web Vitals bands, or a p
 | `meta-nofollow` | D | Pages with meta robots nofollow | Remove it unless you mean to drop all link equity from the page. |
 | `deep-pages` | D | Pages 4+ body-link clicks from the homepage | Add in-content links from higher-level pages. |
 | `backlinks-to-404` | D | External backlinks hitting a dead page (needs `pull_backlinks`). Status comes from the latest crawl first (backlinked URLs are seeded); a URL that now redirects to a live page isn't flagged | 301 the URL to its best live equivalent - that equity is already earned. |
-| `orphan-no-links` | D | Indexable pages with zero inlinks and no backlinks | Add internal links; the page currently depends on the sitemap alone. |
+| `orphan-no-links` | D | Indexable pages with zero inlinks and no backlinks. The backlinks need `pull_backlinks` (paid); `sitemap-orphan` and `orphan-with-impressions` find unlinked pages for free | Add internal links; the page currently depends on the sitemap alone. |
 | `ipr-bleed-by-status` | D | Internal PageRank flowing into non-200 URLs | Repoint or 301 the links - high-authority pages are wasting equity on dead targets. |
 | `faceted-spider-trap` | D+G | Indexable multi-parameter filter URLs earning zero search traffic | noindex, disallow or canonicalise them - they burn crawl budget for nothing. |
 | `pagination-canonical-to-page-1` | D | Page 2+ canonicalising back to page 1 | Make each paginated page self-canonical, or items linked only from deep pages drop out of the crawl. |
@@ -262,7 +262,7 @@ These checks need both datasets: your crawl, which is what the site says, joined
 | `traffic-to-dead-url` | D+G | Google still sending traffic to a URL that returns 4xx/5xx | Recover the page or 301 it - you rank for a page that no longer works. |
 | `impressions-rising-clicks-flat` | G | Google showing a page more while clicks stay flat | A stale snippet or a SERP feature is taking the clicks - rewrite the snippet or target the feature. |
 | `ghost-pages` | D+G | URLs Google ranks that the crawl can't reach | Add internal links so your own site can find the page Google already sends people to. |
-| `orphan-with-impressions` | D+G | Pages earning impressions that the site barely links to | Add internal links - and if it drives real traffic, protect it before any cleanup or migration. |
+| `orphan-with-impressions` | D+G | Pages earning impressions that no other page of the site links to | Add internal links - and if it drives real traffic, protect it before any cleanup or migration. |
 | `title-missing-top-query` | D+G | The page's top-ranking query absent from its title | Work the query in - Google already half-trusts the page for it. |
 | `h1-missing-top-query` | D+G | The top query absent from the H1 | Same again, in the main heading. |
 | `body-missing-top-query` | D+G | The top query's terms appearing nowhere on the page at all | Add a section that covers the topic - or accept the page is too thin to hold the ranking. |
