@@ -10,6 +10,8 @@ Each release is tagged `vX.Y.Z` on the release commit (tagging lapsed between 0.
 
 ## [Unreleased]
 
+## [1.7.0] — 2026-12-30
+
 - **Nothing is bought from DataForSEO without your yes.** In the chat, 18 paid lookups, among them search volumes, competitors' links and "why is this page losing", were bought the moment they were asked for. Every paid tool now gives its price and waits, and an answer already stored still comes back at once, free. The rule sits in the DataForSEO client itself, so a tool that forgets to ask cannot spend.
   - **"Audit my site" is free.** It bought your ranking history (about $0.21) whenever DataForSEO was connected. Ask for it if you want it: `ranks:true`.
   - **A news search uses free Google News** unless you ask for DataForSEO's.
