@@ -20,7 +20,7 @@ import { serpDatetime } from './keywordTracking.js';
  *   Google AI Mode                       DataForSEO SERP API, google/ai_mode/live/advanced
  *
  * Each answer is then read for every portfolio domain: is it MENTIONED in the answer text, and is it
- * CITED as a source. Paid and on demand only: quoted first, never scheduled, never bulk. A run belongs
+ * CITED as a source. Paid and on demand only: never scheduled, never bulk. A run belongs
  * to a calendar month (UTC); a prompt x engine already answered this month is not asked again unless
  * the user says so (rerun).
  *

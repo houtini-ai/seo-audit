@@ -7,7 +7,7 @@
 // "All domains" (the domains table), a property's dashboard, and a watched domain's overview; the
 // sidebar actions start free jobs (crawl, Search Console sync, URL inspection, audit, agent
 // readiness) and show their progress. Paid DataForSEO work starts in one place only, Research, after
-// its price is shown; everything else paid runs from chat, where it is quoted first.
+// its price is shown; everything else paid runs from chat, when it is asked for.
 import { esc, showInMenu } from './lib/h.js';
 import { domainPickerOptions, pickerHref, type DomainPickerLists } from '../core/domainPicker.js';
 import { mountPortfolio, refreshPortfolioView } from './portfolio-view.js';

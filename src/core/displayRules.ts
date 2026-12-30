@@ -224,7 +224,7 @@ export function trappedEmptyReason(o: { backlinkPages: number; hasKey: boolean |
   }
   return o.hasKey === false
     ? 'No backlink data stored. Pulling it needs a DataForSEO key with the Backlinks subscription.'
-    : 'No backlink data stored yet. Ask Claude to pull the backlink profile (a paid lookup, quoted first), then reload.';
+    : 'No backlink data stored yet. Ask Claude to pull the backlink profile (a paid lookup), then reload.';
 }
 
 // ── Field Core Web Vitals (CrUX) ─────────────────────────────────────────────────────────────

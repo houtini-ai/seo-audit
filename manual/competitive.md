@@ -28,7 +28,7 @@ The full config is in [getting-started.md](getting-started.md). **Backlinks has 
 DataForSEO charges your account there for each lookup. Nothing goes through Houtini.
 
 - **Calls happen when you ask a question that needs one.** The one scheduled exception is the portfolio refresh, which is off until you agree to a schedule and a monthly budget cap.
-- **Nothing is bought without a yes**: every paid tool gives its price first, and buys only when you agree. An answer you already have comes straight back, free.
+- **Asking is the yes**: a paid lookup runs when you ask for it, and the reply says what it cost. Ask what it would cost and you get the price only. An answer you already have comes straight back, free.
 - **Every response is cached for 20 days** (`DATAFORSEO_CACHE_DAYS` changes that). Ask the same question twice in a fortnight and the second answer is free.
 - **Live responses show what the call cost**, and cached ones say "cached".
 - **Tools that make several calls have a limit.** `topic_gaps` makes four Labs calls at most, `market_sizing` one per domain (five at most), and `recon_targets` one results page per page in its batch (five by default).

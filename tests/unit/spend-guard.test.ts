@@ -44,7 +44,7 @@ describe('a price', () => {
     await expect(t({ confirm: true })).rejects.toThrow(/No price could be worked out/); expect(calls).toBe(0);
   });
 });
-it('a purchase in the chat counts towards the month', async () => {
+it('a purchase in the chat says its cost and counts towards the month', async () => {
   const c = open(), t = askFirst({ dataDir: () => dir, tool: 't', what: () => 'It' }, async () => { await c.searchVolume(['z']); return { content: [{ type: 'text' as const, text: 'done' }] }; });
-  expect((await t({})).structuredContent.confirmed).toBe(false); expect(readBudget(dir).spent).toBe(0); expect((await t({ confirm: true })).content[0].text).toBe('done'); expect(readBudget(dir).spent).toBeCloseTo(0.09);
+  expect((await t({ confirm: false })).structuredContent.confirmed).toBe(false); expect(readBudget(dir).spent).toBe(0); expect((await t({})).content.map((x: { text: string }) => x.text)).toEqual(['done', 'This cost $0.0900.']); expect(readBudget(dir).spent).toBeCloseTo(0.09);
 });

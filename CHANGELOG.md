@@ -10,6 +10,11 @@ Each release is tagged `vX.Y.Z` on the release commit (tagging lapsed between 0.
 
 ## [Unreleased]
 
+## [1.8.0] — 2026-12-30
+
+- **Paid lookups in the chat run when you ask for them.** Version 1.7.0 stopped to ask about each one, even at under a cent. Now it runs and the reply says what it cost. Ask what something would cost and you get the price only.
+  - "Audit my site" still buys nothing, and a news search still uses free Google News.
+  - Going over a monthly budget you have set, and setting up a schedule, still need your yes. The dashboard's Research page still shows each price first.
 - **A robots.txt made to do harm can't freeze the server.** One rule with several stars could hold up a crawl, and everything else, for hours.
 - **Claude can't move your data folder without your yes.** A page it had read could have told it to, even to a folder on another computer. Ask for a move and it happens as before; if you did not ask, you are asked first. A folder on another computer is always put to you.
 

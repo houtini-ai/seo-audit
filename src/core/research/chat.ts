@@ -80,12 +80,12 @@ export async function researchChat(h: WebCallHandlers, a: ResearchArgs, o: { wai
   if (a.action === 'status') { if (!a.runId) throw new Error('status needs the runId that run gave.'); return follow(a.runId); }
   if (a.action === 'result') { if (!a.id) throw new Error('result needs an id: action "list" names the saved ones.'); return show(a.id); }
 
-  if (a.action === 'run' && a.quoteId) {
-    if (a.confirm !== true) throw new Error('A paid report runs only with confirm:true, after the user has agreed to its price.');
-    const r = await call<{ runId?: string; overBudget?: boolean; cap?: number; spent?: number; usd?: number }>('research_run', { quoteId: a.quoteId, ...(a.overBudget ? { overBudget: true } : {}) });
-    if (r.overBudget) return { text: `Not started: ${usd(r.spent)} spent this month and ${usd(r.usd)} for this would pass the $${r.cap} monthly budget. Pass overBudget:true only if the user agrees to go over it.`, data: { overBudget: true, quoteId: a.quoteId } };
+  const runQuote = async (quoteId: string): Promise<ResearchReply> => {
+    const r = await call<{ runId?: string; overBudget?: boolean; cap?: number; spent?: number; usd?: number }>('research_run', { quoteId, ...(a.overBudget ? { overBudget: true } : {}) });
+    if (r.overBudget) return { text: `Not started: ${usd(r.spent)} spent this month and ${usd(r.usd)} for this would pass the $${r.cap} monthly budget. Call action "run" with quoteId "${quoteId}" and overBudget:true only if the user agrees to go over it.`, data: { overBudget: true, quoteId } };
     return follow(r.runId!);
-  }
+  };
+  if (a.action === 'run' && a.quoteId) return runQuote(a.quoteId);
 
   const home = await call<{ views: Listed[]; recent: { id: number; view: string; title: string; createdAt: string }[]; connected: boolean }>('research_home');
   const v = a.report ? home.views.find(x => x.id === a.report) : undefined;
@@ -94,14 +94,14 @@ export async function researchChat(h: WebCallHandlers, a: ResearchArgs, o: { wai
     if (a.action === 'run') throw new Error('run needs a report: action "list" names them.');
     const groups = [...new Set(home.views.map(x => x.group))];
     return {
-      text: [...groups.map(g => `## ${g}\n${home.views.filter(x => x.group === g).map(x => `- **${x.id}** (${x.free ? 'free' : 'paid, priced first'}${needsFile(x) ? ', dashboard only: it takes a file' : ''}): ${x.question}`).join('\n')}`),
+      text: [...groups.map(g => `## ${g}\n${home.views.filter(x => x.group === g).map(x => `- **${x.id}** (${x.free ? 'free' : 'paid'}${needsFile(x) ? ', dashboard only: it takes a file' : ''}): ${x.question}`).join('\n')}`),
         home.recent.length ? `## Saved lately\n${home.recent.slice(0, 10).map(r => `- ${r.id}: ${r.view}, ${r.title} (${r.createdAt.slice(0, 10)})`).join('\n')}` : '',
         'Action "list" with a report shows what it needs.'].filter(Boolean).join('\n\n'),
       data: { reports: home.views.map(x => ({ id: x.id, group: x.group, question: x.question, free: !!x.free })), saved: home.recent.slice(0, 10) },
     };
   }
   if (a.action === 'list') return {
-    text: `# ${v.label}\n${v.question}\n\n${v.free ? 'Free.' : `Paid: it buys data from DataForSEO. The price comes first, and nothing is spent until the user agrees.${home.connected ? '' : ' DataForSEO is not connected, so it cannot run yet.'}`}\n${v.needsSite ? 'Needs siteUrl.' : 'siteUrl is optional.'}${v.free && !v.country ? '' : ' country is a location code, 2840 (United States) unless given.'}${v.fields.length ? `\n\ninput:\n${v.fields.map(fieldLine).join('\n')}` : '\n\nNo input needed.'}`,
+    text: `# ${v.label}\n${v.question}\n\n${v.free ? 'Free.' : `Paid: it buys data from DataForSEO when it runs, and says what that cost. confirm:false gives the price alone.${home.connected ? '' : ' DataForSEO is not connected, so it cannot run yet.'}`}\n${v.needsSite ? 'Needs siteUrl.' : 'siteUrl is optional.'}${v.free && !v.country ? '' : ' country is a location code, 2840 (United States) unless given.'}${v.fields.length ? `\n\ninput:\n${v.fields.map(fieldLine).join('\n')}` : '\n\nNo input needed.'}`,
     data: { report: v.id, free: !!v.free, needsSite: !!v.needsSite, fields: v.fields },
   };
 
@@ -112,9 +112,9 @@ export async function researchChat(h: WebCallHandlers, a: ResearchArgs, o: { wai
   if (empty) throw new Error(`"${v.label}" needs input.${empty.id}: ${empty.label}.`);
   const q = await call<{ saved?: { id: number }; quoteId: string; usd: number; lines: PlanLine[]; budget: Budget; seconds?: number }>('research_quote', { view: v.id, input: { ...a.input, siteUrl: a.siteUrl, locationCode: a.country }, fresh: a.fresh === true });
   if (q.saved) { const r = await show(q.saved.id); return { ...r, text: `${r.text}\n\nThis was asked before, so the saved answer is shown and nothing was spent. fresh:true asks again.` }; }
-  if (q.usd > 0) return {
-    text: [`**${v.label}** would cost up to ${usd(q.usd)}.`, q.lines.map(l => `- ${l.label}: ${usd(l.usd)}`).join('\n'), budgetLine(q.budget), `Nothing has been spent. Ask the user, and if they agree call action "run" with quoteId "${q.quoteId}" and confirm:true within 15 minutes.`].filter(Boolean).join('\n\n'),
+  if (q.usd > 0 && a.confirm === false) return { // the price alone
+    text: [`**${v.label}** would cost up to ${usd(q.usd)}.`, q.lines.map(l => `- ${l.label}: ${usd(l.usd)}`).join('\n'), budgetLine(q.budget), `This is the price only: nothing has been spent. To buy it, call action "run" with quoteId "${q.quoteId}" within 15 minutes.`].filter(Boolean).join('\n\n'),
     data: { quoteId: q.quoteId, usd: q.usd, lines: q.lines, confirmed: false },
   };
-  return follow((await call<{ runId: string }>('research_run', { quoteId: q.quoteId })).runId);
+  return runQuote(q.quoteId);
 }

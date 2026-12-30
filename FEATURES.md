@@ -2,7 +2,7 @@
 
 What the console does, written as the job it helps you finish. Ask Claude in your own words; the dashboard has the same things under the headings named here.
 
-**Paid** means it buys data from DataForSEO, which charges your own account there. On the dashboard you see the price first, and nothing is bought until you click. In the chat you get the price too, and nothing is bought until you say yes. Everything else runs on your own Search Console data and crawl, or on free sources.
+**Paid** means it buys data from DataForSEO, which charges your own account there. On the dashboard you see the price first, and nothing is bought until you click. In the chat, asking for it runs it and the reply says what it cost; ask for the price first if you want it. Everything else runs on your own Search Console data and crawl, or on free sources.
 
 Two reports marked paid also run free with their paid part left out: Topic coverage and Filter pages, without search volumes. Facts to check buys nothing from DataForSEO. If you ask it to compare the facts with their sources, it uses your own Gemini key, which Google bills.
 

@@ -85,23 +85,23 @@ const TOOLS = [
 const runs = () => store.db.prepare('SELECT COUNT(*) n FROM portfolio_run').get().n;
 const before = runs();
 for (const [name, args] of TOOLS) {
-  const r = await call(name, args);
+  const r = await call(name, { ...args, confirm: false });
   const t = r.content[0].text;
-  ok(`${name}: quotes a price and asks`, !r.isError && r.structuredContent.confirmed === false && r.structuredContent.quote.usd > 0 && /Nothing has been spent/.test(t) && /confirm:true/.test(t), t);
+  ok(`${name}: gives the price alone when asked for it`, !r.isError && r.structuredContent.confirmed === false && r.structuredContent.quote.usd > 0 && /nothing has been spent/.test(t), t);
 }
 store.db.prepare(`INSERT INTO portfolio_schedule (id, enabled, budget_usd_month) VALUES (1, 1, 0.041)`).run();
 for (const [name, args] of TOOLS) {
-  const q = (await call(name, args)).content[0].text;
+  const q = (await call(name, { ...args, confirm: false })).content[0].text;
   ok(`${name}: the quote shows the budget in dollars`, /Budget: \$0\.041\/month, \$0\.0400 spent/.test(q), q);
-  const r = await call(name, { ...args, confirm: true });
+  const r = await call(name, args);
   const t = r.content[0].text;
-  ok(`${name}: a yes over the cap is refused in dollars`, r.structuredContent?.overBudget === true && /would exceed the \$0\.041 monthly budget/.test(t), t);
+  ok(`${name}: asking for it over the cap is refused in dollars`, r.structuredContent?.overBudget === true && /would exceed the \$0\.041 monthly budget/.test(t), t);
 }
 ok('nothing ran, nothing was fetched', runs() === before && network === 0, { runs: runs(), before, network });
-// With the cap lifted a yes does reach the vendor: the gate is what held it, not a broken tool.
+// With the cap lifted it does reach the vendor: the gate is what held it, not a broken tool.
 store.db.prepare('UPDATE portfolio_schedule SET enabled = 0').run();
-await call('portfolio', { action: 'suggest', domain: 'example.com', confirm: true });
-ok('with the cap off, a yes runs', network === 1 && runs() === before + 1, { network, runs: runs() });
+await call('portfolio', { action: 'suggest', domain: 'example.com' });
+ok('with the cap off, asking runs it', network === 1 && runs() === before + 1, { network, runs: runs() });
 
 store.close();
 await client.close();

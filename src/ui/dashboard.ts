@@ -658,7 +658,7 @@ function applyMode(data: DashboardData): void {
   renderAiSearch(data);
   // In chat, a click on a keyword bar runs paid lookups: say so where the click is offered.
   const cost = document.getElementById('kwCostHint');
-  if (cost) cost.textContent = __embedded && data.apiKeys?.dataforseo ? ' (paid DataForSEO lookups: you see the price first)' : '';
+  if (cost) cost.textContent = __embedded && data.apiKeys?.dataforseo ? ' (paid DataForSEO lookups, about $0.09)' : '';
   // An exported report can't fetch: the Market tab (the DataForSEO overview) and Content research
   // (live lookups) would be empty pages, so they are left out of the menu.
   if (__isExport) for (const p of ['market', 'research']) {
@@ -1905,7 +1905,7 @@ function renderResearch(data: DashboardData): void {
   const el = document.getElementById('researchPanel');
   if (!el) return;
   // In the browser only the free lookup runs (Google News). The DataForSEO ones spend money, so
-  // they start from chat, where paid work is quoted first; the server doesn't offer them here.
+  // they start from chat, where asking for paid work runs it; the server doesn't offer them here.
   if (__sacWeb) {
     el.innerHTML = `<div class="chart-card"><h2>Content research</h2>
       <div class="hint">News search runs right here, free (Google News). Videos and Google Trends are paid DataForSEO lookups, so ask Claude to run those for a topic.</div>
@@ -1922,7 +1922,7 @@ function renderResearch(data: DashboardData): void {
   // and Trend are paid DataForSEO lookups and need the key.
   const paid = !(data.apiKeys && !data.apiKeys.dataforseo);
   el.innerHTML = `<div class="chart-card"><h2>Content research</h2>
-    <div class="hint">News search is free (Google News). ${paid ? 'Videos and Trend are paid DataForSEO lookups: you see the price first.' : 'Videos and Google Trends need a DataForSEO account.'}</div>
+    <div class="hint">News search is free (Google News). ${paid ? 'Videos and Trend are paid DataForSEO lookups, about a cent each.' : 'Videos and Google Trends need a DataForSEO account.'}</div>
     <div class="research-bar"><input id="researchKw" type="text" placeholder="Enter a topic or keyword…" aria-label="Research keyword" /><button class="btn" data-research="news">News</button>${paid ? '<button class="btn" data-research="youtube">Videos</button><button class="btn" data-research="topic_trend">Trend</button>' : ''}</div>
     <div id="researchOut" class="research-out"></div></div>` +
     (paid ? '' : upsellCard({ title: 'Content research - Videos & Trends', lead: 'The YouTube videos and Google-Trends interest behind any topic - the freshness and query-fan-out signals that feed AI answers. Needs a DataForSEO account.', provider: 'dataforseo', cta: 'Get DataForSEO' }));
@@ -1933,12 +1933,13 @@ function renderResearch(data: DashboardData): void {
 }
 
 /**
- * Look something up that may cost money. An answer already stored comes straight back. Otherwise the price is
- * shown in `out`, and only the button there buys it. Null when the user leaves it.
+ * Look something up that may cost money, and say what it cost. When it would go over the monthly budget the price
+ * is shown in `out`, and only the button there buys it. Null when the user leaves it.
  */
 async function lookUp(calls: [name: string, args: Record<string, unknown>][], out: HTMLElement): Promise<any[] | null> {
   const got = await Promise.all(calls.map(([name, args]) => callServer(name, args))), waits = (r: any): boolean => r?.structuredContent?.confirmed === false;
-  if (!got.some(waits)) return got;
+  const cost = (rs: any[]): void => { const spent = rs.reduce((s, r) => s + (Number(r?.structuredContent?.spentUsd) || 0), 0); if (spent > 0) toast(`That cost $${spent.toFixed(4)}.`); };
+  if (!got.some(waits)) { cost(got); return got; }
   const usd = got.filter(waits).reduce((s, r) => s + Number(r.structuredContent.quote?.usd), 0), over = got.some(r => r?.structuredContent?.overBudget === true);
   if (!Number.isFinite(usd)) throw new Error('No price could be worked out, so nothing was bought.');
   out.innerHTML = `<div class="r-price"><div><b>This costs up to $${usd.toFixed(4)}.</b> DataForSEO charges it to your account there. The answer is kept for 20 days, so asking again is free.${over ? ' <b>It would go over your monthly budget.</b>' : ''}</div></div>
@@ -1948,6 +1949,7 @@ async function lookUp(calls: [name: string, args: Record<string, unknown>][], ou
   out.innerHTML = '<div class="empty-state">Looking it up...</div>';
   const bought = await Promise.all(calls.map(([name, args], i) => (waits(got[i]) ? callServer(name, { ...args, confirm: true, ...(over ? { overBudget: true } : {}) }) : got[i])));
   if (bought.some(waits)) throw new Error('That would go over your monthly budget, so it was not bought.');
+  cost(bought);
   return bought;
 }
 

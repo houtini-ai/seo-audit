@@ -18,10 +18,9 @@ function stand(over: { usd?: number; overBudget?: boolean; saved?: boolean; slow
   return { asked, go: (a: ResearchArgs) => researchChat(h as any, a, { waitMs: 20, pollMs: 5 }), ran: () => asked.filter(x => x[0] === 'research_run').length };
 }
 describe('paid reports', () => {
-  it('give a price and run nothing', async () => { const s = stand({ usd: 0.5 }), r = await s.go({ action: 'run', report: 'paid', input: { q: 'tea' }, confirm: true }); expect(r.text).toContain('Nothing has been spent'); expect(r.data.quoteId).toBe('Q'); expect(s.ran()).toBe(0); });
-  it('do not run on the quote alone', async () => { const s = stand({ usd: 0.5 }); await expect(s.go({ action: 'run', quoteId: 'Q' })).rejects.toThrow(/agreed to its price/); expect(s.ran()).toBe(0); });
-  it('run once agreed, and say what was spent', async () => { const s = stand({ usd: 0.5 }), r = await s.go({ action: 'run', quoteId: 'Q', confirm: true }); expect(s.ran()).toBe(1); expect(r.text).toContain('This cost $0.50'); });
-  it('stop at the monthly budget', async () => { const r = await stand({ overBudget: true }).go({ action: 'run', quoteId: 'Q', confirm: true }); expect(r.text).toMatch(/^Not started/); });
+  it('give the price alone when that is asked', async () => { const s = stand({ usd: 0.5 }), r = await s.go({ action: 'run', report: 'paid', input: { q: 'tea' }, confirm: false }); expect(r.text).toContain('nothing has been spent'); expect(r.data.quoteId).toBe('Q'); expect(s.ran()).toBe(0); });
+  it('run when asked, or from their price, and say what was spent', async () => { for (const a of [{ report: 'paid', input: { q: 'tea' } }, { quoteId: 'Q' }]) { const s = stand({ usd: 0.5 }), r = await s.go({ action: 'run', ...a }); expect(s.ran()).toBe(1); expect(r.text).toContain('This cost $0.50'); } });
+  it('stop at the monthly budget', async () => { for (const a of [{ report: 'paid', input: { q: 'tea' } }, { quoteId: 'Q' }]) expect((await stand({ usd: 0.5, overBudget: true }).go({ action: 'run', ...a })).text).toMatch(/^Not started/); });
 });
 describe('free reports', () => {
   it('run at once, and cut a long table without hiding it', async () => { const r = await stand().go({ action: 'run', report: 'free', siteUrl: 's' }); expect(r.text).toContain('This was free'); expect(r.text).toContain('25 more rows'); expect(r.text).toContain('a\\|b 1'); expect(r.text).toContain('| - |'); expect(r.text).toContain('An estimate.'); expect(r.text).toContain('done by the user'); });

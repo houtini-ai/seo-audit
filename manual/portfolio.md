@@ -53,9 +53,9 @@ Click a domain for its overview. For your own sites it adds your crawl and Searc
 
 ## Refreshing, and what it costs
 
-DataForSEO charges for these figures. Refreshes, keyword checks and AI prompt runs start from chat, and Claude shows you the price before anything is spent. The All domains page itself spends nothing: adding or removing a watched domain there is free. The dashboard's **Research** section can run paid reports, and shows each price first.
+DataForSEO charges for these figures. Refreshes, keyword checks and AI prompt runs start from chat, and run when you ask for them. Ask what one would cost and you get the price only. The All domains page itself spends nothing: adding or removing a watched domain there is free. The dashboard's **Research** section can run paid reports, and shows each price first.
 
-- **`refresh_portfolio`** quotes first: the number of calls and the cost of each group of figures. When you say yes, it runs as a background job (`confirm: true`) and records what DataForSEO charged. Answers already in the cache cost nothing.
+- **`refresh_portfolio`** runs as a background job and records what DataForSEO charged. Ask what it would cost (`confirm: false`) for the number of calls and the cost of each group of figures. Answers already in the cache cost nothing.
   - **Weekly tier:** current estimates, Domain Rank, referring domains, backlinks, new and lost, and the search-results mix. Most of these calls cover the whole portfolio at once. One domain costs about $0.12, and each extra one in the same country about $0.012.
   - **Monthly tier:** history, countries, top pages, AI mentions, cited pages and sources. These are per domain, about $0.68 each.
 - **Measured on a live run (24 October 2026):** 8 domains on the weekly tier cost $0.22. Two domains on the monthly tier cost $1.40.
@@ -63,9 +63,9 @@ DataForSEO charges for these figures. Refreshes, keyword checks and AI prompt ru
   - **Where it runs:** in the MCP process, or in the job runner under the Docker gateway. It needs that process to be running: a missed run happens once, at the next start. Two processes never run it twice.
   - **Within a run**, the cap is checked between groups of figures, and a run that would breach it stops and says so.
   - **If the cost grows** more than 25% since you agreed (domains added), the scheduled run is skipped until you re-confirm.
-- **Competitor suggestions** (`portfolio` action `suggest`, about $0.015): one DataForSEO Labs call proposes competitors for an owned property in its country, ranked by shared keywords. Quoted first, cached 20 days, and nothing is added until you pick.
-- **Keyword positions** (`track_keywords` action `check`, about $0.0175 a keyword): one live Google results page per tracked keyword answers every portfolio domain in that country at once. Quoted first, on request only, never scheduled. Up to 200 keywords per country.
-- **AI prompt panel** (`ai_prompt_panel` action `run`, about $0.09 a prompt for all five engines): each of your prompts asked once of ChatGPT, Claude, Gemini, Perplexity and Google AI Mode. Quoted first per engine, on request only, never scheduled; a prompt already answered this month is not asked again unless you say so. Up to 25 prompts per country.
+- **Competitor suggestions** (`portfolio` action `suggest`, about $0.015): one DataForSEO Labs call proposes competitors for an owned property in its country, ranked by shared keywords. Runs on request, cached 20 days, and nothing is added until you pick.
+- **Keyword positions** (`track_keywords` action `check`, about $0.0175 a keyword): one live Google results page per tracked keyword answers every portfolio domain in that country at once. Runs on request only, never scheduled. Up to 200 keywords per country.
+- **AI prompt panel** (`ai_prompt_panel` action `run`, about $0.09 a prompt for all five engines): each of your prompts asked once of ChatGPT, Claude, Gemini, Perplexity and Google AI Mode. Runs on request only, never scheduled; a prompt already answered this month is not asked again unless you say so. Up to 25 prompts per country.
 - **One budget for all of it:** these three, and paid Research reports, are recorded with the refreshes and count toward the monthly budget if you set one.
 - **The "Copy refresh prompt" button** puts "Refresh my SEO Console portfolio" on your clipboard, to paste into a chat. When the table is open in chat, **Ask Claude to refresh** sends it for you. Either way, Claude quotes before spending.
 

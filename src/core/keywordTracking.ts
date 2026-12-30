@@ -14,7 +14,7 @@ import { serpItemHas } from './serpRecon.js';
 /**
  * Keyword position tracking for the portfolio. The user keeps a list of keywords per location; a
  * check is ONE live Google organic SERP per (keyword, location), which answers the position of every
- * portfolio domain at that location at once. Paid and on demand only: quoted first, never scheduled,
+ * portfolio domain at that location at once. Paid and on demand only: never scheduled,
  * never bulk. History is kept (keyword_check / keyword_position), so change over time is a read.
  *
  * Honesty rules: a domain not in the fetched depth has position NULL with the depth ("not in the top

@@ -18,7 +18,14 @@ describe('the monthly budget', () => {
 });
 describe('a chat tool', () => {
   const dir = tmpDir('gate'), o = { dataDir: dir, quoteMd: 'Quote', quote: { usd: 0.5 }, repeat: 'x', cheaper: 'Less' };
-  it('gives the quote back, then runs on a yes', () => { const r = gateTool(o); expect(r.reply?.structuredContent).toEqual({ quote: { usd: 0.5 }, confirmed: false }); expect(r.reply?.content[0].text).toMatch(/Nothing has been spent/); expect(gateTool({ ...o, confirm: true })).toEqual({ reply: null, budgetUsd: null }); });
+  it('runs when asked, and gives the price alone when that is asked', () => {
+    for (const confirm of [undefined, true]) expect(gateTool({ ...o, confirm })).toEqual({ reply: null, budgetUsd: null });
+    const r = gateTool({ ...o, confirm: false }); expect(r.reply?.structuredContent).toEqual({ quote: { usd: 0.5 }, confirmed: false }); expect(r.reply?.content[0].text).toMatch(/nothing has been spent/);
+  });
+  it('stops at the monthly budget unless the user agrees to go over it', () => {
+    const at = tmpDir('gate-cap'), s = new PortfolioStore(at); s.db.prepare('INSERT INTO portfolio_schedule (id, enabled, budget_usd_month) VALUES (1, 1, 0.4)').run(); s.close();
+    expect(gateTool({ ...o, dataDir: at }).reply?.structuredContent.overBudget).toBe(true); expect(gateTool({ ...o, dataDir: at, overBudget: true }).reply).toBeNull();
+  });
 });
 describe('the spend record', () => {
   const dir = tmpDir('ledger');

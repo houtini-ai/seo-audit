@@ -64,7 +64,7 @@ export const askClaudePrompt = {
   contentResearch: (kw: string) => `Research "${kw}" for me: the top-ranking videos, the recent news, and the Google Trends interest.`,
   segments: (p: string) => `Add device and country breakdowns to ${p}'s Search Console data.`,
   fix: (p: string) => `Give me a ready-to-apply fix for the top finding on ${p}.`,
-  portfolioRefresh: () => `Refresh my portfolio - quote the cost first, then go ahead.`,
+  portfolioRefresh: () => `Refresh my portfolio.`,
   portfolioSchedule: () => `Set up a monthly portfolio refresh on a schedule.`,
 } as const;
 
@@ -75,7 +75,7 @@ export function diagnosePrompt(p: string, f: { title: string; url: string | null
   return `Diagnose this SEO finding on ${p} and recommend a fix.\n\n`
     + `Finding: ${f.title}${f.url ? ` - ${f.url}` : ' (site-wide)'}\n`
     + (f.evidence.length ? `What the audit measured: ${f.evidence.join('; ')}.${atStake}\n` : `${atStake.trim()}\n`)
-    + `\nUse the data already stored first: the page as crawled, what changed on it between crawls, the searches it ranks for and how they moved, and its internal links and backlinks. Check the live page too. If a paid lookup would settle it, quote the cost and ask me first.\n\n`
+    + `\nUse the data already stored first: the page as crawled, what changed on it between crawls, the searches it ranks for and how they moved, and its internal links and backlinks. Check the live page too. If a paid lookup would settle it, make it and tell me what it cost.\n\n`
     + `Then tell me: the most likely cause and the evidence for it; what you checked and ruled out; the exact change to make, ready to paste where possible; and how and when to check that it worked. Say so if the data can't settle it.`;
 }
 
@@ -96,12 +96,12 @@ export function crawlViewPrompt(p: string, group: string, view: string, count: n
 /** Links lost: which mattered, why they went, and how to win them back. */
 export function lostLinksPrompt(p: string, lost: { domain: string; lostDate: string | null }[]): string {
   return `Review the backlinks ${p} has lost: ${lost.slice(0, 15).map(d => `${d.domain}${d.lostDate ? ` (lost ${d.lostDate})` : ''}`).join(', ')}. `
-    + `Work out which were worth having, which pages they pointed to and whether those pages still work, and the likely reason each went. For the ones worth winning back, draft a short outreach email. Quote any paid lookup first.`;
+    + `Work out which were worth having, which pages they pointed to and whether those pages still work, and the likely reason each went. For the ones worth winning back, draft a short outreach email. Tell me what any paid lookup cost.`;
 }
 
 /** One page as Google's AI features see it: why it is or isn't earning clicks there. */
 export function aiPagePrompt(p: string, f: { url: string; aiImpressions: number; aiClicks: number; aiShare: string; ctrOutside: string; days: number }): string {
   return `Look at how ${f.url} on ${p} performs in Google's AI Overviews and AI Mode.\n\n`
     + `Search Console, last ${f.days} days: ${f.aiImpressions.toLocaleString('en-GB')} impressions and ${f.aiClicks.toLocaleString('en-GB')} clicks from AI features (${f.aiShare} of the page's impressions); click-through rate outside AI features ${f.ctrOutside}.\n\n`
-    + `Use the stored data first: which searches the page ranks for, what it says and how it is structured. Then tell me whether the AI answer satisfies the reader without a click, what this page could offer that the answer can't, the specific changes to make, and how to check in four weeks whether they worked. Quote any paid lookup before running it.`;
+    + `Use the stored data first: which searches the page ranks for, what it says and how it is structured. Then tell me whether the AI answer satisfies the reader without a click, what this page could offer that the answer can't, the specific changes to make, and how to check in four weeks whether they worked. Tell me what any paid lookup cost.`;
 }

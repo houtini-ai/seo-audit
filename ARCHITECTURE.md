@@ -67,8 +67,8 @@ Compiled layout: `dist/core/…`, `dist/audit/…` from `tsc`; `dist/src/ui/*.ht
 
 - **A report is a `View`** (`research/base.ts` has the type, `research/views.ts` the list). One definition gives its form fields, its price (`plan`) and its `run`. `service.ts` prices, runs and saves it to `_research.db`; `store.ts` is that file. Long reports run on a worker thread (`viewRunner.ts`).
 - **Two ways in, one set of handlers**: the dashboard's Research page, and the `research` tool in chat (`research/chat.ts`). One tool covers every report because the tools list has a size limit. Reports that take a file, and anything that tells Google or Bing something, are on the dashboard only.
-- **Nothing is bought without a yes** (`spendGuard.ts`): `DataForSeoClient` refuses a live call made outside `agreed()`. In chat, `askFirst` (`paidGate.ts`) answers a paid tool from stored data, or gives its price and waits.
-- **One gate for quoted spending** (`paidGate.ts`): it answers ask first, over budget, or run. A Research quote is a one-use code that lasts 15 minutes, and a run that goes past its quote is stopped. What was spent is recorded in `portfolio_run`.
+- **Nothing free can buy by accident** (`spendGuard.ts`): `DataForSeoClient` refuses a live call made outside `agreed()`. In chat, `askFirst` (`paidGate.ts`) answers a paid tool from stored data, or buys what is missing and says what it cost. `confirm:false` gives the price alone.
+- **One gate for quoted spending** (`paidGate.ts`): it answers price only, over budget, or run. A Research quote is a one-use code that lasts 15 minutes, and a run that goes past its quote is stopped. What was spent is recorded in `portfolio_run`.
 - **Wikipedia clicks** (`research/wikiClicks.ts`, from Wikipedia's monthly clickstream in `sources/clickstream.ts`) is free, and its last results are also shown on Opportunities.
 - **The two small text models** (`reranker.ts`, `embeddings.ts`) need a package that isn't installed with the console. `localModel.ts` loads it on first use, or gives the command that adds it.
 
@@ -90,7 +90,7 @@ Compiled layout: `dist/core/…`, `dist/audit/…` from `tsc`; `dist/src/ui/*.ht
 - **No silent caps.** Anything bounded reports what it skipped.
 - **Bounded reads.** A fetched body (crawled page, sitemap, robots.txt, a competitor page) is read through `readCapped` (`src/core/cappedBody.ts`), never `arrayBuffer()` / `text()`: HTML up to 5 MB (extraction costs ~70x the size in memory), sitemaps up to 50 MB inflated, robots.txt 500 KiB. A cut body is recorded (`errors.error_type = 'body-truncated'`, `sitemap_files.outcome = 'oversized'`).
 - **Host matching is exact-or-subdomain, never substring** (`hostIsOneOf`). Otherwise `examplex.com` would be treated as `x.com`.
-- **DataForSEO is never called in bulk.** On-demand only; cached; location per property. Research, portfolio refreshes, keyword checks, AI prompt runs and competitor suggestions are quoted before they run.
+- **DataForSEO is never called in bulk.** On-demand only; cached; location per property. Research, portfolio refreshes, keyword checks, AI prompt runs and competitor suggestions are priced before they run, so the monthly budget can stop them.
 - **Owned-site crawling only**, polite, robots-respecting.
 - **A Search Console sync writes all or nothing** (`GscSync.ts`): every page is staged (a TEMP table on disk) and applied in one transaction only after the whole fetch succeeded, whether it is a wipe (another search type), a window replace, the lag-day replace or a plain upsert. A sync that fails or is cancelled part-way writes nothing and leaves `last_synced_at` alone, so it can neither destroy history nor leave days truncated behind the incremental resume point (latest stored day minus `LAG_DAYS`, 4).
 - **Secrets** are read from the environment (placeholder values count as unset, `secrets.ts`); `.secrets/`, `*.db`, `.env` and credentials files are gitignored.

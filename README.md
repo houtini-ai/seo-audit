@@ -206,7 +206,7 @@ Search Console only describes searches where you already appear. For the size of
 
 It switches on keyword volumes and ideas, live results pages, competitors, content gaps, market sizing, content recon, lab speed tests, the paid Research reports and the [portfolio](manual/portfolio.md), which puts every domain you look after or watch in one table.
 
-DataForSEO charges your own account. Most lookups cost between $0.01 and $0.13, and answers are kept for 20 days, so asking again in that time is free. Every paid lookup shows its price and waits for your yes. (In version 1.6.4 and earlier, a single lookup asked for in the chat is bought straight away.) Backlink data needs DataForSEO's separate Backlinks subscription. Costs per call are in [DataForSEO functions](manual/dataforseo.md).
+DataForSEO charges your own account. Most lookups cost between $0.01 and $0.13, and answers are kept for 20 days, so asking again in that time is free. Asking for a paid lookup in the chat runs it, and the reply says what it cost; ask what it would cost to see the price first. The dashboard's Research page shows each price before you buy. (Version 1.7.0 asks before every lookup.) Backlink data needs DataForSEO's separate Backlinks subscription. Costs per call are in [DataForSEO functions](manual/dataforseo.md).
 
 ## Link intersect, and the Majestic Trust Flow tier
 
