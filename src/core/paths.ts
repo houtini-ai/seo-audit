@@ -122,6 +122,11 @@ import { homedir } from 'node:os';
 import { readFileSync } from 'node:fs';
 export const CONFIG_PATH = path.join(homedir(), '.seo-audit-console.json');
 export const DEFAULT_DATA_DIR = path.join(homedir(), 'Documents', 'seo-audit-console');
+/**
+ * A folder on another computer (\\server\share, //server/share) or a raw device path (\\?\). Windows signs in to a
+ * server as soon as such a path is touched, so the user is asked before anything looks at it.
+ */
+export const isNetworkPath = (p: string): boolean => /^[\\/]{2}/.test(p.trim());
 export function readConfigDataDir(): string | undefined {
   try { return (JSON.parse(readFileSync(CONFIG_PATH, 'utf8')) as { dataDir?: string }).dataDir; } catch { return undefined; }
 }
