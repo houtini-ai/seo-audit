@@ -10,6 +10,8 @@ Each release is tagged `vX.Y.Z` on the release commit (tagging lapsed between 0.
 
 ## [Unreleased]
 
+## [1.8.1] — 2026-12-31
+
 - **Backlinks and ranking history say what they cost** when they finish, as every other paid lookup does.
 
 ## [1.8.0] — 2026-12-30

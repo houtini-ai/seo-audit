@@ -78,7 +78,7 @@ check('a path merely containing "npx" does not warn', npxInContainerWarning('/sr
     const tool = (n) => list.result.tools.find(t => t.name === n);
     check('seo_audit_help says when to use it and that it is free', /Start here/.test(tool('seo_audit_help')?.description ?? '') && /Free, local/.test(tool('seo_audit_help')?.description ?? ''), tool('seo_audit_help')?.description);
     check('list_checks describes the registry, not "categories"', !/check categories/.test(tool('list_checks')?.description ?? ''), tool('list_checks')?.description);
-    check('refresh_property is free, and its one paid extra is asked for', /\[Free\] ranks:true adds the paid DataForSEO ranking history \(about \$0\.21; asks first\)/.test(tool('refresh_property')?.description ?? ''), '');
+    check('refresh_property is free, and its one paid extra is asked for', /\[Free\] ranks:true adds the paid DataForSEO ranking history \(about \$0\.21; only when asked for\)/.test(tool('refresh_property')?.description ?? ''), '');
     const help = await a.rpc('tools/call', { name: 'seo_audit_help', arguments: {} });
     const text = help.result?.content?.[0]?.text ?? '';
     check('seo_audit_help leads with the running version, then the setup on this machine', /^Version: \d+\.\d+\.\d+ \(build /.test(text) && /^## Setup on this machine/m.test(text) && text.indexOf('Version:') < text.indexOf('## Setup on this machine') && /\*\*Search Console: off\*\*/.test(text) && /client_email/.test(text), text.slice(0, 300));
