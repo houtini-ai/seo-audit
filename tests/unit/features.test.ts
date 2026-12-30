@@ -5,7 +5,10 @@ import { VIEWS } from '../../src/core/research/views.js';
 const page = readFileSync('FEATURES.md', 'utf8');
 describe('FEATURES.md', () => {
   it('lists every Research report, its question and whether it costs money', () => {
-    for (const v of Object.values(VIEWS)) expect(page, v.label).toContain(`| ${v.label} | ${v.question}${v.free ? '' : ' **Paid**'} |`);
+    // Facts to check is quoted, as it can use the reader's own Gemini key, but it buys nothing from DataForSEO.
+    for (const v of Object.values(VIEWS)) expect(page, v.label).toContain(`| ${v.label} | ${v.question}${v.free || v.id === 'facts' ? '' : ' **Paid**'} |`);
+    const facts = Object.values(VIEWS).find(v => v.id === 'facts')!;
+    for (const pages of ['0', '3', '10']) expect((facts.plan({ pages } as never, {} as never) as { usd: number }[]).reduce((s, x) => s + x.usd, 0)).toBe(0);
   });
   // Tool by tool, the row that describes it. A new tool fails here until it has one, or is named as plumbing.
   const ROWS: Record<string, string> = {

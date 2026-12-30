@@ -4,7 +4,7 @@ What the console does, written as the job it helps you finish. Ask Claude in you
 
 **Paid** means it buys data from DataForSEO, which charges your own account there. On the dashboard you see the price first, and nothing is bought until you click. In the chat you get the price too, and nothing is bought until you say yes. Everything else runs on your own Search Console data and crawl, or on free sources.
 
-Three reports marked paid also run free with their paid part left out: Topic coverage and Filter pages without search volumes, and Facts to check as a list of the facts. If you ask Facts to check to compare them with their sources, it uses your own Gemini key, which Google bills.
+Two reports marked paid also run free with their paid part left out: Topic coverage and Filter pages, without search volumes. Facts to check buys nothing from DataForSEO. If you ask it to compare the facts with their sources, it uses your own Gemini key, which Google bills.
 
 ## Audit a site
 
@@ -108,7 +108,7 @@ Open Research on the dashboard, or ask Claude for a report by name. The ones tha
 | Top pages | Which pages win search traffic? **Paid** |
 | Topic map | What should this site cover? |
 | What to do next | What should I write, fix or merge next? |
-| Facts to check | Which facts on my pages may be out of date? **Paid** |
+| Facts to check | Which facts on my pages may be out of date? |
 | Site plan | How should my pages be organised, and which should stay? |
 | Links to add | Which of my pages should link to each other, and in which sentence? |
 | Topic coverage | What is there to say about a subject, and what have I left out? **Paid** |
