@@ -93,7 +93,7 @@ On Windows, use `"%USERPROFILE%\.seo-audit-console\model"` (Command Prompt) or `
 
 The audit runs as one background job, and a card in the chat follows each step. The first one collects 90 days of searches; ask for an earlier start date if you want more. Later ones fetch only the new days. A small site takes a few minutes and a large one longer.
 
-One step costs money: with DataForSEO set up, the job can also fetch your ranking history for about $0.21. Claude should ask you first, and you can say *"skip the ranks"*.
+The audit is free. With DataForSEO set up you can also ask for your ranking history, at about $0.21. Version 1.6.4 and earlier fetch it unless you say *"skip the ranks"*.
 
 When it finishes, Claude gives you the dashboard link and writes the two audits. From there you can ask:
 
@@ -154,7 +154,7 @@ It is for the SEO consultant who wants the collecting and checking automated, th
 | Family | What it catches |
 |---|---|
 | **Crawling and indexing** | Broken links, redirect chains and loops, missing pages that answer 200, http/https and www twins that don't redirect, orphan pages, index bloat, blocked pages that still earn traffic, canonical and hreflang mistakes, and why each page can't be indexed |
-| **On-page and structured data** | Titles, descriptions, H1s and alt text, and the required fields of about 30 rich-result types |
+| **On-page and structured data** | Titles, descriptions, H1s and alt text, and the fields Google requires in structured data (JSON-LD and microdata), followed to where they are described |
 | **Speed and page weight** | Stylesheets and scripts that hold up the page, heavy images, files with no cache lifetime, slow server answers. "What slows the pages down" names the files and hosts to look at |
 | **By industry** | Shops: prices and barcodes that don't match, sold-out products people still land on. Jobs: closed jobs still offered to Google. Travel and local: past events. Publishers: news sitemaps, paywalls and authors. Each runs only where it applies |
 | **Trends** | Pages losing clicks, rankings slipping, searches that vanished, and pages on the way up |
@@ -181,7 +181,7 @@ Only crawl sites you control. All the options are under [`start_crawl`](manual/t
 
 | Job | Ask Claude | More |
 |---|---|---|
-| Decide what to write, refresh or merge | *"Content opportunities for yoursite.com"*, then *"draft the brief for row 1"* | [Content and recon](manual/tools.md#content_opportunities) |
+| Decide what to write, refresh or rewrite | *"Content opportunities for yoursite.com"*, then *"draft the brief for row 1"* | [Content and recon](manual/tools.md#content_opportunities) |
 | Find new pages worth making | *"Suggest new pages for yoursite.com"* | [suggest_pages](manual/tools.md#suggest_pages) |
 | Say what you already rank for | *"Score the passages on yoursite.com"* | [AI-search readiness](manual/tools.md#ai-search-readiness) |
 | Fix many pages at once | *"List the page templates"* | [list_templates](manual/tools.md#list_templates) |
@@ -206,7 +206,7 @@ Search Console only describes searches where you already appear. For the size of
 
 It switches on keyword volumes and ideas, live results pages, competitors, content gaps, market sizing, content recon, lab speed tests, the paid Research reports and the [portfolio](manual/portfolio.md), which puts every domain you look after or watch in one table.
 
-DataForSEO charges your own account. Most lookups cost between $0.01 and $0.13, and answers are kept for 20 days, so asking again in that time is free. Research reports, portfolio refreshes, keyword checks and AI prompt runs show their price and wait for your yes. My own usage runs to a few dollars a month. Backlink data needs DataForSEO's separate Backlinks subscription. Costs per call are in [DataForSEO functions](manual/dataforseo.md).
+DataForSEO charges your own account. Most lookups cost between $0.01 and $0.13, and answers are kept for 20 days, so asking again in that time is free. Every paid lookup shows its price and waits for your yes. (In version 1.6.4 and earlier, a single lookup asked for in the chat is bought straight away.) Backlink data needs DataForSEO's separate Backlinks subscription. Costs per call are in [DataForSEO functions](manual/dataforseo.md).
 
 ## Link intersect, and the Majestic Trust Flow tier
 

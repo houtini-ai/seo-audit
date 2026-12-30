@@ -47,7 +47,7 @@ Many limits on this page are Google's, such as the Core Web Vitals bands, or a p
 | `meta-nofollow` | D | Pages with meta robots nofollow | Remove it unless you mean to drop all link equity from the page. |
 | `deep-pages` | D | Pages 4+ body-link clicks from the homepage | Add in-content links from higher-level pages. |
 | `backlinks-to-404` | D | External backlinks hitting a dead page (needs `pull_backlinks`). Status comes from the latest crawl first (backlinked URLs are seeded); a URL that now redirects to a live page isn't flagged | 301 the URL to its best live equivalent - that equity is already earned. |
-| `orphan-no-links` | D | Indexable pages with zero inlinks and no backlinks | Add internal links; the page currently depends on the sitemap alone. |
+| `orphan-no-links` | D | Indexable pages with zero inlinks and no backlinks. The backlinks need `pull_backlinks` (paid); `sitemap-orphan` and `orphan-with-impressions` find unlinked pages for free | Add internal links; the page currently depends on the sitemap alone. |
 | `ipr-bleed-by-status` | D | Internal PageRank flowing into non-200 URLs | Repoint or 301 the links - high-authority pages are wasting equity on dead targets. |
 | `faceted-spider-trap` | D+G | Indexable multi-parameter filter URLs earning zero search traffic | noindex, disallow or canonicalise them - they burn crawl budget for nothing. |
 | `pagination-canonical-to-page-1` | D | Page 2+ canonicalising back to page 1 | Make each paginated page self-canonical, or items linked only from deep pages drop out of the crawl. |
@@ -166,9 +166,9 @@ Many limits on this page are Google's, such as the Core Web Vitals bands, or a p
 | Check | Labels | What it catches | The fix, in one line |
 |---|---|---|---|
 | `missing-structured-data` | D | No JSON-LD at all | Add the relevant type (Article, Product, Organization...). |
-| `invalid-schema` | D | JSON-LD that doesn't parse or lacks @context/@type | Fix it so each block parses with a valid type (`fix_finding` writes the block from your own page data). |
-| `missing-required-fields` | D | Schema missing Google-required properties for its type | Add the cited properties - the validator covers ~30 rich-result types and flags required fields only, never optional noise. |
-| `schema-value-errors` | D | Relative URLs, malformed dates, bad currency or price values in JSON-LD | Use absolute URLs, ISO-8601 dates and ISO-4217 currency codes. |
+| `invalid-schema` | D | JSON-LD that doesn't parse or lacks @context/@type (a list of items needs @context on each) | Fix it so each block parses with a valid type (`fix_finding` writes the block from your own page data). |
+| `missing-required-fields` | D | JSON-LD or microdata missing properties Google requires for its type. It reads the page's own items, the item the page is about, a product group's variants and the products a page lists (one line per fault, with how many products have it). `@id` references are followed. Subtypes follow their parent: a Dentist is a LocalBusiness. Every breadcrumb step needs a position, a name and, except the last, a link. A rating needs a value and a count | Add the cited properties. Only what Google documents as required is reported, never recommended fields. On a page of listed products it means those products can't show product details in Google from this page: fix it only if you want that. |
+| `schema-value-errors` | D | Relative URLs, dates that are malformed or don't exist, currency codes that aren't real, prices that aren't plain numbers, ratings outside their scale or counted from zero ratings, and one item rated on two scales | Use absolute URLs, ISO-8601 dates and ISO-4217 currency codes. |
 | `forbidden-schema` | D+N (0.7) | FAQPage or HowTo markup. Google stopped showing FAQ results on 7 May 2026 and How-to results in September 2023 | Remove it when you next edit the template, and don't add more. It earns nothing in Google. |
 | `homepage-missing-org-schema` | D | Homepage (the root URL) without its own Organization-family or WebSite schema. Nested entities (`mainEntity`, `isPartOf`, `publisher`...), subtypes and full-IRI types count; another company's Organization under `offers`, `brand` or `review` doesn't | Add it - it tells Google the site name, logo and who is behind the site. |
 | `breadcrumb-schema-inconsistent` | D | Breadcrumb schema on most of the site but missing from some pages | Add BreadcrumbList to the stragglers. |
@@ -262,7 +262,7 @@ These checks need both datasets: your crawl, which is what the site says, joined
 | `traffic-to-dead-url` | D+G | Google still sending traffic to a URL that returns 4xx/5xx | Recover the page or 301 it - you rank for a page that no longer works. |
 | `impressions-rising-clicks-flat` | G | Google showing a page more while clicks stay flat | A stale snippet or a SERP feature is taking the clicks - rewrite the snippet or target the feature. |
 | `ghost-pages` | D+G | URLs Google ranks that the crawl can't reach | Add internal links so your own site can find the page Google already sends people to. |
-| `orphan-with-impressions` | D+G | Pages earning impressions that the site barely links to | Add internal links - and if it drives real traffic, protect it before any cleanup or migration. |
+| `orphan-with-impressions` | D+G | Pages earning impressions that no other page of the site links to | Add internal links - and if it drives real traffic, protect it before any cleanup or migration. |
 | `title-missing-top-query` | D+G | The page's top-ranking query absent from its title | Work the query in - Google already half-trusts the page for it. |
 | `h1-missing-top-query` | D+G | The top query absent from the H1 | Same again, in the main heading. |
 | `body-missing-top-query` | D+G | The top query's terms appearing nowhere on the page at all | Add a section that covers the topic - or accept the page is too thin to hold the ranking. |

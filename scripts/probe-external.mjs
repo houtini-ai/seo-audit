@@ -72,8 +72,10 @@ try {
 
   const ctx = { db, gscMaxDate: null };
   const broken = Object.fromEntries(CHECKS.find(c => c.id === 'external-broken').run(ctx).map(f => [f.urlKey.replace(S, ''), f.evidence]));
-  check('external-broken: per linking page, counts dead links (not bot walls)', broken['/a']?.broken === 4 && broken['/b']?.broken === 1 && !JSON.stringify(broken).includes('/bot'), JSON.stringify(broken));
-  check('external-broken evidence carries status/error and anchor', broken['/a'].examples.some(e => e.status === 404 && e.anchor === 'anchor gone') && broken['/a'].examples.some(e => e.status === 'timeout'), JSON.stringify(broken['/a']));
+  check('external-broken: per linking page, counts dead links (not bot walls)', broken['/a']?.broken === 2 && broken['/b']?.broken === 1 && !JSON.stringify(broken).includes('/bot'), JSON.stringify(broken));
+  check('external-broken evidence carries status/error and anchor', broken['/a'].examples.some(e => e.status === 404 && e.anchor === 'anchor gone'), JSON.stringify(broken['/a']));
+  const unreached = JSON.stringify(CHECKS.find(c => c.id === 'external-unreachable').run(ctx));
+  check('a host that timed out or refused is unreachable from here, not broken', /timeout/.test(unreached) && /connection refused/.test(unreached), unreached);
   const red = CHECKS.find(c => c.id === 'external-redirected').run(ctx);
   check('external-redirected flags the homepage redirect as likely removed', red.length === 1 && red[0].evidence.redirected === 2 && red[0].evidence.toHomepage === 1, JSON.stringify(red));
 } finally {

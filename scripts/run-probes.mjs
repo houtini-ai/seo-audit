@@ -26,12 +26,10 @@ const SUITE = [
   'crawl-explorer', 'accuracy', 'paid-gate', 'site-profile', 'research', 'next', 'site-plan', 'merchant',
   'industry', 'industry-views', 'links-from-others', 'search-history', 'crawl-workflow', 'schedule', 'connections', 'keys',
   'excel', 'review',
+  'schema-rules', 'extract', 'crawl-local', 'checks-v2', 'integrity', 'triage404', 'external', 'blocking', 'extract2', 'charset', 'a11y', 'templates', '6b',
 ];
 const BY_HAND = [
-  'crawl', 'gsc', 'fixfinding', 'schema', 'schema-rules', 'extract', 'crawl-local', 'checks-v2',
-  'integrity', 'probeurls', 'triage404', 'external', 'blocking', 'extract2', 'charset', 'a11y',
-  'neardup', 'backlinks', 'dfs-labs', 'dfs-datefrom', '6a', 'priority', 'templates', '6b',
-  '6c', '6d', 'migrate', 'boot', 'drift-fixes', 'majestic',
+  'crawl', 'gsc', 'fixfinding', 'probeurls', 'neardup', 'backlinks', 'dfs-labs', 'dfs-datefrom', '6a', 'priority', '6c', '6d', 'migrate', 'boot', 'drift-fixes', 'majestic',
 ];
 const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).scripts;
 const known = [...SUITE, ...ALONE, ...BY_HAND], all = ['smoke', ...Object.keys(pkg).filter(k => k.startsWith('probe:')).map(k => k.slice(6))];

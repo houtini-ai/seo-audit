@@ -185,6 +185,7 @@ export class AuditDatabase {
         mixed_content_count INTEGER DEFAULT 0, -- http subresources on https page
         twitter_tags TEXT,                     -- JSON of twitter:* meta
         has_microdata INTEGER DEFAULT 0,
+        microdata TEXT,                  -- schema.org microdata in json_ld's shape (NULL = none, or crawled before it was read)
         has_rdfa INTEGER DEFAULT 0,
         has_favicon INTEGER,             -- link rel icon present (NULL = crawled before this was captured)
         has_analytics INTEGER,           -- client-side analytics/tag-manager snippet detected (NULL = pre-feature crawl)
@@ -773,6 +774,7 @@ export class AuditDatabase {
     ensure('pages', 'mixed_content_count', 'mixed_content_count INTEGER DEFAULT 0');
     ensure('pages', 'twitter_tags', 'twitter_tags TEXT');
     ensure('pages', 'has_microdata', 'has_microdata INTEGER DEFAULT 0');
+    ensure('pages', 'microdata', 'microdata TEXT');
     ensure('pages', 'has_rdfa', 'has_rdfa INTEGER DEFAULT 0');
     ensure('pages', 'body_chunks', 'body_chunks TEXT');
     ensure('pages', 'has_favicon', 'has_favicon INTEGER');

@@ -114,11 +114,11 @@ const hostFormOf = (c: CheckContext): 'apex' | 'www' | 'asis' => { try { return 
  * the most-inlinked page, then picked an arbitrary 0-inlink page (/agents.md on one property) and
  * reported the real homepage's Organization as missing. Then click depth 0, then the most-linked page.
  */
-function homepageRow(c: CheckContext): { urlKey: string; jsonLd: string | null } | undefined {
-  return rows(c, `SELECT url_key urlKey, json_ld jsonLd FROM pages WHERE status_code=200 AND url_key LIKE '%/' AND url_key NOT LIKE '%?%'
+function homepageRow(c: CheckContext): { urlKey: string; jsonLd: string | null; microdata: string | null } | undefined {
+  return rows(c, `SELECT url_key urlKey, json_ld jsonLd, microdata FROM pages WHERE status_code=200 AND url_key LIKE '%/' AND url_key NOT LIKE '%?%'
       AND LENGTH(url_key) - LENGTH(REPLACE(url_key, '/', '')) = 3 ORDER BY COALESCE(inlink_count, 0) DESC, LENGTH(url_key) LIMIT 1`)[0]
-    ?? rows(c, `SELECT url_key urlKey, json_ld jsonLd FROM pages WHERE status_code=200 AND click_depth=0 LIMIT 1`)[0]
-    ?? rows(c, `SELECT url_key urlKey, json_ld jsonLd FROM pages WHERE status_code=200 ORDER BY inlink_count DESC LIMIT 1`)[0];
+    ?? rows(c, `SELECT url_key urlKey, json_ld jsonLd, microdata FROM pages WHERE status_code=200 AND click_depth=0 LIMIT 1`)[0]
+    ?? rows(c, `SELECT url_key urlKey, json_ld jsonLd, microdata FROM pages WHERE status_code=200 ORDER BY inlink_count DESC LIMIT 1`)[0];
 }
 // Streaming variant — yields one row at a time instead of materialising the whole result set. Use for
 // checks that scan a large/fat column (e.g. body_chunks) and only need independent per-row work, so a
@@ -219,13 +219,16 @@ function completeCrawl(c: CheckContext): { id: string } | null {
 }
 const NEEDS_WHOLE_CRAWL = (c: CheckContext): string | null => completeCrawl(c) ? null : 'The last crawl stopped before the end of the site (page limit, cancelled or failed), so pages without links to them can\'t be told apart. Crawl again with a higher limit.';
 
-// Validate captured JSON-LD per page, keeping findings whose issue-kinds match `kinds`.
+/** A page's JSON-LD and microdata as one column, for checks that ask whether a type is there at all. */
+const bothFormats = (r: { jsonLd: string | null; microdata: string | null }): string | null => (!r.microdata ? r.jsonLd : JSON.stringify([r.jsonLd, r.microdata].flatMap(x => { try { return JSON.parse(x || '[]') as unknown[]; } catch { return []; } })));
+
+// Validate captured structured data per page, keeping findings whose issue-kinds match `kinds`.
 function schemaFindings(ctx: CheckContext, kinds: SchemaIssueKind[]): RawFinding[] {
   const set = new Set(kinds);
   const out: RawFinding[] = [];
-  for (const r of rows(ctx, `SELECT url_key urlKey, json_ld jsonLd FROM pages WHERE status_code=200 AND json_ld IS NOT NULL AND json_ld != ''`)) {
-    const hits = validateJsonLdColumn(r.jsonLd).filter(i => set.has(i.kind));
-    if (hits.length) out.push({ urlKey: r.urlKey, evidence: { issues: hits.map(h => ({ type: h.type, detail: h.detail, fields: h.fields })) } });
+  for (const r of rows(ctx, `SELECT url_key urlKey, json_ld jsonLd, microdata FROM pages WHERE status_code=200 AND (COALESCE(json_ld, '') != '' OR microdata IS NOT NULL)`)) {
+    const hits = validateJsonLdColumn(r.jsonLd, r.microdata).filter(i => set.has(i.kind));
+    if (hits.length) out.push({ urlKey: r.urlKey, evidence: { issues: hits.map(h => ({ type: h.type, detail: h.detail, fields: h.fields, ...(h.format ? { format: h.format } : {}) })) } });
   }
   return out;
 }
@@ -508,12 +511,12 @@ export const CHECKS: CheckDef[] = [
     // added by script after load is not seen: hence certainty 0.8 and the render_pages pointer.
     id: 'product-schema-missing', category: 'schema', severity: 'med', labels: ['D'], certainty: 0.8, effortBase: 3, fixType: 'per-page',
     title: 'Product page without Product schema', fix: 'Add Product JSON-LD (name, image, offers with price and priceCurrency, availability) to this page type. The page declares itself a product in its Open Graph tags, but without Product markup it is not eligible for product snippets or merchant listings. If a script adds the markup after load, confirm with a rendered check (render_pages) before changing the template.',
-    run: (c) => rows(c, `SELECT url_key urlKey, og_tags og, json_ld jsonLd FROM pages WHERE status_code=200 AND indexable=1 AND og_tags IS NOT NULL AND og_tags != ''`).flatMap(r => {
+    run: (c) => rows(c, `SELECT url_key urlKey, og_tags og, json_ld jsonLd, microdata FROM pages WHERE status_code=200 AND indexable=1 AND og_tags IS NOT NULL AND og_tags != ''`).flatMap(r => {
       const og = parseOg(r.og);
       const signal = String(og['og:type'] ?? '').toLowerCase() === 'product' ? 'og:type=product'
         : og['product:price:amount'] ? 'product:price:amount' : og['og:price:amount'] ? 'og:price:amount' : null;
       if (!signal) return [];
-      const types = new Set(collectTypedNodes(r.jsonLd).flatMap(typesOf));
+      const types = new Set(collectTypedNodes(bothFormats(r)).flatMap(typesOf));
       if (types.has('product') || types.has('productgroup') || types.has('individualproduct') || types.has('productmodel')) return [];
       return [{ urlKey: r.urlKey, evidence: { signal, schemaTypesFound: [...types].slice(0, 10) } }];
     }),
@@ -528,11 +531,11 @@ export const CHECKS: CheckDef[] = [
     // not suggested: Google no longer shows either result (How-to since 2023, FAQ since 7 May 2026).
     id: 'review-markup-opportunity', category: 'schema', severity: 'low', labels: ['N'], certainty: 0.6, effortBase: 3, fixType: 'per-page',
     title: 'Review page without review markup', fix: 'If this page is your review of one product, add a Review (author, reviewRating with ratingValue and bestRating) on the Product it reviews, or as a Review with itemReviewed. That makes the page eligible for review snippets (star ratings). Only mark up a rating the page actually states, and skip pages that only collect other people\'s reviews.',
-    run: (c) => rows(c, `SELECT url_key urlKey, title, h1, json_ld jsonLd FROM pages WHERE status_code=200 AND indexable=1`).flatMap(r => {
+    run: (c) => rows(c, `SELECT url_key urlKey, title, h1, json_ld jsonLd, microdata FROM pages WHERE status_code=200 AND indexable=1`).flatMap(r => {
       const head = `${r.title ?? ''} ${r.h1 ?? ''}`;
       if (!/\breview\b/i.test(head)) return [];
       if (/^\s*(best|top\s*\d+|\d+\s+best)\b/i.test(r.title ?? '') || /\b(vs\.?|versus)\b/i.test(head)) return [];
-      const nodes = collectTypedNodes(r.jsonLd);
+      const nodes = collectTypedNodes(bothFormats(r));
       const types = new Set(nodes.flatMap(typesOf));
       if (types.has('review') || types.has('aggregaterating') || types.has('criticreview') || types.has('employerreview')) return [];
       if (nodes.some(n => n && typeof n === 'object' && ('review' in n || 'aggregateRating' in n))) return [];
@@ -1144,9 +1147,9 @@ export const CHECKS: CheckDef[] = [
       // Owned typed nodes, nested included (WebPage > mainEntity > Corporation, WebPage > isPartOf > WebSite),
       // matched across the whole Organization subtree case-insensitively. Third-party entities under
       // offers/brand/manufacturer/review don't count (schemaTypes.IDENTITY_EDGES).
-      const presence = orgOrWebSitePresence(hp.jsonLd);
+      const presence = orgOrWebSitePresence(bothFormats(hp));
       if (presence === 'present') return [];
-      const found = [...new Set(collectTypedNodes(hp.jsonLd).flatMap(typesOf))].join(', ') || 'none';
+      const found = [...new Set(collectTypedNodes(bothFormats(hp)).flatMap(typesOf))].join(', ') || 'none';
       return [{ urlKey: hp.urlKey, evidence: presence === 'unknown'
         ? { found, truncated: true, note: 'the JSON-LD is too large to scan fully; no Organization-family or WebSite node in the part that was scanned - verify by hand' }
         : { found, note: 'no Organization-family or WebSite node owned by the homepage (nested nodes and subtypes checked; entities under offers/brand/review are third-party and not counted)' } }];
@@ -1159,7 +1162,7 @@ export const CHECKS: CheckDef[] = [
     run: (c) => {
       const hp = homepageRow(c);
       if (!hp) return [];
-      const { nodes } = ownOrganizationNodes(hp.jsonLd);
+      const { nodes } = ownOrganizationNodes(bothFormats(hp));
       if (!nodes.length) return []; // no Organization at all: homepage-missing-org-schema covers it
       // A field counts if ANY own Organization node carries it - Yoast-style graphs split one entity
       // across an @id reference and its full declaration.
@@ -1179,10 +1182,10 @@ export const CHECKS: CheckDef[] = [
     id: 'breadcrumb-schema-inconsistent', category: 'schema', severity: 'low', labels: ['D'], certainty: 1, effortBase: 3, fixType: 'per-page',
     title: 'Breadcrumb schema missing on some pages', fix: 'Add BreadcrumbList JSON-LD - most of the site has it, so these pages are inconsistent and miss breadcrumb rich results.',
     run: (c) => {
-      const pages = rows(c, `SELECT url_key urlKey, json_ld jsonLd, click_depth cd FROM pages WHERE status_code=200 AND indexable=1`);
+      const pages = rows(c, `SELECT url_key urlKey, json_ld jsonLd, microdata, click_depth cd FROM pages WHERE status_code=200 AND indexable=1`);
       let withBc = 0; const without: string[] = [];
       for (const p of pages) {
-        if (hasSchemaType(p.jsonLd, BREADCRUMB_TYPES)) withBc++;
+        if (hasSchemaType(bothFormats(p), BREADCRUMB_TYPES)) withBc++;
         else if ((p.cd ?? 0) >= 2) without.push(p.urlKey);
       }
       if (pages.length === 0 || withBc / pages.length < 0.4) return []; // site doesn't use breadcrumbs → design choice, not a bug

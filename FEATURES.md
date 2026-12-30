@@ -15,6 +15,8 @@ Three reports marked paid also run free with their paid part left out: Topic cov
 | Do this first | Know the next five fixes, ordered by what they gain for the effort |
 | Issues & fixes | Work through every finding as jobs, each with the pages, the evidence and the fix |
 | What slows the pages down | Name the images, stylesheets, scripts, hosts and server answers to deal with, and see what your busiest pages load |
+| Questions of your own | Ask anything of the stored searches, pages and links, and get the figures back |
+| Checks explained | Read what each check looks for, and rerun one on its own |
 | Written fixes | Get the redirect rule, structured data or internal links ready to paste. Nothing is changed on your site |
 | Change since the last audit | See what is new and what has gone, so you can show the work paid off |
 | Changed since the last crawl | Catch a page that lost its title, went noindex or stopped loading, before the clicks go |
@@ -30,6 +32,11 @@ Three reports marked paid also run free with their paid part left out: Topic cov
 | Equity vs reality | See which pages your internal links favour but nobody visits, and which earn visits without the links |
 | Site network | See how sections link to each other, and which pages stand alone |
 | Crawl | Browse every page, image and link by what is wrong with it, and download any list |
+| Page templates | Group pages built the same way, so one fix covers them all |
+| Live address check | Ask your own server what an address answers now: its status, redirects, canonical and caching |
+| Before and after JavaScript | Find text, links and tags that exist only once scripts have run, or that scripts take away |
+| Real visitors' speed | See how fast your pages are for people using Chrome. It needs a free Google key |
+| Lab speed test | Test one page under fixed conditions and see what would speed it up. **Paid** |
 | Sitemaps | Find pages in the sitemap that should not be, and pages missing from it |
 
 ## Win more clicks
@@ -41,6 +48,10 @@ Three reports marked paid also run free with their paid part left out: Topic cov
 | Keyword cannibalisation | Find your own pages competing for one search, to merge them or give each its own job |
 | Content architecture | See the subjects you cover, where you are thin, and what has no page |
 | New page ideas | Find searches Google shows you for that no page of yours answers |
+| Content opportunities | Get one list of what to write, refresh and rewrite |
+| Writing brief | Fill a gap in a page: what the search asks, the page's own words as the sample of its voice, and the only facts allowed |
+| Keyword list by page | Paste a list of keywords and see which page answers each group, and which have none |
+| Subjects and Wikidata | Match your pages to known subjects, and find related pages that do not link to each other |
 | Similar pages | Find pages that say the same thing in different words |
 | Why is this page losing? | Compare a page with those that beat it and with Google's AI answer, then keep a to-do list. **Paid** |
 | Branded and non-branded search | Separate people who know you from people who found you |
@@ -68,7 +79,16 @@ Three reports marked paid also run free with their paid part left out: Topic cov
 | Feature | What it is for |
 |---|---|
 | Market size | See how much people search for in your market, and what share you and your competitors have. **Paid** |
+| Search volumes and related searches | See how many people search for a phrase each month, and what else they ask. **Paid** |
+| What a search is for | Tell searches that want an answer from those ready to buy. **Paid** |
+| Trends | See whether interest in a subject is rising, and when in the year it peaks. **Paid** |
+| Ranking videos | See which YouTube videos rank for a subject. **Paid** |
+| News on a subject | See the latest coverage. Free from Google News |
+| What any site ranks for | List the searches, best pages and Google features of any domain, folder or page, and its visibility over the years. **Paid** |
+| Page against page | Find searches a rival's page ranks for and yours does not. **Paid** |
 | Topic gaps | Find subjects your competitors rank for and you do not. **Paid** |
+| Your own backlinks | See who links to you, to which pages, and which of those pages are dead. **Paid** |
+| Your ranking history | See how many searches you ranked for each month since October 2020. **Paid** |
 | Links your competitors have | Get a list of sites that link to them and not to you, sorted by authority. **Paid** |
 
 ## Research reports

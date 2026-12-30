@@ -113,7 +113,10 @@ export function checkIdsJson(ids: string[]): string {
 // search shown with several pages of ours counted several times, at an average place. The checks that
 // judge a whole search now read Google's own totals per search: grain 4, or 3 while a database has none.
 // striking-distance also went from one finding per search and page to one per search: 6, or 5 without totals.
-export const REGROUPED_CHECKS: Record<string, { grain: number; since: string; area: string; basis?: 'page' | 'query' | 'search' }> = {
+//
+// More schema rules (1.7.0). Items the validator used to skip are checked now, and two false alarms are
+// gone, so the first audit after the upgrade would report as new what was there all along.
+export const REGROUPED_CHECKS: Record<string, { grain: number; since: string; area: string; basis?: 'page' | 'query' | 'search' | 'rules' }> = {
   'a11y-link-name': { grain: 2, since: '0.16.1', area: 'accessibility' },
   'a11y-button-name': { grain: 2, since: '0.16.1', area: 'accessibility' },
   'a11y-duplicate-id': { grain: 2, since: '0.16.1', area: 'accessibility' },
@@ -131,6 +134,7 @@ export const REGROUPED_CHECKS: Record<string, { grain: number; since: string; ar
   ...Object.fromEntries([
     'striking-distance', 'lost-queries', 'position-slipping', 'nonbrand-decline-masked',
   ].map(id => [id, { grain: id === 'striking-distance' ? 6 : 4, since: '1.6.4', area: 'search-traffic', basis: 'search' as const }])),
+  ...Object.fromEntries(['invalid-schema', 'missing-required-fields', 'schema-value-errors'].map(id => [id, { grain: 2, since: '1.7.0', area: 'structured data', basis: 'rules' as const }])),
 };
 const LEGACY_PAGE_NOTE = 'crawled before 0.16.1%';
 const GRAIN_RE = /^(.+)@(\d+)$/;
@@ -160,6 +164,7 @@ export function checkIdsWithGrain(db: Database.Database, runId: string, ids: str
   return checkIdsJson(ids.map(id => {
     if (!REGROUPED_CHECKS[id]) return id;
     const basis = REGROUPED_CHECKS[id].basis;
+    if (basis === 'rules') return `${id}@${REGROUPED_CHECKS[id].grain}`;
     const totals = (basis === 'page' && opts.pageTotals) || (basis === 'search' && opts.queryTotals);
     // +2 for a check that also changed what it raises: the usual click rate from the site's own results
     // (1.6.0), one striking-distance finding per search (1.6.4).
@@ -175,7 +180,7 @@ function grainIn(db: Database.Database, runId: string, checkIds: string | null, 
   try { ids = checkIds ? JSON.parse(checkIds) as string[] : []; } catch { ids = []; }
   const recorded = ids.map(id => GRAIN_RE.exec(id)).find(m => m && m[1] === checkId);
   if (recorded) return Number(recorded[2]);
-  if (REGROUPED_CHECKS[checkId]?.basis) return 1; // traffic basis: unrecorded = the query rows
+  if (REGROUPED_CHECKS[checkId]?.basis) return 1; // traffic basis or an earlier set of rules: unrecorded = the first
   return findingsGrain(db, runId, checkId);
 }
 
@@ -191,7 +196,7 @@ export function regroupedBetween(db: Database.Database, prev: { run_id: string; 
 
 /** The note shown wherever a pair's counts leave regrouped checks out. */
 export function regroupedNote(checkIds: string[]): string {
-  if (checkIds.length && checkIds.every(id => REGROUPED_CHECKS[id]?.basis)) {
+  if (checkIds.length && checkIds.every(id => REGROUPED_CHECKS[id]?.area === 'search-traffic')) {
     return 'search-traffic findings re-measured: searches by Google\'s own totals (1.6.4), jump links no longer counted as impressions (1.2.0), or page totals adopted (1.0.7); not counted';
   }
   const since = [...new Set(checkIds.map(id => REGROUPED_CHECKS[id]?.since).filter(Boolean))].join(', ');
