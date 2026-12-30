@@ -2,7 +2,7 @@
   "manifest_version": "0.3",
   "name": "seo-audit-console",
   "display_name": "SEO Audit Console",
-  "version": "1.7.0",
+  "version": "1.8.0",
   "icon": "icon.png",
   "description": "SEO console for Claude: audits with 196 checks, content planning, keyword and link research, AI visibility.",
   "long_description": "Merges Google Search Console history with a first-party site crawl (and on-demand DataForSEO) into one SQLite database per property, then runs 196 deterministic and judgement-labelled checks scored by expected recoverable clicks per hour of effort. Includes a findings dashboard, finding-to-fix generators (JSON-LD, 301 maps, internal-link suggestions), change detection, keyword and content-gap research, and an agent-readiness score. Requires a Google Cloud service account with Search Console API access; DataForSEO credentials are optional.",

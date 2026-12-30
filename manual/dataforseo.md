@@ -145,12 +145,12 @@ Runs the two tiers on a cadence under a monthly budget cap that you confirm. The
 ### `track_keywords`
 Positions for every portfolio domain, from one live results page per keyword. `action:"check"` costs about $0.0175 a keyword for the top 100, less with a lower `depth`. A keyword checked in the last 24 hours is free.
 Endpoint: `/v3/serp/google/organic/live/advanced`
-> Quote a keyword check for my portfolio
+> Run a keyword check for my portfolio
 
 ### `ai_prompt_panel`
 Your own prompts asked of five AI engines. `action:"run"` costs about $0.09 a prompt for all five.
 Endpoints: `/v3/ai_optimization/{chat_gpt|claude|gemini|perplexity}/llm_responses/live` and `/v3/serp/google/ai_mode/live/advanced`
-> Quote this month's AI prompt run
+> Run this month's AI prompt panel
 
 ## OnPage
 

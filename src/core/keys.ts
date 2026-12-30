@@ -38,7 +38,7 @@ export const KEYS: KeyDef[] = [
     get: 'https://console.cloud.google.com/iam-admin/serviceaccounts', getLabel: 'Create a key file', example: { GOOGLE_APPLICATION_CREDENTIALS: KEY_FILE },
     hint: 'The value is the path to the key file you downloaded, not what is inside it. Then add the service account\'s email address to each property in Search Console, under Settings, Users and permissions.',
     off: 'most of the console is', fix: 'Set GOOGLE_APPLICATION_CREDENTIALS to the path of a Google Cloud service-account JSON key, then add that key\'s client_email as a user on the property in Search Console (manual/getting-started.md, step 2).' },
-  { id: 'dataforseo', name: 'DataForSEO', settings: ['DATAFORSEO_USERNAME', 'DATAFORSEO_PASSWORD'], cost: 'Paid per lookup, quoted first',
+  { id: 'dataforseo', name: 'DataForSEO', settings: ['DATAFORSEO_USERNAME', 'DATAFORSEO_PASSWORD'], cost: 'Paid per lookup',
     use: 'Search volumes, Google results, competitors and backlinks', get: 'https://app.dataforseo.com/api-access', getLabel: 'Get a key',
     example: { DATAFORSEO_USERNAME: 'your-api-login', DATAFORSEO_PASSWORD: 'your-api-password' }, hint: 'Use the API login and API password from that page, not the password you sign in with.',
     off: 'the paid keyword, SERP, competitor and backlink tools are', fix: 'Optional, paid: a DataForSEO account (manual/dataforseo.md).' },

@@ -10,7 +10,7 @@ import { normaliseDomain, isValidDomain } from './portfolioTarget.js';
 
 /**
  * Competitor suggestions for an owned property: one DataForSEO Labs competitors_domain call
- * (keyword overlap, in the property's saved location), quoted first. Only deterministic filters:
+ * (keyword overlap, in the property's saved location). Only deterministic filters:
  *  - the property itself and its www twin, and its own subdomains, are EXCLUDED (listed, with why);
  *  - domains already in the portfolio are listed as already watched/owned, not proposed again.
  * Everything else is proposed in keyword-overlap order with DataForSEO's numbers as the evidence.

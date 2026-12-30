@@ -400,7 +400,7 @@ export function renderDomainOverview(root: HTMLElement, o: any, opts: { onBack: 
   const promptPanelHtml = (): string => {
     const ap = data.aiPanel;
     if (!ap || !ap.prompts) {
-      return `<div class="pf-muted">No AI prompt panel yet. Google AI Mode, Gemini, Perplexity and Claude are measured only through one: a short list of your own prompts, asked of each engine on request (paid, quoted first).</div>${askChip(`Set up an AI prompt panel for ${data.row.domain}: suggest 10 prompts a customer would ask, add them, then quote the cost of a run.`)}`;
+      return `<div class="pf-muted">No AI prompt panel yet. Google AI Mode, Gemini, Perplexity and Claude are measured only through one: a short list of your own prompts, asked of each engine on request (paid).</div>${askChip(`Set up an AI prompt panel for ${data.row.domain}: suggest 10 prompts a customer would ask, add them, then run it.`)}`;
     }
     const monthLabel = (e: NonNullable<DomainOverview['aiPanel']>['engines'][number]): string =>
       !e.months.length ? 'not run' : e.months.length > 1 ? `${fmtMonth(e.months[0])} to ${fmtMonth(e.months[e.months.length - 1])}` : fmtMonth(e.months[0]);
@@ -645,7 +645,7 @@ export function renderDomainOverview(root: HTMLElement, o: any, opts: { onBack: 
     body.innerHTML = `<table class="pf-table">
       <thead><tr><th>Keyword</th><th class="n">Position</th><th>Change vs previous check</th><th>Ranking page</th><th>Checked</th></tr></thead>
       <tbody>${tk.rows.map(r => `<tr><td>${esc(r.keyword)}</td><td class="n">${posCell(r)}</td><td>${changeCell(r)}</td><td>${pageCellTk(r)}</td><td>${r.checkedAt ? esc(fmtDate(r.checkedAt)) : '-'}</td></tr>`).join('')}</tbody></table>
-      <div class="pf-caption">${tk.total} keyword${tk.total === 1 ? '' : 's'} tracked${tk.unchecked ? `, ${tk.unchecked} not checked yet` : ''}. Organic positions from one live Google results page per keyword, checked on request (paid, quoted first). "Not in top N" means absent from the top N organic results; nothing is known below that.${unattr ? ` Up to ${unattr} result${unattr === 1 ? '' : 's'} per page had no readable address and could not be attributed to a domain.` : ''}</div>`;
+      <div class="pf-caption">${tk.total} keyword${tk.total === 1 ? '' : 's'} tracked${tk.unchecked ? `, ${tk.unchecked} not checked yet` : ''}. Organic positions from one live Google results page per keyword, checked on request (paid). "Not in top N" means absent from the top N organic results; nothing is known below that.${unattr ? ` Up to ${unattr} result${unattr === 1 ? '' : 's'} per page had no readable address and could not be attributed to a domain.` : ''}</div>`;
   };
 
   renderCountries();

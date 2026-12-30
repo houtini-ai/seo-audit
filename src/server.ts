@@ -373,10 +373,10 @@ A technical-SEO audit that fuses **Search Console + a site crawl + DataForSEO**,
 - **serve_dashboard / open_dashboard** — the same dashboard in a local browser tab (live data, CSV downloads). _"Open the dashboard for example.com"_
 - **research** — the dashboard's Research reports in chat: list them, see what one needs and its price, run it. Most are free. _"List the research reports"_
 - **export_report** — self-contained shareable HTML to send a client, or a printable A4 PDF with your written audit (\`format:"a4"\`). _"Export the report for example.com"_
-- **portfolio / get_portfolio** — every domain you look after (owned + watched competitors) in one table: Search Console clicks (measured) beside DataForSEO estimates, Domain Rank, AI mentions, needs-attention; plus a per-domain overview. Free to read. _"Show my portfolio"_ · _"Watch rival.com as a competitor"_ · [paid] action suggest proposes competitors for an owned site (quotes first), add takes several domains at once. _"Suggest competitors for example.com"_
+- **portfolio / get_portfolio** — every domain you look after (owned + watched competitors) in one table: Search Console clicks (measured) beside DataForSEO estimates, Domain Rank, AI mentions, needs-attention; plus a per-domain overview. Free to read. _"Show my portfolio"_ · _"Watch rival.com as a competitor"_ · [paid] action suggest proposes competitors for an owned site, add takes several domains at once. _"Suggest competitors for example.com"_
 - **refresh_portfolio / schedule_portfolio_refresh** — [paid] fetch the portfolio data · schedule it under a monthly budget cap (preview, then confirm). _"Refresh my SEO Console portfolio"_
-- **track_keywords** — a keyword list per country; [paid] a check reads one live Google results page per keyword and reports every portfolio domain's position, with change since the last check (quotes first; list/add/remove free). _"Track these keywords for my sites and competitors"_
-- **ai_prompt_panel** — your own prompts (up to 25) asked of ChatGPT, Claude, Gemini, Perplexity and Google AI Mode; per portfolio domain, how many answers mention it and cite it, by month. [paid] a run quotes first, once a month by default (list/add/remove free). _"Set up an AI prompt panel for my sites and competitors"_
+- **track_keywords** — a keyword list per country; [paid] a check reads one live Google results page per keyword and reports every portfolio domain's position, with change since the last check (list/add/remove free). _"Track these keywords for my sites and competitors"_
+- **ai_prompt_panel** — your own prompts (up to 25) asked of ChatGPT, Claude, Gemini, Perplexity and Google AI Mode; per portfolio domain, how many answers mention it and cite it, by month. [paid] a run, once a month by default (list/add/remove free). _"Set up an AI prompt panel for my sites and competitors"_
 
 ## 7. Utilities
 - **data_location** — where DBs are stored (set with a path). · **normalize_url** — the join key for a URL. · **composition_cookbook** — the data-surface map and multi-source recipes. · **seo_audit_help** — this page.
@@ -2560,7 +2560,7 @@ Ask the user in chat whether to ${action} ${prune.siteUrl}, and only if they say
   );
 
   // ── Portfolio: a domains table on DataForSEO + GSC ──
-  // Free tools read and edit the list; the paid refresh quotes first and runs only on confirm; a
+  // Free tools read and edit the list; the paid refresh runs when asked for; a
   // schedule is a two-step consent to spend up to a monthly cap. The dashboard never spends.
   const portfolioNudge = (): string => {
     try {
@@ -2821,7 +2821,7 @@ Ask the user in chat whether to ${action} ${prune.siteUrl}, and only if they say
           if (!doms.length) { out.push(`Not checked yet: ${ks.map(k => k.keyword).join(', ')}.`); continue; }
           out.push(`| Keyword | Last checked | ${doms.join(' | ')} |\n|---|---|${doms.map(() => '---|').join('')}\n${ks.map(k => `| ${k.keyword} | ${k.lastCheckedAt ?? 'never'} | ${doms.map(d => { const p = k.positions.find(x => x.domain === d); return p ? `${positionLabel(p)} (${changeLabel(p)})` : 'not checked'; }).join(' | ')} |`).join('\n')}`);
         }
-        const text = `${out.join('\n\n')}\n\nPositions are organic ranks on one live Google results page per keyword; "not in top N" means absent from the top N organic results. Change compares each domain with the previous check of that keyword. To update: track_keywords action "check" (paid, quotes first).` + portfolioLink();
+        const text = `${out.join('\n\n')}\n\nPositions are organic ranks on one live Google results page per keyword; "not in top N" means absent from the top N organic results. Change compares each domain with the previous check of that keyword. To update: track_keywords action "check" (paid).` + portfolioLink();
         return { content: [{ type: 'text' as const, text }], structuredContent: { keywords: view } as unknown as Record<string, unknown> };
       } finally { st.close(); }
     },
@@ -2921,7 +2921,7 @@ Ask the user in chat whether to ${action} ${prune.siteUrl}, and only if they say
           }).join(' | ')} |`);
           out.push(`### ${d}, per prompt\n\n| Prompt | Location | ${AI_ENGINE_IDS.map(e => AI_ENGINES[e].label).join(' | ')} |\n|---|---|${AI_ENGINE_IDS.map(() => '---|').join('')}\n${lines.join('\n')}`);
         }
-        out.push('Mentioned = the domain, or its name, appears in the answer prose: as one word in any case ("Pimax", "SimRacingCockpit") or as separate words each capitalised like a name ("Next Level Racing"); citation links are not prose. Phrase only = just a lower-case spaced spelling ("sim racing cockpit"), which may be the topic rather than the brand, so it is not counted (a Title Case heading can still read as a name). Cited = a cited source is the domain or a subdomain of it. One answer per prompt per engine, from the API models named: a sample, not what every user sees. To update: ai_prompt_panel action "run" (paid, quotes first).');
+        out.push('Mentioned = the domain, or its name, appears in the answer prose: as one word in any case ("Pimax", "SimRacingCockpit") or as separate words each capitalised like a name ("Next Level Racing"); citation links are not prose. Phrase only = just a lower-case spaced spelling ("sim racing cockpit"), which may be the topic rather than the brand, so it is not counted (a Title Case heading can still read as a name). Cited = a cited source is the domain or a subdomain of it. One answer per prompt per engine, from the API models named: a sample, not what every user sees. To update: ai_prompt_panel action "run" (paid).');
         return { content: [{ type: 'text' as const, text: out.join('\n\n') + portfolioLink(domain ? doms[0] : undefined) }], structuredContent: { prompts: rows.length, domains: sums.map(x => ({ domain: x.d, engines: x.s })) } as unknown as Record<string, unknown> };
       } finally { st.close(); }
     },

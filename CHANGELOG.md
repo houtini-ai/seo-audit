@@ -10,6 +10,8 @@ Each release is tagged `vX.Y.Z` on the release commit (tagging lapsed between 0.
 
 ## [Unreleased]
 
+## [1.8.0] — 2026-12-30
+
 - **Paid lookups in the chat run when you ask for them.** Version 1.7.0 stopped to ask about each one, even at under a cent. Now it runs and the reply says what it cost. Ask what something would cost and you get the price only.
   - "Audit my site" still buys nothing, and a news search still uses free Google News.
   - Going over a monthly budget you have set, and setting up a schedule, still need your yes. The dashboard's Research page still shows each price first.

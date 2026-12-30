@@ -254,7 +254,7 @@ function fixButton(row: PortfolioRow, reason: string): string {
 }
 
 /** The add-a-watched-domain form (browser dashboard only). Adding costs nothing: the domain's
- * numbers arrive on the next portfolio refresh, which is quoted and started from chat. */
+ * numbers arrive on the next portfolio refresh, which is started from chat. */
 function addForm(): string {
   if (!host!.web) return '';
   const groups = payload?.groups ?? [];

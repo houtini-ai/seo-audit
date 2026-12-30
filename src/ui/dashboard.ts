@@ -1905,7 +1905,7 @@ function renderResearch(data: DashboardData): void {
   const el = document.getElementById('researchPanel');
   if (!el) return;
   // In the browser only the free lookup runs (Google News). The DataForSEO ones spend money, so
-  // they start from chat, where paid work is quoted first; the server doesn't offer them here.
+  // they start from chat, where asking for paid work runs it; the server doesn't offer them here.
   if (__sacWeb) {
     el.innerHTML = `<div class="chart-card"><h2>Content research</h2>
       <div class="hint">News search runs right here, free (Google News). Videos and Google Trends are paid DataForSEO lookups, so ask Claude to run those for a topic.</div>
