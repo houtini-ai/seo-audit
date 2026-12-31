@@ -131,7 +131,7 @@ export function getPortfolioData(dataDir: string, now: Date = new Date()): Portf
     const monthly = (store.db.prepare(`SELECT MAX(fetched_at) m FROM domain_month`).get() as { m: string | null }).m;
     const runs = store.db.prepare(`SELECT id, started_at, tier, trigger, status, spent_usd, quoted_usd, note FROM portfolio_run ORDER BY id DESC LIMIT 5`).all() as any[];
     const notes: string[] = [];
-    if (!weekly && !monthly) notes.push('No DataForSEO data yet: ask in chat to refresh the portfolio (the refresh quotes its cost first).');
+    if (!weekly && !monthly) notes.push('No DataForSEO data yet: ask in chat to refresh the portfolio.');
     return {
       version: PORTFOLIO_PAYLOAD_VERSION,
       generatedAt: now.toISOString(),
