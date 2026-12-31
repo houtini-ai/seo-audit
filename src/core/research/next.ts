@@ -85,6 +85,7 @@ export async function buildQueue(dataDir: string, siteUrl: string, store: Resear
       // ── Create, or extend the page that comes nearest ──
       const plan = suggestPages(adb.db, { minImpressions: 40, maxProposals: 25 });
       if (plan.crawlInProgress) said.push('A crawl is running, so new pages are not suggested until it ends: a page could look missing only because it has not been read yet.');
+      if (plan.needsCrawl) said.push('The site has not been crawled, so new pages are not suggested: we can\'t tell which ones you already have.');
       const planned: Set<string>[] = [];
       if (own.size) for (const p of plan.proposals) {
         if (notAQuestion(p.headTerm)) continue;

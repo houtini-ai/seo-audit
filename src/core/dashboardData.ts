@@ -20,7 +20,7 @@ import { ensureWikiSchema, wikiInterest } from './research/wikiClicks.js';
 import { loadBrandQueries, brandPredicate } from './brand.js';
 import { TITLE_MAX_CHARS, TITLE_MIN_CHARS, META_DESC_MAX_CHARS, META_DESC_MIN_CHARS, HEAVY_IMAGE_BYTES } from './onPageLimits.js';
 import { indexReasonLabel, SMALL_BASE_MIN, wholePct, QUICK_WIN_MIN_IMPRESSIONS, QUICK_WIN_MAX_POSITION, TRAPPED_MIN_REF_DOMAINS, TRAPPED_MIN_DEPTH } from './displayRules.js';
-import { HTML_CT } from './sql.js';
+import { HTML_CT, notPagination } from './sql.js';
 import { gscMixedShape, segmentsMaxDate } from './gscRows.js';
 import { latestSerpFootprint, ensureFootprintTable, type SerpFootprint } from './serpFootprint.js';
 import { latestMarketSizing, ensureMarketTable, type MarketSizing } from './marketSizing.js';
@@ -84,7 +84,7 @@ export interface DashboardData {
     /** The average place in the period before; null when it was not shown then or the period is not held. */ prevPosition: number | null;
     /** The share of the impressions of the pages it lands on that were in Google's AI features; null = not known. */ aiShare: number | null;
     /** Whether an AI Overview was on its results page when that was last read; null = never read. */ aiSeen: boolean | null }[];
-  contentDecay?: { urlKey: string; prevClicks: number; clicks: number; lost: number; dropPct: number; impressions: number; position: number; prevPosition: number | null }[];
+  contentDecay?: { urlKey: string; prevClicks: number; clicks: number; lost: number; dropPct: number; impressions: number; position: number | null; prevPosition: number | null }[];
   cannibalisationTable?: { query: string; urlCount: number; totalImpressions: number; totalClicks: number; verdict: 'split' | 'dominant'; crossType: boolean; urls: { url: string; impressions: number; clicks: number; position: number; template: string }[] }[];
   brandedSplit?: { brand: string; variants: string[]; brandedQueries: number; uncertain: import('./brand.js').UncertainBrand | null; branded: { clicks: number; impressions: number }; nonBranded: { clicks: number; impressions: number }; priorBrandedClicks: number | null; priorNonBrandedClicks: number | null };
   topKeywords?: {
@@ -556,11 +556,11 @@ export function getDashboardData(dataDir: string, siteUrl: string, opts: { days?
       `WITH cur AS (SELECT page_key, SUM(clicks) c, SUM(impressions) i, SUM(position*impressions)*1.0/NULLIF(SUM(impressions),0) pos
                     FROM ${PTT} WHERE page_key IS NOT NULL AND ${UB} AND date > date(?, '${W1}') GROUP BY page_key),
             prev AS (SELECT page_key, SUM(clicks) c, SUM(position*impressions)*1.0/NULLIF(SUM(impressions),0) pos FROM ${PTT} WHERE page_key IS NOT NULL AND date > date(?, '${W2}') AND date <= date(?, '${W1}') GROUP BY page_key)
-       SELECT prev.page_key url, prev.c prevC, COALESCE(cur.c,0) curC, COALESCE(cur.i,0) curI, COALESCE(cur.pos,0) pos, prev.pos prevPos
+       SELECT prev.page_key url, prev.c prevC, COALESCE(cur.c,0) curC, COALESCE(cur.i,0) curI, cur.pos pos, prev.pos prevPos
        FROM prev LEFT JOIN cur ON cur.page_key=prev.page_key
        WHERE prev.c >= 10 AND ROUND((prev.c - COALESCE(cur.c,0)) * 100.0 / prev.c) >= 20
-       ORDER BY (prev.c - COALESCE(cur.c,0)) DESC LIMIT 30`).all(maxDate, maxDate, maxDate) as { url: string; prevC: number; curC: number; curI: number; pos: number; prevPos: number | null }[])
-      .map(r => ({ urlKey: r.url, prevClicks: r.prevC, clicks: r.curC, lost: r.prevC - r.curC, dropPct: Math.round((1 - r.curC / r.prevC) * 100), impressions: r.curI, position: Math.round(r.pos * 10) / 10, prevPosition: r.prevPos == null ? null : Math.round(r.prevPos * 10) / 10 }));
+       ORDER BY (prev.c - COALESCE(cur.c,0)) DESC LIMIT 30`).all(maxDate, maxDate, maxDate) as { url: string; prevC: number; curC: number; curI: number; pos: number | null; prevPos: number | null }[])
+      .map(r => ({ urlKey: r.url, prevClicks: r.prevC, clicks: r.curC, lost: r.prevC - r.curC, dropPct: Math.round((1 - r.curC / r.prevC) * 100), impressions: r.curI, position: r.pos == null ? null : Math.round(r.pos * 10) / 10, prevPosition: r.prevPos == null ? null : Math.round(r.prevPos * 10) / 10 }));
 
     // Keyword ranking movement: average position in the first and the last 28 days of the 90. It compared
     // single days before, and most of those rested on a search shown once or twice that day.
@@ -854,7 +854,7 @@ export function getDashboardData(dataDir: string, siteUrl: string, opts: { days?
             SUM(CASE WHEN title IS NULL OR TRIM(title)='' THEN 1 ELSE 0 END) tMissing,
             SUM(CASE WHEN title_length > ${TITLE_MAX_CHARS} THEN 1 ELSE 0 END) tLong,
             SUM(CASE WHEN title_length BETWEEN 1 AND ${TITLE_MIN_CHARS - 1} THEN 1 ELSE 0 END) tShort,
-            SUM(CASE WHEN meta_description IS NULL OR TRIM(meta_description)='' THEN 1 ELSE 0 END) mMissing,
+            SUM(CASE WHEN (meta_description IS NULL OR TRIM(meta_description)='') AND ${notPagination()} THEN 1 ELSE 0 END) mMissing,
             SUM(CASE WHEN meta_description_length > ${META_DESC_MAX_CHARS} THEN 1 ELSE 0 END) mLong,
             SUM(CASE WHEN meta_description_length BETWEEN 1 AND ${META_DESC_MIN_CHARS - 1} THEN 1 ELSE 0 END) mShort,
             SUM(CASE WHEN h1 IS NULL OR TRIM(h1)='' THEN 1 ELSE 0 END) h1Missing,
@@ -866,7 +866,7 @@ export function getDashboardData(dataDir: string, siteUrl: string, opts: { days?
           FROM pages WHERE ${IDX}`).get() as Record<string, unknown>;
         // Duplicate title/meta: one GROUP BY pass each (sum of members of every duplicated group).
         const dupCount = (col: string): number => (db.db.prepare(
-          `SELECT COALESCE(SUM(c),0) n FROM (SELECT COUNT(*) c FROM pages WHERE ${IDX} AND ${col} IS NOT NULL AND TRIM(${col})<>'' GROUP BY LOWER(TRIM(${col})) HAVING COUNT(*)>1)`,
+          `SELECT COALESCE(SUM(c),0) n FROM (SELECT COUNT(*) c FROM pages WHERE ${IDX} AND ${notPagination()} AND ${col} IS NOT NULL AND TRIM(${col})<>'' GROUP BY LOWER(TRIM(${col})) HAVING COUNT(*)>1)`,
         ).get() as { n: number }).n;
         const responseCodes = stats([
           { label: '200 OK', count: num(g1.ok), tone: 'ok' },

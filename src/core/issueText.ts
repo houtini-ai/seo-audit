@@ -3,6 +3,8 @@
  *  SPDX-License-Identifier: LicenseRef-Houtini-SUL-1.0
  */
 
+import { pagesFound } from './displayRules.js';
+
 /** The words of a GitHub issue made from one audit issue. Pure, so that it can be tested. */
 export interface IssueParts { site: string; title: string; fix: string; severity: string; section?: string; urls: string[]; total: number }
 const LEVEL: Record<string, string> = { crit: 'critical', high: 'high', med: 'medium', low: 'low', info: 'for information' };
@@ -33,7 +35,7 @@ export function evidenceText(labels: string | null | undefined): string {
 }
 /** "3 pages", and the real number where only the first 500 are kept. */
 export function pagesText(c: { urls?: number; capped?: { found: number | null } }, num: (n: number) => string): string {
-  const n = c.capped?.found ?? c.urls ?? 0;
+  const n = pagesFound(c);
   return `${c.capped && c.capped.found == null ? 'at least ' : ''}${num(n)} page${n === 1 ? '' : 's'}`;
 }
 

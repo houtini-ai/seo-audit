@@ -17,7 +17,8 @@ import { collectTypedNodes, typesOf, hasSchemaType, orgOrWebSitePresence, ownOrg
 import { expectedCtr } from '../core/ctrModel.js';
 import { PUBLISHED, type ClickRates } from '../core/clickRates.js';
 import { latestTwoCrawls } from './drift.js';
-import { HTML_CT } from '../core/sql.js';
+import { HTML_CT, notPagination } from '../core/sql.js';
+import { fold, wordsOf } from './lexical.js';
 import { loadBrandQueries, brandPredicate } from '../core/brand.js';
 import { SIGNAL_CHECKS } from './checks-signals.js';
 import { REDIRECT_CHECKS, redirectChainFindings, redirectChainFix } from './checks-redirects.js';
@@ -34,6 +35,7 @@ import { LINK_CHECKS } from './checks-links.js';
 import { urlKey, hostFormForProperty } from '../core/url-key.js';
 import { aiByPage } from '../core/gscSurfaces.js';
 import { generateJsonLd, suggestRedirect, suggestInternalLinks } from '../generators/index.js';
+import { priorHeld } from '../core/summaryData.js';
 import { SITE_PROBE_SOURCE, HOST_FAIL } from '../core/siteProbes.js';
 import { isAffiliateRedirect } from '../core/affiliate.js';
 
@@ -94,6 +96,11 @@ interface CheckDefBase {
    * reported as unknown rather than passing silently. Surfaced as AuditResult.notCollected.
    */
   collected?(ctx: CheckContext): string | null;
+  /**
+   * For a check that is a shortlist of opportunities, best first: how many the audit keeps. `run` still
+   * returns every one, so the real number is reported beside the list (AuditResult.truncatedChecks).
+   */
+  most?: number;
 }
 /**
  * A Check. `fixType` is also the effort-model input (engine.ts effortScale). Its Fix generator
@@ -161,6 +168,25 @@ const spanDays = (c: CheckContext): number => {
   const r = c.db.prepare(`SELECT julianday(?) - julianday(MIN(date)) d FROM gsc_rows`).get(c.gscMaxDate ?? null) as { d: number | null };
   return r?.d ?? 0;
 };
+/**
+ * Both windows of a comparison are held: `days` up to the last finalised day, and as many ending `back` days
+ * earlier. Days missing from one of them read as clicks won or lost. The dashboard's rule (priorHeld), asked both ways.
+ * Google sends nothing for a day the site was not shown, so on a quiet site a gap is a quiet day and not a missing one.
+ */
+const QUIET = 10; // impressions a day: every site measured above this had all its days, and those below it had gaps
+const windowsHeld = (c: CheckContext, table: string, days = 28, back = 28): boolean => {
+  const d = c.gscMaxDate!, held = (from: number, to: number): { n: number; i: number } => rows(c, `SELECT COUNT(DISTINCT date) n, COALESCE(SUM(impressions), 0) i FROM ${table} WHERE date > date(?, ?) AND date <= date(?, ?)`, d, `-${from} days`, d, `-${to} days`)[0];
+  const a = held(days, 0), b = held(back + days, back), now = a.n, before = b.n;
+  if (Math.max(a.i / (now || 1), b.i / (before || 1)) < QUIET) return true;
+  const start = new Date(Date.parse(d) - (back + days - 1) * 864e5).toISOString().slice(0, 10);
+  return priorHeld(rows(c, `SELECT MIN(date) m FROM ${table}`)[0].m, start, now, before) && priorHeld(start, start, before, now);
+};
+const NOT_BOTH = 'Days are missing from the last 28 days or the 28 before, so the two can\'t be compared. Sync Search Console, or wait until both are held.';
+/** For the checks that set the last 28 days against the 28 before. No Search Console data at all is said elsewhere. */
+const PAGE_WINDOWS = (c: CheckContext): string | null => (!c.gscMaxDate || windowsHeld(c, PT(c, 56)) ? null : NOT_BOTH);
+const SEARCH_WINDOWS = (c: CheckContext): string | null => (!c.gscMaxDate || windowsHeld(c, QT(c)) ? null : NOT_BOTH);
+/** A search shown at most this share of the times it was before has dropped out; above it, people stopped clicking. */
+const GONE_SHARE = 0.1;
 // Newest dateModified/datePublished anywhere in a page's JSON-LD (recurses @graph/arrays) — the
 // effective "last meaningfully updated" date. json_ld is a JSON array of raw block strings.
 export const newestSchemaDate = (jl: string | null): string | null => {
@@ -177,28 +203,17 @@ export const newestSchemaDate = (jl: string | null): string | null => {
   try { for (const block of JSON.parse(jl) as string[]) { try { scan(JSON.parse(block)); } catch { /* skip block */ } } } catch { /* skip */ }
   return bestStr;
 };
-// Paginated archive URLs (/page/2, ?page=3, ?paged=2). They legitimately share titles/metas with
-// page 1 and are intentionally absent from sitemaps, so they must NOT generate duplicate-title /
-// duplicate-meta / missing-meta / not-in-sitemap false positives. Pass the column reference
-// (e.g. 'url_key' or 'p.url_key') so it composes with table aliases.
-const notPagination = (col = 'url_key'): string =>
-  // Anchor the param name to ?/& — a bare LIKE '%page=%' also matches per_page=/on_page=/
-  // homepage=, wrongly exempting those URLs from duplicate-title/meta/sitemap checks.
-  `${col} NOT GLOB '*/page/[0-9]*' AND ${col} NOT GLOB '*[?&]page=[0-9]*' AND ${col} NOT GLOB '*[?&]paged=[0-9]*'`;
-
 // Significant query terms (drop stopwords; keep ≥2 chars so "vr"/"pc"/"ai" count).
 const STOP = new Set(['the', 'a', 'an', 'and', 'or', 'of', 'for', 'to', 'in', 'on', 'with', 'your', 'you', 'is', 'are', 'best', 'how', 'what', 'vs', 'why', 'can']);
-// Accents are ignored on both sides ("telefono" is "Teléfono"), and every script's letters count.
-const fold = (s: string): string => (s || '').normalize('NFD').replace(/\p{M}+/gu, '').normalize('NFC').toLowerCase();
 const terms = (s: string): string[] =>
-  fold(s).split(/[^\p{L}\p{N}]+/u).filter(t => t.length >= 2 && !STOP.has(t));
+  wordsOf(s).filter(t => t.length >= 2 && !STOP.has(t));
 // A query term is "present" in the title if a TITLE WORD matches it (exact, or a
 // plural/stem prefix either way for ≥4-char tokens), or the space-collapsed title
 // contains it (for multi-word brands like "sync mesh" ≈ "syncmesh", ≥5 chars).
 // Word-level avoids substring false-matches (e.g. "art" inside "smart").
 const titleHasTerm = (title: string, term: string): boolean => {
   const t = fold(title);
-  const words = t.split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+  const words = wordsOf(title);
   if (words.some(w => w === term || (term.length >= 4 && w.startsWith(term)) || (w.length >= 4 && term.startsWith(w)))) return true;
   // Chinese, Japanese and Thai put no spaces between words.
   if (/[\p{sc=Han}\p{sc=Hiragana}\p{sc=Katakana}\p{sc=Thai}]/u.test(term)) return t.includes(term);
@@ -211,11 +226,12 @@ const textCut = (chunks: { text?: string }[]): boolean => chunks.length >= MAX_C
 /**
  * The crawl behind the current pages reached its end. If it hit its page limit, was cancelled or
  * failed, a page with no links to it, or absent, may only be one whose neighbours were not fetched.
- * max_pages NULL = no limit.
+ * max_pages NULL = no limit. Addresses FOUND are held against it too: one that redirects to a page already
+ * held, or fails, takes a place in the queue without counting as crawled, so a crawl can stop short of its limit.
  */
 function completeCrawl(c: CheckContext): { id: string } | null {
-  const m = c.db.prepare('SELECT crawl_id id, status, urls_crawled c, max_pages m FROM crawl_metadata WHERE crawl_id = (SELECT crawl_id FROM pages LIMIT 1)').get() as { id: string; status: string | null; c: number; m: number | null } | undefined;
-  return !m || m.status !== 'completed' || m.c === 0 || (m.m != null && m.c >= m.m) ? null : m;
+  const m = c.db.prepare('SELECT crawl_id id, status, urls_crawled c, urls_discovered d, max_pages m FROM crawl_metadata WHERE crawl_id = (SELECT crawl_id FROM pages LIMIT 1)').get() as { id: string; status: string | null; c: number; d: number | null; m: number | null } | undefined;
+  return !m || m.status !== 'completed' || m.c === 0 || (m.m != null && Math.max(m.c, m.d ?? 0) >= m.m) ? null : m;
 }
 const NEEDS_WHOLE_CRAWL = (c: CheckContext): string | null => completeCrawl(c) ? null : 'The last crawl stopped before the end of the site (page limit, cancelled or failed), so pages without links to them can\'t be told apart. Crawl again with a higher limit.';
 
@@ -318,7 +334,7 @@ export const CHECKS: CheckDef[] = [
   {
     id: 'missing-title', category: 'onpage', severity: 'crit', labels: ['D'], certainty: 1, effortBase: 1, fixType: 'per-page',
     title: 'Missing title tag', fix: 'Add a unique, descriptive <title> (~50–60 chars).',
-    run: (c) => rows(c, `SELECT url_key urlKey FROM pages WHERE status_code=200 AND ${HTML_CT} AND (title IS NULL OR TRIM(title)='')`).map(r => ({ urlKey: r.urlKey, evidence: {} })),
+    run: (c) => rows(c, `SELECT url_key urlKey FROM pages WHERE status_code=200 AND indexable=1 AND ${HTML_CT} AND (title IS NULL OR TRIM(title)='')`).map(r => ({ urlKey: r.urlKey, evidence: {} })),
   },
   {
     id: 'duplicate-title', category: 'onpage', severity: 'high', labels: ['D'], certainty: 1, effortBase: 3, fixType: 'per-page',
@@ -583,24 +599,25 @@ export const CHECKS: CheckDef[] = [
   {
     id: 'canonical-ignored', category: 'indexation', severity: 'high', labels: ['D', 'G'], certainty: 1, effortBase: 3, fixType: 'per-page',
     title: 'Google may be ignoring the declared canonical', fix: 'This page declares a canonical pointing elsewhere, yet Google still ranks IT (real impressions) - Google is overriding the canonical, usually because the target is weaker or internal links favour this URL. Decide which URL you actually want indexed, then align both the canonical and the internal links to it.',
-    run: (c) => c.gscMaxDate ? rows(c, `SELECT p.url_key urlKey, p.canonical_url canonical, SUM(sa.impressions) impressions, SUM(sa.clicks) clicks FROM pages p JOIN ${PT(c, 28)} sa ON sa.page_key=p.url_key WHERE p.canonical_key IS NOT NULL AND p.canonical_key != p.url_key AND sa.${win(c.gscMaxDate)} GROUP BY p.url_key HAVING SUM(sa.impressions) >= 50 ORDER BY impressions DESC LIMIT 40`).map(r => ({ urlKey: r.urlKey, evidence: { declaredCanonical: r.canonical, impressions: r.impressions, clicks: r.clicks, note: 'ranks despite pointing its canonical elsewhere' } })) : [],
+    run: (c) => c.gscMaxDate ? rows(c, `SELECT p.url_key urlKey, p.canonical_url canonical, SUM(sa.impressions) impressions, SUM(sa.clicks) clicks FROM pages p JOIN ${PT(c, 28)} sa ON sa.page_key=p.url_key WHERE p.canonical_key IS NOT NULL AND p.canonical_key != p.url_key AND sa.${win(c.gscMaxDate)} GROUP BY p.url_key HAVING SUM(sa.impressions) >= 50 ORDER BY impressions DESC, p.url_key`).map(r => ({ urlKey: r.urlKey, evidence: { declaredCanonical: r.canonical, impressions: r.impressions, clicks: r.clicks, note: 'ranks despite pointing its canonical elsewhere' } })) : [],
   },
   {
     id: 'indexed-junk-url', category: 'indexation', severity: 'high', labels: ['D', 'G'], certainty: 1, effortBase: 3, fixType: 'global',
-    title: 'Internal-search / faceted URL is indexed and ranking', fix: 'A URL whose signature is internal site-search, a faceted filter, or a tracking-param variant is earning Google impressions - it has been accidentally indexed. noindex or robots-block these and canonicalise filter URLs, so thin/duplicate pages stop bleeding index quality. (The query footprint proves it even when the DOM looks fine.)',
+    title: 'Internal-search / faceted URL is indexed and ranking', fix: 'A URL whose signature is internal site-search, a sort order or a faceted filter is earning Google impressions - it has probably been indexed by accident. Add noindex, or point its canonical at the plain page, and leave it open to crawling: a page blocked in robots.txt can stay in Google, because Google can no longer read the noindex or the canonical. (The query footprint proves it even when the DOM looks fine.)',
     run: (c) => {
       if (!c.gscMaxDate) return [];
-      const junk = /[?&](q|s|search|keyword|orderby|sort_by|filter|variant|pf_|dppref|replytocom)=|\/search(-results)?\//i;
+      // Not ?variant=: shops use it for one size or colour of a product, and shopping ads link to it.
+      const junk = /[?&](q|s|search|keyword|orderby|sort_by|filter|pf_\w+|dppref|replytocom)=|\/search(-results)?\//i;
       return rows(c, `SELECT page_key urlKey, SUM(impressions) impressions, SUM(clicks) clicks FROM ${PT(c, 28)} WHERE page_key IS NOT NULL AND ${win(c.gscMaxDate)} GROUP BY page_key HAVING SUM(impressions) >= 30 ORDER BY SUM(impressions) DESC`)
-        .filter(r => junk.test(r.urlKey)).slice(0, 40)
+        .filter(r => junk.test(r.urlKey))
         .map(r => ({ urlKey: r.urlKey, evidence: { impressions: r.impressions, clicks: r.clicks, note: 'URL signature = internal search / facet / param - likely accidental indexation' } }));
     },
   },
   {
     id: 'coverage-not-indexed', category: 'indexation', severity: 'high', labels: ['G'], certainty: 1, effortBase: 5, fixType: 'per-page',
-    title: 'Crawled but not indexed', fix: 'Investigate quality/duplication - Google crawled it and chose not to index.',
+    title: 'Known to Google but not indexed', fix: 'Read the coverageState of each page. "Crawled - currently not indexed": Google read the page and left it out, so look at its quality and at pages much like it. "Discovered - currently not indexed": Google knows the address but has not read it yet, so link to it from pages Google visits often, and check that the server answers quickly. Its quality has not been judged.',
     collected: NEEDS_INSPECTION,
-    run: (c) => rows(c, `SELECT url_key urlKey, coverage_state state FROM url_inspection WHERE coverage_state LIKE '%not indexed%'`).map(r => ({ urlKey: r.urlKey, evidence: { coverageState: r.state } })),
+    run: (c) => rows(c, `SELECT url_key urlKey, coverage_state state FROM url_inspection WHERE coverage_state LIKE '%not indexed%'`).map(r => ({ urlKey: r.urlKey, evidence: { coverageState: r.state, ...(/^discovered/i.test(r.state) ? { note: 'Google has not read this page yet' } : /^crawled/i.test(r.state) ? { note: 'Google read this page and left it out' } : {}) } })),
   },
   {
     id: 'canonical-conflict', category: 'indexation', severity: 'high', labels: ['G'], certainty: 1, effortBase: 3, fixType: 'per-page',
@@ -635,11 +652,11 @@ export const CHECKS: CheckDef[] = [
     },
   },
   {
-    id: 'striking-distance', category: 'merged', severity: 'high', labels: ['G'], certainty: 1, effortBase: 5, fixType: 'per-page', stakeModel: 'rank-gap',
+    id: 'striking-distance', most: 50, category: 'merged', severity: 'high', labels: ['G'], certainty: 1, effortBase: 5, fixType: 'per-page', stakeModel: 'rank-gap',
     title: 'Striking-distance query (page 2)', fix: 'Small on-page + internal-link push could reach page 1.',
     // One finding per search, on the page Google shows most for it. Judged per page, a second page at #15
     // was called striking distance for a search the site already ranks #2 for.
-    run: (c) => { if (!c.gscMaxDate) return []; const lead = leadingPage(c); return rows(c, `SELECT query, SUM(position*impressions)*1.0/NULLIF(SUM(impressions),0) position, SUM(impressions) impressions, SUM(clicks) clicks FROM ${QT(c)} WHERE query IS NOT NULL AND ${win(c.gscMaxDate)} GROUP BY query HAVING SUM(position*impressions)*1.0/NULLIF(SUM(impressions),0)>10 AND SUM(position*impressions)*1.0/NULLIF(SUM(impressions),0)<=20 AND SUM(impressions)>=20 ORDER BY impressions DESC, query LIMIT 50`).map(r => ({ urlKey: lead(r.query), evidence: { query: r.query, position: Math.round(r.position * 10) / 10, impressions: r.impressions, clicks: r.clicks } })); },
+    run: (c) => { if (!c.gscMaxDate) return []; const lead = leadingPage(c); return rows(c, `SELECT query, SUM(position*impressions)*1.0/NULLIF(SUM(impressions),0) position, SUM(impressions) impressions, SUM(clicks) clicks FROM ${QT(c)} WHERE query IS NOT NULL AND ${win(c.gscMaxDate)} GROUP BY query HAVING SUM(position*impressions)*1.0/NULLIF(SUM(impressions),0)>10 AND SUM(position*impressions)*1.0/NULLIF(SUM(impressions),0)<=20 AND SUM(impressions)>=20 ORDER BY impressions DESC, query`).map(r => ({ urlKey: lead(r.query), evidence: { query: r.query, position: Math.round(r.position * 10) / 10, impressions: r.impressions, clicks: r.clicks } })); },
     generateFix: internalLinksFix,
   },
   // ── Additions from industry checklist review (buildable on current data) ──
@@ -745,7 +762,7 @@ export const CHECKS: CheckDef[] = [
     run: (c) => rows(c, `SELECT url_key urlKey FROM pages WHERE status_code=200 AND ${HTML_CT} AND (viewport IS NULL OR viewport='')`).map(r => ({ urlKey: r.urlKey, evidence: {} })),
   },
   {
-    id: 'keyword-cannibalisation', category: 'merged', severity: 'high', labels: ['G'], certainty: 1, effortBase: 5, fixType: 'per-page',
+    id: 'keyword-cannibalisation', most: 40, category: 'merged', severity: 'high', labels: ['G'], certainty: 1, effortBase: 5, fixType: 'per-page',
     title: 'Keyword cannibalisation', fix: 'Consolidate or differentiate - multiple URLs compete for one query.',
     // A URL only "competes" if it ranks for the query (impression-weighted pos < 20) AND holds a
     // non-trivial share of the leader's impressions — ≥10% of the leader OR ≥500 impressions in its
@@ -773,7 +790,7 @@ export const CHECKS: CheckDef[] = [
                GROUP_CONCAT(page_key, char(31)) pk, GROUP_CONCAT(CAST(ROUND(impressions) AS INT), char(31)) im, GROUP_CONCAT(ROUND(pos,1), char(31)) ps
         FROM competing GROUP BY query
         HAVING COUNT(*) >= 2 AND SUM(impressions) >= 50 AND NOT (MAX(pos) <= 2)
-        ORDER BY impressions DESC LIMIT 40`);
+        ORDER BY impressions DESC, query`);
       const titleOf = c.db.prepare('SELECT title FROM pages WHERE url_key = ?');
       // The search's own figures are Google's: added up, one results page counted once for each page of ours on it.
       const overall = queryTotals(c.db, c.gscMaxDate, 28);
@@ -831,32 +848,32 @@ export const CHECKS: CheckDef[] = [
   },
   // ── Period-over-period (GSC history by date) — the trend questions SEOs live in ──
   {
-    id: 'traffic-decay', category: 'merged', severity: 'high', labels: ['G'], certainty: 1, effortBase: 5, fixType: 'per-page', stakeModel: 'lost-clicks',
+    id: 'traffic-decay', most: 40, collected: PAGE_WINDOWS, category: 'merged', severity: 'high', labels: ['G'], certainty: 1, effortBase: 5, fixType: 'per-page', stakeModel: 'lost-clicks',
     title: 'Page losing clicks (period-over-period)', fix: 'Refresh and expand the content, and check for lost rankings - this page’s Search Console clicks fell sharply against the previous 28 days.',
-    run: (c) => (!c.gscMaxDate || spanDays(c) < 56) ? [] : rows(c, `
+    run: (c) => (!c.gscMaxDate || spanDays(c) < 56 || PAGE_WINDOWS(c)) ? [] : rows(c, `
       WITH cur AS (SELECT page_key, SUM(clicks) c, SUM(impressions) i, SUM(position*impressions)*1.0/NULLIF(SUM(impressions),0) pos
                    FROM ${PT(c, 56)} WHERE page_key IS NOT NULL AND ${win(c.gscMaxDate)} GROUP BY page_key),
            prev AS (SELECT page_key, SUM(clicks) c FROM ${PT(c, 56)} WHERE page_key IS NOT NULL AND ${winPrev(c.gscMaxDate)} GROUP BY page_key)
-      SELECT prev.page_key url, prev.c prevC, COALESCE(cur.c,0) curC, COALESCE(cur.i,0) curI, COALESCE(cur.pos,10) pos
+      SELECT prev.page_key url, prev.c prevC, COALESCE(cur.c,0) curC, COALESCE(cur.i,0) curI, cur.pos pos
       FROM prev LEFT JOIN cur ON cur.page_key=prev.page_key
       WHERE prev.c >= 30 AND COALESCE(cur.c,0) < prev.c * 0.6
-      ORDER BY (prev.c - COALESCE(cur.c,0)) DESC LIMIT 40`)
+      ORDER BY (prev.c - COALESCE(cur.c,0)) DESC, prev.page_key`)
       // page_key IS a url_key — carry it in the joinable column, not just evidence.
-      .map(r => ({ urlKey: r.url, evidence: { url: r.url, previousClicks: r.prevC, currentClicks: r.curC, clicksLost: r.prevC - r.curC, dropPercent: Math.round((1 - r.curC / r.prevC) * 100) + '%', clicks: r.prevC - r.curC, impressions: r.curI, position: Math.round(r.pos * 10) / 10 } })),
+      .map(r => ({ urlKey: r.url, evidence: { url: r.url, previousClicks: r.prevC, currentClicks: r.curC, clicksLost: r.prevC - r.curC, dropPercent: Math.round((1 - r.curC / r.prevC) * 100) + '%', clicks: r.prevC - r.curC, impressions: r.curI, position: r.pos == null ? null : Math.round(r.pos * 10) / 10 } })),
   },
   {
-    id: 'lost-queries', category: 'merged', severity: 'med', labels: ['G'], certainty: 1, effortBase: 5, fixType: 'per-page',
-    title: 'Query dropped out of rankings', fix: 'This query drove clicks last period and drives none now - find the page that ranked, check for de-indexing or lost rankings, and win it back.',
-    run: (c) => (!c.gscMaxDate || spanDays(c) < 56) ? [] : rows(c, `
-      WITH cur AS (SELECT query, SUM(clicks) c FROM ${QT(c)} WHERE query IS NOT NULL AND ${win(c.gscMaxDate)} GROUP BY query),
+    id: 'lost-queries', most: 40, collected: SEARCH_WINDOWS, category: 'merged', severity: 'med', labels: ['G'], certainty: 1, effortBase: 5, fixType: 'per-page',
+    title: 'Query dropped out of rankings', fix: 'This query drove clicks in the previous 28 days, and Google now hardly shows you for it - find the page that ranked, check for de-indexing or lost rankings, and win it back.',
+    run: (c) => (!c.gscMaxDate || spanDays(c) < 56 || SEARCH_WINDOWS(c)) ? [] : rows(c, `
+      WITH cur AS (SELECT query, SUM(clicks) c, SUM(impressions) i FROM ${QT(c)} WHERE query IS NOT NULL AND ${win(c.gscMaxDate)} GROUP BY query),
            prev AS (SELECT query, SUM(clicks) c, SUM(impressions) i FROM ${QT(c)} WHERE query IS NOT NULL AND ${winPrev(c.gscMaxDate)} GROUP BY query)
-      SELECT prev.query query, prev.c prevC, prev.i prevI FROM prev LEFT JOIN cur ON cur.query=prev.query
-      WHERE prev.c >= 10 AND COALESCE(cur.c,0)=0
-      ORDER BY prev.c DESC LIMIT 40`)
-      .map(r => ({ urlKey: null, evidence: { query: r.query, previousClicks: r.prevC, currentClicks: 0, clicks: r.prevC, impressions: r.prevI } })),
+      SELECT prev.query query, prev.c prevC, prev.i prevI, COALESCE(cur.i,0) curI FROM prev LEFT JOIN cur ON cur.query=prev.query
+      WHERE prev.c >= 10 AND COALESCE(cur.c,0)=0 AND COALESCE(cur.i,0) <= prev.i * ${GONE_SHARE}
+      ORDER BY prev.c DESC, prev.query`)
+      .map(r => ({ urlKey: null, evidence: { query: r.query, previousClicks: r.prevC, currentClicks: 0, previousImpressions: r.prevI, currentImpressions: r.curI, clicks: r.prevC, impressions: r.prevI } })),
   },
   {
-    id: 'position-slipping', category: 'merged', severity: 'high', labels: ['G'], certainty: 1, effortBase: 3, fixType: 'per-page',
+    id: 'position-slipping', most: 40, collected: SEARCH_WINDOWS, category: 'merged', severity: 'high', labels: ['G'], certainty: 1, effortBase: 3, fixType: 'per-page',
     title: 'Page-1 ranking slipping', fix: 'The average position for this search worsened by 3 or more places against the previous 28 days, from page one. The page named is the one Google shows most for it - find out why it lost ground before the clicks follow.',
     // Measured on Google's totals per search: its best place on each results page, so a second page of ours
     // at #30 changes nothing. Without them it is measured per (query, page): added up per query, a second
@@ -864,7 +881,7 @@ export const CHECKS: CheckDef[] = [
     // never moved; and one prior impression at #2 against 150 now at #6 read as a 4-place slip.
     // Either way with real impressions in BOTH windows.
     run: (c) => {
-      if (!c.gscMaxDate || spanDays(c) < 56) return [];
+      if (!c.gscMaxDate || spanDays(c) < 56 || SEARCH_WINDOWS(c)) return [];
       const lead = leadingPage(c), src = queryRowsFor(c.db, c.gscMaxDate, QUERY_BASIS_DAYS);
       const slipped = src.source === 'query-totals' ? rows(c, `
       WITH cur AS (SELECT query, SUM(position*impressions)*1.0/NULLIF(SUM(impressions),0) pos, SUM(impressions) i, SUM(clicks) c
@@ -874,7 +891,7 @@ export const CHECKS: CheckDef[] = [
       SELECT cur.query query, prev.pos prevPos, prev.i prevI, cur.pos curPos, cur.i i, cur.c c
       FROM cur JOIN prev ON prev.query = cur.query
       WHERE prev.pos <= 10 AND cur.pos - prev.pos >= 3
-      ORDER BY (cur.pos - prev.pos) * cur.i DESC, cur.query LIMIT 40`).map(r => ({ ...r, page: lead(r.query) })) : rows(c, `
+      ORDER BY (cur.pos - prev.pos) * cur.i DESC, cur.query`).map(r => ({ ...r, page: lead(r.query) })) : rows(c, `
       WITH cur AS (SELECT query, page_key, SUM(position*impressions)*1.0/NULLIF(SUM(impressions),0) pos, SUM(impressions) i, SUM(clicks) c
                    FROM gsc_rows WHERE query IS NOT NULL AND page_key IS NOT NULL AND ${win(c.gscMaxDate)} GROUP BY query, page_key HAVING SUM(impressions) >= 100),
            prev AS (SELECT query, page_key, SUM(position*impressions)*1.0/NULLIF(SUM(impressions),0) pos, SUM(impressions) i
@@ -882,14 +899,14 @@ export const CHECKS: CheckDef[] = [
       SELECT cur.query query, cur.page_key page, prev.pos prevPos, prev.i prevI, cur.pos curPos, cur.i i, cur.c c
       FROM cur JOIN prev ON prev.query = cur.query AND prev.page_key = cur.page_key
       WHERE prev.pos <= 10 AND cur.pos - prev.pos >= 3
-      ORDER BY (cur.pos - prev.pos) * cur.i DESC LIMIT 40`);
+      ORDER BY (cur.pos - prev.pos) * cur.i DESC, cur.query, cur.page_key`);
       return slipped.map(r => ({ urlKey: null, evidence: { query: r.query, page: r.page, previousPosition: Math.round(r.prevPos * 10) / 10, currentPosition: Math.round(r.curPos * 10) / 10, slippedBy: Math.round((r.curPos - r.prevPos) * 10) / 10, previousImpressions: r.prevI, impressions: r.i, clicks: r.c, position: Math.round(r.curPos * 10) / 10 } }));
     },
   },
   {
     id: 'index-bloat', category: 'indexation', severity: 'med', labels: ['D', 'G'], certainty: 1, effortBase: 5, fixType: 'per-page',
     title: 'Indexable page with no impressions in 90 days (dormant)', fix: 'This page is indexable but has earned no Search Console impressions in the last 90 days. Dormant is not the same as bad: first check whether it is seasonal, brand-new, or was visible before the window. Then choose: refresh and re-target it (the first choice when it carries internal authority, the ipr figure), merge it into a stronger page with a 301, or noindex it only if it has no purpose for readers. Pruning a published article on this signal alone is not recommended.',
-    run: (c) => (!c.gscMaxDate || spanDays(c) < 90) ? [] : rows(c, `SELECT url_key urlKey, ipr FROM pages WHERE status_code=200 AND indexable=1 AND ${HTML_CT} AND COALESCE(click_depth, 999) >= 1 AND url_key NOT IN (SELECT DISTINCT page_key FROM ${PT(c, 90)} WHERE page_key IS NOT NULL AND date <= '${c.gscMaxDate}' AND date > date('${c.gscMaxDate}','-90 days') AND impressions > 0) ORDER BY ipr DESC LIMIT 100`).map(r => ({ urlKey: r.urlKey, evidence: { note: 'indexable but zero impressions in 90 days', ipr: Math.round(r.ipr), ...(r.ipr >= 40 ? { advice: 'high internal authority: refresh or merge rather than prune' } : {}) } })),
+    run: (c) => (!c.gscMaxDate || spanDays(c) < 90) ? [] : rows(c, `SELECT url_key urlKey, ipr FROM pages WHERE status_code=200 AND indexable=1 AND ${HTML_CT} AND COALESCE(click_depth, 999) >= 1 AND url_key NOT IN (SELECT DISTINCT page_key FROM ${PT(c, 90)} WHERE page_key IS NOT NULL AND date <= '${c.gscMaxDate}' AND date > date('${c.gscMaxDate}','-90 days') AND impressions > 0) ORDER BY ipr DESC, url_key`).map(r => ({ urlKey: r.urlKey, evidence: { note: 'indexable but zero impressions in 90 days', ipr: Math.round(r.ipr), ...(r.ipr >= 40 ? { advice: 'high internal authority: refresh or merge rather than prune' } : {}) } })),
   },
   // ── On-page parity (crawl-only, deterministic) ──
   {
@@ -905,33 +922,33 @@ export const CHECKS: CheckDef[] = [
       .map(r => ({ urlKey: r.urlKey, evidence: { title: r.title, h1: r.h1 } })),
   },
   {
-    id: 'rising-pages', category: 'merged', severity: 'low', labels: ['G'], certainty: 1, effortBase: 2, fixType: 'per-page',
+    id: 'rising-pages', most: 25, collected: PAGE_WINDOWS, category: 'merged', severity: 'low', labels: ['G'], certainty: 1, effortBase: 2, fixType: 'per-page',
     title: 'Page gaining clicks fast (double down)', fix: 'Clicks jumped vs the previous 28 days - reinforce it with internal links and related content while the momentum is there.',
-    run: (c) => (!c.gscMaxDate || spanDays(c) < 56) ? [] : rows(c, `
+    run: (c) => (!c.gscMaxDate || spanDays(c) < 56 || PAGE_WINDOWS(c)) ? [] : rows(c, `
       WITH cur AS (SELECT page_key, SUM(clicks) c, SUM(impressions) i, SUM(position*impressions)*1.0/NULLIF(SUM(impressions),0) pos FROM ${PT(c, 56)} WHERE page_key IS NOT NULL AND ${win(c.gscMaxDate)} GROUP BY page_key),
            prev AS (SELECT page_key, SUM(clicks) c FROM ${PT(c, 56)} WHERE page_key IS NOT NULL AND ${winPrev(c.gscMaxDate)} GROUP BY page_key)
       SELECT cur.page_key url, COALESCE(prev.c,0) prevC, cur.c curC, cur.i curI, COALESCE(cur.pos,10) pos
       FROM cur LEFT JOIN prev ON prev.page_key=cur.page_key
       WHERE cur.c >= 30 AND cur.c >= COALESCE(prev.c,0) * 1.5
-      ORDER BY (cur.c - COALESCE(prev.c,0)) DESC LIMIT 25`)
+      ORDER BY (cur.c - COALESCE(prev.c,0)) DESC, cur.page_key`)
       .map(r => ({ urlKey: r.url, evidence: { url: r.url, previousClicks: r.prevC, currentClicks: r.curC, clicksGained: r.curC - r.prevC, clicks: r.curC, impressions: r.curI, position: Math.round(r.pos * 10) / 10 } })),
   },
   {
     id: 'traffic-to-dead-url', category: 'merged', severity: 'high', labels: ['D', 'G'], certainty: 1, effortBase: 3, fixType: 'per-page',
     title: 'Search traffic to a dead (non-200) URL', fix: 'Google still sends clicks/impressions to this URL but the crawl returns a 4xx/5xx - recover the page or 301 it to the best live equivalent so the demand isn’t lost. (The "directive contradicts reality" join: you rank for a page that no longer works.)',
-    run: (c) => c.gscMaxDate ? rows(c, `SELECT p.url_key urlKey, p.status_code st, SUM(sa.clicks) clicks, SUM(sa.impressions) impressions FROM pages p JOIN ${PT(c, 28)} sa ON sa.page_key=p.url_key WHERE p.status_code >= 400 AND sa.${win(c.gscMaxDate)} GROUP BY p.url_key HAVING SUM(sa.impressions) >= 10 ORDER BY clicks DESC, impressions DESC LIMIT 40`)
+    run: (c) => c.gscMaxDate ? rows(c, `SELECT p.url_key urlKey, p.status_code st, SUM(sa.clicks) clicks, SUM(sa.impressions) impressions FROM pages p JOIN ${PT(c, 28)} sa ON sa.page_key=p.url_key WHERE p.status_code >= 400 AND sa.${win(c.gscMaxDate)} GROUP BY p.url_key HAVING SUM(sa.impressions) >= 10 ORDER BY clicks DESC, impressions DESC, p.url_key`)
       .map(r => ({ urlKey: r.urlKey, evidence: { status: r.st, clicks: r.clicks, impressions: r.impressions, note: `HTTP ${r.st} but still earning search traffic` } })) : [],
   },
   {
-    id: 'impressions-rising-clicks-flat', category: 'merged', severity: 'high', labels: ['G'], certainty: 1, effortBase: 3, fixType: 'per-page',
+    id: 'impressions-rising-clicks-flat', most: 40, collected: PAGE_WINDOWS, category: 'merged', severity: 'high', labels: ['G'], certainty: 1, effortBase: 3, fixType: 'per-page',
     title: 'Impressions rising but clicks flat (CTR erosion)', fix: 'Google is showing this page MORE than it used to, yet you’re not winning more clicks - a stale title/meta, or a SERP feature (AI overview, snippet, pack) is taking them. Rewrite the snippet or target the feature.',
-    run: (c) => (!c.gscMaxDate || spanDays(c) < 56) ? [] : rows(c, `
+    run: (c) => (!c.gscMaxDate || spanDays(c) < 56 || PAGE_WINDOWS(c)) ? [] : rows(c, `
       WITH cur AS (SELECT page_key, SUM(clicks) c, SUM(impressions) i, SUM(position*impressions)*1.0/NULLIF(SUM(impressions),0) pos FROM ${PT(c, 56)} WHERE page_key IS NOT NULL AND ${win(c.gscMaxDate)} GROUP BY page_key),
            prev AS (SELECT page_key, SUM(clicks) c, SUM(impressions) i FROM ${PT(c, 56)} WHERE page_key IS NOT NULL AND ${winPrev(c.gscMaxDate)} GROUP BY page_key)
       SELECT cur.page_key url, prev.i prevImpr, cur.i curImpr, prev.c prevClicks, cur.c curClicks, cur.pos pos
       FROM cur JOIN prev ON prev.page_key=cur.page_key
       WHERE prev.i >= 200 AND cur.i >= prev.i * 1.3 AND cur.c <= prev.c
-      ORDER BY (cur.i - prev.i) DESC LIMIT 40`)
+      ORDER BY (cur.i - prev.i) DESC, cur.page_key`)
       .map(r => ({ urlKey: r.url, evidence: { url: r.url, previousImpressions: r.prevImpr, currentImpressions: r.curImpr, impressionsChange: '+' + Math.round((r.curImpr / r.prevImpr - 1) * 100) + '%', previousClicks: r.prevClicks, currentClicks: r.curClicks, impressions: r.curImpr, clicks: r.curClicks, position: Math.round(r.pos * 10) / 10 } })),
   },
   {
@@ -1121,10 +1138,11 @@ export const CHECKS: CheckDef[] = [
     // + zero-click-SERP CTR loss). Flag when the page hasn't been meaningfully re-dated in >12 months
     // AND clicks are down >25% YoY AND impressions down >15% YoY (impressions confirm ranking decay,
     // not just CTR). Needs ~13 months of GSC — guarded by spanDays so it stays silent on shallow syncs.
-    id: 'stale-content', category: 'merged', severity: 'med', labels: ['D', 'G'], certainty: 1, effortBase: 5, fixType: 'per-page', stakeModel: 'lost-clicks',
+    id: 'stale-content', most: 40, category: 'merged', severity: 'med', labels: ['D', 'G'], certainty: 1, effortBase: 5, fixType: 'per-page', stakeModel: 'lost-clicks',
     title: 'Stale page declining year-on-year', fix: 'This page hasn’t been meaningfully updated in over a year and its Search Console clicks are down sharply versus the same period last year - refresh and expand the content (and honestly re-date it) to rebuild the freshness signal Google rewards.',
     run: (c) => {
       if (!c.gscMaxDate || spanDays(c) < 455) return []; // YoY window reaches back 455 days — anything less truncates the prior-year period
+      if (!windowsHeld(c, PT(c, 455), 90, 365)) return [];
       const d = c.gscMaxDate;
       const out: { urlKey: string | null; evidence: Record<string, unknown> }[] = [];
       const rs = rows(c, `
@@ -1133,7 +1151,7 @@ export const CHECKS: CheckDef[] = [
         SELECT cur.page_key url, cur.c curC, cur.i curI, py.c pyC, py.i pyI, p.json_ld jl
         FROM cur JOIN py ON py.page_key = cur.page_key JOIN pages p ON p.url_key = cur.page_key
         WHERE p.indexable = 1 AND py.c >= 50 AND cur.c < py.c * 0.75 AND cur.i < py.i * 0.85
-        ORDER BY (py.c - cur.c) DESC LIMIT 40`);
+        ORDER BY (py.c - cur.c) DESC, cur.page_key`);
       for (const x of rs) {
         const dm = newestSchemaDate(x.jl); if (!dm) continue;
         const ageDays = (Date.parse(d) - Date.parse(dm)) / 86400000;
@@ -1144,13 +1162,13 @@ export const CHECKS: CheckDef[] = [
     },
   },
   {
-    id: 'high-ipr-no-traffic', category: 'merged', severity: 'med', labels: ['D', 'G'], certainty: 1, effortBase: 5, fixType: 'per-page',
+    id: 'high-ipr-no-traffic', most: 50, category: 'merged', severity: 'med', labels: ['D', 'G'], certainty: 1, effortBase: 5, fixType: 'per-page',
     title: 'Internal authority wasted on a no-traffic page', fix: 'High internal link equity (iPR) and Google does rank it (it earns impressions), yet it gets zero clicks - rewrite the title/snippet or improve the page, or repoint that authority to pages that convert it. (Requires impressions, so functional pages with no search demand are excluded.)',
     run: (c) => (!c.gscMaxDate || spanDays(c) < 90) ? [] : rows(c, `SELECT p.url_key urlKey, p.ipr ipr, p.inlink_count inl, SUM(sa.impressions) impressions
       FROM pages p JOIN ${PT(c, 90)} sa ON sa.page_key=p.url_key
       WHERE p.indexable=1 AND p.ipr >= 50 AND COALESCE(p.click_depth, 999) >= 1 AND sa.date <= '${c.gscMaxDate}' AND sa.date > date('${c.gscMaxDate}','-90 days')
       GROUP BY p.url_key HAVING SUM(sa.clicks)=0 AND SUM(sa.impressions) >= 100
-      ORDER BY p.ipr DESC LIMIT 50`).map(r => ({ urlKey: r.urlKey, evidence: { ipr: Math.round(r.ipr), inlinks: r.inl, impressions: r.impressions, clicks: 0, note: 'high internal authority + impressions, zero clicks in 90 days' } })),
+      ORDER BY p.ipr DESC, p.url_key`).map(r => ({ urlKey: r.urlKey, evidence: { ipr: Math.round(r.ipr), inlinks: r.inl, impressions: r.impressions, clicks: 0, note: 'high internal authority + impressions, zero clicks in 90 days' } })),
   },
   {
     id: 'homepage-missing-org-schema', category: 'schema', severity: 'med', labels: ['D'], certainty: 1, effortBase: 3, fixType: 'global',
@@ -1264,7 +1282,7 @@ export const CHECKS: CheckDef[] = [
     // inlink_count counts ALL internal links, so a page sitting in the global nav looks well-linked
     // even with zero EDITORIAL links — yet Google leans on in-content links for topic + equity. We
     // count distinct in-content (placement='body') inbound sources; ≤2 + real demand = under-linked.
-    id: 'underlinked-editorial', category: 'merged', severity: 'high', labels: ['D', 'G'], certainty: 1, effortBase: 3, fixType: 'per-page',
+    id: 'underlinked-editorial', most: 40, category: 'merged', severity: 'high', labels: ['D', 'G'], certainty: 1, effortBase: 3, fixType: 'per-page',
     title: 'High demand, almost no in-content internal links', fix: 'This page earns real impressions but is reached mainly via nav/footer - add descriptive in-content links to it from related articles. Editorial body links pass more topical context and equity than templated nav links.',
     run: (c) => c.gscMaxDate ? rows(c, `
       SELECT p.url_key urlKey, SUM(sa.impressions) impressions,
@@ -1273,7 +1291,7 @@ export const CHECKS: CheckDef[] = [
       WHERE p.indexable = 1 AND sa.${win(c.gscMaxDate)}
       GROUP BY p.url_key
       HAVING SUM(sa.impressions) >= 300 AND bodyLinks <= 2
-      ORDER BY impressions DESC LIMIT 40`).map(r => ({ urlKey: r.urlKey, evidence: { impressions: r.impressions, inContentLinks: r.bodyLinks, note: 'reached mainly via nav/footer - thin on editorial (in-content) links' } })) : [],
+      ORDER BY impressions DESC, p.url_key`).map(r => ({ urlKey: r.urlKey, evidence: { impressions: r.impressions, inContentLinks: r.bodyLinks, note: 'reached mainly via nav/footer - thin on editorial (in-content) links' } })) : [],
   },
   // NOTE: internal anchor-text checks (over-optimisation + generic/empty anchors) prototyped
   // and PULLED twice. Re-evaluated 2026-06-22, this time using the links.placement='body' filter
@@ -1543,10 +1561,10 @@ export const CHECKS: CheckDef[] = [
     },
   },
   {
-    id: 'indexable-not-in-sitemap', category: 'indexation', severity: 'med', labels: ['D'], certainty: 1, effortBase: 3, fixType: 'global',
+    id: 'indexable-not-in-sitemap', category: 'indexation', severity: 'med', labels: ['D'], certainty: 1, effortBase: 3, fixType: 'global', collected: sitemapUnread,
     title: 'Indexable pages missing from the sitemap', fix: 'Add these indexable pages to the XML sitemap so Google discovers and prioritises them.',
     run: (c) => {
-      if (!sitemapHasRows(c)) return [];
+      if (!sitemapHasRows(c) || sitemapUnread(c)) return [];
       return rows(c, `SELECT p.url_key urlKey FROM pages p LEFT JOIN sitemap_urls s ON s.url_key = p.url_key WHERE p.status_code = 200 AND p.indexable = 1 AND ${notPagination('p.url_key')} AND s.url_key IS NULL`)
         .map(r => ({ urlKey: r.urlKey, evidence: {} }));
     },
@@ -1603,7 +1621,7 @@ export const CHECKS: CheckDef[] = [
       FROM pages p JOIN ${PT(c, 28)} sa ON sa.page_key = p.url_key
       WHERE p.indexable_reason='robots-disallowed' AND ${win(c.gscMaxDate)}
       GROUP BY p.url_key HAVING SUM(sa.impressions) >= 10
-      ORDER BY SUM(sa.impressions) DESC LIMIT 50`)
+      ORDER BY SUM(sa.impressions) DESC, p.url_key`)
       .map(r => ({ urlKey: r.urlKey, evidence: { clicks: r.clicks, impressions: r.impressions, note: 'disallowed in robots.txt yet earning impressions' } })),
   },
   {
@@ -1618,7 +1636,7 @@ export const CHECKS: CheckDef[] = [
     id: 'image-preview-restricted', category: 'indexation', severity: 'low', labels: ['D'], certainty: 1, effortBase: 1, fixType: 'per-page',
     title: 'max-image-preview restricted below large', fix: 'The robots meta tag caps image previews at none/standard. Google Discover strongly favours large image previews - set max-image-preview:large (or remove the restriction) unless there\'s a licensing reason not to.',
     run: (c) => rows(c, `SELECT url_key urlKey, robots, x_robots_tag xrt FROM pages WHERE status_code=200 AND indexable=1
-        AND (LOWER(REPLACE(COALESCE(robots,'') || ',' || COALESCE(x_robots_tag,''),' ','')) LIKE '%max-image-preview:none%' OR LOWER(REPLACE(COALESCE(robots,'') || ',' || COALESCE(x_robots_tag,''),' ','')) LIKE '%max-image-preview:standard%') LIMIT 50`)
+        AND (LOWER(REPLACE(COALESCE(robots,'') || ',' || COALESCE(x_robots_tag,''),' ','')) LIKE '%max-image-preview:none%' OR LOWER(REPLACE(COALESCE(robots,'') || ',' || COALESCE(x_robots_tag,''),' ','')) LIKE '%max-image-preview:standard%') ORDER BY url_key`)
       .map(r => ({ urlKey: r.urlKey, evidence: { robots: r.robots, ...(r.xrt ? { xRobotsTag: r.xrt } : {}) } })),
   },
   {
@@ -1626,7 +1644,7 @@ export const CHECKS: CheckDef[] = [
     title: 'Excessive number of links on the page', fix: 'Hundreds of links on one page dilute the equity each one passes and drown the ones that matter. Trim boilerplate link blocks (mega-menus, tag clouds, footer sprawl) so the important links stand out.',
     run: (c) => rows(c, `SELECT url_key urlKey, internal_links il, external_links el FROM pages
         WHERE status_code=200 AND indexable=1 AND (internal_links + external_links) > 300
-        ORDER BY (internal_links + external_links) DESC LIMIT 30`)
+        ORDER BY (internal_links + external_links) DESC, url_key`)
       .map(r => ({ urlKey: r.urlKey, evidence: { internalLinks: r.il, externalLinks: r.el, total: r.il + r.el } })),
   },
   {
@@ -1739,7 +1757,7 @@ export const CHECKS: CheckDef[] = [
     // Precision over recall: absolute floors on every signal, ≥2 signals required, AND the composite
     // score must sit in the top decile of pages showing any signal. Judgement-gated — a human wrote
     // "delve" long before LLMs did.
-    id: 'ai-slop-signals', category: 'content', severity: 'low', labels: ['N'], certainty: 0.5, effortBase: 5, fixType: 'per-page',
+    id: 'ai-slop-signals', most: 30, category: 'content', severity: 'low', labels: ['N'], certainty: 0.5, effortBase: 5, fixType: 'per-page',
     title: 'Prose shows machine-generated (slop) signals', fix: 'This page’s copy trips several statistical tells of generic AI-generated text: stock filler phrases, unusually uniform sentence lengths, and/or sections that all open the same way. Google’s AI-search guidance rewards unique, people-first content with a first-hand point of view - rewrite the flagged sections with specifics only you can supply (real experience, real numbers, real opinions) and cut the filler. (Heuristic - verify by reading the page; competent human writing can trip these tells.)',
     run: (c) => {
       const PHRASES = [
@@ -1801,7 +1819,7 @@ export const CHECKS: CheckDef[] = [
       const p90 = sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * 0.9))];
       return metrics
         .filter(m => m.signals >= 2 && m.hits.size >= 3 && m.density >= 2.5 && m.score >= p90)
-        .sort((a, b) => b.score - a.score).slice(0, 30)
+        .sort((a, b) => b.score - a.score)
         .map(m => ({ urlKey: m.urlKey, evidence: {
           slopPhrases: [...m.hits.entries()].sort((a, b) => b[1] - a[1]).slice(0, 6).map(([p, n]) => `${p} ×${n}`),
           lexDensityPer1000: Math.round(m.density * 10) / 10,
@@ -2052,5 +2070,12 @@ function hasSchemaImage(node: unknown): boolean {
   return Array.isArray(img) ? img.some(one) : one(img);
 }
 
+/** A page can only be called missing from the sitemaps once every one of them was read to its end. */
+function sitemapUnread(c: CheckContext): string | null {
+  const bad = rows(c, `SELECT url, walk_capped w FROM sitemap_files WHERE walk_capped = 1 OR (source IN ('robots', 'index') AND outcome <> 'ok') ORDER BY url`);
+  if (!bad.length) return null;
+  return bad.some(b => b.w) ? 'The site has more sitemaps than a crawl reads, so pages missing from them can\'t be told apart.'
+    : `${bad.length === 1 ? `The sitemap ${bad[0].url}` : `${bad.length} sitemaps`} could not be read, so pages missing from the sitemaps can't be told apart. Fix that first, then crawl again.`;
+}
 const sitemapHasRows = (c: CheckContext): boolean =>
   ((c.db.prepare('SELECT COUNT(*) n FROM sitemap_urls').get() as { n: number }).n) > 0;

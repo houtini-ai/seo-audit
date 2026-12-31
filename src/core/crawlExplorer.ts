@@ -15,7 +15,7 @@ import type Database from 'better-sqlite3';
 import { AuditDatabase } from './AuditDatabase.js';
 import { dbPathFor } from './paths.js';
 import { siteSections, useSection } from './siteSections.js';
-import { HTML_CT } from './sql.js';
+import { HTML_CT, notPagination } from './sql.js';
 import { TITLE_MAX_CHARS, TITLE_MIN_CHARS, META_DESC_MAX_CHARS, META_DESC_MIN_CHARS, HEAVY_IMAGE_BYTES } from './onPageLimits.js';
 import { gscFreshness } from './gscFreshness.js';
 import { pageRowsFor } from './gscPageTotals.js';
@@ -41,7 +41,8 @@ export interface ExplorerRows { view: string; label: string; group: string; tota
 const IDX = `p.status_code = 200 AND p.indexable = 1 AND ${HTML_CT}`;
 const HTML200 = `p.status_code = 200 AND ${HTML_CT}`;
 const blank = (c: string): string => `(p.${c} IS NULL OR TRIM(p.${c}) = '')`;
-const dup = (c: string): string => `${IDX} AND NOT ${blank(c)} AND LOWER(TRIM(p.${c})) IN (SELECT LOWER(TRIM(p.${c})) FROM pages p WHERE ${IDX} AND NOT ${blank(c)} GROUP BY 1 HAVING COUNT(*) > 1)`;
+const PAGE_ONE = notPagination('p.url_key');
+const dup = (c: string): string => `${IDX} AND ${PAGE_ONE} AND NOT ${blank(c)} AND LOWER(TRIM(p.${c})) IN (SELECT LOWER(TRIM(p.${c})) FROM pages p WHERE ${IDX} AND ${PAGE_ONE} AND NOT ${blank(c)} GROUP BY 1 HAVING COUNT(*) > 1)`;
 /** Path and query without the scheme and host, for the URL-format views. */
 const PATH = `SUBSTR(p.url, INSTR(SUBSTR(p.url, 9), '/') + 8)`;
 const header = (k: string): string => `${HTML200} AND COALESCE(json_extract(p.security_headers, '$.${k}'), '') = ''`;
@@ -199,7 +200,7 @@ export const EXPLORER_GROUPS: GroupDef[] = [
     v('in-body', 'Title tag outside the head', 'issue', `${HTML200} AND (',' || REPLACE(p.head_tags_in_body, ', ', ',') || ',') LIKE '%,title,%'`),
   ] },
   { id: 'descriptions', label: 'Meta descriptions', about: 'Indexable pages only.', cols: ['url', 'clicks', 'impressions', 'desc', 'descLen', 'descs', 'title'], views: [
-    v('missing', 'Missing', 'warn', `${IDX} AND ${blank('meta_description')}`),
+    v('missing', 'Missing', 'warn', `${IDX} AND ${PAGE_ONE} AND ${blank('meta_description')}`),
     v('duplicate', 'Duplicate', 'warn', dup('meta_description')),
     v('long', `Over ${META_DESC_MAX_CHARS} characters`, 'warn', `${IDX} AND p.meta_description_length > ${META_DESC_MAX_CHARS}`),
     v('short', `Under ${META_DESC_MIN_CHARS} characters`, 'warn', `${IDX} AND p.meta_description_length BETWEEN 1 AND ${META_DESC_MIN_CHARS - 1}`),
