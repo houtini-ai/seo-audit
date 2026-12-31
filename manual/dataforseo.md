@@ -7,7 +7,8 @@ Most calls cost from under a cent to a few cents. Rank history is dearer, becaus
 Asking for one of these lookups buys it: it runs straight away, and the reply says what it cost, or for a longer job, about what it will. DataForSEO charges that to your account. An answer already on your computer is free.
 
 - **To see a price first,** ask what the lookup would cost. Nothing is bought.
-- **To set a limit,** set up a [portfolio schedule](#schedule_portfolio_refresh) with a monthly budget. Lookups you ask for count towards it, and going over it needs your yes.
+- **To set a limit,** ask Claude for a monthly budget, with a [portfolio schedule](#schedule_portfolio_refresh) or without one. It covers every paid lookup, and going over it needs your yes.
+- **If DataForSEO doesn't answer in time,** it may still charge for the lookup. The reply says so, and the estimated cost counts towards your month.
 
 Nothing here runs on its own, unless you set up a [portfolio schedule](#schedule_portfolio_refresh) with a budget.
 
@@ -140,7 +141,7 @@ Fills the [portfolio](portfolio.md) for every owned and watched domain. Asking f
 - **Not covered:** AI Mode, Claude, Gemini and Perplexity aren't in the mentions data. `ai_prompt_panel` asks those directly.
 
 ### `schedule_portfolio_refresh`
-Runs the two tiers on a cadence under a monthly budget cap that you confirm. The cap is checked before each family of calls, and one that would pass it is skipped.
+Runs the two tiers on a cadence under a monthly budget cap that you confirm. The cap covers every paid lookup, the ones you ask for too. It is checked before each family of calls, and one that would pass it is skipped. It stays when you turn the schedule off, until you remove it.
 
 ### `track_keywords`
 Positions for every portfolio domain, from one live results page per keyword. `action:"check"` costs about $0.0175 a keyword for the top 100, less with a lower `depth`. A keyword checked in the last 24 hours is free.
