@@ -180,7 +180,7 @@
     "@googleapis/searchconsole": "^11.0.1",
     "@modelcontextprotocol/ext-apps": "^1.7.4",
     "@modelcontextprotocol/sdk": "^1.29.0",
-    "better-sqlite3": "^12.11.1",
+    "better-sqlite3": "^13.2.0",
     "google-auth-library": "^11.3.2",
     "undici": "^8.7.0",
     "zod": "^4.6.7"
