@@ -30,8 +30,8 @@ export interface DataFreshness {
   sources: FreshnessSource[];
   /** The last few crawl runs, newest first. */
   crawlRuns: { crawlId: string; status: string; startedAt: string | null; finishedAt: string | null; crawled: number; failed: number; durationMs: number | null }[];
-  /** The crawl whose pages are on screen: the newest run that wrote pages (the crawler wipes the
-   *  previous snapshot on its first write, so a failed run that wrote anything IS what's shown). */
+  /** The crawl whose pages are on screen: a re-crawl replaces them only once it has
+   *  finished; a first crawl that stopped early is shown as far as it got (partial). */
   shownCrawl?: { crawlId: string; status: string; at: string | null; partial: boolean };
   /** The latest audit vs the latest completed crawl (summary panel 0): `auditCrawlId` is the crawl the
    *  audit read (NULL on runs before it was recorded); `predatesCrawl` = a completed crawl finished
@@ -49,24 +49,20 @@ function tableExists(db: Database.Database, name: string): boolean {
 }
 
 type CrawlRow = { crawl_id: string; status: string | null; finished_at: string | null; started_at: string | null; urls_crawled: number | null };
-/** Which run's pages are on screen. Crawler.ensureWiped() deletes the previous snapshot on the new
- *  run's FIRST page write, so: a newest run that wrote pages is what's shown, however it ended
- *  (partial); a newest run that wrote nothing left the last completed run's pages in place. */
-function shownCrawlOf(rows: CrawlRow[]): DataFreshness['shownCrawl'] {
-  const latest = rows[0];
-  if (!latest) return undefined;
-  if (latest.status === 'completed' || (latest.urls_crawled ?? 0) > 0) {
-    return { crawlId: latest.crawl_id, status: latest.status ?? 'unknown', at: latest.finished_at ?? latest.started_at, partial: latest.status !== 'completed' };
-  }
-  const ok = rows.find(r => r.status === 'completed');
-  return ok ? { crawlId: ok.crawl_id, status: 'completed', at: ok.finished_at ?? ok.started_at, partial: false } : undefined;
+/** Which run's pages are on screen: the one the stored pages name. A re-crawl that stopped early leaves the last
+ *  finished crawl in place, so the newest run is not always it. A database with no pages falls back to the run's own row. */
+function shownCrawlOf(db: Database.Database, rows: CrawlRow[]): DataFreshness['shownCrawl'] {
+  const held = tableExists(db, 'pages') ? (db.prepare(`SELECT crawl_id FROM pages LIMIT 1`).get() as { crawl_id: string } | undefined)?.crawl_id : undefined;
+  const r = held ? rows.find(x => x.crawl_id === held) ?? db.prepare(`SELECT crawl_id, status, finished_at, started_at, urls_crawled FROM crawl_metadata WHERE crawl_id = ?`).get(held) as CrawlRow | undefined
+    : rows.find(x => x.status === 'completed');
+  return r ? { crawlId: r.crawl_id, status: r.status ?? 'unknown', at: r.finished_at ?? r.started_at, partial: r.status !== 'completed' } : undefined;
 }
 function crawlNote(rows: CrawlRow[], shown: DataFreshness['shownCrawl']): string {
   const latest = rows[0];
   if (!latest || latest.status === 'completed' || !shown) return '';
   if (shown.crawlId === latest.crawl_id) return `; the pages on screen are this run's partial snapshot (${fmtN(latest.urls_crawled ?? 0)} URLs)`;
   const ok = rows.find(r => r.crawl_id === shown.crawlId);
-  return `; this run wrote nothing, so the pages on screen are the last completed crawl (${(shown.at ?? '').slice(0, 10)}, ${fmtN(ok?.urls_crawled ?? 0)} URLs)`;
+  return `; this run stored nothing, so the pages on screen are the last completed crawl (${(shown.at ?? '').slice(0, 10)}, ${fmtN(ok?.urls_crawled ?? 0)} URLs)`;
 }
 
 /**
@@ -111,7 +107,7 @@ export function getDataFreshness(db: Database.Database, liveJobs?: LiveJobs | nu
     ).all() as (CrawlRow & { urls_failed: number | null; duration_ms: number | null; error: string | null })[];
     crawlRuns = rows.map(r => ({ crawlId: r.crawl_id, status: r.status ?? 'unknown', startedAt: r.started_at, finishedAt: r.finished_at, crawled: r.urls_crawled ?? 0, failed: r.urls_failed ?? 0, durationMs: r.duration_ms }));
     const latest = rows[0];
-    shownCrawl = shownCrawlOf(rows);
+    shownCrawl = shownCrawlOf(db, rows);
     const orphaned = latest?.status === 'running' && !!liveJobs && !liveJobs.has('crawl') && !liveJobs.has('refresh');
     // A crawl queued for the job runner (#56) - unless one is actually running now, which wins.
     const crawlQueued = queuedFor('crawl', 'refresh') && !(latest?.status === 'running' && !orphaned);

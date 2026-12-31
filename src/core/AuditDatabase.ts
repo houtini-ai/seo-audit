@@ -128,7 +128,8 @@ export class AuditDatabase {
         started_at TEXT,
         finished_at TEXT,
         duration_ms INTEGER,
-        error TEXT
+        error TEXT,
+        capped INTEGER                   -- 1 = the page limit refused at least one address; NULL = crawled before this was recorded
       );
     `);
 
@@ -747,6 +748,7 @@ export class AuditDatabase {
     ensure('pages', 'images_empty_alt', 'images_empty_alt INTEGER');
     ensure('pages', 'images_empty_alt_content', 'images_empty_alt_content INTEGER');
     ensure('links', 'href_form', 'href_form TEXT');
+    ensure('crawl_metadata', 'capped', 'capped INTEGER');
     ensure('links', 'img_alt', 'img_alt TEXT');
     ensure('pages', 'fetched_as', 'fetched_as TEXT'); // bot | chrome (Chrome fallback after a bot block)
     ensure('audit_runs', 'status', 'status TEXT');   // running | completed | failed (NULL on old rows: infer from finished_at)
