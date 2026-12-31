@@ -22,6 +22,7 @@ import { snapshotCrawl } from '../audit/drift.js';
 import { checkExternalLinks, type ExternalSummary } from './externalLinks.js';
 import { runSiteProbes, type SiteProbeSummary } from './siteProbes.js';
 import { CLEAR_CRAWL_FTS } from './fts.js';
+import { hasFinishedCrawl, isBusy, isDbError, stageCrawl, swapInCrawl } from './crawlStaging.js';
 import { BOT_UA, CHROME_HEADERS, looksBotBlocked, type FetchedAs } from './userAgents.js';
 import {
   AimdLimiter, isRateLimited, looksLikeShopify, parseRetryAfter, shouldGiveUp, rateLimitWaitMs, retrySpacingMs,
@@ -104,6 +105,10 @@ export interface CrawlResult {
   blocking?: { blockedAsBot: number; okAsChrome: number; blockedForBoth: number; switchedToChrome: boolean };
   /** Host rate limiting (#54): AIMD concurrency, URLs re-queued, URLs never fetched. Always present. */
   rateLimited: RateLimitReport;
+  /** The page limit refused at least one address: the site has more than was read. */
+  capped?: boolean;
+  /** The crawl stopped early, so the last finished crawl was kept and nothing of this one was stored. */
+  keptPrevious?: boolean;
   /** Hosting platform recognised from response headers (#54); it sets the starting concurrency. */
   platform?: CrawlPlatform;
 }
@@ -198,12 +203,19 @@ async function fetchWithRedirects(url: string, ua: string, dispatcher: Agent, ga
   // status. We still avoid downloading asset bytes by cancelling the body stream for any non-HTML
   // response below, so a GET stays as light as a HEAD for images/PDFs/etc.
   const method = 'GET';
+  /** An answer that is kept as this page's: HTML, and not one the code below retries, follows or hands back. */
+  const wantsBody = (r: Response): boolean => {
+    const h = (n: string): string | null => r.headers.get(n);
+    return isHtmlContentType(h('content-type')) && !(uaState?.fallback && !asChrome && looksBotBlocked(r.status, h)) && !isRateLimited(r.status, h)
+      && !(r.status === 503 && transientRetries < MAX_TRANSIENT_RETRIES) && !(r.status >= 300 && r.status < 400 && h('location') && hops < maxHops);
+  };
   while (true) {
     // Respect a pool-wide cooldown another worker set after a 429/503 before firing this request.
     // Add per-worker jitter so the whole pool doesn't wake in lockstep and stampede the host again.
     const cool = gateWaitMs(gate);
     if (cool) await sleep(Math.min(cool, RETRY_AFTER_CAP_MS) + Math.floor(Math.random() * 500));
     let res: Response;
+    let got: Awaited<ReturnType<typeof readCapped>> | null = null;
     try {
       sentAt = Date.now();
       res = (await ufetch(current, {
@@ -221,6 +233,9 @@ async function fetchWithRedirects(url: string, ua: string, dispatcher: Agent, ga
         // stops in-flight fetches instead of letting them run to completion/timeout.
         signal: AbortSignal.any([AbortSignal.timeout(FETCH_TIMEOUT_MS), signal]),
       })) as unknown as Response;
+      // Read here, inside the retry: a connection that drops half-way through a page is the same hiccup.
+      // Bounded (cappedBody.ts): a page over MAX_HTML_BYTES is read up to it and flagged, never buffered whole.
+      if (wantsBody(res)) got = await readCapped(res as unknown as { body: ReadableStream<Uint8Array> | null }, MAX_HTML_BYTES);
     } catch (err) {
       // A cancelled crawl is not a transient network hiccup — don't burn the retry budget on it.
       if (signal.aborted || wasRefused(err)) throw err;
@@ -302,16 +317,14 @@ async function fetchWithRedirects(url: string, ua: string, dispatcher: Agent, ga
       } else uaState.blockedAsChrome++; // a real 403 (e.g. /admin/): identity made no difference
     } else if (uaState && !asChrome) uaState.botTried++;
     const contentType = res.headers.get('content-type') ?? '';
-    const isHtml = isHtmlContentType(contentType);
     // Read the body only for HTML; for any non-HTML response (image/PDF/asset) abort the transfer
     // so we never pull the bytes — keeping the always-GET fetch as cheap as a HEAD would have been.
     let body = '';
     // Decode ONCE, honouring the response charset (Content-Type → <meta charset> → UTF-8). Using
     // res.text() would force UTF-8 regardless of the declared charset — fine for a UTF-8 site, but
     // it mojibakes a page served as Latin-1/Windows-1252. decodeHtmlBody reads the declared charset.
-    // Bounded (cappedBody.ts): a page over MAX_HTML_BYTES is read up to it and flagged, never buffered whole.
-    let truncated = false;
-    if (isHtml) { const got = await readCapped(res as unknown as { body: ReadableStream<Uint8Array> | null }, MAX_HTML_BYTES); truncated = got.truncated; body = decodeHtmlBody(got.buf, contentType); }
+    const truncated = !!got?.truncated;
+    if (got) body = decodeHtmlBody(got.buf, contentType);
     else { try { await res.body?.cancel(); } catch { /* already closed */ } }
     const h = (name: string): string | null => res.headers.get(name);
     const sec: Record<string, string> = {};
@@ -402,6 +415,11 @@ export class Crawler {
     const baseHost = new URL(seed).hostname;
     const keyOpts: UrlKeyOptions = { hostForm: hostFormForProperty(siteUrl) };
     const origin = new URL(seed).origin;
+    // A property for a folder (https://example.com/blog/) has Search Console data for that folder only, so
+    // the rest of the site would read as pages nobody searches for. Links and redirects that leave the folder
+    // are recorded, never followed.
+    const folder = new URL(seed).pathname;
+    const inFolder = (u: URL): boolean => folder === '/' || u.pathname.startsWith(folder) || `${u.pathname}/` === folder;
 
     const dispatcher = makeDispatcher(Math.min((opts.maxConcurrency ?? 8) * 2, 32));
     let guardDispatcher: Agent | null = null; // public-addresses-only pool for off-host asset probes, made on first use
@@ -423,12 +441,14 @@ export class Crawler {
     // snapshot survives instead of leaving every downstream consumer an empty table.
     // (It must still run before the first insert — old rows would otherwise absorb the
     // new crawl's writes via ON CONFLICT(url_key) DO NOTHING.)
-    db.db.exec('DELETE FROM errors;'); // per-crawl diagnostics, not part of the snapshot
+    // A finished crawl is kept until the new one is whole (crawlStaging.ts); the wipe below is then of
+    // the temporary tables, and only says that this crawl has read something.
+    let staged = false;
     let wipedPrior = false;
     const ensureWiped = (): void => {
       if (wipedPrior) return;
       // One transaction, so the FTS indexes are cleared exactly when the rows they index are (#35).
-      db.db.transaction(() => db.db.exec(`DELETE FROM links; DELETE FROM pages; DELETE FROM redirect_sources; DELETE FROM page_resources; DELETE FROM page_images; ${CLEAR_CRAWL_FTS}`))();
+      db.db.transaction(() => db.db.exec(`DELETE FROM links; DELETE FROM pages; DELETE FROM redirect_sources; DELETE FROM page_resources; DELETE FROM page_images; ${staged ? '' : CLEAR_CRAWL_FTS}`))();
       wipedPrior = true;
     };
 
@@ -436,7 +456,7 @@ export class Crawler {
     // Googlebot / AI-bot verdicts (#55). RFC 9309: a 4xx means no robots.txt (crawl everything); an
     // UNREACHABLE file (5xx, 429, no response) means crawl nothing, as Google does: the crawl stops
     // (failed, with the reason) before it writes anything.
-    const robotsTxt = await fetchRobotsTxt(origin, ua, { chromeFallback: uaState.fallback });
+    const robotsTxt = await fetchRobotsTxt(origin, ua, { chromeFallback: uaState.fallback, retries: 2, signal });
     try { storeRobotsTxt(db.db, origin, robotsTxt); } catch (err) { console.error('[crawl] robots.txt not stored:', err instanceof Error ? err.message : String(err)); }
     // TLS certificate (#79 tls-expiring): one handshake each for the crawl host and its www/apex twin,
     // https sites only, in parallel and bounded (8 s each). Never fails the crawl. The table holds
@@ -458,6 +478,12 @@ export class Crawler {
     // The group obeyed is the one for the identity the site sees: a custom userAgent names its own token.
     const robots = rulesFromText(robotsTxt.body ?? '', robotsTokenFor(opts.userAgent));
     const robotsNote = `robots.txt was unreachable (${robotsTxt.status ? `HTTP ${robotsTxt.status}` : 'no response'}): RFC 9309 treats that as "disallow everything", as Google does, so nothing was crawled. Fix robots.txt (it should answer 200, or 404 for none) and crawl again.`;
+
+    // Stop before anything is written: the previous crawl's pages stay as they were. The crawl is marked
+    // failed with the reason.
+    if (robotsDown) { db.db.prepare(`INSERT INTO errors (crawl_id, url, error_type, error_message) VALUES (?, ?, ?, ?)`).run(crawlId, `${origin}/robots.txt`, 'robots-unreachable', robotsNote); throw new Error(robotsNote); }
+    if (hasFinishedCrawl(db.db)) { stageCrawl(db.db); staged = true; } // before the statements below: they find their tables by name
+    else db.db.exec('DELETE FROM errors;'); // per-crawl diagnostics, not part of the snapshot
 
     const pageInsert = db.db.prepare(
       `INSERT INTO pages (crawl_id, url, url_key, status_code, content_type, content_encoding, cache_control,
@@ -496,9 +522,6 @@ export class Crawler {
     const errorInsert = db.db.prepare(
       `INSERT INTO errors (crawl_id, url, error_type, error_message) VALUES (?, ?, ?, ?)`,
     );
-    // Stop before anything is written: the previous crawl's pages stay as they were (the wipe is
-    // deferred to the first write, and there is none). The crawl is marked failed with the reason.
-    if (robotsDown) { errorInsert.run(crawlId, `${origin}/robots.txt`, 'robots-unreachable', robotsNote); throw new Error(robotsNote); }
     const redirectInsert = db.db.prepare(
       `INSERT INTO redirect_sources (url_key, url, status, final_url, final_key, hops, chain, crawl_id) VALUES (?,?,?,?,?,?,?,?)
        ON CONFLICT(url_key) DO UPDATE SET url=excluded.url, status=excluded.status, final_url=excluded.final_url,
@@ -520,7 +543,10 @@ export class Crawler {
     const flushPages = db.db.transaction((rows: Record<string, unknown>[]) => { for (const r of rows) pageInsert.run(r); });
     const flushLinks = db.db.transaction((rows: Record<string, unknown>[]) => { for (const r of rows) linkInsert.run(r); });
 
+    const flushErrors = db.db.transaction((rows: [string, string, string, string][]) => { for (const r of rows) errorInsert.run(...r); });
+
     const pageBuf: Record<string, unknown>[] = [];
+    const errorBuf: [string, string, string, string][] = [];
     const linkBuf: Record<string, unknown>[] = [];
     const visited = new Set<string>();
     const emitted = new Set<string>(); // final url_keys already extracted+written
@@ -529,7 +555,7 @@ export class Crawler {
     // attempt/notBefore: set on a URL re-queued after a rate limit (#54).
     type FrontierItem = { url: string; depth: number; attempt?: number; notBefore?: number };
     const frontier: FrontierItem[] = [];
-    let crawled = 0, failed = 0, skipped = 0, discovered = 0;
+    let crawled = 0, failed = 0, skipped = 0, discovered = 0, lastFailure = '';
 
     const enqueue = (url: string, depth: number): void => {
       const key = urlKey(url, keyOpts);
@@ -539,6 +565,21 @@ export class Crawler {
       frontier.push({ url, depth });
     };
     enqueue(seed, 0);
+    // Addresses the page limit kept out. One can still be read later (a redirect lands on it), so they are
+    // compared with what was visited at the end: any left over means the site has more pages than this.
+    const refused = new Set<string>();
+    const refuse = (url: string): void => { if (refused.size <= maxPages) { const key = urlKey(url, keyOpts); if (!visited.has(key)) refused.add(key); } };
+    /** A starting address from a list: only this site's pages, up to the page limit. */
+    const seedUrl = (url: string): void => {
+      let u: URL; try { u = new URL(url); } catch { return; }
+      if (!isInternalHost(u.hostname, baseHost) || !inFolder(u) || skipUrl(url, excludeRes) || isAssetUrl(url)) return;
+      if (discovered >= maxPages) refuse(url); else enqueue(url, 1); // listed addresses are top-level entry points
+    };
+    // Pages people reach from Google come first, most clicks first: when the page limit is lower than the
+    // sitemap is long, these are the pages that must not be left out.
+    try {
+      for (const r of db.db.prepare(`SELECT page u FROM gsc_page_rows WHERE page IS NOT NULL GROUP BY page HAVING SUM(clicks) > 0 ORDER BY SUM(clicks) DESC`).all() as { u: string }[]) seedUrl(r.u);
+    } catch (err) { console.error('[crawl] clicked pages not seeded:', err instanceof Error ? err.message : String(err)); }
 
     // Seed the frontier from the XML sitemap so unlinked/orphan pages get crawled — link-following
     // alone misses them (e.g. one site: 367 sitemap URLs, only ~100 reachable via links).
@@ -554,16 +595,11 @@ export class Crawler {
           VALUES (?,?,?,?,?,?,?,?,?,?,datetime('now'))`);
         db.db.transaction(() => {
           db.db.exec('DELETE FROM sitemap_urls');
-          for (const u of sm.urls) smInsert.run(u.urlKey, u.url, u.lastmod);
+          for (const u of sm.urls) if (folder === '/' || inFolder(new URL(u.url))) smInsert.run(u.urlKey, u.url, u.lastmod);
           db.db.exec('DELETE FROM sitemap_files');
           for (const f of sm.files) smFile.run(f.url, f.source, f.outcome, f.httpStatus, f.kind, f.entries, f.bytes, f.invalidLocs, f.news ? JSON.stringify(f.news) : null, sm.capped ? 1 : 0);
         })();
-        for (const u of sm.urls) {
-          if (discovered >= maxPages) break;
-          let host: string; try { host = new URL(u.url).hostname; } catch { continue; }
-          if (!isInternalHost(host, baseHost) || skipUrl(u.url, excludeRes) || isAssetUrl(u.url)) continue;
-          enqueue(u.url, 1); // sitemap URLs are top-level entry points
-        }
+        for (const u of sm.urls) seedUrl(u.url);
       } catch (err) { console.error('[crawl] sitemap seed skipped:', err instanceof Error ? err.message : String(err)); }
     }
 
@@ -574,31 +610,29 @@ export class Crawler {
       // Seed with the RAW GSC page URL, not the normalised page_key — the key strips
       // trailing slashes / sorts params, so fetching it can add a phantom 301 hop (or 404)
       // on sites where the canonical form matters. Fall back to page_key for old rows.
-      for (const row of db.db.prepare(`SELECT DISTINCT COALESCE(page, page_key) AS u FROM search_analytics WHERE COALESCE(page, page_key) IS NOT NULL`).all() as { u: string }[]) {
-        if (discovered >= maxPages) break;
-        let host: string; try { host = new URL(row.u).hostname; } catch { continue; }
-        if (!isInternalHost(host, baseHost) || skipUrl(row.u, excludeRes) || isAssetUrl(row.u)) continue;
-        enqueue(row.u, 1);
-      }
+      for (const row of db.db.prepare(`SELECT DISTINCT COALESCE(page, page_key) AS u FROM search_analytics WHERE COALESCE(page, page_key) IS NOT NULL`).all() as { u: string }[]) seedUrl(row.u);
     } catch (err) { console.error('[crawl] GSC seed skipped:', err instanceof Error ? err.message : String(err)); }
 
     // Seed backlinked URLs (top 200 by backlinks) so every crawl re-verifies what external links
     // actually land on — a URL fixed with a 301 since the backlink pull stops reading as dead (#32).
     try {
-      for (const row of db.db.prepare(`SELECT url FROM page_backlinks WHERE backlinks > 0 ORDER BY backlinks DESC LIMIT 200`).all() as { url: string }[]) {
-        if (discovered >= maxPages) break;
-        let host: string; try { host = new URL(row.url).hostname; } catch { continue; }
-        if (!isInternalHost(host, baseHost) || skipUrl(row.url, excludeRes) || isAssetUrl(row.url)) continue;
-        enqueue(row.url, 1);
-      }
+      for (const row of db.db.prepare(`SELECT url FROM page_backlinks WHERE backlinks > 0 ORDER BY backlinks DESC LIMIT 200`).all() as { url: string }[]) seedUrl(row.url);
     } catch { /* no page_backlinks table yet */ }
 
+    /** Write a full buffer (any size at the end). It is emptied only once written: rows taken out first were lost with a
+     *  write that failed, and the crawl still called itself complete. While another program holds the lock they wait. */
+    const put = <T>(buf: T[], write: (rows: T[]) => void, final: boolean): void => {
+      if (!buf.length || !(final || buf.length >= FLUSH_EVERY)) return;
+      try { write(buf); } catch (err) { if (!final && isBusy(err)) return; throw err; }
+      buf.length = 0;
+    };
     const flush = (final = false): void => {
-      if (pageBuf.length || linkBuf.length) ensureWiped();
-      if (pageBuf.length && (final || pageBuf.length >= FLUSH_EVERY)) { flushPages(pageBuf.splice(0)); }
-      if (linkBuf.length && (final || linkBuf.length >= FLUSH_EVERY)) { flushLinks(linkBuf.splice(0)); }
-      if (resourceBuf.length && (final || resourceBuf.length >= FLUSH_EVERY)) { ensureWiped(); flushResources(resourceBuf.splice(0)); }
-      if (imageBuf.length && (final || imageBuf.length >= FLUSH_EVERY)) { ensureWiped(); flushImages(imageBuf.splice(0)); }
+      if (pageBuf.length || linkBuf.length || resourceBuf.length || imageBuf.length) ensureWiped();
+      put(pageBuf, flushPages, final);
+      put(linkBuf, flushLinks, final);
+      put(resourceBuf, flushResources, final);
+      put(imageBuf, flushImages, final);
+      put(errorBuf, flushErrors, final);
     };
     // Progress the client can read (#52): counts, pages/sec and an ETA for the fetch stage, then a
     // stage name for each post-crawl phase so a long run never looks stalled.
@@ -620,8 +654,10 @@ export class Crawler {
         rateLimited: rateLimitReport(), ...(platform ? { platform } : {}), ...extra });
     };
     const saveProgress = (): void => {
-      db.db.prepare(`UPDATE crawl_metadata SET urls_discovered=?, urls_crawled=?, urls_failed=?, urls_skipped=? WHERE crawl_id=?`)
-        .run(discovered, crawled, failed, skipped, crawlId);
+      try {
+        db.db.prepare(`UPDATE crawl_metadata SET urls_discovered=?, urls_crawled=?, urls_failed=?, urls_skipped=? WHERE crawl_id=?`)
+          .run(discovered, crawled, failed, skipped, crawlId);
+      } catch (err) { if (!isBusy(err)) throw err; } // a count that is a little old is no reason to stop
       stage('fetching');
     };
 
@@ -634,13 +670,14 @@ export class Crawler {
     // Asked before every redirect hop is requested (see fetchWithRedirects).
     const redirectStop = (target: URL): RedirectStop | null => {
       if (target.protocol !== 'http:' && target.protocol !== 'https:') return 'offsite';
-      if (!isInternalHost(target.hostname, baseHost) || skipUrl(target.toString(), excludeRes)) return 'offsite';
+      if (!isInternalHost(target.hostname, baseHost) || !inFolder(target) || skipUrl(target.toString(), excludeRes)) return 'offsite';
       if (!robots.isAllowed(target.pathname + target.search)) return 'robots';
       // The target is a page this crawl already stored: the redirect is recorded, the page not downloaded again.
       // Exact URL only: a variant that shares the page's key (http/www/tracking params) is a hop that
       // itself redirects, and stopping there would record the chain cut short.
       return storedUrl.get(urlKey(target.toString(), keyOpts)) === target.toString() ? 'seen' : null;
     };
+    let fatal: { err: unknown } | null = null; // the database refused a write: nothing more can be stored, so the crawl stops
     let running = 0; // requests in flight: counted against maxPages, or the cap overshot by up to concurrency - 1
     const processOne = async (item: FrontierItem): Promise<void> => {
       if (gaveUp) { unfetched.push({ url: item.url, depth: item.depth }); return; }
@@ -653,7 +690,7 @@ export class Crawler {
       const path = (() => { try { const u = new URL(item.url); return u.pathname + u.search; } catch { return '/'; } })();
       if (!robots.isAllowed(path)) {
         ensureWiped();
-        try { robotsInsert.run({ crawl_id: crawlId, url: item.url, url_key: urlKey(item.url, keyOpts), depth: item.depth }); } catch { /* dup */ }
+        robotsInsert.run({ crawl_id: crawlId, url: item.url, url_key: urlKey(item.url, keyOpts), depth: item.depth });
         skipped++; return;
       }
       try {
@@ -702,10 +739,10 @@ export class Crawler {
         // A hop that was not followed (stoppedAt) is handled the same way: the source is the redirect
         // and the target is never fetched; a robots-disallowed target is recorded as such.
         let offsite = r.stoppedAt === 'offsite' || r.stoppedAt === 'robots';
-        try { offsite ||= r.redirects.length > 0 && (!isInternalHost(new URL(r.finalUrl).hostname, baseHost) || skipUrl(r.finalUrl, excludeRes)); } catch { /* unparseable final URL */ }
+        try { offsite ||= r.redirects.length > 0 && (!isInternalHost(new URL(r.finalUrl).hostname, baseHost) || !inFolder(new URL(r.finalUrl)) || skipUrl(r.finalUrl, excludeRes)); } catch { /* unparseable final URL */ }
         if (r.stoppedAt === 'robots') {
           ensureWiped();
-          try { robotsInsert.run({ crawl_id: crawlId, url: r.finalUrl, url_key: urlKey(r.finalUrl, keyOpts), depth: item.depth + 1 }); } catch { /* dup */ }
+          robotsInsert.run({ crawl_id: crawlId, url: r.finalUrl, url_key: urlKey(r.finalUrl, keyOpts), depth: item.depth + 1 });
         }
         const pageUrl = offsite ? item.url : r.finalUrl;
         const finalKey = urlKey(pageUrl, keyOpts);
@@ -717,7 +754,7 @@ export class Crawler {
               ensureWiped();
               redirectInsert.run(srcKey, item.url, r.redirects[0].status, r.finalUrl, urlKey(r.finalUrl, keyOpts), r.redirects.length, JSON.stringify(r.redirects), crawlId);
             }
-          } catch { /* unparseable URL: nothing to record */ }
+          } catch (err) { if (isDbError(err)) throw err; /* else an unparseable URL: nothing to record */ }
         }
         // Multiple enqueued URLs can redirect to the same final page. The pages table
         // dedupes via ON CONFLICT(url_key), but re-extracting the same HTML would insert
@@ -728,7 +765,7 @@ export class Crawler {
         if (!offsite) storedUrl.set(finalKey, r.finalUrl);
         // A followed redirect's target is now fetched: a later link to it must not fetch it again.
         visited.add(finalKey);
-        if (r.truncated) errorInsert.run(crawlId, r.finalUrl, 'body-truncated', `HTML body over ${MAX_HTML_BYTES / 1024 / 1024} MB: read and extracted up to that size only`);
+        if (r.truncated) errorBuf.push([crawlId, r.finalUrl, 'body-truncated', `HTML body over ${MAX_HTML_BYTES / 1024 / 1024} MB: read and extracted up to that size only`]);
         const status = offsite ? (r.redirects[0]?.status ?? r.status) : r.status;
         const isHtml = !offsite && isHtmlContentType(r.contentType);
         const ex = isHtml && r.status === 200 ? extractPage(r.body, r.finalUrl, baseHost, keyOpts, r.xRobotsTag, r.link) : null;
@@ -804,8 +841,8 @@ export class Crawler {
               target_url: l.targetUrl, target_key: l.targetKey, anchor_text: l.anchor, img_alt: l.imgAlt,
               is_internal: l.isInternal ? 1 : 0, placement: l.placement, rel: l.rel, href_form: l.hrefForm,
             });
-            if (l.isInternal && !skipUrl(l.targetUrl, excludeRes) && item.depth + 1 <= maxDepth && (crawled + running + frontier.length) < maxPages) {
-              enqueue(l.targetUrl, item.depth + 1);
+            if (l.isInternal && !skipUrl(l.targetUrl, excludeRes) && item.depth + 1 <= maxDepth && inFolder(new URL(l.targetUrl))) {
+              if ((crawled + running + frontier.length) < maxPages) enqueue(l.targetUrl, item.depth + 1); else refuse(l.targetUrl);
             }
           }
         }
@@ -813,8 +850,10 @@ export class Crawler {
         flush();
         if (crawled % 10 === 0) saveProgress();
       } catch (err: unknown) {
+        if (isDbError(err)) throw err; // not this page's fault: the pool stops the crawl
         failed++;
-        errorInsert.run(crawlId, item.url, 'fetch', err instanceof Error ? err.message : String(err));
+        lastFailure = err instanceof Error ? err.message : String(err);
+        errorBuf.push([crawlId, item.url, 'fetch', lastFailure]);
       }
     };
 
@@ -825,7 +864,7 @@ export class Crawler {
       let finished = false;
       const pump = (): void => {
         if (finished) return;
-        const capHit = crawled >= maxPages || signal.aborted;
+        const capHit = crawled >= maxPages || signal.aborted || !!fatal;
         if (running === 0 && (capHit || frontier.length === 0)) {
           finished = true;
           resolve();
@@ -837,14 +876,23 @@ export class Crawler {
         while (running < limiter.limit && frontier.length > 0 && crawled + running < maxPages && !signal.aborted) {
           const item = frontier.shift()!;
           running++;
-          processOne(item).finally(() => { running--; pump(); });
+          // Caught here, or one refused write would be an unhandled rejection and end the whole program.
+          processOne(item).catch((err: unknown) => { fatal ??= { err }; }).finally(() => { running--; pump(); });
         }
       };
       pump();
     });
+    if (fatal) throw (fatal as { err: unknown }).err;
 
     stage('writing-links');
     flush(true);
+    // Not one page answered, though robots.txt did: a failed crawl, not a finished one with no pages.
+    if (!crawled && !skipped && !unfetched.length && failed && !signal.aborted) {
+      throw new Error(`No page could be read: ${failed === 1 ? 'the only address tried' : `all ${failed} addresses tried`} failed. Last reason: ${lastFailure}. ${staged ? 'The last crawl was kept.' : ''}`.trim());
+    }
+    const capped = (crawled >= maxPages && frontier.length > 0) || [...refused].some(k => !visited.has(k));
+    // A re-crawl that was stopped, or shut out by the site, does not replace the finished crawl it was to update.
+    const keepPrevious = (): boolean => staged && (signal.aborted || !!gaveUp || (!crawled && !skipped));
     // URLs the host never let us fetch (#54): recorded so the crawl's coverage is honest, but as
     // fetch_state='rate_limited' with status NULL and indexable NULL (unknown), never as a 429 the
     // audit would read as a broken page. Written after the final flush so a real row for the same
@@ -858,7 +906,7 @@ export class Crawler {
       );
       db.db.transaction(() => {
         for (const u of unfetched) {
-          try { rlInsert.run({ crawl_id: crawlId, url: u.url, url_key: urlKey(u.url, keyOpts), depth: u.depth }); } catch { /* unparseable URL */ }
+          rlInsert.run({ crawl_id: crawlId, url: u.url, url_key: urlKey(u.url, keyOpts), depth: u.depth });
         }
       })();
     }
@@ -967,8 +1015,10 @@ export class Crawler {
     }
 
     // Post-crawl: in-degree (orphans), internal PageRank (iPR) + body-only click depth.
-    stage('link-graph');
-    finalizeLinkGraph(db.db, crawlId, urlKey(seed, keyOpts));
+    if (!keepPrevious()) {
+      stage('link-graph');
+      finalizeLinkGraph(db.db, crawlId, urlKey(seed, keyOpts));
+    }
 
     // Post-crawl: conditional-revalidation probe. Pages that advertised validators
     // (Last-Modified / ETag) get ONE conditional re-request — a properly configured server
@@ -994,21 +1044,27 @@ export class Crawler {
     // (Sitemap is now fetched + stored + used as crawl seeds at the start of the crawl.)
 
     const finishedAt = new Date().toISOString();
-    db.db.prepare(
-      `UPDATE crawl_metadata SET status=?, urls_discovered=?, urls_crawled=?, urls_failed=?, urls_skipped=?,
-         finished_at=?, duration_ms=? WHERE crawl_id=?`,
-    ).run(
-      signal.aborted ? 'cancelled' : 'completed', discovered, crawled, failed, skipped,
-      finishedAt, Date.parse(finishedAt) - Date.parse(startedAt), crawlId,
-    );
-    db.db.prepare(`UPDATE property_meta SET last_crawl_id=? WHERE site_url=?`).run(crawlId, siteUrl);
+    const finish = (status: string, error: string | null): void => {
+      db.db.prepare(
+        `UPDATE crawl_metadata SET status=?, error=?, urls_discovered=?, urls_crawled=?, urls_failed=?, urls_skipped=?, capped=?,
+           finished_at=?, duration_ms=? WHERE crawl_id=?`,
+      ).run(status, error, discovered, crawled, failed, skipped, capped ? 1 : 0, finishedAt, Date.parse(finishedAt) - Date.parse(startedAt), crawlId);
+    };
+    const landed = (): void => {
+      finish(signal.aborted ? 'cancelled' : 'completed', null);
+      db.db.prepare(`UPDATE property_meta SET last_crawl_id=? WHERE site_url=?`).run(crawlId, siteUrl);
+    };
+    let kept = keepPrevious();
+    if (staged && !kept) kept = !(await swapInCrawl(db.db, signal, landed));
+    else if (!staged) landed();
+    if (kept) finish(signal.aborted ? 'cancelled' : 'failed', signal.aborted ? null : 'The site refused every request before the crawl was done, so the last crawl was kept.');
 
     // Drift snapshot — the crawl OWNS its own history. This used to happen only in runAudit, so a
     // crawl that wasn't followed by an audit never entered page_snapshots and detect_changes
     // silently diffed older crawls while presenting them as current. Idempotent per crawl_id, so
     // the runAudit call stays as a self-heal for legacy/killed crawls.
     // Skipped on cancel: a partial page set would read as hundreds of pages "removed" next diff.
-    if (!signal.aborted) {
+    if (!signal.aborted && !kept) {
       // Never fail a good crawl over its history — but say so, because a silently missing
       // snapshot is the exact failure this fix exists to remove. diffLatest also reports the gap.
       try {
@@ -1023,7 +1079,7 @@ export class Crawler {
     // variants), and other written forms of real pages (trailing slash, upper case). Same UA (Chrome if the crawl switched), Chrome fallback and delay as the crawl; one at a
     // time. Never fails the crawl.
     let siteProbes: SiteProbeSummary | undefined;
-    if (opts.siteProbes !== false && !signal.aborted && !gaveUp && wipedPrior) {
+    if (opts.siteProbes !== false && !signal.aborted && !gaveUp && wipedPrior && !kept) {
       try {
         stage('site-probes');
         siteProbes = await runSiteProbes(db.db, siteUrl, { crawlId, userAgent: ua, chromeFallback: uaState.fallback, preferChrome: uaState.preferChrome, delayMs, signal, isAllowed: u => robots.isAllowed(u.pathname + u.search) });
@@ -1035,7 +1091,7 @@ export class Crawler {
     // crawl is marked completed and snapshotted: it can take minutes, and dying here must not leave a
     // finished crawl looking like a dead 'running' one.
     let external: ExternalSummary | undefined;
-    if (opts.checkExternal !== false && !signal.aborted && wipedPrior) {
+    if (opts.checkExternal !== false && !signal.aborted && wipedPrior && !kept) {
       try {
         stage('external-links');
         external = await checkExternalLinks(db.db, { userAgent: ua, chromeFallback: uaState.fallback, signal, update: p => update({ crawlId, stage: 'external-links', ...p }), cacheDays: opts.externalCacheDays });
@@ -1046,7 +1102,7 @@ export class Crawler {
     // forbidden URL, not bot protection.
     stage('done');
     const blocking = uaState.okAsChrome ? { blockedAsBot: uaState.blockedAsBot, okAsChrome: uaState.okAsChrome, blockedForBoth: uaState.blockedAsChrome, switchedToChrome: uaState.preferChrome } : undefined;
-    return { crawlId, siteUrl, crawled, failed, skipped, ...(sitemaps ? { sitemaps } : {}), ...(external ? { external } : {}), ...(siteProbes ? { siteProbes } : {}), ...(blocking ? { blocking } : {}),
+    return { crawlId, siteUrl, crawled, failed, skipped, ...(capped ? { capped } : {}), ...(kept ? { keptPrevious: true } : {}), ...(sitemaps ? { sitemaps } : {}), ...(external ? { external } : {}), ...(siteProbes ? { siteProbes } : {}), ...(blocking ? { blocking } : {}),
       rateLimited: rateLimitReport(), ...(platform ? { platform } : {}) };
     } catch (err) {
       try {

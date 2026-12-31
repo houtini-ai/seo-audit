@@ -23,7 +23,7 @@ import { pageRowsFor } from './gscPageTotals.js';
 /** issue = fix it, warn = check it, info = a fact about the site. */
 export type ViewTone = 'issue' | 'warn' | 'info';
 type Source = 'pages' | 'images' | 'links' | 'redirects' | 'files' | 'sitemap';
-interface ViewDef { id: string; label: string; tone: ViewTone; where: string; from?: Source; cols?: string[]; note?: string }
+interface ViewDef { id: string; label: string; tone: ViewTone; where: string; from?: Source; cols?: string[]; note?: string; /** SQL that finds a row when the crawl did not collect enough to say: the count is then unknown, not a number. */ unless?: string }
 interface GroupDef { id: string; label: string; about: string; cols: string[]; views: ViewDef[]; from?: Source }
 
 export interface ExplorerColumn { key: string; label: string; kind: 'url' | 'text' | 'num' }
@@ -285,7 +285,10 @@ export const EXPLORER_GROUPS: GroupDef[] = [
     v('not-indexable', 'In the sitemap but not indexable', 'issue', 'p.url_key IS NOT NULL AND COALESCE(p.indexable, 0) = 0'),
     v('redirecting', 'In the sitemap but redirects', 'issue', 'p.url_key IS NULL AND r.url_key IS NOT NULL'),
     v('not-crawled', 'In the sitemap, not reached by the crawl', 'warn', 'p.url_key IS NULL AND r.url_key IS NULL'),
-    v('missing', 'Indexable but not in the sitemap', 'warn', `${IDX} AND EXISTS (SELECT 1 FROM sitemap_urls) AND NOT EXISTS (SELECT 1 FROM sitemap_urls s WHERE s.url_key = p.url_key)`, { from: 'pages', cols: ['url', 'clicks', 'status', 'inlinks', 'title'] }),
+    v('missing', 'Indexable but not in the sitemap', 'warn', `${IDX} AND EXISTS (SELECT 1 FROM sitemap_urls) AND NOT EXISTS (SELECT 1 FROM sitemap_urls s WHERE s.url_key = p.url_key)`, { from: 'pages', cols: ['url', 'clicks', 'status', 'inlinks', 'title'],
+      // One sitemap file that would not load made every page it lists look missing.
+      unless: `SELECT 1 FROM sitemap_files WHERE walk_capped = 1 OR (source <> 'conventional' AND outcome <> 'ok')`,
+      note: 'Unknown when a sitemap file could not be read' }),
   ] },
   { id: 'security', label: 'Security', about: 'HTTPS problems first, then missing response headers. The headers are good practice, not a ranking factor.', cols: ['url', 'clicks', 'mixed', 'forms', 'status'], views: [
     v('http', 'Page served over http', 'issue', `p.status_code = 200 AND p.url LIKE 'http://%'`),
@@ -329,7 +332,10 @@ const sourceOf = (g: GroupDef, w: ViewDef): Source => w.from ?? g.from ?? 'pages
 const usesNewFields = (g: GroupDef, w: ViewDef): boolean => sourceOf(g, w) === 'images' || NEW_FIELDS.test(w.where);
 
 /** The view's own condition, and the section's when one is chosen (useSection registers in_section). */
-const within = (w: ViewDef, s: { page: string }, section: boolean): string => (section ? `(${w.where}) AND in_section(${s.page})` : w.where);
+const within = (w: ViewDef, s: { page: string }, section: boolean): string => {
+  const where = w.unless ? `(${w.where}) AND NOT EXISTS (${w.unless})` : w.where;
+  return section ? `(${where}) AND in_section(${s.page})` : where;
+};
 
 function countOf(db: Database.Database, g: GroupDef, w: ViewDef, section = false): number {
   const s = SOURCES[sourceOf(g, w)];
@@ -345,7 +351,7 @@ export function explorerOverview(db: Database.Database, section?: string | null)
   const has = measured(db);
   const groups = EXPLORER_GROUPS.map(g => ({
     id: g.id, label: g.label, about: g.about,
-    views: g.views.map(w => ({ id: `${g.id}.${w.id}`, label: w.label, tone: w.tone, ...(w.note ? { note: w.note } : {}), count: !has && usesNewFields(g, w) ? null : countOf(db, g, w, cut) })),
+    views: g.views.map(w => ({ id: `${g.id}.${w.id}`, label: w.label, tone: w.tone, ...(w.note ? { note: w.note } : {}), count: (!has && usesNewFields(g, w)) || (w.unless && db.prepare(w.unless).get()) ? null : countOf(db, g, w, cut) })),
   }));
   const crawl = db.prepare(`SELECT MAX(crawled_at) at, COUNT(*) n FROM pages p${cut ? ' WHERE in_section(p.url_key)' : ''}`).get() as { at: string | null; n: number };
   return { crawledAt: crawl.at, pages: crawl.n, clicksTo: clicksCte(db).to, groups, sections: siteSections(db).sections.map(s => s.name) };

@@ -88,6 +88,8 @@ export interface SyncResult {
   pageTotals?: { rowsFetched: number; startDate: string; endDate: string; backfill?: boolean };
   /** The date × query totals fetched alongside: the source of every search's position and impressions. */
   queryTotals?: { rowsFetched: number; startDate: string; endDate: string; backfill?: boolean };
+  /** Days where Google sent as many rows as it ever sends for one day, by what was asked for: the smallest are missing. */
+  daysAtGoogleLimit?: { note: string; searches?: string[]; pages?: string[]; searchTotals?: string[] };
   /** Google's AI features, Lens / image and Discover, by date and page: rows fetched, and any that failed. */
   surfaces?: SurfaceSyncResult;
 }
@@ -97,6 +99,9 @@ export const PAGE_TOTAL_DIMENSIONS = ['date', 'page'];
 
 /** The dimensions of the query-totals request: no page, so a search shown with several pages counts once, at its best position. */
 export const QUERY_TOTAL_DIMENSIONS = ['date', 'query'];
+
+/** Google sends at most this many rows for one day of one search type, most clicked first, and does not say when it left some out. */
+const GOOGLE_ROWS_A_DAY = 50_000;
 
 /** The earliest date GSC still serves: 16 months back. */
 export const gscRetentionStart = (now = new Date()): string => {
@@ -453,6 +458,7 @@ export class GscSync {
       const replaceWindow = segments && !mustWipe && !replaceFrom && !mainNoop
         && (!!db.db.prepare(`SELECT 1 FROM ${SEGMENTS} WHERE date >= ? AND date <= ? LIMIT 1`).get(options2.startDate, options2.endDate)
           || (legacy && !!db.db.prepare(`SELECT 1 FROM search_analytics WHERE date >= ? AND date <= ? AND ${SEG} LIMIT 1`).get(options2.startDate, options2.endDate)));
+      const onWait = (ms: number): void => update({ siteUrl, waiting: `Google's limit on requests was reached: asking again in ${ms / 60000} min` });
       const stagePage = ({ rows }: { rows: GscApiRow[] }): void => {
         const records = rows.map((row: GscApiRow) => {
           const keys = row.keys ?? [];
@@ -475,13 +481,13 @@ export class GscSync {
         });
         stageRows(records);
         total += records.length;
-        update({ siteUrl, rowsFetched: total });
+        update({ siteUrl, rowsFetched: total, waiting: null });
       };
-      if (!mainNoop) await this.gsc.fetchSearchAnalytics(siteUrl, options2, signal, stagePage);
+      if (!mainNoop) await this.gsc.fetchSearchAnalytics(siteUrl, options2, signal, stagePage, onWait);
       let backfillRows = 0;
       if (backfill && !signal.aborted) {
         const before = total;
-        await this.gsc.fetchSearchAnalytics(siteUrl, { ...options2, startDate: backfill.startDate, endDate: backfill.endDate }, signal, stagePage);
+        await this.gsc.fetchSearchAnalytics(siteUrl, { ...options2, startDate: backfill.startDate, endDate: backfill.endDate }, signal, stagePage, onWait);
         backfillRows = total - before;
       }
 
@@ -494,15 +500,15 @@ export class GscSync {
             clicks: row.clicks, impressions: row.impressions, ctr: row.ctr, position: row.position };
         }));
         ptTotal += rows.length;
-        update({ siteUrl, rowsFetched: total, pageTotalsFetched: ptTotal });
+        update({ siteUrl, rowsFetched: total, pageTotalsFetched: ptTotal, waiting: null });
       };
       if (!pt.noop && !signal.aborted) {
-        await this.gsc.fetchSearchAnalytics(siteUrl, { ...options, startDate: pt.startDate, endDate: pt.endDate, dimensions: PAGE_TOTAL_DIMENSIONS }, signal, stagePtPage);
+        await this.gsc.fetchSearchAnalytics(siteUrl, { ...options, startDate: pt.startDate, endDate: pt.endDate, dimensions: PAGE_TOTAL_DIMENSIONS }, signal, stagePtPage, onWait);
         ptMainRows = ptTotal;
       }
       // The days before the stored page totals, when the request starts earlier (planPageTotals).
       if (pt.before && !signal.aborted) {
-        await this.gsc.fetchSearchAnalytics(siteUrl, { ...options, startDate: pt.before.startDate, endDate: pt.before.endDate, dimensions: PAGE_TOTAL_DIMENSIONS }, signal, stagePtPage);
+        await this.gsc.fetchSearchAnalytics(siteUrl, { ...options, startDate: pt.before.startDate, endDate: pt.before.endDate, dimensions: PAGE_TOTAL_DIMENSIONS }, signal, stagePtPage, onWait);
       }
       const ptStart = pt.before && (pt.noop || pt.before.startDate < pt.startDate) ? pt.before.startDate : pt.startDate;
       const ptResult = pt.noop && !pt.before ? {} : { pageTotals: { rowsFetched: ptTotal, startDate: ptStart, endDate: pt.noop ? pt.before!.endDate : pt.endDate, ...(pt.backfill ? { backfill: true } : {}) } };
@@ -512,21 +518,21 @@ export class GscSync {
       const stageQtPage = ({ rows }: { rows: GscApiRow[] }): void => {
         stageQt(rows);
         qtTotal += rows.length;
-        update({ siteUrl, rowsFetched: total, pageTotalsFetched: ptTotal, queryTotalsFetched: qtTotal });
+        update({ siteUrl, rowsFetched: total, pageTotalsFetched: ptTotal, queryTotalsFetched: qtTotal, waiting: null });
       };
       if (!qt.noop && !signal.aborted) {
-        await this.gsc.fetchSearchAnalytics(siteUrl, { ...options, startDate: qt.startDate, endDate: qt.endDate, dimensions: QUERY_TOTAL_DIMENSIONS }, signal, stageQtPage);
+        await this.gsc.fetchSearchAnalytics(siteUrl, { ...options, startDate: qt.startDate, endDate: qt.endDate, dimensions: QUERY_TOTAL_DIMENSIONS }, signal, stageQtPage, onWait);
         qtMainRows = qtTotal;
       }
       if (qt.before && !signal.aborted) {
-        await this.gsc.fetchSearchAnalytics(siteUrl, { ...options, startDate: qt.before.startDate, endDate: qt.before.endDate, dimensions: QUERY_TOTAL_DIMENSIONS }, signal, stageQtPage);
+        await this.gsc.fetchSearchAnalytics(siteUrl, { ...options, startDate: qt.before.startDate, endDate: qt.before.endDate, dimensions: QUERY_TOTAL_DIMENSIONS }, signal, stageQtPage, onWait);
       }
       const qtStart = qt.before && (qt.noop || qt.before.startDate < qt.startDate) ? qt.before.startDate : qt.startDate;
       const qtResult = qt.noop && !qt.before ? {} : { queryTotals: { rowsFetched: qtTotal, startDate: qtStart, endDate: qt.noop ? qt.before!.endDate : qt.endDate, ...(qt.backfill ? { backfill: true } : {}) } };
 
       // The site's own total for each day (gscSiteTotals.ts), as far back as Google keeps it.
       const siteDays: GscApiRow[] = [];
-      if (!signal.aborted) await this.gsc.fetchSearchAnalytics(siteUrl, { ...options, startDate: gscRetentionStart(new Date()), dimensions: ['date'] }, signal, ({ rows }: { rows: GscApiRow[] }) => { siteDays.push(...rows); });
+      if (!signal.aborted) await this.gsc.fetchSearchAnalytics(siteUrl, { ...options, startDate: gscRetentionStart(new Date()), dimensions: ['date'] }, signal, ({ rows }: { rows: GscApiRow[] }) => { siteDays.push(...rows); }, onWait);
 
       // Cancelled part-way (the client stops paging on abort, it doesn't throw): nothing is written,
       // last_synced_at is not touched, and the staged rows go with the connection.
@@ -535,6 +541,28 @@ export class GscSync {
       // replaces stored days: the destructive modes need rows from the MAIN range. Rows from the
       // earlier-days backfill alone are only ever upserted.
       const mainRows = total - backfillRows;
+      const full = (stage: string): string[] | undefined => {
+        const d = db.db.prepare(`SELECT date FROM ${stage} GROUP BY date HAVING COUNT(*) >= ? ORDER BY date`).pluck().all(GOOGLE_ROWS_A_DAY) as string[];
+        return d.length ? d : undefined;
+      };
+      const [searches, pages, searchTotals] = [full('sa_stage'), full('pt_stage'), full('qt_stage')];
+      const atLimit = searches || pages || searchTotals ? { daysAtGoogleLimit: { ...(searches ? { searches } : {}), ...(pages ? { pages } : {}), ...(searchTotals ? { searchTotals } : {}),
+        note: `Google sends at most ${GOOGLE_ROWS_A_DAY.toLocaleString('en-GB')} rows for a day. On these days it reached that, so the least clicked rows are missing and sums of them are low. The site's own total for each day is complete.` } } : {};
+      // The writer owns the totals: over the synced window, each day's totals in search_analytics
+      // become the fuller of the all-country rows and the segment rows aggregated (#65). In the old
+      // layout the views pick per day instead, from gsc_day_shape, brought up to date here.
+      // Each fetched range on its own (the main one, then the days before the stored history): the
+      // days between them were not touched by this sync. In the same transaction as the rows: stopped
+      // between the two, later syncs start at the last stored day and never settle the older ones.
+      const ranges = [...(mainNoop ? [] : [{ startDate: options2.startDate, endDate: options2.endDate }]), ...(backfill ? [backfill] : [])];
+      let settled: SettleResult | undefined;
+      const settleTotals = (): void => {
+        if (total > 0) for (const r of ranges) {
+          if (legacy) { refreshLegacyDayShapes(db.db, r.startDate, r.endDate); continue; }
+          const s = settleGscTotals(db.db, r.startDate, r.endDate, segments);
+          settled = settled ? { days: settled.days + s.days, derivedDays: settled.derivedDays + s.derivedDays, recordedDays: settled.recordedDays + s.recordedDays } : s;
+        }
+      };
       db.db.transaction(() => {
         if (siteDays.length) {
           if (mustWipe) db.db.exec(`DELETE FROM ${SITE_TOTALS}`);
@@ -547,19 +575,8 @@ export class GscSync {
         }
         if (ptTotal > 0) applyPt(ptMainRows === 0 ? 'upsert' : mustWipe && total === 0 ? 'wipe' : pt.replaceFrom ? 'lag' : 'upsert', pt.replaceFrom ?? pt.startDate, pt.endDate);
         if (qtTotal > 0) applyQt(qtMainRows === 0 ? 'upsert' : mustWipe && total === 0 ? 'wipe' : qt.replaceFrom ? 'lag' : 'upsert', qt.replaceFrom ?? qt.startDate, qt.endDate);
+        settleTotals();
       })();
-      // The writer owns the totals: over the synced window, each day's totals in search_analytics
-      // become the fuller of the all-country rows and the segment rows aggregated (#65). In the old
-      // layout the views pick per day instead, from gsc_day_shape, brought up to date here.
-      // Each fetched range on its own (the main one, then the days before the stored history): the
-      // days between them were not touched by this sync.
-      const ranges = [...(mainNoop ? [] : [{ startDate: options2.startDate, endDate: options2.endDate }]), ...(backfill ? [backfill] : [])];
-      let settled: SettleResult | undefined;
-      if (total > 0) for (const r of ranges) {
-        if (legacy) { refreshLegacyDayShapes(db.db, r.startDate, r.endDate); continue; }
-        const s = settleGscTotals(db.db, r.startDate, r.endDate, segments);
-        settled = settled ? { days: settled.days + s.days, derivedDays: settled.derivedDays + s.derivedDays, recordedDays: settled.recordedDays + s.recordedDays } : s;
-      }
       db.db.prepare(`UPDATE property_meta SET last_synced_at = datetime('now') WHERE site_url = ?`).run(siteUrl);
       // The web data is stored: the other surfaces follow, and nothing they do can undo it.
       const surfaces = this.opts.surfaces !== false && wantType === 'web'
@@ -567,7 +584,7 @@ export class GscSync {
       const appearance = this.opts.surfaces !== false && wantType === 'web'
         ? await syncAppearance(db.db, this.gsc, siteUrl, { endDate: options.endDate, retentionStart: gscRetentionStart(), signal }) : undefined;
       // startDate / endDate stay the main (incremental) range; the earlier days ride in `backfill`.
-      return result(total, { ...(surfaces ? { surfaces } : {}), ...(appearance ? { appearance } : {}), ...(backfill ? { backfill: { ...backfill, rowsFetched: backfillRows } } : {}), ...(settled ? { settled } : {}), ...ptResult, ...qtResult });
+      return result(total, { ...atLimit, ...(surfaces ? { surfaces } : {}), ...(appearance ? { appearance } : {}), ...(backfill ? { backfill: { ...backfill, rowsFetched: backfillRows } } : {}), ...(settled ? { settled } : {}), ...ptResult, ...qtResult });
     } finally {
       db.close();
     }
