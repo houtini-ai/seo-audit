@@ -248,12 +248,24 @@ export function runAudit(dataDir: string, siteUrl: string, opts: AuditOptions = 
     const truncated = new Map<string, number>(); // checkId → true finding count before the cap
     const cappedPages: Record<string, number> = {}; // checkId → pages with the issue, kept or not
     const notCollected: { checkId: string; note: string }[] = [];
+    const failed = new Set<string>(); // left out of the run's list of checks, or its old findings would read as resolved
 
     const tx = db.db.transaction(() => {
       for (const chk of checks) {
-        const missing = chk.collected?.(ctx) ?? null;
-        if (missing) notCollected.push({ checkId: chk.id, note: missing });
-        let all = chk.run(ctx);
+        let all: RawFinding[];
+        try {
+          const missing = chk.collected?.(ctx) ?? null;
+          all = chk.run(ctx);
+          if (missing) notCollected.push({ checkId: chk.id, note: missing });
+        } catch (e) {
+          // One page can hold something a check was not written for. That check is reported by name and the rest still
+          // run. A damaged or full database is not about the check: nothing it says can be trusted, so the run ends.
+          if (/^SQLITE_(CORRUPT|NOTADB|IOERR|FULL|NOMEM|BUSY|LOCKED|READONLY)/.test(String((e as { code?: unknown } | null)?.code))) throw e;
+          failed.add(chk.id);
+          notCollected.push({ checkId: chk.id, note: `this check stopped with an error, so it says nothing about the site: ${(e instanceof Error ? e.message : String(e)).slice(0, 200)}` });
+          console.error(`[audit] ${chk.id} stopped:`, e instanceof Error ? e.message : String(e));
+          continue;
+        }
         // Over the cap, keep the findings with the most traffic (then by url_key, so the stored set
         // is the same from run to run): the checks return rows in table order, so the 500 kept were
         // arbitrary and a site's top page could be the one left out.
@@ -356,7 +368,7 @@ export function runAudit(dataDir: string, siteUrl: string, opts: AuditOptions = 
          health_score=?, health_error_pages=?, health_total_pages=?, health_basis=?, check_ids=?, server_version=?, capped=?
        WHERE run_id=?`,
     ).run(total, crawlId, health?.score ?? null, health?.errorPages ?? null, health?.totalPages ?? null,
-      health ? 'audit-2' : 'none:no-pages', checkIdsWithGrain(db.db, runId, checks.map(c => c.id), { pageTotals: pageSrc.source === 'page-totals', queryTotals: querySrc.source === 'query-totals' }), serverVersion(), JSON.stringify(cappedPages), runId);
+      health ? 'audit-2' : 'none:no-pages', checkIdsWithGrain(db.db, runId, checks.map(c => c.id).filter(id => !failed.has(id)), { pageTotals: pageSrc.source === 'page-totals', queryTotals: querySrc.source === 'query-totals' }), serverVersion(), JSON.stringify(cappedPages), runId);
     startedRunId = null;
 
     // Stored counts, annotated with the true total wherever the per-check cap bit — a bare
