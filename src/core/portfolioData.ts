@@ -153,7 +153,7 @@ export function getPortfolioData(dataDir: string, now: Date = new Date()): Portf
 
 export function readSchedule(db: Database.Database): ScheduleView | null {
   const s = db.prepare(`SELECT * FROM portfolio_schedule WHERE id = 1`).get() as any;
-  if (!s) return null;
+  if (!s || (!s.enabled && db.pragma('user_version', { simple: true }) === 0)) return null; // off since before a budget outlived its schedule (PortfolioStore)
   return {
     enabled: !!s.enabled, budgetUsd: s.budget_usd_month, weeklyDow: s.weekly_dow, monthlyDom: s.monthly_dom,
     nextWeeklyDue: s.next_weekly_due, nextMonthlyDue: s.next_monthly_due, consentedAt: s.consented_at,

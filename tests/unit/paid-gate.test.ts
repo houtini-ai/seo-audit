@@ -2,7 +2,6 @@ import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { beginOwed, budgetLine, decidePaid, gateTool, owe, owedBy, readBudget, withLedger } from '../../src/core/paidGate.js';
 import { JobManager } from '../../src/core/JobManager.js';
-import { PortfolioStore } from '../../src/core/PortfolioStore.js';
 import { disableSchedule, saveSchedule } from '../../src/core/portfolioSchedule.js';
 import { PortfolioStore } from '../../src/core/PortfolioStore.js';
 import { tmpDir } from './tmp.js';
