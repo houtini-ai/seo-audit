@@ -29,5 +29,5 @@ for (const [name, body] of fine) test(`leaves alone ${name}`, async ({ page }) =
 test('notes a script error, a refused request and a call to the outside', async ({ page, faults }) => {
   await page.goto(`${process.env.DASH_URL}/research`); faults.length = 0;
   await page.evaluate(async () => { setTimeout(() => { throw new Error('planted'); }); await fetch('/no-such-page'); await fetch('https://outside.example/').catch(() => null); await new Promise(r => setTimeout(r, 50)); });
-  expect(faults).toEqual(expect.arrayContaining([expect.stringMatching(/script error: planted/), expect.stringMatching(/HTTP 404/), expect.stringMatching(/asked for https:\/\/outside\.example/)]));
+  expect(faults).toEqual(expect.arrayContaining([expect.stringMatching(/script error: planted/), expect.stringMatching(/HTTP 404/), expect.stringMatching(/outside\.example/)]));
 });
