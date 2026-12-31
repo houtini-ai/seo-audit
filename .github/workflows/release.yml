@@ -75,7 +75,9 @@ jobs:
         run: npm install -g --ignore-scripts npm@11.21.3
 
       - name: Stage it, for a maintainer to approve on npmjs.com
-        run: npm stage publish ./houtini-seo-audit-console-*.tgz --access public
+        run: |
+          if npm view "@houtini/seo-audit-console@${GITHUB_REF_NAME#v}" version 2>/dev/null | grep -q .; then echo "Already on npm: it was published by hand."; exit 0; fi
+          npm stage publish ./houtini-seo-audit-console-*.tgz --access public
 
   installer:
     if: github.event_name == 'push'

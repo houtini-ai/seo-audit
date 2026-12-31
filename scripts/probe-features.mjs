@@ -104,7 +104,7 @@ ok('no pages read: no owner is claimed, and it costs the one lookup', n.spent <=
   const bad = await syncAppearance(db, { fetchSearchAnalytics: async () => { throw new Error('quota'); } }, site, { endDate: day(0), retentionStart: day(400), signal: new AbortController().signal });
   ok('a failed call is reported and loses nothing', bad.error === 'quota' && appearanceTotals(db, day(0), 28).length === 2);
   ok('types read as words', appearanceName('REVIEW_SNIPPET') === 'Review stars' && appearanceName('SOME_NEW_TYPE') === 'Some new type');
-  const c = Object.create(GscClient.prototype); let body; c.searchconsole = { searchanalytics: { query: async q => { body = q.requestBody; return { data: { rows: [] } }; } } };
+  const c = Object.create(GscClient.prototype); let body; c.google = { ask: async (_url, q) => { body = q.body; return { rows: [] }; } };
   await c.fetchSearchAnalytics(site, { startDate: day(1), endDate: day(0), dimensions: ['date'], filters: [{ dimension: 'searchAppearance', expression: 'VIDEO' }] });
   ok('the filter is sent the way Search Console expects', JSON.stringify(body.dimensionFilterGroups) === '[{"filters":[{"dimension":"searchAppearance","expression":"VIDEO","operator":"equals"}]}]', body);
   db.close();

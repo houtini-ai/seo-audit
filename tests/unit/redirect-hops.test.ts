@@ -82,7 +82,7 @@ const KNOWN: Record<string, [number, string]> = {
   'core/DataForSeoClient.ts': [3, FIXED],
   'core/MajesticClient.ts': [2, FIXED],
   'core/externalLinks.ts': [1, HOPS],
-  'core/googleApi.ts': [1, FIXED],
+  'core/googleAccount.ts': [2, 'Google, address checked, and no redirect is followed'],
   'core/guardedFetch.ts': [2, HOPS],
   'core/netGuard.ts': [1, 'makes the guarded agents'],
   'core/ownFetch.ts': [2, HOPS],
