@@ -1262,8 +1262,7 @@ export const CHECKS: CheckDef[] = [
       ORDER BY impressions DESC LIMIT 40`).map(r => ({ urlKey: r.urlKey, evidence: { impressions: r.impressions, inContentLinks: r.bodyLinks, note: 'reached mainly via nav/footer - thin on editorial (in-content) links' } })) : [],
   },
   // NOTE: internal anchor-text checks (over-optimisation + generic/empty anchors) prototyped
-  // and PULLED twice. Re-evaluated 2026-06-22 against the AgricIDaniel/claude-seo and
-  // Bhanunamikaze/Agentic-SEO-Skill repos, this time using the links.placement='body' filter
+  // and PULLED twice. Re-evaluated 2026-06-22, this time using the links.placement='body' filter
   // plus excluding anchors that match the target's own title/H1. On real data (a live site) the
   // dominant survivors are still false positives: sitewide template CTAs ("home" 864/865,
   // "contact us", "apply today") and category links whose anchor IS the page title. The
