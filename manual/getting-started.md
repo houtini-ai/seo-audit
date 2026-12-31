@@ -43,7 +43,7 @@ To change an answer later, go back to **Extensions** and click SEO Audit Console
 
 SEO Audit Console is in Claude's plugin directory. The plugin works in the app's Code tab, not in ordinary chat. There's a longer walk-through at [houtini.com](https://houtini.com/articles/seo-audit-in-claude/). Do [step 0](#0-install-nodejs) and [step 2](#2-connect-google-search-console) first: the plugin can't start without Node.js, and it asks for your Google key file.
 
-1. Open **Plugins** in the Claude app and search for `houtini`. Choose **Houtini SEO Audit Console**.
+1. In the Claude app, open **Settings > Plugins** and search for `houtini`. Choose **Houtini SEO Audit Console**.
 
    ![Searching for houtini on the Plugins page, with Houtini SEO Audit Console highlighted](../assets/setup/plugin-1-find.png)
 
@@ -64,7 +64,9 @@ SEO Audit Console is in Claude's plugin directory. The plugin works in the app's
    ![The confirmation box, with Cancel highlighted and Save beside it](../assets/setup/plugin-5-save.png)
 
 6. **Start a new session.** The one you have open doesn't pick up the settings.
-7. Ask *"List my Search Console properties"*. When you see your site, go to [step 4](#4-first-run).
+7. Ask *"List my Search Console properties"*. When you see your site, go to [step 4](#4-first-run). A finished audit opens beside the chat:
+
+   ![A finished audit in the Claude app: the dashboard's Summary, with the five things to do first](../assets/setup/plugin-6-audit-complete.png)
 
 The first start downloads the console, so it can take half a minute or more. If Claude says it couldn't connect, start another new session: the download is usually done by then. If it still can't, see [Troubleshooting](#troubleshooting).
 
