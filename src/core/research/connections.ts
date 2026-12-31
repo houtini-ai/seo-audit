@@ -252,17 +252,26 @@ export interface NoticeResult { sent: number; waiting: number; skipped: { url: s
 /** Sends a saved result's pages, never addresses the browser names, and only once the key file is really there. */
 export async function sendIndexNow(o: { store: ResearchStore; siteUrl: string; payload: Payload; read: (url: string) => Promise<{ status: number; text: string }>; probe: (urls: string[]) => Promise<ProbeResult[]>; post: (body: unknown) => Promise<number>; now?: Date }): Promise<NoticeResult> {
   const now = (o.now ?? new Date()).toISOString(), key = indexNowKey(o.store, o.siteUrl), done = o.store.db.prepare('SELECT 1 FROM indexnow_sent WHERE url = ? AND sent_at > ?'), day = new Date(Date.parse(now) - 86400000).toISOString();
-  const all = (o.payload.tables.find(t => t.id === 'tell')?.rows ?? []).map(r => ({ url: String(r[0]), gone: r[1] === 'Gone' })).filter(r => !done.get(r.url, day)), host = all[0] && new URL(all[0].url).host, batch = lastOnes(o.store, all.filter(r => new URL(r.url).host === host)).slice(0, MOST_NOTICES), out: NoticeResult = { sent: 0, waiting: all.length, skipped: [] };
-  if (!batch.length) return out;
-  const file = `https://${host}/${key}.txt`; let f: { status: number; text: string } | null = null; try { f = await o.read(file); } catch { /* said below */ }
-  if (f?.status !== 200 || f.text.trim() !== key) throw new Error(`The key file is not there yet. ${file} should answer with the key and nothing else${f ? `; it answered ${f.status}` : ''}.`);
-  const live = new Map((await o.probe(batch.map(b => b.url))).map(r => [r.url, r])), good = batch.filter(b => { const p = live.get(b.url), why = p?.status == null ? 'It did not answer just now' : b.gone ? ([404, 410].includes(p.status) ? null : `It answers ${p.status}, so it is not gone`) : p.status === 200 ? null : `It answers ${p.status}`; if (why) out.skipped.push({ url: b.url, why }); return !why; });
-  passOver(o.store, out.skipped.map(x => x.url));
-  if (!good.length) return out;
-  const status = await o.post({ host, key, keyLocation: file, urlList: good.map(b => b.url) });
-  if (status !== 200 && status !== 202) throw new Error(status === 429 ? 'They say that is too many for now. Try again tomorrow.' : status === 403 ? `They could not read the key file at ${file}.` : `They did not take it: the answer was ${status}.`);
-  const keep = o.store.db.prepare('INSERT INTO indexnow_sent (site_url, url, sent_at) VALUES (?, ?, ?)'); o.store.db.transaction(() => good.forEach(b => keep.run(o.siteUrl, b.url, now)))();
-  out.sent = good.length; out.waiting -= good.length; return out;
+  const all = (o.payload.tables.find(t => t.id === 'tell')?.rows ?? []).map(r => ({ url: String(r[0]), gone: r[1] === 'Gone' })).filter(r => !done.get(r.url, day)), out: NoticeResult = { sent: 0, waiting: all.length, skipped: [] };
+  const byHost = new Map<string, typeof all>(); for (const r of lastOnes(o.store, all)) { const h = new URL(r.url).host; (byHost.get(h) ?? byHost.set(h, []).get(h)!).push(r); }
+  const keep = o.store.db.prepare('INSERT INTO indexnow_sent (site_url, url, sent_at) VALUES (?, ?, ?)'), trouble: { host: string; why: string }[] = []; let left = MOST_NOTICES;
+  // Each host proves itself with its own file, and is told of its own pages. One without the file must not keep the others waiting.
+  for (const [host, l] of byHost) {
+    if (!left) break;
+    const file = `https://${host}/${key}.txt`; let f: { status: number; text: string } | null = null; try { f = await o.read(file); } catch { /* said below */ }
+    if (f?.status !== 200 || f.text.trim() !== key) { trouble.push({ host, why: `The key file is not there yet. ${file} should answer with the key and nothing else${f ? `; it answered ${f.status}` : ''}.` }); continue; }
+    const batch = l.slice(0, left), skipped: NoticeResult['skipped'] = []; left -= batch.length;
+    const live = new Map((await o.probe(batch.map(b => b.url))).map(r => [r.url, r])), good = batch.filter(b => { const p = live.get(b.url), why = p?.status == null ? 'It did not answer just now' : b.gone ? ([404, 410].includes(p.status) ? null : `It answers ${p.status}, so it is not gone`) : p.status === 200 ? null : `It answers ${p.status}`; if (why) skipped.push({ url: b.url, why }); return !why; });
+    out.skipped.push(...skipped); passOver(o.store, skipped.map(x => x.url));
+    if (!good.length) continue;
+    const status = await o.post({ host, key, keyLocation: file, urlList: good.map(b => b.url) });
+    if (status !== 200 && status !== 202) { trouble.push({ host, why: status === 429 ? 'They say that is too many for now. Try again tomorrow.' : status === 403 ? `They could not read the key file at ${file}.` : `They did not take it: the answer was ${status}.` }); if (status === 429) break; continue; }
+    o.store.db.transaction(() => good.forEach(b => keep.run(o.siteUrl, b.url, now)))();
+    out.sent += good.length; out.waiting -= good.length;
+  }
+  if (trouble.length && !out.sent) throw new Error(trouble.map(t => t.why).join(' '));
+  out.skipped.push(...trouble.map(t => ({ url: t.host, why: t.why })));
+  return out;
 }
 export async function readKeyFile(url: string): Promise<{ status: number; text: string }> { const r = await fetchOwn(url); return { status: r.status, text: (await r.text()).slice(0, 1000) }; }
 export async function postIndexNow(body: unknown, fetchImpl: typeof ufetch = ufetch): Promise<number> {
