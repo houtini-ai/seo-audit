@@ -71,8 +71,12 @@ export class UrlInspector {
     const byClicks = db.db
       .prepare(
         // Page totals when synced (#118): they include pages whose clicks are all anonymised queries.
-        `SELECT page AS url FROM ${pageTotalsRange(db.db).max ? PAGE_ROWS : 'gsc_rows'} WHERE page IS NOT NULL
-         GROUP BY page ORDER BY SUM(clicks) DESC LIMIT ?`,
+        // One address per page, its most clicked: the answer is stored per page, so inspecting http://
+        // after https:// put "Page with redirect" over the page's own answer. (With MAX, SQLite takes the
+        // bare column from the same row.)
+        `SELECT url, MAX(c * 1e9 + i) FROM (SELECT page AS url, page_key, SUM(clicks) c, SUM(impressions) i FROM ${pageTotalsRange(db.db).max ? PAGE_ROWS : 'gsc_rows'} WHERE page IS NOT NULL
+           GROUP BY page)
+         GROUP BY COALESCE(page_key, url) ORDER BY SUM(c) DESC LIMIT ?`,
       )
       .all(limit) as { url: string }[];
     if (byClicks.length) return byClicks.map(r => r.url);

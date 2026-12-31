@@ -10,13 +10,11 @@ import { MajesticClient } from './MajesticClient.js';
 import { guardedFetch } from './guardedFetch.js';
 import { dbPathFor } from './paths.js';
 import { urlKey, hostFormForProperty } from './url-key.js';
+import { targetForProperty } from './portfolioTarget.js';
 import { brandTokens, classifyAnchor } from './backlinkProfile.js';
 import { isRateLimited } from './rateLimit.js';
 
 const n = (v: unknown): number => Number(v) || 0;
-const domainFromProperty = (siteUrl: string): string =>
-  siteUrl.replace(/^sc-domain:/, '').replace(/^https?:\/\//, '').replace(/\/+$/, '');
-
 /** Live HTTP status of a backlinked URL (follow redirects → final status; null on error). */
 async function statusOf(url: string, ua: string, ownHost: string): Promise<number | null> {
   try {
@@ -65,7 +63,7 @@ export class Backlinks {
 
   /** The same lookups `run` makes, writing nothing: to learn whether the answers are already stored. */
   async stored(siteUrl: string, o: PullSize): Promise<void> {
-    const target = domainFromProperty(siteUrl);
+    const target = targetForProperty(siteUrl);
     await this.dfs.backlinksSummary(target); await this.dfs.domainPagesSummary(target, o.limit ?? 1000); if (o.profile === false) return;
     await this.dfs.referringDomains(target, o.domainLimit ?? 1000, 'all'); await this.dfs.backlinkAnchors(target, o.anchorLimit ?? 500); await this.dfs.backlinksHistory(target, historyFrom(o.historyMonths));
   }
@@ -76,7 +74,7 @@ export class Backlinks {
     update: (p: Record<string, unknown>) => void,
     signal: AbortSignal,
   ): Promise<BacklinksResult> {
-    const target = domainFromProperty(siteUrl);
+    const target = targetForProperty(siteUrl);
     const hostForm = hostFormForProperty(siteUrl);
     const ua = opts.userAgent ?? 'seo-audit-console', ownHost = target.replace(/[:/].*$/, '');
     const db = new AuditDatabase(dbPathFor(this.dataDir, siteUrl));
@@ -116,7 +114,7 @@ export class Backlinks {
       // 2. Per-page backlink counts → page_backlinks
       const res = await this.dfs.domainPagesSummary(target, opts.limit ?? 1000);
       const items: any[] = res.tasks[0]?.result?.[0]?.items ?? [];
-      const rows = items
+      const listed = items
         .map(it => {
           const url = it.url ?? it.page_address ?? it.page ?? '';
           return {
@@ -128,6 +126,15 @@ export class Backlinks {
           };
         })
         .filter(r => r.url && r.url_key);
+      // DataForSEO lists http, https, www and no www as pages of their own, and they are stored as one: their
+      // links add up. A site linking to two of them counts once, so its domains are at least the larger number.
+      const byKey = new Map<string, (typeof listed)[number]>();
+      for (const r of listed) {
+        const had = byKey.get(r.url_key);
+        if (!had) { byKey.set(r.url_key, { ...r }); continue; }
+        had.backlinks += r.backlinks; had.dofollow += r.dofollow; had.referring_domains = Math.max(had.referring_domains, r.referring_domains);
+      }
+      const rows = [...byKey.values()];
 
       // 3. Live status — reuse crawl status where we have it; fetch the rest (bounded, by backlinks).
       const crawlStatus = new Map(
@@ -164,7 +171,7 @@ export class Backlinks {
       // returned if it still had those links.
       const listLimit = Math.min(opts.limit ?? 1000, 1000);
       const listComplete = items.length < listLimit;
-      const minBacklinks = rows.reduce((m, r) => Math.min(m, r.backlinks), Infinity);
+      const minBacklinks = listed.reduce((m, r) => Math.min(m, r.backlinks), Infinity);
       let pruned = 0;
       db.db.transaction(() => {
         for (const r of rows) upsert.run({ ...r, status_code: crawlStatus.get(r.url_key) ?? fetched.get(r.url_key) ?? null });

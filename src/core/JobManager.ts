@@ -325,7 +325,7 @@ export class JobManager {
     if (opts.scope && COLLECTION_KINDS.has(type)) {
       const busy = this.liveForScope(opts.scope, COLLECTION_KINDS);
       if (busy) {
-        throw new Error(`A ${busy.type} job is already running for this property. Wait for it to finish (poll check_sync_status) or cancel it, then start the ${type} again — two collection jobs on one property would corrupt the crawl and Search Console tables.`);
+        throw new Error(`A ${busy.type} job is already running for this property. Wait for it to finish (poll check_sync_status) or cancel it, then start the ${type} again. If the program running it was closed, it counts as running for up to 30 minutes after its last sign of life (${(busy.heartbeatAt ?? busy.updatedAt).slice(11, 16)} UTC) — two collection jobs on one property would corrupt the crawl and Search Console tables.`);
       }
     }
     return this.start(type, (update, signal, jobId) => run(plain, update, signal, jobId), opts);
@@ -683,7 +683,9 @@ export class JobManager {
     for (const j of this.jobs.values()) if (j.state === 'running' && j.scope === scope && wanted(j.type)) return j;
     if (this.db) {
       try {
-        const fresh = new Date(Date.now() - this.staleMs).toISOString();
+        // Asked for kinds = a guard against two jobs writing the same tables. A long store keeps the owner's
+        // heartbeat silent for minutes, so silence counts as alive for as long as it does for the other guards.
+        const fresh = new Date(Date.now() - (kinds ? Math.max(this.staleMs, SAFETY_STALE_MS) : this.staleMs)).toISOString();
         const running = this.db.prepare(`SELECT * FROM jobs WHERE state = 'running' AND scope = ? AND COALESCE(heartbeat_at, updated_at) >= ? ORDER BY started_at`).all(scope, fresh) as JobRow[];
         for (const r of running) if (wanted(r.type)) return this.fromRow(r);
         const alive = this.runnerAlive();
