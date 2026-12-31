@@ -3,6 +3,7 @@
  *  SPDX-License-Identifier: LicenseRef-Houtini-SUL-1.0
  */
 
+import { AsyncResource } from 'node:async_hooks';
 import { Worker } from 'node:worker_threads';
 import { geminiReader } from '../factCheck.js';
 import { googleFromEnv } from '../googleApi.js';
@@ -68,7 +69,8 @@ function end(run: number, then: () => void): void { going.delete(run); if (!goin
 export function runView(view: string, ask: Ask, ctx: RunCtx): Promise<Payload> {
   return new Promise((resolve, reject) => {
     const w = open(), run = ++last;
-    going.set(run, { on: w, ctx, resolve, reject }); w.ref();
+    // The thread's messages arrive in the setting it was opened in, which may have been a free report's. The yes to spend belongs to this run.
+    going.set(run, { on: w, ctx: { say: ctx.say, paid: AsyncResource.bind(ctx.paid) }, resolve, reject }); w.ref();
     w.postMessage({ run, view, ask, dataDir: ctx.dataDir, maxSerpAgeDays: ctx.maxSerpAgeDays } satisfies ToWorker);
   });
 }

@@ -9,6 +9,7 @@
 import { createRequire } from 'node:module';
 import { homedir } from 'node:os';
 import path from 'node:path';
+import { ownPackage, trustedFolders } from './ownPackage.js';
 
 const PACKAGE = '@huggingface/transformers', VERSION = '4.3.1';
 export const modelDir = (): string => path.join(homedir(), '.seo-audit-console', 'model');
@@ -20,15 +21,17 @@ export class ModelMissingError extends Error {
   }
 }
 
+/** Beside the console, then in the folder of our own. */
+const places = (dir: string): [string | null, string | null] => [ownPackage(PACKAGE, import.meta.url), ownPackage(PACKAGE, path.join(dir, 'package.json'), [...trustedFolders(), dir])];
 type Transformers = typeof import('@huggingface/transformers');
 let loaded: Transformers | null = null;
 /** `dir` is for tests. */
 export async function transformers(dir = modelDir()): Promise<Transformers> {
   if (loaded) return loaded;
-  const missing = (e: unknown): boolean => /^(ERR_)?MODULE_NOT_FOUND$/.test((e as { code?: string }).code ?? '') && String((e as Error).message).includes(PACKAGE);
+  const [beside, apart] = places(dir);
   let broken: unknown = null, found: Transformers | null = null;
-  for (const get of [(): Promise<Transformers> => import(PACKAGE) as Promise<Transformers>, async (): Promise<Transformers> => createRequire(path.join(dir, 'package.json'))(PACKAGE) as Transformers]) {
-    try { found = await get(); break; } catch (e) { if (!missing(e)) broken = e; }
+  for (const get of [beside && ((): Promise<Transformers> => import(PACKAGE) as Promise<Transformers>), apart && (async (): Promise<Transformers> => createRequire(apart)(apart) as Transformers)]) {
+    if (get) try { found = await get(); break; } catch (e) { broken = e; }
   }
   if (!found) {
     if (!broken) throw new ModelMissingError();
@@ -43,4 +46,4 @@ export async function transformers(dir = modelDir()): Promise<Transformers> {
 export const notFetched = (e: unknown): unknown => (/fetch failed|ENOTFOUND|EAI_AGAIN|ECONN|ETIMEDOUT|network/i.test(`${String(e)} ${String((e as { cause?: unknown })?.cause ?? '')}`)
   ? new Error('The small model that reads your pages could not be downloaded. It is fetched once, so check the internet connection and try again.') : e);
 /** Is it there? Looks without loading it. */
-export const modelInstalled = (dir = modelDir()): boolean => [import.meta.url, path.join(dir, 'package.json')].some(from => { try { createRequire(from).resolve(PACKAGE); return true; } catch { return false; } });
+export const modelInstalled = (dir = modelDir()): boolean => places(dir).some(Boolean);

@@ -335,7 +335,7 @@ function renderTable(el: HTMLElement): void {
   const s = p.refresh.schedule;
   const scheduleText = s?.enabled
     ? `Schedule: weekly on ${DAYS[s.weeklyDow] ?? s.weeklyDow}, monthly on day ${s.monthlyDom}, budget $${fmtNum(s.budgetUsd)} a month, spent $${fmtNum(p.refresh.spentThisMonth)} this month`
-    : `No schedule set. Ask Claude to schedule a monthly portfolio refresh.${p.refresh.spentThisMonth ? ` Spent $${fmtNum(p.refresh.spentThisMonth)} this month.` : ''}`;
+    : `No schedule set. Ask Claude to schedule a monthly portfolio refresh.${s ? ` Paid lookups are limited to $${fmtNum(s.budgetUsd)} a month.` : ''}${p.refresh.spentThisMonth ? ` Spent $${fmtNum(p.refresh.spentThisMonth)} this month.` : ''}`;
   // The newest portfolio REFRESH (weekly/monthly/all): keyword checks, the AI panel and suggestions
   // share the run ledger but are not refreshes, so their notes don't belong in this warning.
   const last = p.refresh.lastRuns?.find(r => r.tier === 'weekly' || r.tier === 'monthly' || r.tier === 'all');

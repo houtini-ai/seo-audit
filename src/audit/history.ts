@@ -16,6 +16,7 @@
 import { readFileSync } from 'node:fs';
 import type Database from 'better-sqlite3';
 import { capHealth } from '../core/displayRules.js';
+import { COMPARABLE } from './drift.js';
 
 export const HEALTH_DEFINITION = 'Share of working pages with no critical or high finding (never 100 while any page has one). Working pages are those Google may index, plus any other page with such a finding: pages gone, redirected or kept out of Google on purpose are not counted as healthy.';
 
@@ -116,6 +117,11 @@ export function checkIdsJson(ids: string[]): string {
 //
 // More schema rules (1.7.0). Items the validator used to skip are checked now, and two false alarms are
 // gone, so the first audit after the upgrade would report as new what was there all along.
+//
+// Rules changed after 1.8.3: a check that raises more, or fewer, on the same site is 2 higher (RULES_CHANGED), or a
+// new set of rules where it never had a grain.
+const RULES_CHANGED = new Set(['ctr-below-expected', 'striking-distance', 'canonical-ignored', 'index-bloat', 'indexed-junk-url', 'traffic-to-dead-url', 'robots-blocked-with-traffic', 'lost-queries']);
+const SINCE_NOW = '1.8.4';
 export const REGROUPED_CHECKS: Record<string, { grain: number; since: string; area: string; basis?: 'page' | 'query' | 'search' | 'rules' }> = {
   'a11y-link-name': { grain: 2, since: '0.16.1', area: 'accessibility' },
   'a11y-button-name': { grain: 2, since: '0.16.1', area: 'accessibility' },
@@ -125,7 +131,7 @@ export const REGROUPED_CHECKS: Record<string, { grain: number; since: string; ar
     'high-yield-cwv-fail', 'impressions-rising-clicks-flat', 'index-bloat', 'indexed-junk-url', 'noindex-with-traffic',
     'orphan-with-impressions', 'rising-pages', 'robots-blocked-with-traffic', 'stale-content', 'traffic-decay',
     'traffic-to-dead-url', 'underlinked-editorial', 'underlinked-high-demand', 'site-wide-indexing-alarm', 'ai-search-bot-blocked',
-  ].map(id => [id, { grain: id === 'ctr-below-expected' ? 6 : 4, since: id === 'ctr-below-expected' ? '1.6.0' : '1.2.0', area: 'search-traffic', basis: 'page' as const }])),
+  ].map(id => [id, { grain: RULES_CHANGED.has(id) ? 6 : 4, since: id === 'ctr-below-expected' ? '1.6.0' : RULES_CHANGED.has(id) ? SINCE_NOW : '1.2.0', area: 'search-traffic', basis: 'page' as const }])),
   ...Object.fromEntries([
     'keyword-cannibalisation', 'h1-missing-top-query',
     'body-missing-top-query', 'rag-answer-gap', 'anchor-text-incoherent', 'weak-passage-answer', 'answer-not-front-loaded',
@@ -133,8 +139,9 @@ export const REGROUPED_CHECKS: Record<string, { grain: number; since: string; ar
   ].map(id => [id, { grain: 3, since: '1.2.0', area: 'search-traffic', basis: 'query' as const }])),
   ...Object.fromEntries([
     'striking-distance', 'lost-queries', 'position-slipping', 'nonbrand-decline-masked',
-  ].map(id => [id, { grain: id === 'striking-distance' ? 6 : 4, since: '1.6.4', area: 'search-traffic', basis: 'search' as const }])),
+  ].map(id => [id, { grain: RULES_CHANGED.has(id) ? 6 : 4, since: id === 'lost-queries' ? SINCE_NOW : '1.6.4', area: 'search-traffic', basis: 'search' as const }])),
   ...Object.fromEntries(['invalid-schema', 'missing-required-fields', 'schema-value-errors'].map(id => [id, { grain: 2, since: '1.7.0', area: 'structured data', basis: 'rules' as const }])),
+  ...Object.fromEntries(['missing-title', 'image-preview-restricted', 'excessive-links'].map(id => [id, { grain: 2, since: SINCE_NOW, area: 'on-page', basis: 'rules' as const }])),
 };
 const LEGACY_PAGE_NOTE = 'crawled before 0.16.1%';
 const GRAIN_RE = /^(.+)@(\d+)$/;
@@ -167,8 +174,8 @@ export function checkIdsWithGrain(db: Database.Database, runId: string, ids: str
     if (basis === 'rules') return `${id}@${REGROUPED_CHECKS[id].grain}`;
     const totals = (basis === 'page' && opts.pageTotals) || (basis === 'search' && opts.queryTotals);
     // +2 for a check that also changed what it raises: the usual click rate from the site's own results
-    // (1.6.0), one striking-distance finding per search (1.6.4).
-    if (basis) return `${id}@${(totals ? 4 : 3) + (id === 'ctr-below-expected' || id === 'striking-distance' ? 2 : 0)}`;
+    // (1.6.0), one striking-distance finding per search (1.6.4), and the rest of RULES_CHANGED.
+    if (basis) return `${id}@${(totals ? 4 : 3) + (RULES_CHANGED.has(id) ? 2 : 0)}`;
     const g = findingsGrain(db, runId, id);
     return g && g > 1 ? `${id}@${g}` : id;
   }));
@@ -197,7 +204,7 @@ export function regroupedBetween(db: Database.Database, prev: { run_id: string; 
 /** The note shown wherever a pair's counts leave regrouped checks out. */
 export function regroupedNote(checkIds: string[]): string {
   if (checkIds.length && checkIds.every(id => REGROUPED_CHECKS[id]?.area === 'search-traffic')) {
-    return 'search-traffic findings re-measured: searches by Google\'s own totals (1.6.4), jump links no longer counted as impressions (1.2.0), or page totals adopted (1.0.7); not counted';
+    return 'search-traffic findings re-measured: rules corrected (1.8.4), searches by Google\'s own totals (1.6.4), jump links no longer counted as impressions (1.2.0), or page totals adopted (1.0.7); not counted';
   }
   const since = [...new Set(checkIds.map(id => REGROUPED_CHECKS[id]?.since).filter(Boolean))].join(', ');
   const areas = [...new Set(checkIds.map(id => REGROUPED_CHECKS[id]?.area).filter(Boolean))];
@@ -274,13 +281,13 @@ export interface HealthPoint {
   /** 'audit-2' = written by runAudit; 'snapshot-2:<crawlId>' = rebuilt from snapshots; 'none:<reason>' = not computable. */
   basis: string | null;
 }
-export type DeltaSkip = 'different-scope' | 'check-set-changed' | 'check-set-unknown' | `run-${string}`;
+export type DeltaSkip = 'different-scope' | 'crawl-size-changed' | 'check-set-changed' | 'check-set-unknown' | `run-${string}`;
 export interface AuditDelta {
   runId: string; at: string | null; prevRunId: string | null;
   opened: number | null; resolved: number | null; carried: number | null;
   skipped?: DeltaSkip;
-  /** Checks left out of this pair's counts because their finding grain changed (REGROUPED_CHECKS),
-   *  with the plain-words note the UI shows. */
+  /** Checks left out of this pair's counts because their finding grain changed (REGROUPED_CHECKS), only
+   *  part of what they found is kept, or their data was collected for one of the two audits only, with the plain-words note the UI shows. */
   excluded?: { checkIds: string[]; note: string };
 }
 export interface AuditHistory {
@@ -292,13 +299,52 @@ export interface AuditHistory {
 
 const MAX_RUNS = 60;
 
-/** The delta key of a finding within its check: its URL, or for a site-level finding 'site' plus the query / page its evidence names. */
-export const FINDING_KEY_SQL = `COALESCE(url_key, 'site' || CASE WHEN json_valid(evidence) AND (json_extract(evidence, '$.query') IS NOT NULL OR json_extract(evidence, '$.page') IS NOT NULL)
-    THEN char(31) || COALESCE(json_extract(evidence, '$.query'), '') || char(31) || COALESCE(json_extract(evidence, '$.page'), '') ELSE '' END)`;
+/**
+ * The delta key of a finding within its check. Its page, unless something steadier names it: a finding about one
+ * file, search or shared template part is listed under whichever page has most clicks that month, so keyed by page
+ * the same unmended image read as one resolved and one new. A site-level finding with nothing to name it is 'site'.
+ */
+const KEY_PARTS = (...names: string[]): string => names.map(n => `COALESCE(json_extract(evidence, '$.${n}'), '')`).join(' || char(31) || ');
+export const FINDING_KEY_SQL = `CASE WHEN NOT json_valid(evidence) THEN COALESCE(url_key, 'site')
+    WHEN COALESCE(json_extract(evidence, '$.asset'), json_extract(evidence, '$.image')) IS NOT NULL THEN 'file' || char(31) || ${KEY_PARTS('asset', 'image')}
+    WHEN json_extract(evidence, '$.scope') = 'template' AND json_extract(evidence, '$.elements') IS NOT NULL THEN 'template' || char(31) || ${KEY_PARTS('elements')}
+    WHEN json_extract(evidence, '$.syncHeadScripts') IS NOT NULL THEN 'head' || char(31) || ${KEY_PARTS('syncHeadScripts', 'blockingStylesheets')}
+    WHEN json_extract(evidence, '$.query') IS NOT NULL OR url_key IS NULL THEN 'site' || char(31) || ${KEY_PARTS('query', 'page', 'sitemap', 'host', 'element', 'kind', 'metric', 'target', 'formFactor')}
+    ELSE url_key END`;
+
+/** What is noted of a run beside its findings: the checks it kept only part of, and those it had no data for (null = not noted then). */
+interface RunNotes { run_id: string; crawl_id: string | null; health_total_pages: number | null; capped: string | null; not_collected: string | null }
+const parsed = <T>(j: string | null): T | null => { try { return j ? JSON.parse(j) as T : null; } catch { return null; } };
+const OLD_CAP = 500; // a run from before `capped` was noted: this many of one check means there were more
+/** Checks of a run that found more than it kept. */
+export function cappedChecks(db: Database.Database, r: { run_id: string; capped: string | null }): Set<string> {
+  return new Set([...Object.keys(parsed<Record<string, number>>(r.capped) ?? {}),
+    ...(db.prepare(`SELECT check_id id FROM findings WHERE run_id = ? GROUP BY check_id HAVING COUNT(*) >= ${OLD_CAP}`).all(r.run_id) as { id: string }[]).map(x => x.id)]);
+}
+/**
+ * Checks of a pair whose counts can't be told apart from what was kept or collected. With 600 found and 500 kept,
+ * mending 100 brings 100 old ones into view as "new"; and a check that had data last time and none now finds nothing,
+ * which is not the same as mended. Only checks that found something in either run are worth naming.
+ */
+function partlySeen(db: Database.Database, prev: RunNotes, cur: RunNotes): { capped: string[]; uncollected: string[] } {
+  const found = new Set((db.prepare('SELECT DISTINCT check_id id FROM findings WHERE run_id IN (?, ?)').all(prev.run_id, cur.run_id) as { id: string }[]).map(x => x.id));
+  const was = parsed<string[]>(prev.not_collected), now = parsed<string[]>(cur.not_collected), pick = (ids: Iterable<string>): string[] => [...new Set(ids)].filter(id => found.has(id)).sort();
+  return {
+    capped: pick([...cappedChecks(db, prev), ...cappedChecks(db, cur)]),
+    uncollected: pick([...(now ?? []).filter(id => !was?.includes(id)), ...(now ? (was ?? []).filter(id => !now.includes(id)) : [])]),
+  };
+}
+/** The two runs read crawls of very different size: every page only one of them reached would read as opened or resolved. */
+function crawlSizeChanged(db: Database.Database, prev: RunNotes, cur: RunNotes): boolean {
+  if (prev.crawl_id && prev.crawl_id === cur.crawl_id) return false;
+  const size = (r: RunNotes): number | null => (r.crawl_id && (db.prepare('SELECT COUNT(*) n FROM page_snapshots WHERE crawl_id = ?').get(r.crawl_id) as { n: number }).n) || null;
+  const a = size(prev), b = size(cur), [x, y] = a && b ? [a, b] : [prev.health_total_pages, cur.health_total_pages];
+  return !!x && !!y && Math.min(x, y) < COMPARABLE * Math.max(x, y);
+}
 
 /**
  * Health per completed run + deltas between consecutive COMPLETED runs, oldest first.
- * Delta key = check_id + url_key (for a site-level finding: "site" plus its query / page, FINDING_KEY_SQL). Opened = in run N, not N-1; resolved = in N-1,
+ * Delta key = check_id + FINDING_KEY_SQL. Opened = in run N, not N-1; resolved = in N-1,
  * not N; carried = in both. A pair is compared only with the same scope AND the same recorded check
  * set (grains stripped); otherwise it carries a `skipped` reason and null counts. A check whose
  * finding grain changed between the two runs (REGROUPED_CHECKS) is left out of the counts and
@@ -310,12 +356,12 @@ export function auditHistory(db: Database.Database): AuditHistory {
   // Category-filtered runs (runScope) are not the property's audit: no health point, no delta.
   const totalRuns = (db.prepare(`SELECT COUNT(*) n FROM audit_runs WHERE ${NOT_FILTERED_RUN_SQL}`).get() as { n: number }).n;
   const rows = (db.prepare(
-    `SELECT run_id, scope, status, started_at, finished_at, check_ids, health_score, health_error_pages, health_total_pages, health_basis,
+    `SELECT run_id, scope, status, started_at, finished_at, check_ids, health_score, health_error_pages, health_total_pages, health_basis, crawl_id, capped, not_collected,
             ${COMPLETED_SQL} done
      FROM audit_runs WHERE ${NOT_FILTERED_RUN_SQL} ORDER BY started_at DESC, rowid DESC LIMIT ${MAX_RUNS}`,
   ).all() as {
     run_id: string; scope: string | null; status: string | null; started_at: string | null; finished_at: string | null; check_ids: string | null;
-    health_score: number | null; health_error_pages: number | null; health_total_pages: number | null; health_basis: string | null; done: number;
+    health_score: number | null; health_error_pages: number | null; health_total_pages: number | null; health_basis: string | null; crawl_id: string | null; capped: string | null; not_collected: string | null; done: number;
   }[]).reverse();
 
   const healthHistory: HealthPoint[] = rows.filter(r => r.done).map(r => ({
@@ -324,9 +370,6 @@ export function auditHistory(db: Database.Database): AuditHistory {
   }));
 
   // Check ids are registry ids (letters, digits, hyphens), never user input; quoted all the same.
-  // A site-level (null-URL) finding is keyed by its query, and page where the evidence names one
-  // (keyword-cannibalisation, lost-queries, position-slipping emit up to 40 each): keyed as plain
-  // 'site', all of a check's findings were ONE key, so a query fixed and another opened read as carried.
   const keysOf = (skip: string[]): string => `SELECT DISTINCT check_id, ${FINDING_KEY_SQL} FROM findings WHERE run_id = ?` +
     (skip.length ? ` AND check_id NOT IN (${skip.map(id => `'${id.replace(/'/g, "''")}'`).join(', ')})` : '');
   const countOf = (sql: string, a: string, b: string): number => (db.prepare(`SELECT COUNT(*) n FROM (${sql})`).get(a, b) as { n: number }).n;
@@ -345,19 +388,24 @@ export function auditHistory(db: Database.Database): AuditHistory {
       const skip: DeltaSkip | null = (prev.scope ?? '') !== (r.scope ?? '') ? 'different-scope'
         : prev.check_ids == null || r.check_ids == null ? 'check-set-unknown'
         : !sameSet(prev.check_ids, r.check_ids) ? 'check-set-changed'
+        : crawlSizeChanged(db, prev, r) ? 'crawl-size-changed'
         : null;
       if (skip) auditDeltas.push({ ...base, opened: null, resolved: null, carried: null, skipped: skip });
       else {
         // A check regrouped between the two runs isn't comparable: its old findings didn't resolve,
         // they were re-keyed. Leave it out of all three counts and say so.
         const regrouped = regroupedBetween(db, prev, r);
-        const keys = keysOf(regrouped);
+        const part = partlySeen(db, prev, r), left = [...new Set([...regrouped, ...part.capped, ...part.uncollected])].sort();
+        const seen = new Set(regrouped), capped = part.capped.filter(id => !seen.has(id) && !!seen.add(id)), uncollected = part.uncollected.filter(id => !seen.has(id));
+        const say = (n: number, why: string): string => `${n} ${n === 1 ? 'check' : 'checks'} not counted: ${why}`;
+        const note = [regrouped.length ? regroupedNote(regrouped) : '', capped.length ? say(capped.length, 'only part of what they found is kept') : '', uncollected.length ? say(uncollected.length, 'their data was collected for only one of the two audits') : ''].filter(Boolean).join('; ');
+        const keys = keysOf(left);
         auditDeltas.push({
           ...base,
           opened: countOf(`${keys} EXCEPT ${keys}`, r.run_id, prev.run_id),
           resolved: countOf(`${keys} EXCEPT ${keys}`, prev.run_id, r.run_id),
           carried: countOf(`${keys} INTERSECT ${keys}`, r.run_id, prev.run_id),
-          ...(regrouped.length ? { excluded: { checkIds: regrouped, note: regroupedNote(regrouped) } } : {}),
+          ...(left.length ? { excluded: { checkIds: left, note } } : {}),
         });
       }
     }

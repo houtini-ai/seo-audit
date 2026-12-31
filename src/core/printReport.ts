@@ -16,7 +16,7 @@
  */
 import type { DashboardData } from './dashboardData.js';
 import type { PortfolioPayload } from './portfolioData.js';
-import { SMALL_BASE_MIN, criticalOpen, healthWord, wholePct } from './displayRules.js';
+import { SMALL_BASE_MIN, allFound, criticalOpen, findingsOpen, healthWord, pagesFound, wholePct } from './displayRules.js';
 import { buildVerdict } from './summaryVerdict.js';
 import { CHECKS } from '../audit/checks.js';
 import { firstFindings, WORKSTREAMS, workstreamOf } from '../audit/workstreams.js';
@@ -60,7 +60,7 @@ interface Job { label: string; why: string; value: number; checks: { title: stri
 function jobsOf(f: NonNullable<DashboardData['findings']>): Job[] {
   const text = new Map((f.recommendations ?? []).flatMap(c => c.checks.map(x => [x.checkId, x] as const)));
   return WORKSTREAMS.map(w => {
-    const checks = f.byCheck.filter(c => workstreamOf(c.check_id, c.category) === w.id).map(c => { const t = text.get(c.check_id); return { title: t?.title ?? checkTitle(c.check_id), fix: t?.fix ?? '', severity: c.severity, urls: c.capped?.found ?? c.urls ?? 0, least: !!c.capped && c.capped.found == null, worth: c.best ?? c.priority, pages: [...new Set((t?.examples ?? []).flatMap(e => (e.urlKey ? [e.urlKey] : [])))].slice(0, 3) }; }).sort((a, b) => b.worth - a.worth);
+    const checks = f.byCheck.filter(c => workstreamOf(c.check_id, c.category) === w.id).map(c => { const t = text.get(c.check_id); return { title: t?.title ?? checkTitle(c.check_id), fix: t?.fix ?? '', severity: c.severity, urls: pagesFound(c), least: !!c.capped && c.capped.found == null, worth: c.best ?? c.priority, pages: [...new Set((t?.examples ?? []).flatMap(e => (e.urlKey ? [e.urlKey] : [])))].slice(0, 3) }; }).sort((a, b) => b.worth - a.worth);
     return { label: w.label, why: w.why, value: checks.reduce((s, c) => s + c.worth, 0), checks };
   }).filter(j => j.checks.length).sort((a, b) => b.value - a.value);
 }
@@ -141,7 +141,7 @@ function tiles(d: DashboardData, row: Row | null): string {
   if (d.healthScore) out.push(`<div class="tile"><div class="v">${num(d.healthScore.score)}<span style="font-size:10pt">/100</span></div><div class="l">Site health${healthWord(d.healthScore.band, criticalOpen(d.findings)).word ? ` (${clean(d.healthScore.band)})` : ''}: ${num(d.healthScore.errorPages)} of ${num(d.healthScore.totalPages)} pages have a critical or high issue</div></div>`);
   if (d.findings) {
     const crit = criticalOpen(d.findings);
-    const high = d.findings.byCheck.filter(b => b.severity === 'high').reduce((s, b) => s + b.count, 0);
+    const high = findingsOpen(d.findings, 'high');
     out.push(`<div class="tile"><div class="v ${crit ? 'bad' : 'good'}">${num(crit)}</div><div class="l">Critical findings open (${num(high)} high), audit of ${dateLabel(d.findings.finishedAt)}</div></div>`);
   }
   const phone = d.cwvField?.formFactors?.PHONE;
@@ -162,7 +162,7 @@ function verdictLine(d: DashboardData): string {
   const v = buildVerdict({
     clicks: d.clickWindows ? { current: d.clickWindows.current, prior: d.clickWindows.prior ?? null } : d.summary ? { current: d.summary.current.clicks, prior: d.summary.prior?.clicks ?? null } : null,
     nonBrand: d.summary && d.brandedSplit ? { current: d.brandedSplit.nonBranded.clicks, prior: d.brandedSplit.priorNonBrandedClicks, brand: d.brandedSplit.brand } : null,
-    criticalOpen: fc ? fc.byCheck.filter(b => b.severity === 'crit').reduce((s, b) => s + b.count, 0) : null,
+    criticalOpen: fc ? criticalOpen(fc) : null,
     resolvedSinceLastAudit: lastDelta && !lastDelta.skipped ? lastDelta.resolved : null,
     resolvedNote: lastDelta && !lastDelta.skipped ? lastDelta.excluded?.note ?? null : null,
     pagesChanged: d.drift?.counts && !d.drift.staleness ? d.drift.counts.pagesChanged : null,
@@ -217,13 +217,13 @@ function fixes(d: DashboardData): string {
   const parts: string[] = [];
   const jobs = jobsOf(f), by = new Map(f.byCheck.map(c => [c.check_id, c])), first = firstFindings(f.top ?? [], 5);
   if (first.length) {
-    parts.push(`<div class="block"><h3>Do this first</h3><table><thead><tr><th>What to do</th><th>Most affected page</th><th>Severity</th><th class="n">Pages</th></tr></thead><tbody>${first.map(x => `<tr><td><b>${clean(PLAIN_TITLES[x.check_id] ?? checkTitle(x.check_id))}</b></td><td class="path">${clean(pathOf(x.url_key))}</td><td><span class="sev ${esc(x.severity)}">${esc(SEV[x.severity] ?? x.severity)}</span></td><td class="n">${by.get(x.check_id)?.urls ? num(by.get(x.check_id)!.urls) : '-'}</td></tr>`).join('')}</tbody></table><div class="src">The single fixes with most to gain for the effort. Below, all the work grouped into jobs, biggest job first.</div></div>`);
+    parts.push(`<div class="block"><h3>Do this first</h3><table><thead><tr><th>What to do</th><th>Most affected page</th><th>Severity</th><th class="n">Pages</th></tr></thead><tbody>${first.map(x => `<tr><td><b>${clean(PLAIN_TITLES[x.check_id] ?? checkTitle(x.check_id))}</b></td><td class="path">${clean(pathOf(x.url_key))}</td><td><span class="sev ${esc(x.severity)}">${esc(SEV[x.severity] ?? x.severity)}</span></td><td class="n">${by.has(x.check_id) && pagesFound(by.get(x.check_id)!) ? num(pagesFound(by.get(x.check_id)!)) : '-'}</td></tr>`).join('')}</tbody></table><div class="src">The single fixes with most to gain for the effort. Below, all the work grouped into jobs, biggest job first.</div></div>`);
   }
   if (jobs.length) {
     parts.push(jobs.slice(0, TOP_JOBS).map((j, i) => `<div class="job"><h3><span class="mono">${i + 1}</span> ${clean(j.label)}</h3><p class="why">${clean(j.why)}</p><table><thead><tr><th style="width:44%">Issue and what to do</th><th>Pages it matters most on</th><th style="width:13%">Severity</th><th class="n" style="width:9%">Pages</th></tr></thead><tbody>${
       j.checks.slice(0, TOP_ISSUES).map(c => `<tr><td><b>${clean(c.title)}</b>${c.fix ? `<br><span class="fix">${clean(brief(c.fix))}</span>` : ''}</td><td class="path">${c.pages.length ? c.pages.map(p => clean(pathOf(p))).join('<br>') : c.urls ? '-' : 'Not tied to one page'}</td><td><span class="sev ${esc(c.severity)}">${esc(SEV[c.severity] ?? c.severity)}</span></td><td class="n">${c.urls ? `${num(c.urls)}${c.least ? '+' : ''}` : '-'}</td></tr>`).join('')
     }</tbody></table>${j.checks.length > TOP_ISSUES ? `<div class="src">and ${num(j.checks.length - TOP_ISSUES)} smaller ${j.checks.length - TOP_ISSUES === 1 ? 'issue' : 'issues'} in this job.</div>` : ''}</div>`).join(''));
-    parts.push(`<div class="src">A job's place counts every issue in it, so many small ones can outrank one large one. ${jobs.length > TOP_JOBS ? `Left out: ${clean(jobs.slice(TOP_JOBS).map(j => j.label.toLowerCase()).join('; '))}. ` : ''}${num(f.total)} findings in total, audit of ${dateLabel(f.finishedAt)}.</div>`);
+    parts.push(`<div class="src">A job's place counts every issue in it, so many small ones can outrank one large one. ${jobs.length > TOP_JOBS ? `Left out: ${clean(jobs.slice(TOP_JOBS).map(j => j.label.toLowerCase()).join('; '))}. ` : ''}${num(allFound(f))} findings in total, audit of ${dateLabel(f.finishedAt)}.</div>`);
   }
   parts.push(speedBlock(d));
   if (byCat.length) {

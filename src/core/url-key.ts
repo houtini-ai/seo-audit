@@ -140,6 +140,8 @@ export function assertPropertyId(siteUrl: string): string {
   let u: URL;
   try { u = new URL(s); } catch { throw new Error(why); }
   if ((u.protocol !== 'https:' && u.protocol !== 'http:') || !u.hostname || u.username || u.password) throw new Error(why);
+  // A property has no query. One can carry the user's figures to whoever owns the host.
+  if (u.search || u.hash) throw new Error(why);
   // Local/IP hosts stay crawlable over http(s) (a dev site, the test fixtures); never as sc-domain.
   if (!HOST.test(u.hostname) && u.hostname !== 'localhost' && !isIP(u.hostname.replace(/^\[|\]$/g, ''))) throw new Error(why);
   return siteUrl;

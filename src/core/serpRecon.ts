@@ -52,7 +52,7 @@ export function serpItemHas(item: any, check: string): boolean {
 export function parseSerpForRecon(resp: DfsResponse, ownDomain: string, serpDepth = 20): SerpReconResult {
   const own = hostOf(ownDomain);
   const result = resp.tasks?.[0]?.result?.[0] ?? {};
-  const items: any[] = result.items ?? [];
+  const items: any[] = (result.items ?? []).filter(Boolean);
   const itemTypes: string[] = result.item_types ?? [...new Set(items.map(i => i.type))];
 
   let ourOrganicRank: number | null = null;

@@ -128,7 +128,8 @@ export class AuditDatabase {
         started_at TEXT,
         finished_at TEXT,
         duration_ms INTEGER,
-        error TEXT
+        error TEXT,
+        capped INTEGER                   -- 1 = the page limit refused at least one address; NULL = crawled before this was recorded
       );
     `);
 
@@ -747,6 +748,7 @@ export class AuditDatabase {
     ensure('pages', 'images_empty_alt', 'images_empty_alt INTEGER');
     ensure('pages', 'images_empty_alt_content', 'images_empty_alt_content INTEGER');
     ensure('links', 'href_form', 'href_form TEXT');
+    ensure('crawl_metadata', 'capped', 'capped INTEGER');
     ensure('links', 'img_alt', 'img_alt TEXT');
     ensure('pages', 'fetched_as', 'fetched_as TEXT'); // bot | chrome (Chrome fallback after a bot block)
     ensure('audit_runs', 'status', 'status TEXT');   // running | completed | failed (NULL on old rows: infer from finished_at)
@@ -761,6 +763,7 @@ export class AuditDatabase {
     ensure('audit_runs', 'check_ids', 'check_ids TEXT');         // JSON array of the check ids that ran (sorted); a regrouped check as id@N (its finding grain, history.ts)
     ensure('audit_runs', 'server_version', 'server_version TEXT');
     ensure('audit_runs', 'capped', 'capped TEXT');               // JSON {check id: pages with the issue} where more were found than are kept
+    ensure('audit_runs', 'not_collected', 'not_collected TEXT'); // JSON array of the checks that had no data to read in this run; NULL before it was noted
     refreshAgentFixes(this.db);
     ensure('agent_readiness', 'bots', 'bots TEXT');           // JSON [{bot,operator,group,verdict,inherits}] (aiBots.ts); NULL before it existed
     ensure('pages', 'images_missing_dimensions', 'images_missing_dimensions INTEGER DEFAULT 0');

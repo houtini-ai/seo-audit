@@ -12,7 +12,7 @@ import { DFS_PRICES } from './portfolioPlan.js';
  * So a tool that forgets to ask cannot spend: it fails, and says why.
  */
 export interface Wanted { endpoint: string; usd: number }
-interface Scope { agreed: boolean; wanted: Wanted[]; onSpend?: (cost: number, cached: boolean) => void }
+interface Scope { agreed: boolean; wanted: Wanted[]; onSpend?: (cost: number, cached: boolean, guess?: boolean) => void }
 const scope = new AsyncLocalStorage<Scope>();
 
 export class NotAgreedError extends Error {
@@ -33,7 +33,19 @@ export function mustBeAgreed(endpoint: string, body: unknown[]): void {
   const s = scope.getStore(); if (s?.agreed) return;
   s?.wanted.push({ endpoint, usd: priceOf(endpoint, body) }); throw new NotAgreedError(endpoint);
 }
-export const tellSpent = (cost: number, cached: boolean): void => scope.getStore()?.onSpend?.(cost, cached);
+/** `guess`: the call was never answered, so the cost is our estimate. */
+export const tellSpent = (cost: number, cached: boolean, guess = false): void => scope.getStore()?.onSpend?.(cost, cached, guess);
+
+/** A paid call that was sent and not answered. The vendor finishes it, and charges for it, all the same. `usd`: the estimate, or null when there is none. */
+export class UnansweredError extends Error {
+  constructor(public readonly usd: number | null) {
+    super(`DataForSEO did not answer in time. It may still charge ${usd == null ? 'for this' : `about $${usd.toFixed(4)} for this, so that is counted in this month's spending as an estimate`}, and asking again may be charged again.`); this.name = 'UnansweredError';
+  }
+}
+export function unanswered(endpoint: string, body: unknown[]): UnansweredError {
+  const p = priceOf(endpoint, body), usd = Number.isFinite(p) ? p : null;
+  tellSpent(usd ?? 0, false, true); return new UnansweredError(usd);
+}
 
 /** The most one call should cost, from what the same calls have really been charged (up to 29 Dec 2026). NaN when it is not known, which the gate refuses. */
 export function priceOf(endpoint: string, body: unknown[]): number {

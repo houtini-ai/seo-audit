@@ -153,7 +153,7 @@ export function getPortfolioData(dataDir: string, now: Date = new Date()): Portf
 
 export function readSchedule(db: Database.Database): ScheduleView | null {
   const s = db.prepare(`SELECT * FROM portfolio_schedule WHERE id = 1`).get() as any;
-  if (!s) return null;
+  if (!s || (!s.enabled && db.pragma('user_version', { simple: true }) === 0)) return null; // off since before a budget outlived its schedule (PortfolioStore)
   return {
     enabled: !!s.enabled, budgetUsd: s.budget_usd_month, weeklyDow: s.weekly_dow, monthlyDom: s.monthly_dom,
     nextWeeklyDue: s.next_weekly_due, nextMonthlyDue: s.next_monthly_due, consentedAt: s.consented_at,
@@ -241,16 +241,17 @@ function buildRow(
   const blEmpty = emptyReason(fetches, d, ['backlinks-bulk', 'backlinks-history'], 'Backlinks API');
   const llmEmpty = emptyReason(fetches, d, ['llm-history:google', 'llm-history:chat_gpt'], 'LLM Mentions');
 
-  // AI mentions: the two platforms summed per month.
+  // AI mentions: the two platforms summed per month, for the months every platform we hold has a figure for.
+  // A month with only one of them would read as a fall.
   const g = key('llm', 'google'), cg = key('llm', 'chat_gpt');
   const llm = new Map<string, MonthRow>();
-  for (const src of [g, cg]) for (const [mo, r] of src ?? []) {
-    if (r.mentions == null) continue;
-    const cur = llm.get(mo) ?? { mentions: 0 };
-    cur.mentions += Number(r.mentions);
-    llm.set(mo, cur);
+  const held = [g, cg].filter((s): s is Map<string, MonthRow> => [...s?.values() ?? []].some(r => r.mentions != null));
+  for (const mo of held[0]?.keys() ?? []) {
+    const each = held.map(s => s.get(mo)?.mentions);
+    if (each.every(v => v != null)) llm.set(mo, { mentions: each.reduce((s, v) => s + Number(v), 0) });
   }
-  const aiBase = metricFrom(llm.size ? llm : undefined, 'mentions', m, null, null, llmEmpty);
+  const aiMonth = llm.size ? seriesEnd(llm, m.L, 'mentions') : null; // each platform is shown for the month the sum is
+  const aiBase = metricFrom(llm.size ? llm : undefined, 'mentions', m, null, null, held.length > 1 && !llm.size ? 'no month has both AI Overviews and ChatGPT' : llmEmpty);
   const row: PortfolioRow = {
     domain: d.domain, locationCode: d.locationCode,
     country: LOCATION_ISO[d.locationCode] ?? String(d.locationCode),
@@ -265,7 +266,7 @@ function buildRow(
     domainRank: metricFrom(bl, 'rank', m, snap?.rank, snapAt, blEmpty),
     aiMentions: {
       ...aiBase,
-      platforms: { google: g?.get(seriesEnd(g, m.L, 'mentions'))?.mentions ?? null, chat_gpt: cg?.get(seriesEnd(cg, m.L, 'mentions'))?.mentions ?? null },
+      platforms: { google: g?.get(aiMonth ?? '')?.mentions ?? null, chat_gpt: cg?.get(aiMonth ?? '')?.mentions ?? null },
       chatgptUsOnly: d.locationCode !== 2840,
     },
     attention: [],
@@ -441,7 +442,7 @@ export interface DomainOverview {
     total: number;
     unchecked: number;
     rows: {
-      keyword: string; position: number | null; serpDepth: number | null; previous: number | null; change: number | null;
+      keyword: string; position: number | null; serpDepth: number | null; /** How many results Google gave: fewer than serpDepth, and an absence is not known. */ results: number | null; previous: number | null; change: number | null;
       status: PositionStatus | 'not-checked'; url: string | null; shownAs: string | null; checkedAt: string | null; unattributed: number | null;
     }[];
   };
@@ -584,8 +585,8 @@ export function getDomainOverview(dataDir: string, domainIn: string, locationCod
       rows: tracked.map(k => {
         const p = k.positions[0];
         return p
-          ? { keyword: k.keyword, position: p.position, serpDepth: p.serpDepth, previous: p.previous, change: p.change, status: p.status, url: p.url, shownAs: p.shownAs, checkedAt: p.checkedAt, unattributed: p.checkedAt === k.lastCheckedAt ? k.unattributed : null }
-          : { keyword: k.keyword, position: null, serpDepth: null, previous: null, change: null, status: 'not-checked' as const, url: null, shownAs: null, checkedAt: null, unattributed: null };
+          ? { keyword: k.keyword, position: p.position, serpDepth: p.serpDepth, results: p.results, previous: p.previous, change: p.change, status: p.status, url: p.url, shownAs: p.shownAs, checkedAt: p.checkedAt, unattributed: p.checkedAt === k.lastCheckedAt ? k.unattributed : null }
+          : { keyword: k.keyword, position: null, serpDepth: null, results: null, previous: null, change: null, status: 'not-checked' as const, url: null, shownAs: null, checkedAt: null, unattributed: null };
       }),
     };
     return {

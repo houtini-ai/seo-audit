@@ -14,7 +14,7 @@
 import type Database from 'better-sqlite3';
 import { diffLatest, type DriftResult } from '../audit/drift.js';
 import { metaNoindex, headerNoindex } from './robotsDirectives.js';
-import { FINDING_KEY_SQL, NOT_FILTERED_RUN_SQL } from '../audit/history.js';
+import { FINDING_KEY_SQL, NOT_FILTERED_RUN_SQL, cappedChecks } from '../audit/history.js';
 import { SMALL_BASE_MIN } from './displayRules.js';
 import { pageRowsFor } from './gscPageTotals.js';
 import { siteRowsFor } from './gscSiteTotals.js';
@@ -260,7 +260,7 @@ export interface CategoryRow {
   crit: number; high: number; med: number; low: number;
   /** Findings from judgement-labelled (N) checks; they only exist when the audit ran with includeJudgement. */
   judgement: number;
-  /** A check in the area hit the per-check storage cap, so the counts are a floor ("at least"). */
+  /** A check in the area found more than the audit keeps, so the counts are a floor ("at least"). */
   capped: boolean;
   /** Since the previous comparable audit (same scope + check set). Null when there is no comparable pair. */
   opened: number | null; resolved: number | null;
@@ -268,8 +268,6 @@ export interface CategoryRow {
    *  between the two audits (history.ts REGROUPED_CHECKS); the UI says so on the row. */
   regrouped?: string[];
 }
-
-const PER_CHECK_CAP = 500; // engine.ts MAX_PER_CHECK: a check storing this many was truncated
 
 /**
  * Findings grouped by category for one run. `prevRunId` = the previous COMPARABLE completed run
@@ -288,9 +286,9 @@ export function findingsByCategory(db: Database.Database, runId: string, prevRun
             SUM(CASE WHEN labels LIKE '%"N"%' THEN 1 ELSE 0 END) judgement
      FROM findings WHERE run_id = ? GROUP BY COALESCE(category,'other')`,
   ).all(runId) as (Omit<CategoryRow, 'site' | 'capped' | 'opened' | 'resolved'> & { site: number })[];
-  const capped = new Set((db.prepare(
-    `SELECT COALESCE(MAX(category),'other') category FROM findings WHERE run_id = ? GROUP BY check_id HAVING COUNT(*) >= ${PER_CHECK_CAP}`,
-  ).all(runId) as { category: string }[]).map(r => r.category));
+  const cut = cappedChecks(db, db.prepare('SELECT run_id, capped FROM audit_runs WHERE run_id = ?').get(runId) as { run_id: string; capped: string | null } | undefined ?? { run_id: runId, capped: null });
+  const capped = new Set((db.prepare(`SELECT DISTINCT check_id id, COALESCE(category,'other') category FROM findings WHERE run_id = ?`)
+    .all(runId) as { id: string; category: string }[]).filter(r => cut.has(r.id)).map(r => r.category));
   const delta = new Map<string, { opened: number; resolved: number }>();
   if (prevRunId) {
     // Keyed exactly like auditHistory: check_id + url_key ("site" when null), and leaving out the

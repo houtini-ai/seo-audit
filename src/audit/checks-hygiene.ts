@@ -166,6 +166,8 @@ const walkCapNote = (c: CheckContext): Record<string, unknown> =>
 /** Days before expiry that a certificate is reported. Automated renewal (Let's Encrypt and most
  * managed TLS) renews at 30 days left, so a certificate this close has usually failed to renew. */
 export const TLS_WARN_DAYS = 21;
+/** A certificate issued for days or weeks is renewed late by design, so it is reported in the last quarter of its life. */
+const warnDays = (from: string | null, to: string | null): number => { const life = (Date.parse(to ?? '') - Date.parse(from ?? '')) / 86400000; return life > 0 ? Math.min(TLS_WARN_DAYS, Math.floor(life / 4)) : TLS_WARN_DAYS; };
 /** Node's authorization errors, said plainly. An incomplete chain is the common one browsers often
  * paper over (they fetch the missing intermediate) but other clients and crawlers don't. */
 const TLS_ERRORS: Record<string, string> = {
@@ -184,13 +186,13 @@ const tlsCollected = (c: CheckContext): string | null =>
 export function tlsProblems(c: CheckContext, now: Date = new Date()): RawFinding[] {
   if (tlsCollected(c)) return [];
   const out: RawFinding[] = [];
-  for (const r of rows(c, `SELECT host, valid_to vt, issuer, auth_error ae, fetched_at f FROM tls_certs WHERE reached = 1 ORDER BY host`)) {
+  for (const r of rows(c, `SELECT host, valid_from vf, valid_to vt, issuer, auth_error ae, fetched_at f FROM tls_certs WHERE reached = 1 ORDER BY host`)) {
     const days = daysLeft(r.vt, now);
     const altMismatch = !!r.ae && /altname|hostname/i.test(r.ae);
     const problem = days != null && days < 0 ? `expired ${-days} day(s) ago`
       : altMismatch ? `the certificate does not cover ${r.host}`
       : r.ae ? (TLS_ERRORS[r.ae] ?? `not trusted (${r.ae})`)
-      : days != null && days <= TLS_WARN_DAYS ? `expires in ${days} day(s)` : null;
+      : days != null && days <= warnDays(r.vf, r.vt) ? `expires in ${days} day(s)` : null;
     if (!problem) continue;
     out.push({ urlKey: null, evidence: { host: r.host, problem, validTo: r.vt, daysLeft: days, issuer: r.issuer, authError: r.ae, checkedAt: r.f, note: 'days are counted from when this audit ran; the certificate was read at checkedAt' } });
   }
@@ -264,7 +266,7 @@ export const HYGIENE_CHECKS: CheckDef[] = [
   {
     id: 'robots-txt-unreachable', category: 'crawlability', severity: 'high', labels: ['D'], certainty: 0.8, effortBase: 1, fixType: 'global',
     title: 'robots.txt returned a server error or no response',
-    fix: `When robots.txt answers 5xx, 429 or nothing at all, Google stops crawling the site for 12 hours and keeps retrying; after 30 days it falls back to the last copy it has. Make robots.txt return 200 (or 404 if you have no rules). The request was made with the crawler's user agent, so a firewall challenge that Googlebot would pass can cause this: confirm in Search Console's robots.txt report. ${ROBOTS_DOCS}`,
+    fix: `When robots.txt answers 5xx, 429 or nothing at all, Google stops crawling the site for the first 12 hours, then goes by the last good copy it has for up to 30 days while it keeps trying. Make robots.txt return 200 (or 404 if you have no rules). The request was made with the crawler's user agent, so a firewall challenge that Googlebot would pass can cause this: confirm in Search Console's robots.txt report. ${ROBOTS_DOCS}`,
     run: (c) => {
       const r = storedRobots(c);
       if (!r || !(r.status === 0 || r.status === 429 || r.status >= 500)) return [];
@@ -323,7 +325,7 @@ export const HYGIENE_CHECKS: CheckDef[] = [
   {
     id: 'tls-expiring', category: 'security', severity: 'high', labels: ['D'], certainty: 1, effortBase: 1, fixType: 'global',
     title: 'TLS certificate expiring, expired or not trusted',
-    fix: `Renew the certificate, or fix why automatic renewal failed (most renew at 30 days left, so ${TLS_WARN_DAYS} days or fewer usually means it didn't). An expired or untrusted certificate shows browsers a full-page warning and stops Googlebot fetching the site over https. If the problem is a missing intermediate certificate, configure the server to send the full chain. Hosts checked: the crawl host and its www/apex twin.`,
+    fix: `Renew the certificate, or fix why automatic renewal failed (most 90-day certificates renew at 30 days left, so ${TLS_WARN_DAYS} days or fewer usually means it didn't; a shorter one is reported in the last quarter of its life). An expired or untrusted certificate shows browsers a full-page warning and stops Googlebot fetching the site over https. If the problem is a missing intermediate certificate, configure the server to send the full chain. Hosts checked: the crawl host and its www/apex twin.`,
     collected: tlsCollected,
     run: (c) => tlsProblems(c),
   },

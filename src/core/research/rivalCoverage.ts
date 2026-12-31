@@ -34,7 +34,7 @@ export const rivalCoverage: View = {
       for (const x of itemsOf(r) as any[]) { const h = String(x.domain ?? '').replace(/^www\./, ''); if (!h || hostMatchesDomain(h, d)) continue; const y = by.get(h) ?? { to: new Map(), rank: num(x.rank), spam: num(x.backlinks_spam_score) }; y.to.set(d, { seen: String(x.first_seen ?? '').slice(0, 10), links: num(x.backlinks) }); by.set(h, y); }
     } catch (e) { problems.push(`New links to ${d} could not be read: ${e instanceof Error ? e.message : String(e)}`); }
     if (!totals.size) throw new Error(problems[0]);
-    const names = (a.names as string[] | null ?? []).map(x => x.trim()).filter(Boolean);
+    const names = (a.names as string[] | null ?? []).map(x => x.trim()).filter(Boolean).slice(0, 5);
     for (const [i, n] of names.entries()) {
       ctx.say(`Searching Google News: ${i + 1} of ${names.length}`);
       try { news.push(...(await googleStories(ctx, n, days, a.locationCode)).map((x): Cell[] => [x.title, n, x.from, x.at ? new Date(x.at).toISOString().slice(0, 10) : null, x.url])); }

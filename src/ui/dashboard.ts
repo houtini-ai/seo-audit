@@ -3,7 +3,7 @@
  *  SPDX-License-Identifier: LicenseRef-Houtini-SUL-1.0
  */
 
-import { showInMenu } from './lib/h.js';
+import { safeHref, showInMenu } from './lib/h.js';
 import { chartFonts } from './lib/echart.js';
 import { App, applyDocumentTheme, applyHostStyleVariables, type McpUiStyles } from '@modelcontextprotocol/ext-apps';
 import {
@@ -271,7 +271,7 @@ function findingDetailHtml(f: any): string {
   if (eff && (eff.hours || eff.expectedClicks)) {
     meta.push(`<span class="fi-m">~<b>${eff.hours || 0}</b>h · ≈<b>${fmt(Math.round(eff.expectedClicks || 0))}</b> clicks${eff.fixType ? ` · ${esc(String(eff.fixType))}` : ''} <span class="fi-mlbl">payoff</span></span>`);
   }
-  const url = f.url_key ? `<a class="fi-link" href="${esc(f.url_key)}" target="_blank" rel="noopener">${esc(f.url_key)}</a>` : '';
+  const url = f.url_key ? `<a class="fi-link" href="${safeHref(f.url_key)}" target="_blank" rel="noopener">${esc(f.url_key)}</a>` : '';
   // Two columns: what we measured (evidence) and what to do (the fix), with the two things you do
   // next: copy the fix, and check the live URL now (a free probe of your own host, browser only).
   const evidence = (chips.length ? `<div class="fi-grid">${chips.join('')}</div>` : '') + notes.join('') +
@@ -1352,7 +1352,7 @@ function render(data: DashboardData): void {
         const cross = q.crossType ? '<span class="impact impact-xl">Cross-type</span>' : '';
         const rows = q.urls.map(u => {
           const path = esc(shortPath(u.url || ''));
-          return `<div class="rec-ex"><a class="rec-url" href="${esc(u.url || '')}" title="${esc(u.url || '')}" target="_blank" rel="noopener">${path}</a><span class="cann-type">${esc(u.template)}</span><span class="rec-ex-detail">position ${u.position}</span><span class="rec-ex-traf">${fmt(u.clicks)} clicks · ${fmt(u.impressions)} impressions</span></div>`;
+          return `<div class="rec-ex"><a class="rec-url" href="${safeHref(u.url)}" title="${esc(u.url || '')}" target="_blank" rel="noopener">${path}</a><span class="cann-type">${esc(u.template)}</span><span class="rec-ex-detail">position ${u.position}</span><span class="rec-ex-traf">${fmt(u.clicks)} clicks · ${fmt(u.impressions)} impressions</span></div>`;
         }).join('');
         return `<details class="rec-acc"><summary>` +
           `${cross}${verd}<span class="rec-title">“${esc(q.query)}”</span>` +
@@ -1778,7 +1778,7 @@ function renderAiSearch(data: DashboardData): void {
       const out = x.webImpressions != null && x.webClicks != null && x.webImpressions > x.aiImpressions ? pc(Math.max(0, x.webClicks - x.aiClicks), x.webImpressions - x.aiImpressions, 1) : '–';
       const ch = x.prevAiImpressions != null && x.prevAiImpressions >= 50 ? countDelta(x.aiImpressions, x.prevAiImpressions, 'time') : '–';
       let path = x.url; try { path = new URL(x.url).pathname; } catch { /* keep the URL */ }
-      return `<tr><td class="url" title="${esc(x.url)}"><a href="${esc(x.url)}" target="_blank" rel="noopener">${esc(path)}</a></td><td class="num">${fmt(x.aiImpressions)}</td><td class="num">${ch}</td><td class="num">${share}</td><td class="num">${fmt(x.aiClicks)}</td><td class="num">${pc(x.aiClicks, x.aiImpressions, 1)}</td><td class="num">${out}</td><td>${askButton(aiPagePrompt(p, { url: x.url, aiImpressions: x.aiImpressions, aiClicks: x.aiClicks, aiShare: share, ctrOutside: out, days: a.days }), 'Ask Claude')}</td></tr>`;
+      return `<tr><td class="url" title="${esc(x.url)}"><a href="${safeHref(x.url)}" target="_blank" rel="noopener">${esc(path)}</a></td><td class="num">${fmt(x.aiImpressions)}</td><td class="num">${ch}</td><td class="num">${share}</td><td class="num">${fmt(x.aiClicks)}</td><td class="num">${pc(x.aiClicks, x.aiImpressions, 1)}</td><td class="num">${out}</td><td>${askButton(aiPagePrompt(p, { url: x.url, aiImpressions: x.aiImpressions, aiClicks: x.aiClicks, aiShare: share, ctrOutside: out, days: a.days }), 'Ask Claude')}</td></tr>`;
     }).join('')}</tbody></table></div>` : '<p class="muted">Google showed no pages from this site in its AI features in this window.</p>';
 }
 
@@ -1971,7 +1971,7 @@ async function runResearch(kind: string, keyword: string, out: HTMLElement): Pro
     if (kind === 'youtube') {
       const r = await lookUp([['youtube_discovery', { keyword }]], out); if (!r) return;
       const vids: any[] = r[0]?.structuredContent?.videos ?? [];
-      out.innerHTML = vids.length ? tbl('<tr><th>Video</th><th>Channel</th><th class="num">Views</th><th>Published</th></tr>', vids.slice(0, 20).map(v => `<tr><td><a class="rec-url" href="${esc(v.url ?? '#')}" target="_blank" rel="noopener">${esc(v.title ?? '(untitled)')}</a></td><td>${esc(v.channel ?? '–')}</td><td class="num">${v.views != null ? Number(v.views).toLocaleString() : '–'}</td><td>${esc(v.published ?? '–')}</td></tr>`).join('')) : `<div class="empty-state">No videos for “${esc(keyword)}”.</div>`;
+      out.innerHTML = vids.length ? tbl('<tr><th>Video</th><th>Channel</th><th class="num">Views</th><th>Published</th></tr>', vids.slice(0, 20).map(v => `<tr><td><a class="rec-url" href="${safeHref(v.url)}" target="_blank" rel="noopener">${esc(v.title ?? '(untitled)')}</a></td><td>${esc(v.channel ?? '–')}</td><td class="num">${v.views != null ? Number(v.views).toLocaleString() : '–'}</td><td>${esc(v.published ?? '–')}</td></tr>`).join('')) : `<div class="empty-state">No videos for “${esc(keyword)}”.</div>`;
     } else if (kind === 'topic_trend') {
       const r = await lookUp([['topic_trend', { keywords: [keyword] }]], out); if (!r) return;
       const series: any[] = r[0]?.structuredContent?.series ?? [];
@@ -1984,10 +1984,10 @@ async function runResearch(kind: string, keyword: string, out: HTMLElement): Pro
     } else {
       // source 'google' = the free Google News feed only. Without it the chat tool also runs the paid
       // DataForSEO news search when asked for it (the browser's handler is free whatever is sent).
-      const news = ((await callServer('news_discovery', { keyword, source: 'google', siteUrl: currentData?.siteUrl })) as any)?.structuredContent;
+      const news = ((await callServer('news_discovery', { keyword, source: 'google', ...(__sacWeb ? { siteUrl: currentData?.siteUrl } : {}) })) as any)?.structuredContent;
       const arts: any[] = news?.articles ?? [], from: string | null = news?.staleFrom ?? null;
       if (!arts.length && news?.googleError) throw new Error(news.googleError);
-      out.innerHTML = (from ? `<p class="hint">Google News is not answering, so these are from ${esc(String(from).slice(0, 16).replace('T', ' '))} UTC.</p>` : '') + (arts.length ? tbl('<tr><th>Article</th><th>Source</th><th>When</th></tr>', arts.slice(0, 20).map(a => `<tr><td><a class="rec-url" href="${esc(a.url ?? '#')}" target="_blank" rel="noopener">${esc(a.title ?? '(untitled)')}</a></td><td>${esc(a.source ?? '–')}</td><td>${esc(a.timestamp ?? '–')}</td></tr>`).join('')) : `<div class="empty-state">No news for “${esc(keyword)}”.</div>`);
+      out.innerHTML = (from ? `<p class="hint">Google News is not answering, so these are from ${esc(String(from).slice(0, 16).replace('T', ' '))} UTC.</p>` : '') + (arts.length ? tbl('<tr><th>Article</th><th>Source</th><th>When</th></tr>', arts.slice(0, 20).map(a => `<tr><td><a class="rec-url" href="${safeHref(a.url)}" target="_blank" rel="noopener">${esc(a.title ?? '(untitled)')}</a></td><td>${esc(a.source ?? '–')}</td><td>${esc(a.timestamp ?? '–')}</td></tr>`).join('')) : `<div class="empty-state">No news for “${esc(keyword)}”.</div>`);
     }
   } catch (e) {
     out.innerHTML = `<div class="empty-state">Lookup failed: ${esc(e instanceof Error ? e.message : String(e))}</div>`;

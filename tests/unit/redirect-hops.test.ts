@@ -8,7 +8,7 @@ import { guardedFetch } from '../../src/core/guardedFetch.js';
 import { allowPrivateAddressesForTests, mayReach, ownSiteAgent } from '../../src/core/netGuard.js';
 import { probeUrls } from '../../src/core/probeUrls.js';
 import { fetchOwnPage } from '../../src/core/reconFetch.js';
-import { closeRenderer, pdfFromHtml, rendererAvailable, renderHtml } from '../../src/core/render.js';
+import { closeRenderer, pdfFromHtml, rendererAvailable, RendererUnavailableError, renderHtml } from '../../src/core/render.js';
 import { fetchRobotsTxt } from '../../src/core/robots.js';
 import { tmpDir } from './tmp.js';
 
@@ -56,7 +56,7 @@ describe('link-local and metadata addresses', () => {
   });
 });
 describe('a page in the browser', async () => {
-  const can = await rendererAvailable() && await renderHtml('data:text/html,x', 'x').then(() => true, e => !/launch|Executable/i.test(String(e)));
+  const can = await rendererAvailable() && await renderHtml('data:text/html,x', 'x').then(() => true, e => !(e instanceof RendererUnavailableError));
   it.skipIf(!can)('runs its own scripts', async () => { expect(await renderHtml(`${O()}/ok`, 'x')).toContain('after'); expect(await renderHtml(`${O()}/hop-ok`, 'x')).toContain('after'); }, 60_000);
   it.skipIf(!can)('reaches nothing private: by redirect, by anything it loads, or by a socket', async () => {
     reached.length = 0; for (const p of ['/hop', '/two']) expect(await renderHtml(O() + p, 'x', 8000).catch(e => String(e))).not.toContain('<p>PRIVATE');

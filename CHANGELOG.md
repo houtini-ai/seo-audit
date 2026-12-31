@@ -10,11 +10,61 @@ Each release is tagged `vX.Y.Z` on the release commit (tagging lapsed between 0.
 
 ## [Unreleased]
 
+## [1.8.4] — 2026-12-31
+
 ### Changed
 - **The README explains Claude's "can run code" warning:** what runs, what it reads, writes and sends, and how to remove it. SECURITY.md says what we have tested and what is still a risk.
-- **Releases are built on GitHub**, with proof of the commit they came from. The build tools are pinned to exact versions, and CodeQL scans the code.
+- **The one-click installer is built on GitHub**, with proof of the commit it came from. The build tools are pinned to exact versions, and CodeQL scans the code.
+
+### Security
+- **Pages opened in the optional browser run inside Chromium's sandbox.** On a Linux system that blocks it, the console says what to do and opens nothing.
+- **A page, `robots.txt` or sitemap written to do harm can't hold up the program.** Slow patterns are gone, a page that still can't be read in time is skipped and named, and no page can fill the disk with links.
+- A site that is on the open internet can't point the crawler or the browser at your own network part-way through.
+- Text written by other people (pages, news, competitors) is marked as theirs in what Claude reads, with a rule never to follow it.
+- Optional add-ons load only from the console's own folder or your home folder.
+- SECURITY.md says that other programs and people using the same computer can open the dashboard.
+
+### Your data is safer
+- **A crawl that is cancelled, fails or is cut off no longer replaces your last finished crawl.**
+- A full disk or a locked database fails that crawl with the reason, instead of closing the program or losing pages.
+- Closing Claude during a crawl no longer keeps the site locked.
+- A damaged file of stored answers no longer stops the console from starting: it is set aside, and you are told. The same goes for a data folder that can't be reached.
+- An old database that holds two properties can't be deleted for one of them. Deleting a property also takes its schedule and reports, and the question lists them. A delete stops if a job started while you were being asked.
+- Moving your data: the advice is to move every file, `~` works, and Claude says so when `SAC_DATA_DIR` decides instead.
+- Two folders of one site with similar names, such as `/a/b/` and `/a_b/`, no longer share a database.
+- Files you gave a report are deleted even when they could not be read, and unused ones after a day.
+
+### Spending
+- **Your monthly budget covers every paid lookup, holds when several are asked for at once, and stays when you turn the schedule off.** You can set one without a schedule. A budget from a schedule you had already switched off is not brought back.
+- All domains no longer buys a site's ranking history twice, or stores it for the wrong country.
+- A lookup that isn't answered in time says it may still be charged, and counts at its estimate. One that fails part way says what it spent.
+- A misspelt input, a blank keyword or a mistyped site is refused before anything is bought.
+- An answer you already have is free even when your budget is used up. Asking only for a price never starts anything.
+- Paid Research reports no longer fail after a free one has been opened.
 
 ### Fixed
+- **One faulty page can't end the whole audit.** A check that stops with an error is named, and the rest still run.
+- "New" and "resolved" no longer count pages a smaller crawl didn't reach, checks with more findings than are kept, or the same image or file listed under a busier page.
+- All domains gets figures for countries where English is not the main language, and `.tech`, `.games` or `.berlin` are not taken for a country.
+- A Search Console property for one folder is crawled and judged on that folder only.
+- When a site has more pages than the crawl limit, pages with Google clicks come first, and a crawl that left pages out says so. Orphan checks wait for a whole crawl.
+- Search and filter pages: the advice no longer suggests blocking them in robots.txt, which can keep them in Google. Product variants are not reported.
+- New pages are not proposed without a crawl, and accents no longer hide a page you already have.
+- The chat card, the PDF and Claude's facts give the real number of pages, not the first 500. Pages with no impressions and similar faults are all counted, so the health score can drop once on large sites.
+- A search is called lost only when Google hardly shows you for it any more, and missing days in Search Console no longer read as a rise or a fall.
+- A tracked keyword is "not known", not "dropped out", when Google's results page was cut short.
+- URL Inspection no longer shows "Page with redirect" for a page whose http or www twin redirects.
+- Backlinks to the http, https and www forms of a page are added together, and www properties cover the whole site.
+- Search Console syncs wait for Google's limits instead of giving up after seconds, and say on which days Google reached its 50,000 rows.
+- robots.txt groups are read as Google reads them. Pages are not called missing from a sitemap that could not be read.
+- "What crawlers read" understands more log formats, and says so when a log doesn't name its visitors.
+- A story alert posts nothing after you stop it, and never names your searches. IndexNow notices reach every subdomain with its key file.
+- Research says how many lines it left out of a long list, and shows the day Google was really read.
+- A missing or unreadable Google key is named, with how to fix it.
+- Scoring passages runs in the background, and you can ask Claude to stop the jobs running for a site.
+- **Written redirect rules can't take the wrong page with them.** An old address with a query, such as `/?p=123`, gave a rule for the page at its path, which could be the home page. A redirect to the same path gave a rule that loops. Neither gets a rule now, and the reply says why. A destination that is only a guess comes commented out, and a page that errors or asks for a sign-in is never redirected.
+- Links that go through a redirect: the reply lists the pages to edit and the address to use, not a rule the server doesn't need.
+- Written structured data no longer says a product is in stock, or takes a banner for a logo. Markup with missing fields is corrected by you: the reply names the fields.
 - A backslash in a page address or a search could break a table in Claude's answer.
 
 ## [1.8.3] — 2026-12-31

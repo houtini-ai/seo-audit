@@ -6,7 +6,8 @@
 import { readCapped, readCappedText, MAX_HTML_BYTES } from './cappedBody.js';
 import { Agent, fetch as ufetch } from 'undici';
 import { hostOf } from './serpRecon.js';
-import { extractPage, decodeHtmlBody } from './extract.js';
+import { decodeHtmlBody } from './extract.js';
+import { extractSafely } from './extractSafely.js';
 import { publicOnlyAgent } from './netGuard.js';
 
 // Competitor URLs come from SERPs (third parties) and so do their redirects: public addresses only (netGuard.ts).
@@ -107,7 +108,7 @@ export async function fetchPlainPage(url: string, maxChars = 4000, ua: UaMode = 
   if (!res.ok) throw new Error(`plain fetch ${res.status}`);
   const html = decodeHtmlBody((await readCapped(res as unknown as { body: ReadableStream<Uint8Array> | null }, MAX_HTML_BYTES)).buf, res.headers.get('content-type'));
   const host = new URL(url).hostname.replace(/^www\./, '');
-  const ex = extractPage(html, url, host, { hostForm: 'asis' }, null);
+  const ex = await extractSafely(html, url, host, { hostForm: 'asis' }, null);
   const text = (ex.bodyChunks ?? []).map(c => `${c.heading} ${c.text}`).join('\n').trim();
   return { title: ex.title, content: text.slice(0, maxChars) };
 }

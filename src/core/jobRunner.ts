@@ -14,6 +14,7 @@ import { envDataDir } from './paths.js';
 import { GscClient } from './GscClient.js';
 import { GscSync } from './GscSync.js';
 import { UrlInspector } from './UrlInspector.js';
+import { gscStatus } from './setupStatus.js';
 import { Crawler } from './Crawler.js';
 import { Refresh } from './Refresh.js';
 import { DataForSeoClient, dfsCacheDaysFromEnv } from './DataForSeoClient.js';
@@ -83,8 +84,7 @@ export function runnerDataDir(env: NodeJS.ProcessEnv = process.env): string {
  * them. The runner therefore needs the same credentials and keys as the MCP server's container.
  */
 export function buildJobDeps(dataDir: string, env: NodeJS.ProcessEnv = process.env): JobDeps {
-  const credPath = env.GOOGLE_APPLICATION_CREDENTIALS;
-  const gsc = credPath ? new GscClient(credPath) : null;
+  const gsc = gscStatus(env).ok ? new GscClient(env.GOOGLE_APPLICATION_CREDENTIALS!.trim()) : null; // a key that can't be read is no key: the job then says so
   const sync = gsc ? new GscSync(gsc, dataDir) : null;
   const inspector = gsc ? new UrlInspector(gsc, dataDir) : null;
   const crawler = new Crawler(dataDir);

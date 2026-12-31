@@ -5,6 +5,7 @@
 
 import { readCappedText, MAX_ROBOTS_BYTES } from './cappedBody.js';
 import { agentFor, hopFetch } from './guardedFetch.js';
+import { wasRefused } from './netGuard.js';
 import { CHROME_HEADERS, looksBotBlocked, type FetchedAs } from './userAgents.js';
 /**
  * robots.txt politeness gate, per RFC 9309:
@@ -102,9 +103,7 @@ function matchGroup(txt: string, uaToken: string): { rules: Rule[]; named: boole
       // An empty Disallow value means "allow everything" — carries no restriction.
       if (value) { const path = normaliseRobotsPath(value); current.rules.push({ path, allow: field === 'allow', matches: patternMatcher(path) }); }
       lastWasAgent = false;
-    } else {
-      lastWasAgent = false;
-    }
+    } // any other line (Crawl-delay, Sitemap) is skipped, as Google does: two user-agents with one between them share the rules below
   }
 
   // RFC 9309 §2.2.1: only the MOST SPECIFIC matching group applies — a bot-specific group
@@ -170,7 +169,15 @@ const MAX_HOPS = 5; // RFC 9309 §2.3.1.2: follow at least five consecutive redi
  * once with the Chrome headers, like a page. Without it a walled site's 403 read as "no robots.txt,
  * crawl everything" while its pages were then fetched as Chrome, so its real rules were never seen.
  */
-export async function fetchRobotsTxt(origin: string, userAgent: string, opts: { chromeFallback?: boolean } = {}): Promise<RobotsTxtFetch> {
+export async function fetchRobotsTxt(origin: string, userAgent: string, opts: { chromeFallback?: boolean; retries?: number; signal?: AbortSignal } = {}): Promise<RobotsTxtFetch> {
+  // An unreachable file stops the whole crawl, so one dropped request is not taken as the answer.
+  for (let left = opts.retries ?? 0, wait = 1000; ; left--, wait *= 3) {
+    const { refused, ...r } = await fetchOnce(origin, userAgent, opts);
+    if (left <= 0 || refused || !robotsUnreachable(r.status) || opts.signal?.aborted) return r;
+    await new Promise(done => setTimeout(done, wait));
+  }
+}
+async function fetchOnce(origin: string, userAgent: string, opts: { chromeFallback?: boolean }): Promise<RobotsTxtFetch & { refused?: boolean }> {
   const ownHost = new URL(origin).hostname;
   let tooManyRedirects = false;
   const attempt = async (asChrome: boolean): Promise<Response | null> => {
@@ -203,7 +210,7 @@ export async function fetchRobotsTxt(origin: string, userAgent: string, opts: { 
     if (!res) return { status: tooManyRedirects ? 404 : 0, body: null };
     if (!res.ok) { try { await res.body?.cancel(); } catch { /* no body */ } }
     return { status: res.status, body: res.ok ? (await readCappedText(res, MAX_ROBOTS_BYTES)).text : null, ...(fetchedAs === 'chrome' ? { fetchedAs } : {}) };
-  } catch {
-    return { status: 0, body: null };
+  } catch (err) {
+    return { status: 0, body: null, ...(wasRefused(err) ? { refused: true } : {}) };
   }
 }

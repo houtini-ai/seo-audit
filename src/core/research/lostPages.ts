@@ -7,7 +7,7 @@ import { pathOf as rawPath } from '../../generators/index.js';
 import { lifetimePageRows } from '../gscPageTotals.js';
 import { hasGscRows } from '../gscRows.js';
 import { probeUrls, type ProbeResult } from '../probeUrls.js';
-import { slugSimilarity, tokenWeights } from '../triage404.js';
+import { slugSimilarity, tokenWeights } from '../slugs.js';
 import { hostFormForProperty, urlKey } from '../url-key.js';
 import { notes, short, type View } from './base.js';
 import { withSite } from './lists.js';

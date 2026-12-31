@@ -20,7 +20,11 @@ export function readMicrodata($: CheerioAPI, base: string): string[] {
     const v = raw?.trim(); if (!v) return null;
     try { return new URL(v, base).toString(); } catch { return v; }
   };
-  let items = 0;
+  let items = 0, ids: Map<string, any> | null = null;
+  const byId = (id: string): any => {
+    if (!ids) { ids = new Map(); for (const x of $('[id]').toArray()) { const k = $(x).attr('id')!; if (!ids.has(k)) ids.set(k, x); } }
+    return ids.get(id);
+  };
   const text = (el: any): string => $(el).text().replace(/\s+/g, ' ').trim();
   const valueOf = (el: any): string | null => {
     const $e = $(el), content = $e.attr('content');
@@ -42,7 +46,7 @@ export function readMicrodata($: CheerioAPI, base: string): string[] {
     // Google takes a breadcrumb's link from itemid or from the href of the element that holds the item.
     const id = abs($s.attr('itemid') ?? $s.attr('href')); if (id) out['@id'] = id;
     const put = (names: string, v: unknown): void => {
-      for (const k of names.split(/\s+/).filter(Boolean)) out[k] = out[k] === undefined ? v : [...(Array.isArray(out[k]) ? out[k] as unknown[] : [out[k]]), v];
+      for (const k of names.split(/\s+/).filter(Boolean)) { const had = out[k]; if (Array.isArray(had)) had.push(v); else out[k] = had === undefined ? v : [had, v]; }
     };
     const walk = (el: any): void => {
       if (el.type !== 'tag') return;
@@ -53,7 +57,7 @@ export function readMicrodata($: CheerioAPI, base: string): string[] {
     };
     for (const c of scope.children ?? []) walk(c);
     for (const ref of ($s.attr('itemref') ?? '').split(/\s+/).filter(Boolean)) {
-      const el = $('[id]').filter((_, x) => $(x).attr('id') === ref)[0];
+      const el = byId(ref);
       if (el && !path.has(el)) walk(el);
     }
     return out;

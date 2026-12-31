@@ -329,7 +329,9 @@ Then ask *"pull CrUX data for yoursite.com"*. Every audit after that collects it
 
 ### Moving your data
 
-To see where your data is kept, ask *"where is my audit data stored?"*. To change it, ask *"set the data location to D:/seo-data"* and restart Claude. The choice is saved in `~/.seo-audit-console.json`. If `SAC_DATA_DIR` is set, it wins over that choice.
+To see where your data is kept, ask *"where is my audit data stored?"*. To change it, ask *"set the data location to D:/seo-data"* and restart Claude. The choice is saved in `~/.seo-audit-console.json`. If `SAC_DATA_DIR` is set, it decides instead, so change it there.
+
+To keep what you have, quit Claude (and the dashboard, if it runs by itself), then move everything in the old folder to the new one. Move every file, not only the `.db` files: the newest data can be in the files beside them.
 
 ## 4. First run
 

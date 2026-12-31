@@ -52,10 +52,12 @@ export function liveCrawl(db: Database.Database): { crawlId: string; startedAt: 
   } catch { return null; }
 }
 
-export function suggestPages(db: Database.Database, opts: Opts = {}): { proposals: PageProposal[]; consideredQueries: number; afterDedup: number; crawlInProgress?: { crawlId: string; startedAt: string } } {
+export function suggestPages(db: Database.Database, opts: Opts = {}): { proposals: PageProposal[]; consideredQueries: number; afterDedup: number; crawlInProgress?: { crawlId: string; startedAt: string }; needsCrawl?: true } {
   // Fail closed during a crawl: proposing a page that exists is worse than proposing nothing.
   const live = liveCrawl(db);
   if (live) return { proposals: [], consideredQueries: 0, afterDedup: 0, crawlInProgress: live };
+  // Nor with no pages held: every page of the site would look missing.
+  if (!db.prepare('SELECT 1 FROM pages WHERE status_code = 200 LIMIT 1').get()) return { proposals: [], consideredQueries: 0, afterDedup: 0, needsCrawl: true };
   const minImpr = opts.minImpressions ?? 50;
   const clusterT = opts.clusterThreshold ?? 0.5;
   // Window off the FINALISED max date (raw MAX(date) includes 1–3 unfinalised, systematically

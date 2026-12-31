@@ -7,12 +7,13 @@ import path from 'node:path';
 import { AuditDatabase } from './AuditDatabase.js';
 import type { DataForSeoClient, DfsResponse } from './DataForSeoClient.js';
 import type { RankTracker } from './RankTracker.js';
-import { PortfolioStore, type FetchStatus, type PortfolioDomain } from './PortfolioStore.js';
+import { languageAt, PortfolioStore, type FetchStatus, type PortfolioDomain } from './PortfolioStore.js';
 import { planRefresh, quotePlan, familyQuote, type PlanFamily, type PortfolioTierSel, type Quote } from './portfolioPlan.js';
 import {
   mapBulkItems, mapHistoricalRankOverview, mapBacklinksHistory, mapLlmHistorical, mapLlmTopDomains,
   mapLlmTopPages, mapCountries, mapSerpMix, mapDomainPages, mapRelevantPages,
 } from './portfolioIngest.js';
+import { UnansweredError } from './spendGuard.js';
 import { listLocalProperties } from './properties.js';
 
 /**
@@ -23,8 +24,8 @@ import { listLocalProperties } from './properties.js';
  *  - the budget is checked BEFORE each family: recorded month spend + this run's spend + the family's
  *    quote must stay within the cap, else the family is skipped and the run notes it;
  *  - the ledger records ACTUAL spend (each response's `cost`; a cache hit is $0), not the quote;
- *  - owned domains send RankTracker's exact historical_rank_overview body, so the property DB's
- *    rank_history is written from the same (cached) response, never paid for twice.
+ *  - an owned domain's property DB gets its rank_history from the answer the portfolio just had: a second
+ *    lookup could ask for another country, and be paid for again outside this run's budget.
  */
 export interface PortfolioRefreshArgs {
   tier: PortfolioTierSel;
@@ -130,6 +131,7 @@ export async function runPortfolioRefresh(
           ok++;
           record(call, fam, 'ok');
         } catch (e) {
+          if (e instanceof UnansweredError) { calls++; spent += e.usd ?? 0; ledger(); } // sent, so it may be charged for
           failed++;
           const { status, error } = classifyDfsError(e);
           firstError ||= error;
@@ -195,12 +197,14 @@ async function runCall(fam: PlanFamily, call: PlanFamily['calls'][number], c: Ct
   const W = { maxAgeDays: WEEKLY_MAX_AGE }, M = { maxAgeDays: MONTHLY_MAX_AGE };
   const d0 = call.domains[0];
   const loc = call.locationCode;
+  // The domain's own language where one was chosen. ChatGPT is asked at 2840 for every domain, so there it is the country's.
+  const lang = c.domains.find(x => x.domain === d0 && x.locationCode === loc)?.languageCode ?? languageAt(loc);
   const month = store.db.prepare(MONTH_SQL);
   const writeMonths = (rows: Record<string, unknown>[]) => store.db.transaction(() => { for (const r of rows) month.run({ ...BLANK, ...r }); })();
 
   switch (fam.id) {
     case 'traffic': {
-      const r = paid(await dfs.bulkTrafficEstimation(call.domains, loc, 'en', W));
+      const r = paid(await dfs.bulkTrafficEstimation(call.domains, loc, lang, W));
       for (const [d, m] of mapBulkItems(r.tasks, 'traffic')) {
         Object.assign(snapFor(c, d, loc), { organic_etv: m.organicEtv ?? null, organic_count: m.organicCount ?? null, paid_etv: m.paidEtv ?? null, paid_count: m.paidCount ?? null });
       }
@@ -225,16 +229,16 @@ async function runCall(fam: PlanFamily, call: PlanFamily['calls'][number], c: Ct
       return;
     }
     case 'serp-mix': {
-      const s = mapSerpMix(paid(await dfs.rankedKeywordsMetrics(d0, loc, 'en', W)).tasks);
+      const s = mapSerpMix(paid(await dfs.rankedKeywordsMetrics(d0, loc, lang, W)).tasks);
       if (s) Object.assign(snapFor(c, d0, loc), { serp_organic: s.organic, serp_paid: s.paid, serp_aio_ref: s.aiOverviewReference, serp_featured: s.featuredSnippet, serp_local: s.localPack });
       return;
     }
     case 'labs-history': {
-      // Owned: the SAME body RankTracker sends (the property's stored location, raw), so the response
-      // is shared through the cache and rank_history is written from it at no extra cost.
+      // Owned: the property's stored location as it is, so that a ranking history asked for in chat
+      // finds this answer in the cache.
       const owned = c.ownedSites.get(`${d0}|${loc}`);
       const rawLoc = owned?.length ? rawLocation(store.dataDir, owned[0]) ?? loc : loc;
-      const r = paid(await dfs.historicalRankOverview(d0, rawLoc));
+      const r = paid(await dfs.historicalRankOverview(d0, rawLoc, lang));
       writeMonths(mapHistoricalRankOverview(r.tasks).map(row => ({
         domain: d0, loc, month: row.month, source: 'labs', platform: '',
         oc: row.organicCount, oe: row.organicEtv, pc: row.paidCount, pe: row.paidEtv,
@@ -243,7 +247,7 @@ async function runCall(fam: PlanFamily, call: PlanFamily['calls'][number], c: Ct
       })));
       if (owned?.length && c.rankTracker) {
         for (const p of owned) {
-          try { await c.rankTracker.run(p.siteUrl, {}, () => {}, new AbortController().signal); } catch { /* the portfolio rows are written; rank_history is a bonus */ }
+          try { c.rankTracker.ingest(p.siteUrl, r); } catch { /* the portfolio rows are written; rank_history is a bonus */ }
         }
       }
       return;
@@ -265,7 +269,7 @@ async function runCall(fam: PlanFamily, call: PlanFamily['calls'][number], c: Ct
       return;
     }
     case 'top-pages-traffic': {
-      const r = paid(await dfs.relevantPages(d0, loc, 'en', 25));
+      const r = paid(await dfs.relevantPages(d0, loc, lang, 25));
       writeTopPages(store, d0, loc, capturedAt, 'traffic', '', mapRelevantPages(r.tasks));
       return;
     }
@@ -276,7 +280,7 @@ async function runCall(fam: PlanFamily, call: PlanFamily['calls'][number], c: Ct
     }
     case 'llm-history': {
       const platform = call.platform ?? 'google';
-      const r = paid(await dfs.llmHistorical(d0, platform, loc, 'en', M));
+      const r = paid(await dfs.llmHistorical(d0, platform, loc, lang, M));
       // ChatGPT is asked at 2840 (US only) but stored against each of the domain's own location rows.
       const homeLocs = c.domains.filter(x => x.domain === d0).map(x => x.locationCode);
       const rows = mapLlmHistorical(r.tasks);
@@ -286,12 +290,12 @@ async function runCall(fam: PlanFamily, call: PlanFamily['calls'][number], c: Ct
       return;
     }
     case 'llm-top-pages': {
-      const r = paid(await dfs.llmTopMentionedPages(d0, 'google', loc, 'en', 20, M));
+      const r = paid(await dfs.llmTopMentionedPages(d0, 'google', loc, lang, 20, M));
       writeTopPages(store, d0, loc, capturedAt, 'cited', 'google', mapLlmTopPages(r.tasks, d0, 20) /* rows bill $0.001 each: ask only for what's kept */);
       return;
     }
     case 'llm-top-sources': {
-      const r = paid(await dfs.llmTopMentionedDomains(d0, 'google', loc, 'en', 21, M));
+      const r = paid(await dfs.llmTopMentionedDomains(d0, 'google', loc, lang, 21, M));
       const ins = store.db.prepare(`INSERT OR REPLACE INTO domain_cited_source (domain, location_code, captured_at, platform, source_domain, mentions, ai_search_volume) VALUES (?, ?, ?, 'google', ?, ?, ?)`);
       store.db.transaction(() => { for (const s of mapLlmTopDomains(r.tasks, d0, 20)) ins.run(d0, loc, capturedAt, s.sourceDomain, s.mentions, s.aiSearchVolume); })();
       return;

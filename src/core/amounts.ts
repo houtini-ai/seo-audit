@@ -21,7 +21,7 @@ const MOST = 600;
 /** Null when the page holds more numbers than are kept: then nothing can be called missing from it. */
 export function shownAmounts(text: string): Shown | null {
   const numbers = [...new Set(amounts(text))].filter(n => n > 0);
-  return numbers.length > MOST ? null : { numbers, prices: [...new Set((text.match(MONEYS) ?? []).map(x => x.trim().replace(/[.,]+$/, '')))].slice(0, 10) };
+  return numbers.length > MOST ? null : { numbers, prices: [...new Set((text.match(MONEYS) ?? []).map(x => x.trim().replace(/(?<![.,])[.,]+$/, '')))].slice(0, 10) };
 }
 /** The number as written, without its pence, or with the pence in a separate smaller box. */
 export const isShown = (s: Shown, n: number): boolean => s.numbers.some(x => Math.abs(x - n) < 0.011 || x === Math.floor(n) || x === Math.round(n) || x === Math.round(n * 100));

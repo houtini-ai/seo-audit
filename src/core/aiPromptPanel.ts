@@ -5,9 +5,10 @@
 
 import type Database from 'better-sqlite3';
 import type { DataForSeoClient, DfsResponse } from './DataForSeoClient.js';
-import { PortfolioStore, LOCATION_ISO, LOCATION_LABEL } from './PortfolioStore.js';
+import { PortfolioStore, languageAt, LOCATION_ISO, LOCATION_LABEL } from './PortfolioStore.js';
 import { DFS_PRICES } from './portfolioPlan.js';
 import { classifyDfsError } from './PortfolioRefresh.js';
+import { UnansweredError } from './spendGuard.js';
 import { citationSource, hostMatchesDomain } from './serpHost.js';
 import { serpDatetime } from './keywordTracking.js';
 
@@ -88,7 +89,7 @@ export function listPrompts(db: Database.Database, locationCode?: number): Panel
 export interface AddPromptsResult { added: string[]; alreadyInPanel: string[]; invalid: { prompt: string; reason: string }[]; overCap: string[]; total: number }
 
 /** Add prompts at one location. The panel is capped at MAX_AI_PROMPTS; the overflow is returned, never dropped silently. */
-export function addPrompts(store: PortfolioStore, prompts: string[], locationCode: number, languageCode = 'en'): AddPromptsResult {
+export function addPrompts(store: PortfolioStore, prompts: string[], locationCode: number, languageCode = languageAt(locationCode)): AddPromptsResult {
   const out: AddPromptsResult = { added: [], alreadyInPanel: [], invalid: [], overCap: [], total: 0 };
   const exists = store.db.prepare(`SELECT 1 FROM ai_prompt WHERE lower(prompt) = lower(?) AND location_code = ?`);
   const ins = store.db.prepare(`INSERT INTO ai_prompt (prompt, location_code, language_code) VALUES (?, ?, ?)`);
@@ -502,7 +503,7 @@ export async function runPanel(
     const { calls } = planCalls(store, args, now);
     const prior = store.spentThisMonth(now);
     const runId = Number(store.db.prepare(`INSERT INTO portfolio_run (started_at, tier, trigger, quoted_usd, status, job_id) VALUES (?, 'ai-panel', 'manual', ?, 'running', ?)`).run(now.toISOString(), quote.usd, args.jobId ?? null).lastInsertRowid);
-    let spent = 0, n = 0, cacheHits = 0, answered = 0;
+    let spent = 0, guessed = 0, n = 0, cacheHits = 0, answered = 0;
     const failed: PanelRunResult['failed'] = [];
     const skippedBudget: PanelRunResult['skippedBudget'] = [];
     const dead = new Map<AiEngine, string>();
@@ -524,6 +525,7 @@ export async function runPanel(
         store.recordFetch(ENGINE_FETCH_DOMAIN, 0, `ai-panel:${engine}`, 'ok');
         answered++;
       } catch (e) {
+        if (e instanceof UnansweredError) { n++; const about = e.usd ?? AI_ENGINES[engine].usd; spent += about; guessed += about; ledger(); }
         const { status, error } = classifyDfsError(e);
         failed.push({ prompt: p.prompt, engine, error: error.slice(0, 300) });
         store.recordFetch(ENGINE_FETCH_DOMAIN, 0, `ai-panel:${engine}`, status, error.slice(0, 300));
@@ -536,6 +538,7 @@ export async function runPanel(
       `${answered} of ${calls.length} prompt x engine answer${calls.length === 1 ? '' : 's'} stored for ${quote.month}, ${n} calls (${cacheHits} from cache), spent $${r4(spent)} (quoted $${quote.usd})`,
       quote.alreadyThisMonth.length ? `${quote.alreadyThisMonth.length} already answered this month, not asked again` : '',
       failed.length ? `${failed.length} failed` : '',
+      guessed ? `about $${r4(guessed)} of it is an estimate, for questions that were not answered` : '',
       skippedBudget.length ? `${skippedBudget.length} skipped to stay within the $${args.budgetUsd} monthly budget` : '',
     ].filter(Boolean).join('; ');
     store.db.prepare(`UPDATE portfolio_run SET finished_at = ?, status = ?, note = ? WHERE id = ?`).run(new Date().toISOString(), status, note, runId);

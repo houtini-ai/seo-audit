@@ -19,7 +19,7 @@ export interface FixFinding { urlKey: string | null; evidence: Record<string, un
 export interface FixData { db: Database.Database; siteUrl: string }
 /** Fix options. Generators ignore options they don't use. */
 export interface FixOptions { redirectFormat: RedirectFormat }
-export type GeneratedFixKind = 'redirect' | 'json-ld' | 'internal-links';
+export type GeneratedFixKind = 'redirect' | 'link-edits' | 'json-ld' | 'internal-links';
 /** Exactly one of three outcomes. */
 export type FixOutcome =
   /** A Generated fix, labelled with its kind. */

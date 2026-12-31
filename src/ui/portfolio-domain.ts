@@ -6,7 +6,7 @@
 // SEO Console - the domain overview for one portfolio domain. Honesty rules:
 // estimated vs measured are always labelled; the partial month is hollow "to date"; unknown is never
 // "no"; no AI visibility score.
-import { esc, fmtNum, fmtCompact, fmtDate, fmtMonth } from './lib/h.js';
+import { esc, safeHref, fmtNum, fmtCompact, fmtDate, fmtMonth } from './lib/h.js';
 import { EChartWrapper, chartPalette, axisDefaults, tooltipDefaults, monoFont } from './lib/echart.js';
 import { askButton, askChip, askClaudePrompt } from './askClaude.js';
 import { isSmallPct, pctText } from '../core/displayRules.js';
@@ -46,7 +46,7 @@ type DomainOverview = {
   gsc: { clicks28: number; impressions28: number; pagesWithClicks: number; window: { start: string; end: string } } | null;
   trackedKeywords?: {
     total: number; unchecked: number;
-    rows: { keyword: string; position: number | null; serpDepth: number | null; previous: number | null; change: number | null; status: string; url: string | null; shownAs: string | null; checkedAt: string | null; unattributed: number | null }[];
+    rows: { keyword: string; position: number | null; serpDepth: number | null; results?: number | null; previous: number | null; change: number | null; status: string; url: string | null; shownAs: string | null; checkedAt: string | null; unattributed: number | null }[];
   };
   aiPanel?: {
     prompts: number;
@@ -356,7 +356,7 @@ export function renderDomainOverview(root: HTMLElement, o: any, opts: { onBack: 
 
   const clicksCell = (clicks: number | null): string =>
     !isOwned ? '<td class="n" title="watched domain: no Search Console">-</td>' : `<td class="n">${clicks === null ? '-' : fmtNum(clicks)}</td>`;
-  const pageCell = (url: string): string => `<a class="pf-url" href="${esc(url)}" target="_blank" rel="noopener" title="${esc(url)}">${esc(pathFromUrl(url))}</a>`;
+  const pageCell = (url: string): string => `<a class="pf-url" href="${safeHref(url)}" target="_blank" rel="noopener" title="${esc(url)}">${esc(pathFromUrl(url))}</a>`;
   const n = (v: number | null): string => (v === null ? '-' : fmtNum(v));
 
   const renderCountries = (): void => {
@@ -625,7 +625,7 @@ export function renderDomainOverview(root: HTMLElement, o: any, opts: { onBack: 
     }
     const posCell = (r: NonNullable<DomainOverview['trackedKeywords']>['rows'][number]): string =>
       r.status === 'not-checked' ? '<span class="pf-null">not checked yet</span>'
-        : r.position !== null ? esc(`#${r.position}`) : `<span class="pf-null">not in top ${r.serpDepth}</span>`;
+        : r.position !== null ? esc(`#${r.position}`) : r.results != null && r.serpDepth !== null && r.results < r.serpDepth / 2 ? `<span class="pf-null" title="Google gave far fewer results than were asked for, so the position is not known">not known: not in the ${r.results} given</span>` : `<span class="pf-null">not in top ${Math.min(r.results ?? 100, r.serpDepth ?? 100)}</span>`;
     const changeCell = (r: NonNullable<DomainOverview['trackedKeywords']>['rows'][number]): string => {
       switch (r.status) {
         case 'up': return `<span class="pf-chip pf-up">up ${r.change}</span>`;
@@ -634,6 +634,7 @@ export function renderDomainOverview(root: HTMLElement, o: any, opts: { onBack: 
         case 'entered': return `<span class="pf-chip pf-up">new in top ${r.serpDepth}</span>`;
         case 'dropped-out': return `<span class="pf-chip pf-down">was #${r.previous}</span>`;
         case 'still-absent': return '<span class="pf-null">-</span>';
+        case 'unknown': return '<span class="pf-null">not known</span>';
         case 'depth-changed': return '<span class="pf-null" title="The check depth changed between the two checks">not comparable</span>';
         case 'first-check': return '<span class="pf-null">first check</span>';
         default: return '<span class="pf-null">-</span>';

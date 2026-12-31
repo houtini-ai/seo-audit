@@ -239,10 +239,13 @@ ok(Array.isArray(dash2?.freshness?.sources) && dash2.freshness.sources.length ==
   const crawl = fz.sources.find(s => s.kind === 'crawl');
   ok(crawl?.state === 'failed' && /last completed crawl/.test(crawl.detail) && fz.shownCrawl?.crawlId === 'c1' && fz.shownCrawl.partial === false,
     `failed crawl that wrote nothing: shownCrawl is the last completed run (${fz.shownCrawl?.crawlId}, "${crawl?.detail}")`);
-  // A failed run that DID write pages is what's on screen (the crawler wiped the previous snapshot).
+  // A failed run that DID write pages is what's on screen (nothing finished was there to keep).
   db.prepare(`UPDATE crawl_metadata SET urls_crawled=7 WHERE crawl_id='c2'`).run();
+  ok(getDataFreshness(db).shownCrawl?.crawlId === 'c1', 'failed re-crawl that had read pages: the stored pages are still the last finished crawl');
+  db.prepare(`UPDATE pages SET crawl_id='c2'`).run(); // a first crawl that failed: its pages are all there is
   fz = getDataFreshness(db);
   ok(fz.shownCrawl?.crawlId === 'c2' && fz.shownCrawl.partial === true && /partial snapshot/.test(fz.sources.find(s => s.kind === 'crawl').detail), 'failed crawl that wrote pages: shownCrawl is that run, flagged partial');
+  db.prepare(`UPDATE pages SET crawl_id='c1'`).run();
   db.prepare(`DELETE FROM crawl_metadata WHERE crawl_id='c2'`).run();
   // Audit state: the engine writes status; a crashed run reads failed, a dead pre-status row reads interrupted.
   const latestAudit = db.prepare(`SELECT status FROM audit_runs ORDER BY started_at DESC LIMIT 1`).get();
@@ -305,7 +308,7 @@ ok(Array.isArray(dash2?.freshness?.sources) && dash2.freshness.sources.length ==
   h1.close();
   const ids = row?.check_ids ? JSON.parse(row.check_ids) : [];
   ok(row?.health_basis === 'audit-2' && row.health_score === live?.score && row.health_total_pages === live?.totalPages && row.crawl_id === 'c1'
-    && Array.isArray(ids) && ids.includes('missing-title') && typeof row.server_version === 'string',
+    && Array.isArray(ids) && ids.some(i => i.startsWith('missing-title')) && typeof row.server_version === 'string',
     `runAudit stores health ${row?.health_score} (${row?.health_error_pages}/${row?.health_total_pages}), crawl ${row?.crawl_id}, ${ids.length} check ids, v${row?.server_version}`);
   const dashNow = getDashboardData(dataDir, site);
   ok(dashNow.healthScore?.score === row?.health_score, `dashboard tile and stored run share one formula (${dashNow.healthScore?.score} = ${row?.health_score})`);

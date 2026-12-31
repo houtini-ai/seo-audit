@@ -47,7 +47,7 @@ const normaliseAt = (at: string): string => at.replace('T', ' ').replace(/Z$/, '
 
 /** Crawls whose page counts differ by more than this can't be compared: the smaller was partial (a
  *  page limit, a stopped run), and every page it missed would read as added or removed. */
-const COMPARABLE = 0.5;
+export const COMPARABLE = 0.5;
 
 interface SnapshotCrawl { crawl_id: string; at: string; n: number }
 /** The latest crawl, the one to compare it with, and the size jump when the crawl in between was passed over. */

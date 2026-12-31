@@ -5,9 +5,10 @@
 
 import type Database from 'better-sqlite3';
 import type { DataForSeoClient, DfsResponse } from './DataForSeoClient.js';
-import { PortfolioStore, LOCATION_LABEL, type PortfolioDomain } from './PortfolioStore.js';
+import { PortfolioStore, languageAt, LOCATION_LABEL, type PortfolioDomain } from './PortfolioStore.js';
 import { serpCheckPrice } from './portfolioPlan.js';
 import { classifyDfsError } from './PortfolioRefresh.js';
+import { fromStored, UnansweredError } from './spendGuard.js';
 import { organicHost, hostMatchesDomain } from './serpHost.js';
 import { serpItemHas } from './serpRecon.js';
 
@@ -48,7 +49,7 @@ export interface AddKeywordsResult { added: string[]; alreadyTracked: string[]; 
 
 /** Add keywords at one location. The whole list is capped at MAX_TRACKED_KEYWORDS; what didn't fit is
  * returned in overCap, never dropped silently. */
-export function addTrackedKeywords(store: PortfolioStore, keywords: string[], locationCode: number, languageCode = 'en'): AddKeywordsResult {
+export function addTrackedKeywords(store: PortfolioStore, keywords: string[], locationCode: number, languageCode = languageAt(locationCode)): AddKeywordsResult {
   const out: AddKeywordsResult = { added: [], alreadyTracked: [], invalid: [], overCap: [], total: 0 };
   const exists = store.db.prepare(`SELECT 1 FROM tracked_keyword WHERE keyword = ? AND location_code = ?`);
   const ins = store.db.prepare(`INSERT INTO tracked_keyword (keyword, location_code, language_code) VALUES (?, ?, ?)`);
@@ -148,11 +149,14 @@ export function writeCheck(db: Database.Database, keyword: string, locationCode:
 
 // ── Reading: latest position + change vs the previous check ─────────────────────────────────────
 
-export type PositionStatus = 'first-check' | 'up' | 'down' | 'same' | 'entered' | 'dropped-out' | 'still-absent' | 'depth-changed';
+/** 'unknown': not among the results Google gave, and it gave under half of what was asked for, so where the site ranks is not known. */
+export type PositionStatus = 'first-check' | 'up' | 'down' | 'same' | 'entered' | 'dropped-out' | 'still-absent' | 'depth-changed' | 'unknown';
 export interface PositionCell {
   domain: string;
   position: number | null;
   serpDepth: number;
+  /** How many results Google really gave at this check. */
+  results: number;
   url: string | null;
   shownAs: string | null;
   checkedAt: string;
@@ -170,7 +174,12 @@ export interface TrackedKeywordView extends TrackedKeyword {
   positions: PositionCell[];
 }
 
-export function positionStatus(cur: { position: number | null; serpDepth: number }, prev: { position: number | null; serpDepth: number } | null): { status: PositionStatus; change: number | null } {
+interface Reading { position: number | null; serpDepth: number; results?: number }
+/** Google often has 80 or 90 to give when 100 are asked for, and a site not among them isn't ranking. Under half is a page cut short: absent from that is not known, never "not ranking". */
+export const cutShort = (results: number | null | undefined, depth: number): boolean => results != null && results < depth / 2;
+const notKnown = (r: Reading): boolean => r.position == null && cutShort(r.results, r.serpDepth);
+export function positionStatus(cur: Reading, prev: Reading | null): { status: PositionStatus; change: number | null } {
+  if (notKnown(cur) || (prev && notKnown(prev))) return { status: 'unknown', change: null };
   if (!prev) return { status: 'first-check', change: null };
   if (cur.position != null && prev.position != null) {
     const change = prev.position - cur.position;
@@ -187,7 +196,8 @@ export function positionStatus(cur: { position: number | null; serpDepth: number
 export function readTrackedPositions(db: Database.Database, opts: { locationCode?: number; domain?: string } = {}): TrackedKeywordView[] {
   const kws = listTrackedKeywords(db, opts.locationCode);
   const checks = db.prepare(`SELECT checked_at, serp_depth, unattributed, from_web FROM keyword_check WHERE keyword = ? AND location_code = ? ORDER BY checked_at DESC LIMIT 1`);
-  const pos = db.prepare(`SELECT checked_at, position, url, shown_as, serp_depth FROM keyword_position WHERE keyword = ? AND location_code = ? AND domain = ? ORDER BY checked_at DESC LIMIT 2`);
+  const pos = db.prepare(`SELECT p.checked_at, p.position, p.url, p.shown_as, p.serp_depth, COALESCE(c.organic_results, p.serp_depth) results FROM keyword_position p LEFT JOIN keyword_check c ON c.keyword = p.keyword AND c.location_code = p.location_code AND c.checked_at = p.checked_at
+    WHERE p.keyword = ? AND p.location_code = ? AND p.domain = ? ORDER BY p.checked_at DESC LIMIT 2`);
   // Only the domains measured in the keyword's LATEST check: a domain dropped from the portfolio keeps
   // its old rows, which must not show under a newer "last checked" date.
   const doms = db.prepare(`SELECT DISTINCT domain FROM keyword_position WHERE keyword = ? AND location_code = ? AND checked_at = ? ORDER BY domain`);
@@ -198,9 +208,9 @@ export function readTrackedPositions(db: Database.Database, opts: { locationCode
     for (const d of domains) {
       const [cur, prev] = pos.all(k.keyword, k.locationCode, d) as any[];
       if (!cur) continue;
-      const s = positionStatus({ position: cur.position, serpDepth: cur.serp_depth }, prev ? { position: prev.position, serpDepth: prev.serp_depth } : null);
+      const s = positionStatus({ position: cur.position, serpDepth: cur.serp_depth, results: cur.results }, prev ? { position: prev.position, serpDepth: prev.serp_depth, results: prev.results } : null);
       positions.push({
-        domain: d, position: cur.position, serpDepth: cur.serp_depth, url: cur.url, shownAs: cur.shown_as, checkedAt: cur.checked_at,
+        domain: d, position: cur.position, serpDepth: cur.serp_depth, results: cur.results, url: cur.url, shownAs: cur.shown_as, checkedAt: cur.checked_at,
         previous: prev?.position ?? null, previousCheckedAt: prev?.checked_at ?? null, change: s.change, status: s.status,
       });
     }
@@ -209,8 +219,8 @@ export function readTrackedPositions(db: Database.Database, opts: { locationCode
 }
 
 /** "#9", "not in top 100": a position never reads as 0 or as a number we didn't measure. */
-export const positionLabel = (p: { position: number | null; serpDepth: number }): string =>
-  p.position != null ? `#${p.position}` : `not in top ${p.serpDepth}`;
+export const positionLabel = (p: Reading): string =>
+  p.position != null ? `#${p.position}` : notKnown(p) ? `not known (not in the ${p.results} results Google gave)` : `not in top ${Math.min(p.results ?? p.serpDepth, p.serpDepth)}`;
 
 export function changeLabel(c: Pick<PositionCell, 'status' | 'change' | 'previous' | 'serpDepth'>): string {
   switch (c.status) {
@@ -221,6 +231,7 @@ export function changeLabel(c: Pick<PositionCell, 'status' | 'change' | 'previou
     case 'entered': return `new in top ${c.serpDepth}`;
     case 'dropped-out': return `was #${c.previous}, now not in top ${c.serpDepth}`;
     case 'still-absent': return `still not in top ${c.serpDepth}`;
+    case 'unknown': return 'change not known';
     case 'depth-changed': return 'not comparable (check depth changed)';
   }
 }
@@ -245,6 +256,14 @@ function selectKeywords(store: PortfolioStore, sel: KeywordCheckSelection): { ta
   const targets = all.filter(k => want.has(k.keyword));
   const have = new Set(targets.map(t => t.keyword));
   return { targets, notTracked: [...want].filter(k => !have.has(k)) };
+}
+
+const readSerp = (dfs: DataForSeoClient, t: TrackedKeyword, depth: number): Promise<DfsResponse> =>
+  dfs.serpOrganic(t.keyword, t.locationCode, t.languageCode, depth, { resolvePoisonedResults: true, maxAgeDays: CHECK_MAX_AGE_DAYS });
+/** Whether every page this check reads is already held, so that it costs nothing. */
+export async function checkIsStored(dataDir: string, dfs: DataForSeoClient, sel: KeywordCheckSelection, depth = DEFAULT_TRACK_DEPTH): Promise<boolean> {
+  const store = new PortfolioStore(dataDir);
+  try { const { targets } = selectKeywords(store, sel); return (await fromStored(async () => { for (const t of targets) await readSerp(dfs, t, depth); })).wanted === null; } finally { store.close(); }
 }
 
 const domainsAt = (domains: PortfolioDomain[], loc: number): string[] => [...new Set(domains.filter(d => d.locationCode === loc).map(d => d.domain))].sort();
@@ -295,7 +314,7 @@ export async function runKeywordCheck(
     const startedAt = new Date().toISOString();
     const prior = store.spentThisMonth(new Date(startedAt));
     const runId = Number(store.db.prepare(`INSERT INTO portfolio_run (started_at, tier, trigger, quoted_usd, status, job_id) VALUES (?, 'keywords', 'manual', ?, 'running', ?)`).run(startedAt, quote.usd, args.jobId ?? null).lastInsertRowid);
-    let spent = 0, calls = 0, cacheHits = 0, checked = 0;
+    let spent = 0, guessed = 0, calls = 0, cacheHits = 0, checked = 0;
     const failed: KeywordCheckResult['failed'] = [];
     const skippedBudget: string[] = [];
     const r4 = (v: number) => Math.round(v * 10000) / 10000;
@@ -306,11 +325,14 @@ export async function runKeywordCheck(
       if (args.budgetUsd != null && prior + spent + quote.usdPerKeyword > args.budgetUsd + 1e-9) { skippedBudget.push(t.keyword); continue; }
       update({ runId, keyword: t.keyword, done: i, total: targets.length, spentSoFar: r4(spent) });
       try {
-        const r = await dfs.serpOrganic(t.keyword, t.locationCode, t.languageCode, depth, { resolvePoisonedResults: true, maxAgeDays: CHECK_MAX_AGE_DAYS });
+        const r = await readSerp(dfs, t, depth);
         calls++; if (r.cached) cacheHits++; spent += r.cost || 0; ledger();
-        writeCheck(store.db, t.keyword, t.locationCode, parseSerpPositions(r, domainsAt(domains, t.locationCode), depth), { cost: r.cost || 0, cached: r.cached });
+        const read = parseSerpPositions(r, domainsAt(domains, t.locationCode), depth);
+        if (!read.organicResults) throw new Error('Google\'s results page came back empty, so nothing was recorded. Check it again tomorrow: until then the same empty page is what is held.');
+        writeCheck(store.db, t.keyword, t.locationCode, read, { cost: r.cost || 0, cached: r.cached });
         checked++;
       } catch (e) {
+        if (e instanceof UnansweredError) { calls++; spent += e.usd ?? 0; guessed += e.usd ?? 0; ledger(); }
         const { status, error } = classifyDfsError(e);
         failed.push({ keyword: t.keyword, locationCode: t.locationCode, error: error.slice(0, 300) });
         // An API that is not enabled fails the same way every time: don't keep trying.
@@ -322,6 +344,7 @@ export async function runKeywordCheck(
     const note = [
       `${checked} of ${targets.length} keyword${targets.length === 1 ? '' : 's'} checked at depth ${depth}, ${calls} SERP calls (${cacheHits} from cache), spent $${r4(spent)} (quoted $${quote.usd})`,
       failed.length ? `${failed.length} failed` : '',
+      guessed ? `about $${r4(guessed)} of it is an estimate, for lookups that were not answered` : '',
       skippedBudget.length ? `${skippedBudget.length} skipped to stay within the $${args.budgetUsd} monthly budget` : '',
     ].filter(Boolean).join('; ');
     store.db.prepare(`UPDATE portfolio_run SET finished_at = ?, status = ?, note = ? WHERE id = ?`).run(new Date().toISOString(), status, note, runId);

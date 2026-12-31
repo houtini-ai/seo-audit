@@ -17,8 +17,10 @@ export interface Contact { id: number; kind: string; name: string; link: string 
 export interface OutreachList { id: number; name: string; createdAt: string; updatedAt: string; contacts: number; toContact: number }
 
 export const outreachLists = (s: ResearchStore): OutreachList[] => s.db.prepare(`SELECT id, name, created_at createdAt, updated_at updatedAt, (SELECT COUNT(*) FROM outreach_contact c WHERE c.list_id = l.id) contacts, (SELECT COUNT(*) FROM outreach_contact c WHERE c.list_id = l.id AND c.status = 'To contact') toContact FROM outreach_list l ORDER BY updated_at DESC`).all() as OutreachList[];
+/** Also run on a timer while the console is open: a list nobody opens must not keep them longer. */
+export const forgetWriters = (s: ResearchStore): void => { s.db.prepare("DELETE FROM outreach_contact WHERE kind = 'Writer' AND status = 'To contact' AND added_at < ?").run(before(WRITER_KEEP_DAYS)); };
 export function outreachList(s: ResearchStore, id: number): { list: OutreachList; contacts: Contact[]; statuses: readonly string[]; never: { key: string; name: string }[]; keepDays: number } {
-  s.db.prepare("DELETE FROM outreach_contact WHERE kind = 'Writer' AND status = 'To contact' AND added_at < ?").run(before(WRITER_KEEP_DAYS));
+  forgetWriters(s);
   const list = outreachLists(s).find(l => l.id === id);
   if (!list) throw new Error('That list no longer exists.');
   const due = before(FOLLOW_UP_DAYS), contacts = (s.db.prepare('SELECT id, kind, name, link, contact, why, status, note, added_at addedAt, contacted_at contactedAt FROM outreach_contact WHERE list_id = ? ORDER BY id').all(id) as Contact[]).map(c => ({ ...c, followUp: c.status === 'Contacted' && !!c.contactedAt && c.contactedAt <= due }));

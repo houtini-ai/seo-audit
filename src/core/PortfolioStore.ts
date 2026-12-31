@@ -8,6 +8,7 @@ import { useWal } from './wal.js';
 import path from 'node:path';
 import { AuditDatabase } from './AuditDatabase.js';
 import { listLocalProperties } from './properties.js';
+import { languageFor } from './research/types.js';
 import { isValidDomain, normaliseDomain, targetForProperty } from './portfolioTarget.js';
 
 /**
@@ -54,13 +55,16 @@ export function resolveLocation(loc: string | number | undefined | null): { code
   return { code: DEFAULT_LOCATION_CODE };
 }
 
+/** The language Google is asked about in a country. DataForSEO refuses a language it does not hold for the country, so English is not a safe default. */
+export const languageAt = (location?: string | number | null): string => languageFor(resolveLocation(location).code);
+
 /** A country-code TLD → its DataForSEO location, used only when a property has no saved location:
  * an unset .com.au site estimated at the US default reads near zero. */
 const TLD_LOCATIONS: [RegExp, number][] = [
-  [/.(com.)?au$/, 2036], [/.(co.)?nz$/, 2554], [/.(co.)?uk$/, 2826], [/.ie$/, 2372], [/.ca$/, 2124],
-  [/.de$/, 2276], [/.fr$/, 2250], [/.es$/, 2724], [/.it$/, 2380], [/.nl$/, 2528], [/.be$/, 2056], [/.se$/, 2752],
-  [/.no$/, 2578], [/.dk$/, 2208], [/.fi$/, 2246], [/.pl$/, 2616], [/.pt$/, 2620], [/.ch$/, 2756], [/.at$/, 2040],
-  [/.(co.)?in$/, 2356], [/.sg$/, 2702], [/.(co.)?za$/, 2710], [/.(co.)?jp$/, 2392], [/.(com.)?br$/, 2076], [/.(com.)?mx$/, 2484],
+  [/\.(com\.)?au$/, 2036], [/\.(co\.)?nz$/, 2554], [/\.(co\.)?uk$/, 2826], [/\.ie$/, 2372], [/\.ca$/, 2124],
+  [/\.de$/, 2276], [/\.fr$/, 2250], [/\.es$/, 2724], [/\.it$/, 2380], [/\.nl$/, 2528], [/\.be$/, 2056], [/\.se$/, 2752],
+  [/\.no$/, 2578], [/\.dk$/, 2208], [/\.fi$/, 2246], [/\.pl$/, 2616], [/\.pt$/, 2620], [/\.ch$/, 2756], [/\.at$/, 2040],
+  [/\.(co\.)?in$/, 2356], [/\.sg$/, 2702], [/\.(co\.)?za$/, 2710], [/\.(co\.)?jp$/, 2392], [/\.(com\.)?br$/, 2076], [/\.(com\.)?mx$/, 2484],
 ];
 export function locationFromTld(domain: string): number | null {
   for (const [re, code] of TLD_LOCATIONS) if (re.test(domain)) return code;
@@ -141,6 +145,8 @@ CREATE TABLE IF NOT EXISTS portfolio_run (
   quoted_usd REAL, spent_usd REAL NOT NULL DEFAULT 0, calls INTEGER NOT NULL DEFAULT 0,
   cache_hits INTEGER NOT NULL DEFAULT 0, status TEXT NOT NULL, note TEXT, job_id TEXT);
 CREATE INDEX IF NOT EXISTS idx_portfolio_run_started ON portfolio_run(started_at);
+-- Money agreed to for a job that has not begun (paidGate.ts), so that the next one asked for sees it. Gone once it begins.
+CREATE TABLE IF NOT EXISTS paid_promise (id INTEGER PRIMARY KEY AUTOINCREMENT, at TEXT NOT NULL, usd REAL NOT NULL, job_id TEXT);
 -- Keyword position tracking (keywordTracking.ts). The list the user chose, per location: one live SERP
 -- per (keyword, location) answers the position of every portfolio domain at that location.
 CREATE TABLE IF NOT EXISTS tracked_keyword (
@@ -189,6 +195,9 @@ export class PortfolioStore {
       useWal(this.db);
       this.db.pragma('busy_timeout = 5000');
       this.db.exec(SCHEMA);
+      // Turning a schedule off used to lift its limit on spending. Now the limit stays until it is removed, so one
+      // switched off before that change is cleared, once: it must not come back into force unasked.
+      if (this.db.pragma('user_version', { simple: true }) === 0) this.db.transaction(() => { this.db.exec('DELETE FROM portfolio_schedule WHERE enabled = 0'); this.db.pragma('user_version = 1'); })();
     }
   }
 
@@ -248,7 +257,9 @@ export class PortfolioStore {
        FROM portfolio_domain d WHERE d.removed_at IS NULL
        ORDER BY d.kind DESC, d.domain`).all() as any[];
     return rows.map(r => ({
-      domain: r.domain, locationCode: r.location_code, kind: r.kind, languageCode: r.language_code,
+      domain: r.domain, locationCode: r.location_code, kind: r.kind,
+      // 'en' is what the column holds when nobody chose, so only another language is a choice.
+      languageCode: r.language_code && r.language_code !== 'en' ? r.language_code : languageFor(r.location_code),
       groupLabel: r.group_label, siteUrls: JSON.parse(r.sites || '[]'), addedAt: r.added_at,
     }));
   }

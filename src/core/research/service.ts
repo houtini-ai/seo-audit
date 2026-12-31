@@ -16,6 +16,7 @@ import { suggestPaid, suggestPrice } from './audience.js';
 import { corePhrases, suggestFree, varied } from './audienceTerms.js';
 import { addContacts, deleteOutreach, editOutreach, outreachList, outreachLists, type ContactEdit, withoutNever } from './outreach.js';
 import { decidePaid, readBudget, withLedger, type Budget } from '../paidGate.js';
+import { UnansweredError } from '../spendGuard.js';
 import { DEFAULT_LOCATION_CODE, LOCATION_LABEL, PortfolioStore } from '../PortfolioStore.js';
 import { addNote, deleteNote } from './history.js';
 import { saveSections, siteSections } from '../siteSections.js';
@@ -83,14 +84,23 @@ export function researchHandlers(deps: ResearchDeps): WebCallHandlers {
       const x = input[f.id];
       if (f.kind === 'file') { ask[f.id] = String(x ?? ''); uploadPath(dataDir(), x); }
       else if (f.kind === 'tick') ask[f.id] = x === undefined ? f.on : x === true;
-      else if (f.kind === 'choice' && f.saved) { const r = Number(x) > 0 ? db().result(Number(x)) : null, ok = r?.view === f.saved; ask[f.id] = ok ? String(x) : ''; if (ok) ask[`${f.id}Label`] = r.title; }
+      else if (f.kind === 'choice' && f.saved) { const r = Number(x) > 0 ? db().result(Number(x)) : null, ok = r?.view === f.saved; ask[f.id] = ok ? String(x) : ''; if (ok) { ask[`${f.id}Label`] = r.title; ask[`${f.id}At`] = r.createdAt; } }
       else if (f.kind === 'choice') ask[f.id] = f.options.find(o => o.value === String(x))?.value ?? f.options[0].value;
-      else if (f.kind === 'lines') ask[f.id] = (Array.isArray(x) ? x : String(x ?? '').split(/[\n,]/)).map(s => String(s).trim()).filter(Boolean).slice(0, Math.max(50, f.max ?? 0)); // a view with a smaller limit says so itself
+      else if (f.kind === 'lines') {
+        const l = [...new Set((Array.isArray(x) ? x : String(x ?? '').split(/[\n,]/)).map(s => String(s).trim()).filter(Boolean))], most = f.max ?? 50;
+        if (f.whole && l.length > most) throw new Error(`"${f.label}" takes ${most.toLocaleString('en-GB')} at most, and this has ${l.length.toLocaleString('en-GB')}. ${f.whole}`);
+        ask[f.id] = l.slice(0, v.free ? most : Math.max(50, most)); // a paid view refuses more than its limit itself, so it must see that there were more
+        if (l.length > most) ask[`${f.id}Left`] = l.length - most;
+      }
       else ask[f.id] = String(x ?? '').trim().slice(0, 200);
     }
     return ask;
   };
-  const keyOf = (v: View, a: Ask): string => JSON.stringify([a.locationCode, a.siteUrl, ...v.fields.map(f => { const x = a[f.id]; return typeof x === 'string' ? x.toLowerCase() : x; })]);
+  const keyOf = (v: View, a: Ask): string => JSON.stringify([a.locationCode, a.siteUrl, ...v.fields.map(f => { const x = a[f.id]; return typeof x === 'string' ? x.toLowerCase() : x; }),
+    // Built from a saved result: another reading of that one is another question.
+    ...v.fields.flatMap(f => a[`${f.id}At`] ?? [])]);
+  /** What did not fit is said in the report, above its other notes. */
+  const leftOut = (v: View, a: Ask): string[] => v.fields.flatMap(f => { const n = a[`${f.id}Left`]; return f.kind === 'lines' && n ? [`${n.toLocaleString('en-GB')} ${n === 1 ? 'line' : 'lines'} of "${f.label}" ${n === 1 ? 'was' : 'were'} left out: this report takes ${(f.max ?? 50).toLocaleString('en-GB')} at most.`] : []; });
   const offer = (q: Omit<Quote, 'expires' | 'usd'>): Record<string, unknown> => {
     const now = Date.now();
     for (const [k, x] of quotes) if (x.expires < now) quotes.delete(k);
@@ -104,14 +114,14 @@ export function researchHandlers(deps: ResearchDeps): WebCallHandlers {
   const start = (q: Quote, runId: string): void => {
     const run = runs.get(runId)!;
     const dfs = q.usd > 0 ? deps.dfs?.() ?? null : null;
-    const go = async (spend: (cost: number, cached: boolean) => void): Promise<void> => {
+    const go = async (spend: (cost: number, cached: boolean, guess?: boolean) => void): Promise<void> => {
       const paid: RunCtx['paid'] = async (step, call) => {
         // A lookup that wasn't in the quote is a fault in the view, never a silent charge.
         if (!dfs) throw new Error('This needed a paid lookup that was not in the quote, so it was stopped.');
         // A quote is the most a run should cost. A little over is rounding; more means the prices have changed.
         if (run.spentUsd > q.usd * 1.1 + 0.01) throw new Error('This cost more than its quote, so it was stopped. What was read is kept and is not paid for again.');
         run.step = step;
-        const r = await call(dfs, paidOpts(q.fresh ? 0 : SERP_DAYS));
+        const r = await call(dfs, paidOpts(q.fresh ? 0 : SERP_DAYS)).catch((e: unknown) => { if (e instanceof UnansweredError) { spend(e.usd ?? 0, false, true); run.spentUsd += e.usd ?? 0; } throw e; });
         spend(r.cost, r.cached); if (!r.cached) run.spentUsd += r.cost || 0;
         return r;
       };
@@ -121,7 +131,6 @@ export function researchHandlers(deps: ResearchDeps): WebCallHandlers {
         ...standIns(),
       };
       Object.assign(run, await q.work(ctx));
-      q.files?.forEach(f => dropUpload(dataDir(), f)); // read once, and gone; kept only when the reading failed
     };
     void (async () => {
       try {
@@ -132,6 +141,7 @@ export function researchHandlers(deps: ResearchDeps): WebCallHandlers {
         if (run.resultId) q.after?.(run.resultId, run.spentUsd);
         run.state = 'done';
       } catch (e) { run.state = 'failed'; run.error = e instanceof Error ? e.message : String(e); }
+      finally { q.files?.forEach(f => dropUpload(dataDir(), f)); } // gone whether or not it could be read: a server log holds visitors' addresses
     })();
   };
 
@@ -160,7 +170,7 @@ export function researchHandlers(deps: ResearchDeps): WebCallHandlers {
       const lines = v.plan(ask, { store: db(), maxSerpAgeDays: fresh ? 0 : SERP_DAYS });
       const quoted = offer({
         lines, fresh, note: `${v.label}: ${title}`, files: v.fields.filter(f => f.kind === 'file').map(f => String(ask[f.id])),
-        work: async ctx => ({ resultId: db().saveResult(v.id, key, title, ask, await (standIns() ? v.run(ask, ctx) : runView(v.id, ask, ctx)), 0) }),
+        work: async ctx => { const p = await (standIns() ? v.run(ask, ctx) : runView(v.id, ask, ctx)); return { resultId: db().saveResult(v.id, key, title, ask, { ...p, notes: [...leftOut(v, ask), ...p.notes] }, 0) }; },
         after: (rid, spent) => { db().db.prepare('UPDATE research_result SET cost_usd = ? WHERE id = ?').run(spent, rid); },
       });
       return v.seconds ? { ...quoted, seconds: v.seconds(ask, { store: db(), maxSerpAgeDays: fresh ? 0 : SERP_DAYS }) } : quoted;

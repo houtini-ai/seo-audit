@@ -27,9 +27,18 @@ This is our own review, on 30 December 2026, of version 1.7.0. Nobody independen
 
 We found two faults and fixed both in 1.8.0. A hostile `robots.txt` could freeze the program, and Claude could move your data folder without your asking.
 
+On 31 December 2026 we went through the whole program again, with AI reviewers each taking one area and trying to break it. They found no way for a website to run code or read files on your computer. They did find faults, and these are fixed in 1.8.4:
+
+- A page, `robots.txt` or sitemap written to be slow could freeze the program while it crawled that site.
+- The optional browser, used for PDFs and JavaScript checks, ran with its own sandbox switched off.
+- With that browser, a hostile site could read other devices on your network.
+- A cancelled crawl replaced the last finished one, and some suggested redirect rules would have caught the wrong pages.
+
 ## What is still a risk
 
 **Pages can talk to Claude.** Claude reads text from the pages you crawl, and a page could hide instructions in it. No scan can rule that out, for this or any other tool that reads the web. Be wary if Claude suggests something you didn't ask for after reading a site, above all one that isn't yours.
+
+**Your own computer is trusted.** The dashboard has no password. Other programs on the computer, and other people signed in to it at the same time, can open it, read what it shows and use its buttons.
 
 ## How a release is made
 

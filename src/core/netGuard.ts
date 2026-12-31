@@ -68,12 +68,26 @@ export class BlockedAddressError extends Error {
 /** Was a request refused here (undici puts the reason in `cause`)? Asking again would get the same answer. */
 export const wasRefused = (e: unknown): boolean => [e, (e as { cause?: unknown } | null)?.cause].some(x => (x as { code?: string } | null)?.code === 'EBLOCKEDADDRESS');
 
+// A site is on this computer or a private network, or it is on the open internet: the first answer to its name says
+// which, for the whole crawl or render. A stranger's name server could otherwise answer with its own page first and
+// with 192.168.1.1 next, and the page's scripts would then read the user's router as if it were part of the site.
+const onTheInternet = new Map<string, boolean>();
+const site = (host: string): string => host.toLowerCase().replace(/^www\./, '').replace(/\.$/, '');
+/** Decide again: called when a crawl or a render of this site begins, because a site can really move. */
+export const newVisit = (host: string): void => { onTheInternet.delete(site(host)); };
+
 type LookupCb = (err: NodeJS.ErrnoException | null, address: string | dns.LookupAddress[], family?: number) => void;
 /** dns.lookup that fails when any answer may not be reached. The socket opens to the very address judged. */
 export const guardedLookup = (whose: Whose) => (hostname: string, options: dns.LookupOptions, callback: LookupCb): void => {
   dns.lookup(hostname, { ...options, all: true }, (err, addresses) => {
     if (err) return callback(err, [] as dns.LookupAddress[]);
-    const list = addresses as dns.LookupAddress[], bad = list.find(a => !mayReach(a.address, whose));
+    let list = addresses as dns.LookupAddress[], as = whose;
+    if (whose === 'own' && list.length) {
+      const k = site(hostname), open = list.filter(a => isPublicAddress(a.address));
+      if (!onTheInternet.has(k)) onTheInternet.set(k, open.length > 0);
+      if (onTheInternet.get(k)) { as = 'other'; if (open.length) list = open; }
+    }
+    const bad = list.find(a => !mayReach(a.address, as));
     if (bad) return callback(new BlockedAddressError(hostname, bad.address), [] as dns.LookupAddress[]);
     if (options.all) return callback(null, list);
     const first = list[0];

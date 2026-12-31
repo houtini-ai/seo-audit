@@ -11,7 +11,7 @@ import { WINDOW_DAYS } from './dashboardData.js';
 import http from 'node:http';
 import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import { createReadStream, existsSync, readFileSync, statSync, writeFileSync } from 'node:fs';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { lstat, mkdtemp, readdir, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { pipeline } from 'node:stream/promises';
 import path from 'node:path';
@@ -58,9 +58,18 @@ const downloadHeaders = (type: string, bytes: number, domain: string, what: stri
   'content-disposition': `attachment; filename="${domain.replace(/[^a-z0-9.-]/gi, '-')}-${what}-${new Date().toISOString().slice(0, 10)}${ext}"`,
 });
 const XLSX = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+const EXPORT_FOLDER = 'seo-audit-export-';
+/** A program closed part-way through a download leaves its folder, with a copy of the data in it. Those over a day old go. */
+export async function sweepExports(dir = tmpdir()): Promise<void> {
+  for (const f of await readdir(dir).catch(() => [] as string[])) {
+    if (!f.startsWith(EXPORT_FOLDER)) continue;
+    const p = path.join(dir, f);
+    try { const s = await lstat(p); if (s.isDirectory() && Date.now() - s.mtimeMs > 86_400_000) await rm(p, { recursive: true, force: true }); } catch { /* another user's, or in use */ }
+  }
+}
 /** Writes a file into its own folder, gone once sent: a second download can't touch this one, and no copy of the data stays behind. */
 async function sendFile(res: http.ServerResponse, make: (dir: string) => Promise<{ file: string; name: string; what: string } | null>, none: object): Promise<void> {
-  const dir = await mkdtemp(path.join(tmpdir(), 'seo-audit-export-'));
+  const dir = await mkdtemp(path.join(tmpdir(), EXPORT_FOLDER));
   try {
     const x = await make(dir);
     if (!x) return json(res, 409, none);
@@ -192,8 +201,9 @@ export async function startDashboardServer(opts: WebServerOptions): Promise<{ ur
         const inject = `<script>window.__SAC_WEB__=${JSON.stringify(full).replace(/</g, '\\u003c')};</script>`;
         // Replacement FUNCTION, not string — $-sequences in the payload must stay literal.
         const html = opts.uiHtml().replace(/<head([^>]*)>/i, (_m, attrs: string) => `<head${attrs}>${inject}`);
-        // Never framed by another page (clickjacking the sidebar's actions).
-        res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'x-frame-options': 'DENY', 'content-security-policy': "frame-ancestors 'none'" });
+        // Never framed by another page (clickjacking the sidebar's actions). The page holds its own script and style, so
+        // those can't be limited here; what can be is plug-ins, a changed base address and requests to other sites.
+        res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'x-frame-options': 'DENY', 'content-security-policy': "frame-ancestors 'none'; object-src 'none'; base-uri 'none'; form-action 'self'; connect-src 'self'" });
         res.end(html);
       };
       const redirect = (to: string): void => { res.writeHead(302, { location: to }); res.end(); };
@@ -348,6 +358,7 @@ export async function startDashboardServer(opts: WebServerOptions): Promise<{ ur
     server.unref(); // never keep the MCP process alive on our account
     const url = `http://${urlHost}:${port}`;
     running = { server, port, url };
+    void sweepExports();
     return { url, port };
   })();
   try {

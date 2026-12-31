@@ -112,11 +112,14 @@ function nestedMissing(o: Node, sub: string[], find: Lookup): string[] {
     .filter(f => isEmpty(o[f]) && !(f.startsWith('price') && spec.some(x => isObj(x) && !isEmpty(x[f]))));
 }
 
-function urlIsAbsolute(v: unknown, find: Lookup): boolean {
+/** How far lists in lists and links to links are followed. Two items can name each other as their address, and that has no end. */
+const MOST_STEPS = 16;
+function urlIsAbsolute(v: unknown, find: Lookup, steps = 0): boolean {
+  if (steps > MOST_STEPS) return true;
   if (typeof v === 'string') return /^https?:\/\//i.test(v.trim());
-  if (Array.isArray(v)) return v.every(x => urlIsAbsolute(x, find));
+  if (Array.isArray(v)) return v.every(x => urlIsAbsolute(x, find, steps + 1));
   const o = find(v);
-  if (isObj(o)) { const u = o.url ?? o.contentUrl; return u === undefined || u === v || urlIsAbsolute(u, find); }
+  if (isObj(o)) { const u = o.url ?? o.contentUrl; return u === undefined || u === v || urlIsAbsolute(u, find, steps + 1); }
   return true; // an @id is a name, not an address
 }
 
@@ -146,7 +149,7 @@ const required = (type: string, fields: string[], detail = `${type} missing requ
 /** Each step of a breadcrumb needs a position, a name (its own or its item's) and, except the last, a link. */
 function breadcrumb(node: Node, type: string, find: Lookup): SchemaIssue[] {
   const steps = list(node.itemListElement).map(find), lack = new Map<string, number[]>();
-  const miss = (f: string, i: number): void => { lack.set(f, [...(lack.get(f) ?? []), i + 1]); };
+  const miss = (f: string, i: number): void => { const l = lack.get(f); if (l) l.push(i + 1); else lack.set(f, [i + 1]); };
   steps.forEach((s, i) => {
     if (!isObj(s) || isRef(s)) return;
     const item = find(s.item);
@@ -248,16 +251,16 @@ const SHARED = ['name', 'image', 'offers', 'review', 'aggregateRating'];
 /** The items Google would judge on this page, references followed, one entry per item. */
 function nodesToCheck(roots: Node[], find: Lookup): Node[] {
   const out: Node[] = [], seen = new Set<unknown>();
-  const visit = (v: unknown, group?: Node): void => {
+  const visit = (v: unknown, group?: Node, steps = 0): void => {
     const n = find(v);
-    if (!isObj(n) || seen.has(n) || isRef(n)) return;
+    if (steps > MOST_STEPS || !isObj(n) || seen.has(n) || isRef(n)) return;
     seen.add(n);
     // A variant sold on its own page is given here as a link and nothing else.
     if (group && (!typesOf(n).map(ruleOf).includes('product') || Object.keys(n).every(k => /^(?:@type|@id|url)$/.test(k)))) return;
     out.push(group ? { ...Object.fromEntries(SHARED.filter(k => !isEmpty(group[k])).map(k => [k, group[k]])), ...n } : n);
     // Google also judges a dataset the page says it is built on.
-    for (const x of list(n.isBasedOn)) if (typesOf(find(x)).includes('dataset')) visit(x);
-    for (const e of OWN_EDGES) for (const x of list(n[e])) if (typeof x === 'object') visit(x, e === 'hasVariant' ? n : undefined);
+    for (const x of list(n.isBasedOn)) if (typesOf(find(x)).includes('dataset')) visit(x, undefined, steps + 1);
+    for (const e of OWN_EDGES) for (const x of list(n[e])) if (typeof x === 'object') visit(x, e === 'hasVariant' ? n : undefined, steps + 1);
   };
   // Groups first: a variant also listed at the top level still takes what its group says.
   for (const r of [...roots].sort((a, b) => Number(typesOf(b).includes('productgroup')) - Number(typesOf(a).includes('productgroup')))) visit(r);
@@ -297,13 +300,14 @@ export function validateJsonLdColumn(col: string | null, microdata?: string | nu
     let parsed: unknown;
     try { parsed = JSON.parse(raw); } catch { issues.push({ kind: 'parse', detail: 'A JSON-LD block does not parse (check trailing commas / escaped quotes).' }); return; }
     let noContext = false;
-    const add = (v: unknown, inherits: boolean): void => {
-      if (Array.isArray(v)) { v.forEach(x => add(x, inherits)); return; }
+    const add = (v: unknown, inherits: boolean, steps = 0): void => {
+      if (steps > MOST_STEPS) return;
+      if (Array.isArray(v)) { v.forEach(x => add(x, inherits, steps + 1)); return; }
       if (!isObj(v)) return;
       const ctx = v['@context'];
       const ok = typeof ctx === 'string' ? /schema\.org/i.test(ctx) : Array.isArray(ctx) ? ctx.some(c => typeof c === 'string' && /schema\.org/i.test(c)) : isObj(ctx);
       if (ctx === undefined) noContext ||= !inherits; else if (!ok) issues.push({ kind: 'context', detail: '@context is not https://schema.org.' });
-      if (v['@graph'] && typeof v['@graph'] === 'object') { add(v['@graph'], true); if (!typesOf(v).length) return; }
+      if (v['@graph'] && typeof v['@graph'] === 'object') { add(v['@graph'], true, steps + 1); if (!typesOf(v).length) return; }
       roots.push(v); if (micro) fromMicrodata.add(v);
     };
     add(parsed, micro);
@@ -356,10 +360,12 @@ export function validateJsonLdColumn(col: string | null, microdata?: string | nu
   // A partial copy of a complete item is not a fault: Google uses the complete one (SEO plugins often
   // write both). It is a copy when it shares a name, link, @id or SKU, or carries nothing to tell them
   // apart. A different item of the same type stands on its own. A breadcrumb trail always does.
-  const complete = checked.filter(c => !c.lack.length);
+  // Kept by type, so that a long list is not compared item by item with itself.
+  const complete = new Map<string, Set<string>>();
+  for (const c of checked) if (!c.lack.length) for (const r of typesOf(c.n).map(ruleOf)) if (REQUIRED[r]) { const s = complete.get(r) ?? new Set<string>(); for (const k of identity(c.n)) s.add(k); complete.set(r, s); }
   for (const c of checked) {
     const rules = typesOf(c.n).map(ruleOf), id = identity(c.n);
-    const copy = c.lack.length > 0 && !rules.includes('breadcrumblist') && complete.some(x => typesOf(x.n).map(ruleOf).some(r => rules.includes(r) && REQUIRED[r]) && (!id.length || identity(x.n).some(k => id.includes(k))));
+    const copy = c.lack.length > 0 && !rules.includes('breadcrumblist') && rules.some(r => { const s = complete.get(r); return !!s && (!id.length || id.some(k => s.has(k))); });
     const mark = fromMicrodata.has(c.n) ? { format: 'microdata' as const } : {};
     for (const i of [...c.own, ...(copy ? [] : c.lack)]) issues.push({ ...i, ...mark });
   }

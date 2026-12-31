@@ -10,6 +10,7 @@
 // missing or placeholder key surfaced only on stderr or as the error of whichever tool hit it first.
 import { modelInstall, modelInstalled } from './localModel.js';
 import { existsSync, readFileSync } from 'node:fs';
+import { dataDirFault } from './cacheFile.js';
 import { isSet, keyDef, type KeyId } from './keys.js';
 import { placeholderReason } from './secrets.js';
 import { listLocalProperties } from './properties.js';
@@ -23,6 +24,8 @@ export interface SetupStatus {
   crux: SourceStatus;
   gemini: SourceStatus;
   dataDir: string;
+  /** Why the data folder can't be used, or null. */
+  dataDirFault: string | null;
   /** Search Console properties synced into a local database (isOwnedGscProperty). */
   properties: number;
   /** Other local databases: crawls and backlink / keyword lookups of sites that are not your properties. */
@@ -32,7 +35,7 @@ export interface SetupStatus {
 
 const GSC_FIX = keyDef('searchConsole').fix;
 
-function gscStatus(env: NodeJS.ProcessEnv): SetupStatus['gsc'] {
+export function gscStatus(env: NodeJS.ProcessEnv = process.env): SetupStatus['gsc'] {
   const raw = env.GOOGLE_APPLICATION_CREDENTIALS;
   const reason = placeholderReason(raw);
   if (reason === 'unset' || reason === 'empty') return { ok: false, detail: 'GOOGLE_APPLICATION_CREDENTIALS is not set', fix: GSC_FIX };
@@ -67,6 +70,7 @@ export function setupStatus(dataDir: string, env: NodeJS.ProcessEnv = process.en
     crux: optional('crux', env),
     gemini: optional('gemini', env),
     dataDir,
+    dataDirFault: dataDirFault(dataDir),
     properties,
     otherDomains,
     runner: jobRunnerModeFromEnv(env) === 'external' ? 'external' : 'in-process',
@@ -77,7 +81,7 @@ const mark = (s: SourceStatus): string => (s.ok ? 'on' : 'OFF');
 
 /** One line for the server instructions. */
 export function setupStatusLine(s: SetupStatus): string {
-  return `SETUP AT START: Search Console ${mark(s.gsc)}${s.gsc.ok ? '' : ` (${s.gsc.detail})`}; DataForSEO ${mark(s.dataforseo)}; Majestic ${mark(s.majestic)}; CrUX ${mark(s.crux)}; Gemini ${mark(s.gemini)}; ${s.properties} Search Console propert${s.properties === 1 ? 'y' : 'ies'} with local data${s.otherDomains ? ` (plus ${s.otherDomains} other domain${s.otherDomains === 1 ? '' : 's'} from crawls or backlink lookups, not properties)` : ''}.`;
+  return `SETUP AT START: Search Console ${mark(s.gsc)}${s.gsc.ok ? '' : ` (${s.gsc.detail})`}; DataForSEO ${mark(s.dataforseo)}; Majestic ${mark(s.majestic)}; CrUX ${mark(s.crux)}; Gemini ${mark(s.gemini)}; ${s.properties} Search Console propert${s.properties === 1 ? 'y' : 'ies'} with local data${s.otherDomains ? ` (plus ${s.otherDomains} other domain${s.otherDomains === 1 ? '' : 's'} from crawls or backlink lookups, not properties)` : ''}.${s.dataDirFault ? ` TELL THE USER FIRST: ${s.dataDirFault}` : ''}`;
 }
 
 /** The block at the top of seo_audit_help. */
@@ -85,6 +89,7 @@ export function setupStatusText(s: SetupStatus): string {
   const row = (name: string, x: SourceStatus): string => `- **${name}: ${x.ok ? 'on' : 'off'}** - ${x.detail}.${x.ok || !x.fix ? '' : ` ${x.fix}`}`;
   return [
     '## Setup on this machine',
+    ...(s.dataDirFault ? [`- **${s.dataDirFault}** Until then, only the help works.`] : []),
     row('Search Console', s.gsc),
     row('DataForSEO', s.dataforseo),
     row('Majestic', s.majestic),

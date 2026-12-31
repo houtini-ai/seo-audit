@@ -107,8 +107,15 @@ export function healthWord(band: string, criticalOpen: number): { word: string; 
   if (good && criticalOpen > 0) return { word: '', tone: 'plain' };
   return { word: band, tone: good ? 'good' : band === 'Fair' ? 'warn' : 'bad' };
 }
+/** How many a check found. Only the most important are kept; where the number of pages was noted, that is the number to print. */
+export const foundBy = (c: { count: number; capped?: { found: number | null } }): number => Math.max(c.count, c.capped?.found ?? 0);
+/** The same in pages. */
+export const pagesFound = (c: { urls?: number; capped?: { found: number | null } }): number => Math.max(c.urls ?? 0, c.capped?.found ?? 0);
+export const findingsOpen = (f: { byCheck?: { severity: string; count: number; capped?: { found: number | null } }[] } | null | undefined, severity: string): number => (f?.byCheck ?? []).filter(c => c.severity === severity).reduce((s, c) => s + foundBy(c), 0);
+/** Everything the audit found, with what was found but not kept. */
+export const allFound = (f: { total: number; byCheck: { count: number; capped?: { found: number | null } }[] }): number => f.total + f.byCheck.reduce((s, c) => s + foundBy(c) - c.count, 0);
 /** Critical findings in the latest audit. */
-export const criticalOpen = (f: { byCheck?: { severity: string; count: number }[] } | null | undefined): number => (f?.byCheck ?? []).filter(c => c.severity === 'crit').reduce((s, c) => s + c.count, 0);
+export const criticalOpen = (f: Parameters<typeof findingsOpen>[0]): number => findingsOpen(f, 'crit');
 
 // ── Rank changes ─────────────────────────────────────────────────────────────────────────────
 export interface RankChange {

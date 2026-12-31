@@ -3,6 +3,7 @@
  *  SPDX-License-Identifier: LicenseRef-Houtini-SUL-1.0
  */
 
+import { existsSync } from 'node:fs';
 import { AuditDatabase } from './AuditDatabase.js';
 import { dbPathFor } from './paths.js';
 import { checkAgentReadiness, type AgentReadiness } from './agentReadiness.js';
@@ -14,8 +15,10 @@ import { checkAgentReadiness, type AgentReadiness } from './agentReadiness.js';
  */
 export async function checkAndSaveAgentReadiness(dataDir: string, siteUrl: string): Promise<AgentReadiness> {
   const r = await checkAgentReadiness(siteUrl);
+  const file = dbPathFor(dataDir, siteUrl);
+  if (!existsSync(file)) return r; // a site with nothing stored: opening its database would make one
   try {
-    const adb = new AuditDatabase(dbPathFor(dataDir, siteUrl));
+    const adb = new AuditDatabase(file);
     try {
       adb.db.prepare(`INSERT INTO agent_readiness (origin,score,level,checks,by_category,bots,checked_at) VALUES (?,?,?,?,?,?,datetime('now'))
         ON CONFLICT(origin) DO UPDATE SET score=excluded.score, level=excluded.level, checks=excluded.checks, by_category=excluded.by_category, bots=excluded.bots, checked_at=excluded.checked_at`)

@@ -32,7 +32,7 @@ function oneAnchorManyPages(c: CheckContext): RawFinding[] {
   const tokens = brandTokens(c.siteUrl ?? ''), pages = rows(c, `SELECT COUNT(*) n FROM pages WHERE ${IDX}`)[0].n as number, by = new Map<string, Map<string, Set<string>>>(), used = new Map<string, Set<string>>();
   for (const l of rows(c, `SELECT DISTINCT l.source_key s, l.target_key t, LOWER(TRIM(l.anchor_text)) a FROM links l JOIN pages p ON p.url_key = l.target_key WHERE l.is_internal = 1 AND l.placement = 'body' AND l.source_key <> l.target_key AND p.${IDX} AND LENGTH(l.anchor_text) BETWEEN 8 AND 80`)) {
     if (SUPPORT.test(pathOf(l.t))) continue; // a tag or category chip under an article
-    const a = l.a.replace(/\s+/g, ' '); if (!/\p{L}{3,}.*\s.*\p{L}{3,}/u.test(a) || classifyAnchor(a, tokens) !== 'keyword') continue;
+    const a = l.a.replace(/\s+/g, ' '); if (!/\p{L}{3}.*\s.*\p{L}{3}/u.test(a) || classifyAnchor(a, tokens) !== 'keyword') continue;
     (used.get(a) ?? used.set(a, new Set()).get(a)!).add(l.s);
     const t = by.get(a) ?? by.set(a, new Map()).get(a)!; (t.get(l.t) ?? t.set(l.t, new Set()).get(l.t)!).add(l.s);
   }

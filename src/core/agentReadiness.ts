@@ -80,7 +80,7 @@ export async function checkAgentReadiness(siteUrl: string): Promise<AgentReadine
   const robotsTxt = robotsReal ? robots.text : '';
   const hasAiRules = robotsReal && AI_BOT_RULES.test(robotsTxt);
   const hasContentSignals = robotsReal && /content-signal\s*:/i.test(robotsTxt);
-  const hasSitemapDirective = robotsReal && /^\s*sitemap\s*:/im.test(robotsTxt);
+  const hasSitemapDirective = robotsReal && /^[ \t\uFEFF]*sitemap[ \t]*:/im.test(robotsTxt);
   const mdNegotiated = homeMd.ok && /text\/markdown/.test(homeMd.ct);
   const sitemapReal = xmlReal(sitemap);
   const llmsReal = textReal(llms);

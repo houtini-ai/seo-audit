@@ -6,6 +6,7 @@
 import type { DashboardData } from './dashboardData.js';
 import { CHECKS } from '../audit/checks.js';
 import { firstFindings } from '../audit/workstreams.js';
+import { allFound, findingsOpen, pagesFound } from './displayRules.js';
 import { PLAIN_TITLES } from '../audit/plainTitles.js';
 
 /** What an audit found, small enough for one card in a chat: three figures and the first three jobs. */
@@ -20,7 +21,7 @@ export interface AuditCard {
   since: { opened: number; resolved: number } | null;
   first: { check: string; title: string; severity: string; pages: number | null }[];
 }
-const SERIOUS = new Set(['crit', 'high']);
+const SERIOUS = ['crit', 'high'];
 export function auditCard(d: DashboardData): AuditCard | null {
   const f = d.findings; if (!f) return null;
   const last = (d.auditDeltas ?? []).filter(a => a.runId === f.runId).pop(), cw = d.clickWindows;
@@ -28,9 +29,9 @@ export function auditCard(d: DashboardData): AuditCard | null {
   return {
     siteUrl: d.siteUrl, health: d.healthScore?.score ?? null,
     clicks: cw ? { now: cw.current, was: cw.prior ?? null } : null,
-    findings: { serious: f.byCheck.filter(c => SERIOUS.has(c.severity)).reduce((s, c) => s + c.count, 0), all: f.total },
+    findings: { serious: SERIOUS.reduce((s, v) => s + findingsOpen(f, v), 0), all: allFound(f) },
     since: last && !last.skipped ? { opened: last.opened ?? 0, resolved: last.resolved ?? 0 } : null,
-    first: firstFindings(f.top, 3).map(c => ({ check: c.check_id, title: PLAIN_TITLES[c.check_id] ?? CHECKS.find(x => x.id === c.check_id)?.title ?? c.check_id, severity: c.severity, pages: by.get(c.check_id)?.urls ?? null })),
+    first: firstFindings(f.top, 3).map(c => ({ check: c.check_id, title: PLAIN_TITLES[c.check_id] ?? CHECKS.find(x => x.id === c.check_id)?.title ?? c.check_id, severity: c.severity, pages: by.has(c.check_id) ? pagesFound(by.get(c.check_id)!) || null : null })),
   };
 }
 /** The same in words, for a client that draws no card. */

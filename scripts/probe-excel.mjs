@@ -80,7 +80,7 @@ const COVER = {
   portfolio: {
     domain_month: 'Domains by month', domain_country: 'Domains by country', domain_top_page: 'Top pages by domain', domain_cited_source: 'Sources AI cites', keyword_position: 'Tracked keywords',
     portfolio_domain: { own: 'Domains' }, domain_snapshot: { own: 'Domains' }, ai_prompt_answer: { own: 'AI answers' }, portfolio_run: { own: 'Spending' }, ai_prompt: { own: 'AI answers' },
-    tracked_keyword: NO('a setting: its checks are in Tracked keywords'), keyword_check: NO('a log of the checks'), portfolio_domain_property: NO('settings'), portfolio_fetch: NO('a log of what was asked'), portfolio_schedule: NO('settings'),
+    tracked_keyword: NO('a setting: its checks are in Tracked keywords'), keyword_check: NO('a log of the checks'), portfolio_domain_property: NO('settings'), portfolio_fetch: NO('a log of what was asked'), paid_promise: NO('money held for a job about to begin'), portfolio_schedule: NO('settings'),
   },
 };
 const ELSEWHERE = new Set(['dataforseo_cache', 'dataforseo_archive', 'majestic_metrics', 'jobs', 'runners']); // vendor caches and the job list: other files, never a site's data
