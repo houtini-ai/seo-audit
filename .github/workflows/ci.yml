@@ -91,6 +91,10 @@ jobs:
       - name: Build (server + dashboard UI)
         run: npm run build
 
+      # Ubuntu blocks what Chromium's sandbox is made of, and the console never opens a page without it.
+      - name: Let Chromium have its sandbox
+        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+
       - name: What a rendered page may reach
         run: npx vitest run redirect-hops
         env:
