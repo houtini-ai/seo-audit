@@ -5,11 +5,9 @@
 
 import { mustBeAgreed, tellSpent } from './spendGuard.js';
 import { gzipSync, gunzipSync } from 'node:zlib';
-import Database from 'better-sqlite3';
-import { useWal } from './wal.js';
+import type Database from 'better-sqlite3';
+import { openCache } from './cacheFile.js';
 import { createHash } from 'node:crypto';
-import { mkdirSync } from 'node:fs';
-import { dirname } from 'node:path';
 import { parseSqliteUtc } from './sqliteTime.js';
 
 /**
@@ -101,10 +99,7 @@ export class DataForSeoClient {
     this.onCost = hooks.onCost;
     this.auth = 'Basic ' + Buffer.from(`${login}:${password}`).toString('base64');
     this.ttlMs = ttlDays * 86400000;
-    mkdirSync(dirname(cacheDbPath), { recursive: true });
-    this.cache = new Database(cacheDbPath);
-    useWal(this.cache);
-    this.cache.exec(`
+    this.cache = openCache(cacheDbPath, db => { db.exec(`
       CREATE TABLE IF NOT EXISTS dataforseo_cache (
         cache_key TEXT PRIMARY KEY,
         endpoint TEXT NOT NULL,
@@ -114,8 +109,7 @@ export class DataForSeoClient {
         fetched_at TEXT NOT NULL
       );
       CREATE INDEX IF NOT EXISTS idx_dfs_endpoint ON dataforseo_cache(endpoint);
-    `);
-    this.cache.exec(ARCHIVE_TABLE);
+    `); db.exec(ARCHIVE_TABLE); });
     // Entries no call can reuse (older than the client TTL and than the longest per-call maxAgeDays, the
     // portfolio's 25-day monthly tier) move to the archive, compressed: they were paid for, so they are
     // never thrown away. A few at a time, so opening stays quick.

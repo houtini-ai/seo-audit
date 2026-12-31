@@ -62,6 +62,7 @@ import { detectTemplates } from './audit/templates.js';
 import { suggestPages } from './audit/opportunities.js';
 import { computeTopicGaps, type GapKeywordRow } from './audit/topicGaps.js';
 import { AuditDatabase } from './core/AuditDatabase.js';
+import { dataDirFault, takeNotices } from './core/cacheFile.js';
 import { setupStatus, setupStatusLine, setupStatusText } from './core/setupStatus.js';
 import { requireStoredProperty } from './core/auditGuard.js';
 import { dbPathFor, sanitizeProperty, jobScopeFor, CONFIG_PATH, DEFAULT_DATA_DIR, envDataDir, isNetworkPath, resolveDataDir } from './core/paths.js';
@@ -386,8 +387,24 @@ A technical-SEO audit that fuses **Search Console + a site crawl + DataForSEO**,
 _Tip: first time on a property → \`refresh_property\`: it collects, audits and updates the dashboard._
 _Composing your own analysis? Call \`composition_cookbook\` first — the data-surface map (grain + join keys per source) and worked multi-source recipes._`;
 
+/** Tools that need nothing from the data folder. data_location is how a lost one is replaced. */
+const NO_DATA_TOOLS = new Set(['seo_audit_help', 'composition_cookbook', 'list_checks', 'normalize_url', 'data_location']);
+
 export function createServer(): { server: McpServer; run: () => Promise<void> } {
-  const server = withToolHints(new McpServer({ name: SERVER_NAME, version: SERVER_VERSION }, { instructions: serverInstructions(setupStatusLine(setupStatus(dataDir()))) }));
+  // Out of reach at the start, the folder stays so until a restart: the clients below opened without it.
+  const startFault = dataDirFault(dataDir());
+  /** Every tool but the ones that need no data says plainly when the folder can't be reached, and passes on what a cache had to say, once. */
+  const around = (name: string, run: (...a: unknown[]) => Promise<unknown>) => async (...a: unknown[]): Promise<unknown> => {
+    const fault = NO_DATA_TOOLS.has(name) ? null : startFault ?? dataDirFault(dataDir());
+    if (fault) throw new Error(fault);
+    const r = await run(...a) as { content?: { type: 'text'; text: string }[] };
+    if (!Array.isArray(r?.content)) return r;
+    const notes = takeNotices(); // some apps show only the data, so it goes in both
+    if (!notes.length) return r;
+    const sc = (r as { structuredContent?: object }).structuredContent;
+    return { ...r, content: [...r.content, ...notes.map(text => ({ type: 'text' as const, text: `Tell the user: ${text}` }))], ...(sc ? { structuredContent: { ...sc, notice: notes.join(' ') } } : {}) };
+  };
+  const server = withToolHints(new McpServer({ name: SERVER_NAME, version: SERVER_VERSION }, { instructions: serverInstructions(setupStatusLine(setupStatus(dataDir()))) }), around);
   // Durable registry in the data dir (#9): a later process can still report a finished job, or an
   // interrupted one whose process died. Falls back to memory-only if the file can't be opened.
   // SAC_JOB_RUNNER=external (#56): jobs are only queued here and a seo-audit-runner process runs them.

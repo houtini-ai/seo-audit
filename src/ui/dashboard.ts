@@ -1984,7 +1984,7 @@ async function runResearch(kind: string, keyword: string, out: HTMLElement): Pro
     } else {
       // source 'google' = the free Google News feed only. Without it the chat tool also runs the paid
       // DataForSEO news search when asked for it (the browser's handler is free whatever is sent).
-      const news = ((await callServer('news_discovery', { keyword, source: 'google', siteUrl: currentData?.siteUrl })) as any)?.structuredContent;
+      const news = ((await callServer('news_discovery', { keyword, source: 'google', ...(__sacWeb ? { siteUrl: currentData?.siteUrl } : {}) })) as any)?.structuredContent;
       const arts: any[] = news?.articles ?? [], from: string | null = news?.staleFrom ?? null;
       if (!arts.length && news?.googleError) throw new Error(news.googleError);
       out.innerHTML = (from ? `<p class="hint">Google News is not answering, so these are from ${esc(String(from).slice(0, 16).replace('T', ' '))} UTC.</p>` : '') + (arts.length ? tbl('<tr><th>Article</th><th>Source</th><th>When</th></tr>', arts.slice(0, 20).map(a => `<tr><td><a class="rec-url" href="${esc(a.url ?? '#')}" target="_blank" rel="noopener">${esc(a.title ?? '(untitled)')}</a></td><td>${esc(a.source ?? '–')}</td><td>${esc(a.timestamp ?? '–')}</td></tr>`).join('')) : `<div class="empty-state">No news for “${esc(keyword)}”.</div>`);

@@ -4,9 +4,9 @@
  */
 
 import { randomUUID } from 'node:crypto';
-import Database from 'better-sqlite3';
-import { useWal } from '../wal.js';
-import { existsSync, mkdirSync } from 'node:fs';
+import type Database from 'better-sqlite3';
+import { openCache } from '../cacheFile.js';
+import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { readCappedText, MAX_HTML_BYTES } from '../cappedBody.js';
 import { optionalSecret } from '../secrets.js';
@@ -84,15 +84,14 @@ export class SourceClient {
     this.sleep = opts.sleep ?? (ms => new Promise(r => setTimeout(r, ms)));
     this.random = opts.random ?? Math.random;
     this.env = opts.env ?? process.env;
-    mkdirSync(dataDir, { recursive: true });
-    this.db = new Database(path.join(dataDir, SOURCES_DB));
-    useWal(this.db);
-    this.db.pragma('busy_timeout = 5000');
-    this.db.exec(`
+    this.db = openCache(path.join(dataDir, SOURCES_DB), db => {
+      db.pragma('busy_timeout = 5000');
+      db.exec(`
       CREATE TABLE IF NOT EXISTS source_cache (source TEXT NOT NULL, url TEXT NOT NULL, body TEXT NOT NULL, fetched_at TEXT NOT NULL, PRIMARY KEY (source, url)) WITHOUT ROWID;
       CREATE TABLE IF NOT EXISTS source_state (id TEXT PRIMARY KEY, enabled INTEGER NOT NULL DEFAULT 1, last_ok_at TEXT, last_error TEXT);
       CREATE TABLE IF NOT EXISTS source_host (host TEXT PRIMARY KEY, next_at INTEGER NOT NULL DEFAULT 0, blocked_until INTEGER NOT NULL DEFAULT 0, refusals INTEGER NOT NULL DEFAULT 0);
     `);
+    });
     const have = new Set((this.db.prepare('PRAGMA table_info(source_host)').all() as { name: string }[]).map(c => c.name));
     for (const [c, type] of [['lease_until', 'INTEGER NOT NULL DEFAULT 0'], ['lease_token', 'TEXT'], ['blocked_why', 'TEXT']]) {
       // Two processes can start at once: the second finds the column already there.

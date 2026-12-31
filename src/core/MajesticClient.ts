@@ -3,10 +3,8 @@
  *  SPDX-License-Identifier: LicenseRef-Houtini-SUL-1.0
  */
 
-import Database from 'better-sqlite3';
-import { useWal } from './wal.js';
-import { mkdirSync } from 'node:fs';
-import { dirname } from 'node:path';
+import type Database from 'better-sqlite3';
+import { openCache } from './cacheFile.js';
 import { parseSqliteUtc } from './sqliteTime.js';
 
 /**
@@ -76,10 +74,7 @@ export class MajesticClient {
     this.key = apiKey;
     this.host = host.replace(/\/+$/, '');
     this.ttlMs = ttlDays * 86400000;
-    mkdirSync(dirname(cacheDbPath), { recursive: true });
-    this.cache = new Database(cacheDbPath);
-    useWal(this.cache);
-    this.cache.exec(`
+    this.cache = openCache(cacheDbPath, db => db.exec(`
       CREATE TABLE IF NOT EXISTS majestic_metrics (
         item TEXT NOT NULL,
         datasource TEXT NOT NULL,
@@ -102,7 +97,7 @@ export class MajesticClient {
         fetched_at TEXT NOT NULL,
         PRIMARY KEY (item, datasource)
       );
-    `);
+    `));
   }
 
   /** Serialise live work — only one request in flight (Majestic bills units per item). */
