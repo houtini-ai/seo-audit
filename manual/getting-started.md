@@ -41,7 +41,7 @@ To change an answer later, go back to **Extensions** and click SEO Audit Console
 
 ## Add the plugin in the Claude app
 
-SEO Audit Console is in Claude's plugin directory. The plugin works in the app's Code tab, not in ordinary chat. Do [step 0](#0-install-nodejs) and [step 2](#2-connect-google-search-console) first: the plugin can't start without Node.js, and it asks for your Google key file.
+SEO Audit Console is in Claude's plugin directory. The plugin works in the app's Code tab, not in ordinary chat. There's a longer walk-through at [houtini.com](https://houtini.com/articles/seo-audit-in-claude/). Do [step 0](#0-install-nodejs) and [step 2](#2-connect-google-search-console) first: the plugin can't start without Node.js, and it asks for your Google key file.
 
 1. Open **Plugins** in the Claude app and search for `houtini`. Choose **Houtini SEO Audit Console**.
 
