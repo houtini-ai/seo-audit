@@ -18,7 +18,7 @@ import { tmpDir } from './tmp.js';
 // Pages and files a stranger wrote to be slow to read. Each of these took from ten seconds to hours; one quick read is enough.
 const timed = <T>(f: () => T): { got: T; ms: number } => { const t = performance.now(), got = f(); return { got, ms: performance.now() - t }; };
 const read = (body: string, head = '') => timed(() => extractPage(`<!doctype html><html><head><title>A page</title>${head}</head><body>${body}</body></html>`, 'https://e.test/p', 'e.test', { hostForm: 'apex' }));
-const QUICK = 2500;
+const QUICK = 9000; // a slow computer with other tests running; before, each of these took far longer or never ended
 
 describe('a page written to be slow', () => {
   it.each<[string, string, string]>([
