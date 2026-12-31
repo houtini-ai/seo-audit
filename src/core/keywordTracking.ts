@@ -148,7 +148,7 @@ export function writeCheck(db: Database.Database, keyword: string, locationCode:
 
 // ── Reading: latest position + change vs the previous check ─────────────────────────────────────
 
-/** 'unknown': not among the results Google gave, and it gave fewer than were asked for, so where the site ranks is not known. */
+/** 'unknown': not among the results Google gave, and it gave under half of what was asked for, so where the site ranks is not known. */
 export type PositionStatus = 'first-check' | 'up' | 'down' | 'same' | 'entered' | 'dropped-out' | 'still-absent' | 'depth-changed' | 'unknown';
 export interface PositionCell {
   domain: string;
@@ -174,8 +174,9 @@ export interface TrackedKeywordView extends TrackedKeyword {
 }
 
 interface Reading { position: number | null; serpDepth: number; results?: number }
-/** Absent from a page that came back short: that is not known, never "not ranking". */
-const notKnown = (r: Reading): boolean => r.position == null && r.results != null && r.results < r.serpDepth;
+/** Google often has 80 or 90 to give when 100 are asked for, and a site not among them isn't ranking. Under half is a page cut short: absent from that is not known, never "not ranking". */
+export const cutShort = (results: number | null | undefined, depth: number): boolean => results != null && results < depth / 2;
+const notKnown = (r: Reading): boolean => r.position == null && cutShort(r.results, r.serpDepth);
 export function positionStatus(cur: Reading, prev: Reading | null): { status: PositionStatus; change: number | null } {
   if (notKnown(cur) || (prev && notKnown(prev))) return { status: 'unknown', change: null };
   if (!prev) return { status: 'first-check', change: null };
@@ -218,7 +219,7 @@ export function readTrackedPositions(db: Database.Database, opts: { locationCode
 
 /** "#9", "not in top 100": a position never reads as 0 or as a number we didn't measure. */
 export const positionLabel = (p: Reading): string =>
-  p.position != null ? `#${p.position}` : notKnown(p) ? `not known (not in the ${p.results} results Google gave)` : `not in top ${p.serpDepth}`;
+  p.position != null ? `#${p.position}` : notKnown(p) ? `not known (not in the ${p.results} results Google gave)` : `not in top ${Math.min(p.results ?? p.serpDepth, p.serpDepth)}`;
 
 export function changeLabel(c: Pick<PositionCell, 'status' | 'change' | 'previous' | 'serpDepth'>): string {
   switch (c.status) {

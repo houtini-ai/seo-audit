@@ -625,7 +625,7 @@ export function renderDomainOverview(root: HTMLElement, o: any, opts: { onBack: 
     }
     const posCell = (r: NonNullable<DomainOverview['trackedKeywords']>['rows'][number]): string =>
       r.status === 'not-checked' ? '<span class="pf-null">not checked yet</span>'
-        : r.position !== null ? esc(`#${r.position}`) : r.results != null && r.serpDepth !== null && r.results < r.serpDepth ? `<span class="pf-null" title="Google gave fewer results than were asked for, so the position is not known">not known: not in the ${r.results} given</span>` : `<span class="pf-null">not in top ${r.serpDepth}</span>`;
+        : r.position !== null ? esc(`#${r.position}`) : r.results != null && r.serpDepth !== null && r.results < r.serpDepth / 2 ? `<span class="pf-null" title="Google gave far fewer results than were asked for, so the position is not known">not known: not in the ${r.results} given</span>` : `<span class="pf-null">not in top ${Math.min(r.results ?? 100, r.serpDepth ?? 100)}</span>`;
     const changeCell = (r: NonNullable<DomainOverview['trackedKeywords']>['rows'][number]): string => {
       switch (r.status) {
         case 'up': return `<span class="pf-chip pf-up">up ${r.change}</span>`;

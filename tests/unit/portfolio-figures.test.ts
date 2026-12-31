@@ -67,9 +67,10 @@ describe('a tracked keyword', () => {
   it('missing from a page that came back short is not known, never "not ranking"', () => {
     const st = new PortfolioStore(tmpDir('short')); addTrackedKeywords(st, ['boots'], 2840);
     const check = (day: string, p: object): void => { writeCheck(st.db, 'boots', 2840, parseSerpPositions({ tasks: [{ result: [p] }] }, ['shop.example'], 100), { cost: 0, cached: false }, new Date(day)); };
-    check('2026-12-01', page(100, 4)); check('2026-12-02', page(60)); expect([positionLabel(read(st)), changeLabel(read(st))]).toEqual(['not known (not in the 60 results Google gave)', 'change not known']);
+    check('2026-12-01', page(100, 4)); check('2026-12-02', page(30)); expect([positionLabel(read(st)), changeLabel(read(st))]).toEqual(['not known (not in the 30 results Google gave)', 'change not known']);
     check('2026-12-03', page(100)); expect(positionLabel(read(st))).toBe('not in top 100'); check('2026-12-04', page(100, 7)); expect(changeLabel(read(st))).toBe('new in top 100');
-    check('2026-12-05', page(60, 5)); expect([positionLabel(read(st)), changeLabel(read(st))]).toEqual(['#5', 'up 2']); st.close();
+    check('2026-12-05', page(60, 5)); expect([positionLabel(read(st)), changeLabel(read(st))]).toEqual(['#5', 'up 2']);
+    check('2026-12-06', page(83)); expect([positionLabel(read(st)), changeLabel(read(st))]).toEqual(['not in top 83', 'was #5, now not in top 100']); st.close(); // Google often runs out before 100
   });
   it('is not recorded at all from an empty page, and what it cost is', async () => {
     const dir = tmpDir('empty'), st = new PortfolioStore(dir); st.addWatched('shop.example', {}); addTrackedKeywords(st, ['boots'], 2840);
