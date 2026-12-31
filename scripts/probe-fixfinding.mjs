@@ -184,7 +184,7 @@ const viaCheck = (id, redirectFormat = 'htaccess') => {
 {
   const r = viaCheck(9);
   console.log('\n[9] invalid-schema (page gone) → registry', JSON.stringify(r));
-  check('json-ld stale: kind explanation + stale reason', r?.kind === 'explanation' && /No crawled page for https:\/\/www\.example\.com\/not-crawled/.test(r?.stale?.reason ?? ''), JSON.stringify(r));
+  check('json-ld stale: kind explanation + stale reason', r?.kind === 'explanation' && /not-crawled - re-crawl and re-audit/.test(r?.stale?.reason ?? ''), JSON.stringify(r));
   check('json-ld stale: carries the Fix guidance', r?.fix?.title === 'Invalid structured data' && !r?.handOff, JSON.stringify(r?.fix));
 }
 

@@ -82,3 +82,4 @@ describe('a fix that cannot be written', () => {
   it('keeps the advice and says why', () => { expect(replyFor(def, { outcome: 'stale', reason: 'gone' })).toMatchObject({ kind: 'explanation', fix: { explanation: 'Do this' }, stale: { reason: 'gone' } }); expect(replyFor(def, { outcome: 'hand-off', reason: 'choose' }).handOff).toEqual({ reason: 'choose' }); });
   it('is not a dead end for a check it does not know', () => expect((guidanceReply(undefined).fix as { explanation: string }).explanation).toMatch(/manually/));
 });
+it('an Apache rule is not written for a destination it would encode twice', () => { expect(suggestRedirect('https://example.com/a', [], 'htaccess', 'https://example.com/caf%C3%A9').rule).toMatch(/^# /); expect(suggestRedirect('https://example.com/a', [], 'nginx', 'https://example.com/caf%C3%A9').rule).toMatch(/^rewrite /); });

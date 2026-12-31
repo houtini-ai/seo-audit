@@ -111,6 +111,7 @@ export function ruleBetween(from: string, to: string, format: RedirectFormat): {
   if (!elsewhere && samePath(a.pathname) === samePath(b.pathname)) return { rule: null, note: 'Both addresses have the same path, so a redirect rule would loop. The server already sends one form to the other: point the links at the final address.' };
   let path: string; try { path = decodeURIComponent(a.pathname); } catch { return { rule: null, note: `${a.pathname} is not written in a form a redirect rule can match.` }; }
   if (format === 'htaccess' && b.search.includes('&')) return { rule: null, note: `The destination has a query with "&" in it, which an Apache rule can misread. Write that one by hand.` };
+  if (format === 'htaccess' && b.pathname.includes('%')) return { rule: null, note: `The destination has encoded characters (${b.pathname}), which an Apache rule can encode a second time. Write that one by hand.` };
   // eslint-disable-next-line no-control-regex
   if (/[\x00-\x1f\x7f]/.test(path) || (format === 'nextjs' && /[^\x20-\x7e]/.test(path))) return { rule: null, note: `${a.pathname} has characters this kind of rule can't match safely. Redirect it by hand.` };
   return { rule: redirectRule(path, (elsewhere ? b.origin : '') + safeTarget(b.pathname, format) + b.search.replace(/[$;'"{}\\]/g, c => `%${c.charCodeAt(0).toString(16).toUpperCase()}`), format) };
