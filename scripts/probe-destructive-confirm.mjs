@@ -83,6 +83,8 @@ try {
     await c.close();
   }
   // 5. Moving the data folder is the user's decision too. The choice is saved in the home folder, which is a temporary one here.
+  // The folder in use is already settled by now. While SAC_DATA_DIR is set, a choice is refused: tests/unit/local-files.test.ts.
+  delete process.env.SAC_DATA_DIR;
   {
     const to = path.join(dataDir, 'moved'), saved = path.join(home, '.seo-audit-console.json'), untouched = () => !existsSync(to) && !existsSync(saved);
     ok(CONFIG_PATH === saved, 'the setting is written to the temporary home, not the real one', CONFIG_PATH);

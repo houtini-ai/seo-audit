@@ -4,18 +4,20 @@
  */
 
 import { pagesText } from './issueText.js';
+import { existsSync } from 'node:fs';
 import { runAuditAsync } from '../audit/runAuditAsync.js';
 import { CHECKS } from '../audit/checks.js';
 import { getDashboardDataAsync } from './dashboardAsync.js';
 import type { DashboardData } from './dashboardData.js';
 import { liveCrawlKind } from './auditGuard.js';
-import { jobScopeFor } from './paths.js';
+import { dbPathFor, jobScopeFor } from './paths.js';
 import type { JobManager } from './JobManager.js';
 import { submitJob, type JobDeps } from './jobKinds.js';
 import { nextMonthly, nextWeekly } from './portfolioSchedule.js';
 import { send, webhookArg } from './research/alerts.js';
 import { ResearchStore } from './research/store.js';
 import type { Every, Schedule } from './research/types.js';
+import { sweepUploads } from './uploads.js';
 
 /**
  * A site refreshed and audited every week or month, with an optional summary to a web address the user
@@ -77,6 +79,8 @@ const set = (s: ResearchStore, site: string, result: string, now: Date): void =>
 export function startDue(s: ResearchStore, o: ScheduleDeps, now = new Date()): string[] {
   const started: string[] = [];
   for (const r of s.db.prepare('SELECT * FROM site_schedule WHERE next_at <= ? AND job_id IS NULL ORDER BY next_at').all(now.toISOString()) as Row[]) {
+    // Its data was deleted: a refresh would bring the site back.
+    if (!existsSync(dbPathFor(o.dataDir(), r.site_url))) { deleteSchedule(s, r.site_url); continue; }
     if (liveCrawlKind(o.dataDir(), r.site_url)) continue; // something is writing this site already: look again next minute
     // Taken before it is started, so that two programs looking at once start it once.
     if (s.db.prepare("UPDATE site_schedule SET next_at = ?, job_id = 'starting', last_at = ? WHERE site_url = ? AND next_at = ? AND job_id IS NULL").run(due(r.every, r.day, now), now.toISOString(), r.site_url, r.next_at).changes !== 1) continue;
@@ -126,10 +130,12 @@ export async function finishDone(s: ResearchStore, o: ScheduleDeps, now = new Da
 export function startSchedules(o: ScheduleDeps): () => void {
   let busy = false;
   const tick = async (): Promise<void> => {
+    sweepUploads(o.dataDir());
     if (busy || !ResearchStore.exists(o.dataDir())) return; busy = true;
     let s: ResearchStore | null = null;
     try { s = new ResearchStore(o.dataDir()); await finishDone(s, o); startDue(s, o); } catch (e) { console.error(`[schedule] ${e instanceof Error ? e.message : String(e)}`); } finally { s?.close(); busy = false; }
   };
+  sweepUploads(o.dataDir());
   const first = setTimeout(() => void tick(), 30_000), t = setInterval(() => void tick(), TICK_MS);
   first.unref?.(); t.unref?.();
   return () => { clearTimeout(first); clearInterval(t); };
