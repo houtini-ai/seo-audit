@@ -88,7 +88,7 @@ export function truncateCell(v: unknown): unknown {
 
 const mdCell = (v: unknown): string => {
   if (v == null) return '—';
-  return String(truncateCell(v)).replace(/\|/g, '\\|').replace(/\r?\n/g, ' ');
+  return String(truncateCell(v)).replace(/[\\|]/g, '\\$&').replace(/\r?\n/g, ' ');
 };
 
 const quoteIdent = (name: string): string => `"${name.replace(/"/g, '""')}"`;

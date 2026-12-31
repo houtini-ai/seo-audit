@@ -12,8 +12,8 @@ We fix it first, then publish [an advisory](https://github.com/houtini-ai/seo-au
 
 - **Your Google key** gives only what you grant it. Search Console needs no more than **Restricted** access, which can read and not change. Merchant Center has no read-only key, so give that account the lowest role that works. This console only reads your products.
 - **Your keys** stay on your computer and go only to the service they belong to.
-- **The dashboard** answers only your own computer. It refuses requests that come from other websites.
-- **The crawler** refuses private network addresses, so a page or a redirect can't send it to other machines on your network.
+- **The dashboard** answers only your own computer, unless you set it up otherwise in Docker. It refuses requests that come from other websites.
+- **Other people's pages** can't point it at your network. A link or redirect on them that leads to a private address is refused.
 
 ## What we have tested
 
@@ -36,4 +36,3 @@ We found two faults and fixed both in 1.8.0. A hostile `robots.txt` could freeze
 - `master` can't be deleted or have its history overwritten, and a published release can't be changed.
 - Every change is built and tested on GitHub, and scanned by CodeQL. The build tools are pinned to exact versions.
 - GitHub blocks a push that contains a recognised key, and warns us when a package we use has a known flaw.
-<!-- 1.8.4: - From 1.8.4, GitHub builds the npm package and the one-click installer from the code here, and both carry proof of the commit they came from. A person approves each release. -->

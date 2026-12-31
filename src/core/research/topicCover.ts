@@ -68,7 +68,7 @@ export async function branches(ctx: Pick<RunCtx, 'sources' | 'say'>, lang: strin
   }
   ctx.say('Reading the headings of its article');
   const s = await wiki(ctx, lang, { action: 'parse', page: at.title, prop: 'sections', redirects: '1' });
-  const lines = ((s.parse?.sections ?? []) as { line: string; level: string }[]).filter(x => Number(x.level) <= 3).map(x => x.line.replace(/<[^>]+>/g, '').replace(/&amp;/g, '&').trim()).filter(x => !BORING.test(x));
+  const lines = ((s.parse?.sections ?? []) as { line: string; level: string }[]).filter(x => Number(x.level) <= 3).map(x => x.line.replace(/<[^>]+>/g, '').replace(/[<>]/g, '').replace(/&amp;/g, '&').trim()).filter(x => !BORING.test(x));
   for (const x of lines) add('Section of its article', x, withTopic(x));
   return [...out.values()];
 }

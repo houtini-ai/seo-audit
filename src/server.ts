@@ -312,7 +312,7 @@ function buildChecksMarkdown(checks: ReturnType<typeof listChecks>): string {
     if (!byCategory.has(cat)) byCategory.set(cat, []);
     byCategory.get(cat)!.push(c);
   }
-  const esc = (s: string): string => s.replace(/\|/g, '\\|').replace(/\r?\n/g, ' ');
+  const esc = (s: string): string => s.replace(/[\\|]/g, '\\$&').replace(/\r?\n/g, ' ');
   const sections = [...byCategory.entries()].map(([cat, list]) =>
     `## ${cat} (${list.length})\n\n| Check | Severity | Labels | Certainty | Fix type | What it catches | Fix |\n|---|---|---|---|---|---|---|\n` +
     list.map(c => `| \`${c.id}\` | ${c.severity} | ${c.labels.join(',')} | ${c.certainty} | ${c.fixType} | ${esc(c.title)} | ${esc(c.fix)} |`).join('\n'),
@@ -1380,7 +1380,7 @@ Ask the user in chat whether to ${action} ${prune.siteUrl}, and only if they say
           db.db.transaction(() => results.forEach((r: ProbeResult, i) => ins.run(r.url, targets[i].variantOf ?? null, r.variantType ?? null, r.status, JSON.stringify(r.redirectChain), r.finalUrl, r.finalStatus, r.canonical, r.metaRobots, r.xRobotsTag, r.title, r.contentHash, JSON.stringify(r.cache), verdictOf.get(r.url) ?? null, r.error ?? null)))();
         } finally { db.close(); }
       }
-      const cell = (s: string | null | undefined, n = 60): string => (s ?? '—').replace(/\|/g, '\\|').slice(0, n);
+      const cell = (s: string | null | undefined, n = 60): string => (s ?? '—').replace(/[\\|]/g, '\\$&').slice(0, n);
       const rowsMd = results.map(r => `| ${cell(r.url, 80)}${r.variantType ? ` (${r.variantType})` : ''} | ${r.status ?? '—'} | ${r.redirectChain.length ? r.redirectChain.map(h => h.status).join('→') + ' → ' + cell(r.finalUrl, 60) : '—'} | ${r.finalStatus ?? '—'} | ${cell(r.canonical)} | ${r.contentHash ?? '—'} | ${r.cache.cfCacheStatus ?? r.cache.xCache ?? '—'} | ${r.error ? cell(r.error, 50) : ''}${r.blockedAsBot ? ' blocked for the crawler UA; result fetched as Chrome' : ''} |`);
       const verdictMd = verdicts.map(v => `\n**${v.url}**: ${v.normalisesAll ? 'normalises every variant with a single redirect' : 'does NOT normalise every variant'}\n${v.variants.map(j => `- ${j.variantType}: ${j.verdict} (${j.detail})`).join('\n')}`).join('\n');
       const text = `Probed ${results.length} URL(s)${persist ? ' (saved to probes)' : ''}.\n\n| URL | Status | Redirects | Final | Canonical | Content hash | Cache | Error |\n|---|---|---|---|---|---|---|---|\n${rowsMd.join('\n')}${verdictMd ? '\n' + verdictMd : ''}`;
@@ -1427,7 +1427,7 @@ Ask the user in chat whether to ${action} ${prune.siteUrl}, and only if they say
         }
         const by = (b: string) => rows.filter(r => r.bucket === b);
         const redirect = by('redirect'), review = by('review'), ignore = by('ignore'), already = by('already-redirected'), liveNow = by('live-now');
-        const cell = (u: string | null) => (u ?? '—').replace(/\|/g, '\\|');
+        const cell = (u: string | null) => (u ?? '—').replace(/[\\|]/g, '\\$&');
         const redirectMd = redirect.length ? `\n\n**Redirect (${redirect.length})**\n| From | To | Score | Why |\n|---|---|---|---|\n${redirect.slice(0, 60).map(r => `| ${cell(r.url)} | ${cell(r.bestMatch)} | ${r.score} | ${r.reason}${r.live?.catchAll ? ' ⚠ currently caught by a blanket redirect to the homepage' : ''} |`).join('\n')}\n\n301 map (from to):\n\`\`\`\n${redirect.map(r => `${r.url} ${r.bestMatch}`).join('\n')}\n\`\`\`` : '';
         const reviewMd = review.length ? `\n\n**Review (${review.length})**\n${review.slice(0, 40).map(r => `- ${r.url}: ${r.reason}${r.bestMatch ? ` (closest: ${r.bestMatch}, ${r.score})` : ''}`).join('\n')}` : '';
         const ignoreMd = ignore.length ? `\n\n**Ignore (${ignore.length})**: mangled or stray URLs with no value. Examples:\n${ignore.slice(0, 10).map(r => `- ${r.url}${r.bestMatch && r.score >= (minScore ?? 0.6) ? ` (variant of ${r.bestMatch})` : ''}`).join('\n')}` : '';
@@ -1696,19 +1696,19 @@ Ask the user in chat whether to ${action} ${prune.siteUrl}, and only if they say
       const sect: string[] = [];
       sect.push(`## 1. Write next - demand you already have, no winning page\n` + (crawling ? `_${crawlInProgressText(crawling)}_` : proposals.length
         ? `| Proposed page (head term) | Impressions/mo | Best pos today | Queries |\n|---|---|---|---|\n` +
-          proposals.map(p => `| ${p.headTerm.replace(/\|/g, '\\|')} | ${fmtNum(p.totalImpressions)} | ${p.bestPosition} | ${p.queries.length} |`).join('\n')
+          proposals.map(p => `| ${p.headTerm.replace(/[\\|]/g, '\\$&')} | ${fmtNum(p.totalImpressions)} | ${p.bestPosition} | ${p.queries.length} |`).join('\n')
         : '_No unserved-demand gaps found._'));
       sect.push(`## 2. Refresh now - pages losing clicks\n` + (decay.length
         ? `| Page | Clicks were | Now | Drop | Clicks lost |\n|---|---|---|---|---|\n` +
-          decay.map(d => `| ${d.urlKey.replace(/\|/g, '\\|')} | ${fmtNum(d.prevClicks)} | ${fmtNum(d.clicks)} | ${d.dropPct}% | ${fmtNum(d.lost)} |`).join('\n')
+          decay.map(d => `| ${d.urlKey.replace(/[\\|]/g, '\\$&')} | ${fmtNum(d.prevClicks)} | ${fmtNum(d.clicks)} | ${d.dropPct}% | ${fmtNum(d.lost)} |`).join('\n')
         : '_No significant decay - nothing lost 20%+ of its clicks._'));
       sect.push(`## 3. Rewrite snippets - ranking well, under-clicked\n` + (snippets.length
         ? `| Query | Position | CTR | Expected | Clicks recoverable/mo |\n|---|---|---|---|---|\n` +
-          snippets.map(q => `| ${q.query.replace(/\|/g, '\\|')} | ${q.position} | ${q.ctr.toFixed(1)}% | ${q.expectedCtr.toFixed(1)}% | ${fmtNum(Math.round(q.potential))} |`).join('\n')
+          snippets.map(q => `| ${q.query.replace(/[\\|]/g, '\\$&')} | ${q.position} | ${q.ctr.toFixed(1)}% | ${q.expectedCtr.toFixed(1)}% | ${fmtNum(Math.round(q.potential))} |`).join('\n')
         : '_No page-1 CTR gaps found._'));
       sect.push(`## 4. Strengthen - clusters one push from the money positions\n` + (weak.length
         ? `| Cluster | Best pos | Impressions 90d | Keywords | Ranking URL |\n|---|---|---|---|---|\n` +
-          weak.map(c => `| ${c.head.replace(/\|/g, '\\|')} | ${c.bestPosition} | ${fmtNum(c.impressions)} | ${c.keywords.length} | ${c.url ?? '-'} |`).join('\n')
+          weak.map(c => `| ${c.head.replace(/[\\|]/g, '\\$&')} | ${c.bestPosition} | ${fmtNum(c.impressions)} | ${c.keywords.length} | ${c.url ?? '-'} |`).join('\n')
         : '_No group of searches has its best page at position 4 to 20._'));
       const md = `# Content opportunity report - ${siteUrl}\n\nEverything below is from your own Search Console + crawl data (no paid calls, no invented keywords).\n\n` +
         sect.join('\n\n') +
@@ -1867,7 +1867,7 @@ Ask the user in chat whether to ${action} ${prune.siteUrl}, and only if they say
           [...byPage.entries()].map(([url, items]) => {
             const v = verdictStmt.get(url) as { verdict: string; verdict_note: string } | undefined;
             return `## ${url}${v ? `\n_${v.verdict}_ — ${v.verdict_note}` : ''}\n\n| # | Status | Type | Action |\n|---|---|---|---|\n` +
-              items.map(i => `| ${i.id} | ${i.status} | ${i.type ?? ''} | ${String(i.action).replace(/\|/g, '\\|')} |`).join('\n') +
+              items.map(i => `| ${i.id} | ${i.status} | ${i.type ?? ''} | ${String(i.action).replace(/[\\|]/g, '\\$&')} |`).join('\n') +
               (items.some(i => i.notes) ? '\n\nNotes:\n' + items.filter(i => i.notes).map(i => `- #${i.id}: ${String(i.notes).replace(/\n/g, ' / ')}`).join('\n') : '');
           }).join('\n\n') +
           browserLink(siteUrl);
@@ -1898,7 +1898,7 @@ Ask the user in chat whether to ${action} ${prune.siteUrl}, and only if they say
         const counts = { own: 0, weak: 0, absent: 0 } as Record<string, number>;
         for (const c of r.clusters) counts[c.verdict]++;
         const rowsMd = show.map(c =>
-          `| ${c.head.replace(/\|/g, '\\|')} | ${c.verdict.toUpperCase()} | ${c.bestPosition ?? '-'} | ${fmtNum(c.impressions)} | ${c.keywords.length} | ${c.url ? c.url.replace(/\|/g, '\\|') : '-'} |`);
+          `| ${c.head.replace(/[\\|]/g, '\\$&')} | ${c.verdict.toUpperCase()} | ${c.bestPosition ?? '-'} | ${fmtNum(c.impressions)} | ${c.keywords.length} | ${c.url ? c.url.replace(/[\\|]/g, '\\$&') : '-'} |`);
         const md = `**Keyword list clustered for ${siteUrl}** - ${r.totalKeywords} keywords (${r.derived ? 'derived from your GSC demand' : 'your list'}, ${r.inGsc} with GSC data) → ${r.clusters.length} clusters: ${counts.own} own · ${counts.weak} weak · ${counts.absent} absent\n\n` +
           `| Cluster (head term) | Verdict | Best pos | Impressions 90d | Keywords | Ranking URL |\n|---|---|---|---|---|---|\n` +
           rowsMd.join('\n') +
@@ -2204,7 +2204,7 @@ Ask the user in chat whether to ${action} ${prune.siteUrl}, and only if they say
       const header = `**${cleaned}** — top ${pages.length} pages by estimated organic traffic\n\n` +
         `| # | Page | Keywords | ETV | Top 3 | Top 10 |\n|---|---|---|---|---|---|`;
       const rows = pages.map((p, i) =>
-        `| ${i + 1} | ${String(p.page).replace(/\|/g, '\\|')} | ${fmtNum(p.keywords)} | ${fmtNum(p.etv)} | ${fmtNum(p.top3)} | ${fmtNum(p.top10)} |`,
+        `| ${i + 1} | ${String(p.page).replace(/[\\|]/g, '\\$&')} | ${fmtNum(p.keywords)} | ${fmtNum(p.etv)} | ${fmtNum(p.top3)} | ${fmtNum(p.top10)} |`,
       );
       const md = capMdRows(header, rows, `\n\n${r.cached ? 'Cached.' : `Live ($${r.cost.toFixed(4)}).`}`);
       return {
@@ -2302,9 +2302,9 @@ Ask the user in chat whether to ${action} ${prune.siteUrl}, and only if they say
         return f.length ? f.join(', ') : '—';
       };
       const rows = kws.map(k =>
-        `| ${k.keyword.replace(/\|/g, '\\|')} | ${k.position ?? '—'} | ${fmtNum(k.searchVolume)} | ${fmtNum(k.etv)} |` +
-        `${hasKd ? ` ${k.keywordDifficulty ?? '—'} |` : ''}${hasIntent ? ` ${k.intent ?? '—'} |` : ''}${hasFeatures ? ` ${featCell(k).replace(/\|/g, '\\|')} |` : ''}` +
-        ` ${k.url ? String(k.url).replace(/\|/g, '\\|') : '—'} |`,
+        `| ${k.keyword.replace(/[\\|]/g, '\\$&')} | ${k.position ?? '—'} | ${fmtNum(k.searchVolume)} | ${fmtNum(k.etv)} |` +
+        `${hasKd ? ` ${k.keywordDifficulty ?? '—'} |` : ''}${hasIntent ? ` ${k.intent ?? '—'} |` : ''}${hasFeatures ? ` ${featCell(k).replace(/[\\|]/g, '\\$&')} |` : ''}` +
+        ` ${k.url ? String(k.url).replace(/[\\|]/g, '\\$&') : '—'} |`,
       );
       const md = capMdRows(header, rows,
         `\n\nTotals: ${fmtNum(totalCount)} keywords ${aioOnly ? 'whose SERP shows an AI Overview (exposure, not citation)' : 'ranked'}, listed rows sum ${fmtNum(sumEtv)} ETV. ${r.cached ? 'Cached.' : `Live ($${r.cost.toFixed(4)}).`}`);
@@ -2425,7 +2425,7 @@ Ask the user in chat whether to ${action} ${prune.siteUrl}, and only if they say
       try { persistMarketSizing(db.db, m); } finally { db.close(); }
       const sovLine = m.domains.map(d => `${d === own ? '**' + d + '**' : d} ${m.sovByDomain[d]}%`).join(' · ');
       const clusterRows = m.clusters.map(c =>
-        `| ${c.head.replace(/\|/g, '\\|')} | ${fmtNum(c.volume)} | ${c.keywords} | ${c.leader === own ? '**you**' : (c.leader ?? '-')} | ${m.domains.map(d => `${c.sov[d]}%`).join(' / ')} |`);
+        `| ${c.head.replace(/[\\|]/g, '\\$&')} | ${fmtNum(c.volume)} | ${c.keywords} | ${c.leader === own ? '**you**' : (c.leader ?? '-')} | ${m.domains.map(d => `${c.sov[d]}%`).join(' / ')} |`);
       const md = `**Market Sizing and Prioritisation** - ${m.domains.join(' vs ')}\n\n` +
         `Universe: ${fmtNum(m.universeKeywords)} unique keywords, **${fmtNum(m.universeVolume)} searches/mo** total demand.\n` +
         `Share of voice (ETV share): ${sovLine}\n\n` +

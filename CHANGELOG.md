@@ -6,9 +6,16 @@ All notable changes to **@houtini/seo-audit-console**. The format loosely follow
 
 Each release is tagged `vX.Y.Z` on the release commit (tagging lapsed between 0.5.1 and 0.13.1; 0.6 to 0.13.0 have no tags). Release steps: bump
 `package.json`, `server.json` (x2) and `mcpb/manifest.json`, retitle `[Unreleased]` here, commit as
-`chore(release): X.Y.Z`, `git tag -a vX.Y.Z -m "X.Y.Z - <headline>"`, push the tag, `npm publish`.
+`chore(release): X.Y.Z`, `git tag -a vX.Y.Z -m "X.Y.Z - <headline>"`, push the tag. GitHub builds and stages it (`release.yml`): approve it on npmjs.com, then publish the draft release.
 
 ## [Unreleased]
+
+### Changed
+- **The README explains Claude's "can run code" warning:** what runs, what it reads, writes and sends, and how to remove it. SECURITY.md says what we have tested and what is still a risk.
+- **Releases are built on GitHub**, with proof of the commit they came from. The build tools are pinned to exact versions, and CodeQL scans the code.
+
+### Fixed
+- A backslash in a page address or a search could break a table in Claude's answer.
 
 ## [1.8.3] — 2026-12-31
 

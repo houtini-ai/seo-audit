@@ -7,11 +7,16 @@
 **Audit your site, research keywords and competitors, plan content and watch every site you run, from your own Search Console data and a live crawl.**
 
 [![npm version](https://img.shields.io/npm/v/@houtini/seo-audit-console.svg?style=flat-square)](https://www.npmjs.com/package/@houtini/seo-audit-console)
-[![Licence: Houtini Single User](https://img.shields.io/badge/Licence-Houtini_Single_User-blue.svg?style=flat-square)](./LICENSE)
+[![npm downloads a month](https://img.shields.io/npm/dm/@houtini/seo-audit-console?style=flat-square)](https://www.npmjs.com/package/@houtini/seo-audit-console)
 [![Listed in the Claude plugin directory](https://img.shields.io/badge/Claude_plugin_directory-listed-D97757?style=flat-square)](https://claude.ai/customize/plugins/id/00ef5ac1-2c75-479d-9cb1-0eff0377e786%40anthropic-plugin-directory?via=directory)
-[![MCP](https://img.shields.io/badge/Model_Context_Protocol-server-purple?style=flat-square)](https://modelcontextprotocol.io)
-[![Node](https://img.shields.io/badge/node-%E2%89%A522-339933?style=flat-square&logo=node.js&logoColor=white)](https://nodejs.org)
-[![Socket Badge](https://socket.dev/api/badge/npm/package/@houtini/seo-audit-console)](https://socket.dev/npm/package/@houtini/seo-audit-console)
+[![Listed in the MCP Registry](https://img.shields.io/badge/MCP_Registry-listed-blue?style=flat-square)](https://registry.modelcontextprotocol.io)
+[![Licence: Houtini Single User](https://img.shields.io/badge/Licence-Houtini_Single_User-blue.svg?style=flat-square)](./LICENSE)
+
+[![Tests](https://github.com/houtini-ai/seo-audit/actions/workflows/ci.yml/badge.svg?branch=master)](https://github.com/houtini-ai/seo-audit/actions/workflows/ci.yml)
+[![CodeQL code scan](https://github.com/houtini-ai/seo-audit/actions/workflows/github-code-scanning/codeql/badge.svg)](https://github.com/houtini-ai/seo-audit/actions/workflows/github-code-scanning/codeql)
+[![Socket package scan](https://socket.dev/api/badge/npm/package/@houtini/seo-audit-console)](https://socket.dev/npm/package/@houtini/seo-audit-console)
+[![Snyk](https://snyk.io/test/github/houtini-ai/seo-audit/badge.svg)](https://snyk.io/test/github/houtini-ai/seo-audit)
+[![No telemetry](https://img.shields.io/badge/telemetry-none-2ea44f?style=flat-square)](#privacy-and-data)
 
 You start with one sentence:
 
@@ -258,7 +263,7 @@ When you add this plugin, Claude says it "can run code there without asking". It
 | **Writes** | Its data folder (`Documents/seo-audit-console`, unless you choose another), a small settings file in your home folder, and a cache for the optional downloads. |
 | **Opens** | A dashboard at `127.0.0.1`, which only your own computer can reach. |
 | **Sends** | Only what the next section lists. Nothing goes to Houtini, and there is no telemetry. |
-| **Spends** | Nothing, unless you add a paid DataForSEO account and ask for a paid lookup. |
+| **Spends** | Nothing, unless you add a paid DataForSEO or Majestic account. Then it pays only for lookups you ask for or put on a schedule. |
 
 It never changes your website.
 

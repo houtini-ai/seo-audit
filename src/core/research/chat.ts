@@ -35,7 +35,7 @@ const fieldLine = (f: Field): string => {
 const cell = (v: Cell, c: Column): string => {
   if (v == null || v === '') return '-';
   const s = typeof v === 'number' ? (c.kind === 'money' ? `$${v.toFixed(2)}` : c.kind === 'pct' || c.kind === 'change' ? `${v}%` : String(v)) : v;
-  return s.replace(/\s+/g, ' ').replace(/\|/g, '\\|').slice(0, CELL);
+  return s.replace(/\s+/g, ' ').replace(/[\\|]/g, '\\$&').slice(0, CELL);
 };
 
 export function resultText(r: { id: number; title: string; payload: Payload; createdAt?: string }, o: { table?: string; offset?: number; limit?: number }): ResearchReply {

@@ -11,10 +11,11 @@ import { issueLink, issueText, repoName, type IssueParts } from '../core/issueTe
 
 const KEY = (site: string): string => `sac-repo:${site}`;
 const stored = (site: string): string => { try { return localStorage.getItem(KEY(site)) ?? ''; } catch { return ''; } };
+let forms = 0;
 export async function githubForm(box: HTMLElement, o: Omit<IssueParts, 'site' | 'urls' | 'total'> & { siteUrl: string; pages: () => Promise<{ total: number; urls: (string | null)[] }> }): Promise<void> {
   box.innerHTML = '<p class="muted">Writing it...</p>';
   let p: { total: number; urls: (string | null)[] }; try { p = await o.pages(); } catch (e) { box.innerHTML = `<p class="set-error" role="alert">Couldn't read the pages: ${esc(e instanceof Error ? e.message : String(e))}</p>`; return; }
-  const parts: IssueParts = { ...o, site: o.siteUrl.replace(/^sc-domain:|^https?:\/\/|\/$/g, ''), total: p.total, urls: p.urls.filter((u): u is string => !!u) }, uid = `gh${Math.random().toString(36).slice(2, 8)}`;
+  const parts: IssueParts = { ...o, site: o.siteUrl.replace(/^sc-domain:|^https?:\/\/|\/$/g, ''), total: p.total, urls: p.urls.filter((u): u is string => !!u) }, uid = `gh${++forms}`;
   box.innerHTML = `<form class="sp-form gh-form"><div class="sp-field"><label for="${uid}t">Issue text</label><textarea class="field-in" id="${uid}t" rows="10" spellcheck="false">${esc(issueText(parts))}</textarea></div>
     <div class="sp-field"><label for="${uid}r">GitHub repository</label><input class="field-in" id="${uid}r" placeholder="owner/name" value="${esc(stored(o.siteUrl))}" autocomplete="off"><span class="sp-help">Opens GitHub with this filled in. You read it and submit it there. If the repository is public, so is the issue.</span></div>
     <div class="sp-foot"><button class="btn-primary">Open in GitHub</button><button type="button" class="btn" data-copy>Copy the text</button><span class="set-error" role="alert"></span></div></form>`;
