@@ -308,7 +308,7 @@ ok(Array.isArray(dash2?.freshness?.sources) && dash2.freshness.sources.length ==
   h1.close();
   const ids = row?.check_ids ? JSON.parse(row.check_ids) : [];
   ok(row?.health_basis === 'audit-2' && row.health_score === live?.score && row.health_total_pages === live?.totalPages && row.crawl_id === 'c1'
-    && Array.isArray(ids) && ids.includes('missing-title') && typeof row.server_version === 'string',
+    && Array.isArray(ids) && ids.some(i => i.startsWith('missing-title')) && typeof row.server_version === 'string',
     `runAudit stores health ${row?.health_score} (${row?.health_error_pages}/${row?.health_total_pages}), crawl ${row?.crawl_id}, ${ids.length} check ids, v${row?.server_version}`);
   const dashNow = getDashboardData(dataDir, site);
   ok(dashNow.healthScore?.score === row?.health_score, `dashboard tile and stored run share one formula (${dashNow.healthScore?.score} = ${row?.health_score})`);

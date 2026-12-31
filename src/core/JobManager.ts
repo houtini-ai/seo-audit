@@ -4,7 +4,8 @@
  */
 
 import { randomUUID } from 'node:crypto';
-import { mkdirSync } from 'node:fs';
+import { existsSync, mkdirSync } from 'node:fs';
+import { hostname } from 'node:os';
 import path from 'node:path';
 import Database from 'better-sqlite3';
 import { useWal } from './wal.js';
@@ -102,6 +103,16 @@ export const COLLECTION_KINDS: ReadonlySet<string> = new Set(['crawl', 'refresh'
  * far longer window instead.
  */
 const SAFETY_STALE_MS = 30 * 60_000;
+// A job's row names the program that runs it, so that closing Claude during a crawl doesn't keep the site locked for
+// that half hour. Only a program on this computer can be looked up: a container numbers its own, and may share our name.
+const CONTAINED = existsSync('/.dockerenv');
+const OWNER = CONTAINED ? '' : `@${hostname()}:${process.pid}`;
+/** True only when the program that ran a job is known to have ended. Not known, or its number is in use again: false. */
+export function ownerGone(instanceId: string): boolean {
+  const m = /@(.+):(\d+)$/.exec(instanceId);
+  if (CONTAINED || !m || m[1] !== hostname()) return false;
+  try { process.kill(Number(m[2]), 0); return false; } catch (e) { return (e as { code?: string }).code === 'ESRCH'; } // 0 sends nothing: it only asks
+}
 const PROGRESS_THROTTLE_MS = 2_000;
 /** A runner that has not heartbeated for this long is presumed gone (it beats every ~10 s). */
 const RUNNER_STALE_MS = 60_000;
@@ -186,7 +197,7 @@ export class JobManager {
   private readonly runnerStaleMs: number;
   private readonly queuedFreshMs: number;
   private readonly mode: JobRunnerMode;
-  readonly instanceId = randomUUID();
+  readonly instanceId = randomUUID() + OWNER;
   private db: Database.Database | null = null;
   private warned = false;
 
@@ -325,7 +336,7 @@ export class JobManager {
     if (opts.scope && COLLECTION_KINDS.has(type)) {
       const busy = this.liveForScope(opts.scope, COLLECTION_KINDS);
       if (busy) {
-        throw new Error(`A ${busy.type} job is already running for this property. Wait for it to finish (poll check_sync_status) or cancel it, then start the ${type} again. If the program running it was closed, it counts as running for up to 30 minutes after its last sign of life (${(busy.heartbeatAt ?? busy.updatedAt).slice(11, 16)} UTC) — two collection jobs on one property would corrupt the crawl and Search Console tables.`);
+        throw new Error(`A ${busy.type} job is already running for this property. Wait for it to finish (poll check_sync_status) or cancel it, then start the ${type} again. If it runs in another program or container that was closed, it counts as running for up to 30 minutes after its last sign of life (${(busy.heartbeatAt ?? busy.updatedAt).slice(11, 16)} UTC) — two collection jobs on one property would corrupt the crawl and Search Console tables.`);
       }
     }
     return this.start(type, (update, signal, jobId) => run(plain, update, signal, jobId), opts);
@@ -687,7 +698,7 @@ export class JobManager {
         // heartbeat silent for minutes, so silence counts as alive for as long as it does for the other guards.
         const fresh = new Date(Date.now() - (kinds ? Math.max(this.staleMs, SAFETY_STALE_MS) : this.staleMs)).toISOString();
         const running = this.db.prepare(`SELECT * FROM jobs WHERE state = 'running' AND scope = ? AND COALESCE(heartbeat_at, updated_at) >= ? ORDER BY started_at`).all(scope, fresh) as JobRow[];
-        for (const r of running) if (wanted(r.type)) return this.fromRow(r);
+        for (const r of running) if (wanted(r.type) && !ownerGone(r.instance_id)) return this.fromRow(r);
         const alive = this.runnerAlive();
         const queued = this.db.prepare(`SELECT * FROM jobs WHERE state = 'queued' AND scope = ? AND started_at >= ? ORDER BY started_at`).all(scope, new Date(Date.now() - DAY_MS).toISOString()) as JobRow[];
         for (const row of queued) if (wanted(row.type) && this.queuedIsLive(row.started_at, alive)) return this.fromRow(row);
@@ -706,7 +717,7 @@ export class JobManager {
         const since = new Date(Date.now() - windowMs).toISOString();
         const rows = this.db.prepare(`SELECT * FROM jobs WHERE state = 'running' AND COALESCE(heartbeat_at, updated_at) >= ?`).all(since) as JobRow[];
         for (const r of rows) {
-          if (out.has(r.id)) continue;
+          if (out.has(r.id) || ownerGone(r.instance_id)) continue;
           const j = this.fromRow(r);
           out.set(r.id, { ...j, state: 'running' }); // a guard treats it as live, whatever list() would show
         }
