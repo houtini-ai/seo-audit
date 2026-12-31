@@ -20,7 +20,8 @@ function google(reply: (n: number, c: Call) => Response | Promise<Response>, pas
   return { asked, passes };
 }
 let bought = 0;
-beforeEach(() => { bought = 0; for (const p of proxies) vi.stubEnv(p, ''); }); afterEach(() => { vi.unstubAllGlobals(); vi.unstubAllEnvs(); vi.useRealTimers(); });
+beforeEach(() => { bought = 0; for (const p of proxies) vi.stubEnv(p, undefined); }); // taken away, not emptied: outside Windows an empty https_proxy hides HTTPS_PROXY
+ afterEach(() => { vi.unstubAllGlobals(); vi.unstubAllEnvs(); vi.useRealTimers(); });
 const authOf = (c: Call): string => (c.init.headers as Record<string, string>).authorization;
 
 describe('asking Google with a service account', () => {
