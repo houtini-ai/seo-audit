@@ -10,6 +10,8 @@ Each release is tagged `vX.Y.Z` on the release commit (tagging lapsed between 0.
 
 ## [Unreleased]
 
+## [1.8.3] — 2026-12-31
+
 - **A new user is shown what to do first.**
   - After Claude lists your Search Console sites, it offers a first audit, or the dashboard once there is something to see.
   - The dashboard's first page lists the sites you can audit, each with a **Run first audit** button. The page follows the audit and opens by itself when your figures arrive.
