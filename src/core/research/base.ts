@@ -56,7 +56,7 @@ export interface RunCtx {
   maxSerpAgeDays: number;
 }
 export type Field =
-  | { id: string; kind: 'text' | 'lines'; label: string; example: string; what: 'keyword' | 'domain' | 'topic' | 'address'; max?: number; help?: string; /** Offers searches for the topic typed above it. */ suggest?: true; /** The report cannot start without it, so a free one waits to be asked. */ must?: true }
+  | { id: string; kind: 'text' | 'lines'; label: string; example: string; what: 'keyword' | 'domain' | 'topic' | 'address'; max?: number; help?: string; /** Offers searches for the topic typed above it. */ suggest?: true; /** The report cannot start without it, so a free one waits to be asked. */ must?: true; /** More than `max` is refused, for this reason: leaving some out would make the answer wrong. */ whole?: string }
   | { id: string; kind: 'choice'; label: string; options: { value: string; label: string }[]; help?: string; /** Also offers the saved results of this view. */ saved?: string }
   | { id: string; kind: 'file'; label: string; accept: string; help?: string }
   | { id: string; kind: 'tick'; label: string; on: boolean; help?: string };
@@ -116,9 +116,10 @@ export async function getSerp(ctx: RunCtx, a: Market, keyword: string, o: { dept
   const r = await ctx.paid(o.step ?? "Reading Google's results", (dfs, opts) => dfs.call('/v3/serp/google/organic/live/advanced', [{
     keyword, ...where(a), depth: k.depth, resolve_poisoned_results: true, ...(o.complete ? { load_async_ai_overview: true } : {}), ...(o.clicks ? { people_also_ask_click_depth: o.clicks } : {}),
   }], o.anew || old ? { ...opts, maxAgeDays: 0 } : opts));
-  const page = readSerp(r);
-  ctx.store.saveSerp(k, page);
-  return { page, at: new Date().toISOString() };
+  // The client may give an answer it has held for weeks: that is when Google was read, not today.
+  const page = readSerp(r), at = r.fetchedAt ?? new Date().toISOString();
+  ctx.store.saveSerp(k, page, at);
+  return { page, at };
 }
 export const holds = (ctx: Pick<RunCtx, 'store' | 'maxSerpAgeDays'>, a: Market, keyword: string, depth: number): boolean => !!ctx.store.serp(serpKey(a, keyword, depth, true), ctx.maxSerpAgeDays);
 
