@@ -254,7 +254,7 @@ The dashboard also uses four tools of its own to fetch its data: `get_dashboard_
 
 ## Why Claude warns you
 
-When you add this plugin, Claude says it "can run code there without asking". It says that about every plugin that runs on your computer, and it's right to: this one is a program. It has to be, because it crawls your site and keeps your data on your own machine instead of ours. This is all it does there:
+When you add this plugin, Claude says it "can run code there without asking". It says that about plugins that run on your computer, and it's right to: this one is a program. It has to be, because it crawls your site and keeps your data on your own machine instead of ours. This is all it does there:
 
 | | |
 |---|---|
