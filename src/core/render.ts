@@ -11,6 +11,7 @@
 
 import { writeFileSync } from 'node:fs';
 import { startRenderProxy, type RenderProxy } from './renderProxy.js';
+import { MAX_HTML_BYTES } from './cappedBody.js';
 import { stampPdfInfo, type PdfInfo } from './pdfInfo.js';
 
 let browserP: Promise<any> | null = null;
@@ -71,9 +72,11 @@ export async function renderHtml(url: string, ua: string, timeoutMs = 20000): Pr
     const page = await ctx.newPage();
     // networkidle waits for XHR/fetch-driven content to settle — that's the whole point of rendering.
     await page.goto(url, { waitUntil: 'networkidle', timeout: timeoutMs });
-    return await page.content();
+    // Asking the page for its HTML has no limit of its own: a script that never ends kept us waiting for good.
+    return (await within<string>(page.content(), timeoutMs, 'the page did not stop working')).slice(0, MAX_HTML_BYTES);
   } finally {
-    await ctx?.close().catch(() => { /* already gone */ });
+    // Nor does closing it. A browser that can't close one page is ended, and the next page starts another.
+    await within(Promise.resolve(ctx?.close()).catch(() => { /* already gone */ }), 5000, '').catch(() => closeRenderer());
     await proxy.close();
   }
 }
@@ -109,6 +112,11 @@ export async function pdfFromHtml(html: string, outPath: string, footerLabel: st
     await browser.close().catch(() => { /* already gone */ });
     await proxy?.close();
   }
+}
+
+async function within<T>(work: Promise<T>, ms: number, why: string): Promise<T> {
+  let clock: NodeJS.Timeout | undefined;
+  try { return await Promise.race([work, new Promise<never>((_, no) => { clock = setTimeout(() => no(new Error(why)), ms); })]); } finally { clearTimeout(clock); }
 }
 
 /** Close the shared render_pages browser process. Safe to call when none was started. */

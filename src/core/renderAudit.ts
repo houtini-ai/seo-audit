@@ -9,7 +9,9 @@ import { loadHtml } from './safeHtml.js';
 import { AuditDatabase } from './AuditDatabase.js';
 import { dbPathFor } from './paths.js';
 import { hostFormForProperty } from './url-key.js';
-import { extractPage, decodeHtmlBody, isInternalHost, type ExtractedPage } from './extract.js';
+import { decodeHtmlBody, isInternalHost, type ExtractedPage, type extractPage } from './extract.js';
+import { extractSafely } from './extractSafely.js';
+import { newVisit } from './netGuard.js';
 import { renderHtml, closeRenderer, rendererAvailable, RendererUnavailableError } from './render.js';
 import { scanTypedNodes, typesOf } from '../audit/schemaTypes.js';
 
@@ -151,6 +153,7 @@ export async function auditRender(
       : db.db.prepare(`SELECT url FROM pages WHERE status_code=200 AND indexable=1 AND url LIKE 'http%' ORDER BY word_count ASC LIMIT ${limit}`).all() as { url: string }[];
 
     const ua = opts.userAgent ?? DEFAULT_UA;
+    newVisit(baseHost);
     const upsert = db.db.prepare(
       `INSERT INTO render_audit (url_key, raw_word_count, rendered_word_count, raw_internal_links, rendered_internal_links,
          links_only_rendered, sample_new_links, title_changed, raw_title, rendered_title, canonical_changed,
@@ -181,13 +184,16 @@ export async function auditRender(
         if (signal?.aborted) break;
         const url = pages[i].url;
         update({ phase: 'render', done: i, total: pages.length, current: url });
-        let rawHtml: string, rendered: string, rawStatus: number, xRobotsTag: string | null;
+        let rawHtml: string, rendered: string, rawStatus: number, xRobotsTag: string | null, rawEx: ExtractedPage, renEx: ExtractedPage;
         try {
           const { res } = await guardedFetch(url, { ownHost: baseHost, headers: { 'user-agent': ua, 'accept-encoding': 'gzip, deflate, br' }, signal: AbortSignal.timeout(20000) });
           rawStatus = res.status;
           xRobotsTag = res.headers.get('x-robots-tag');
           rawHtml = decodeHtmlBody((await readCapped(res, MAX_HTML_BYTES)).buf, res.headers.get('content-type'));
           rendered = await renderHtml(url, ua);
+          // The response header is the same before and after JS, so it applies to both extracts.
+          rawEx = await extractSafely(rawHtml, url, baseHost, keyOpts, xRobotsTag);
+          renEx = await extractSafely(rendered, url, baseHost, keyOpts, xRobotsTag);
         } catch (e) {
           // No browser on this install (npm ships the optional playwright package without Chromium):
           // every URL would fail the same way, so stop and say how to fix it instead of reporting a
@@ -199,9 +205,6 @@ export async function auditRender(
           firstFailure ??= `${url}: ${e instanceof Error ? e.message.slice(0, 160) : String(e)}`;
           continue; // unreachable page / render timeout - skip this URL, keep the batch going
         }
-        // The response header is the same before and after JS, so it applies to both extracts.
-        const rawEx = extractPage(rawHtml, url, baseHost, keyOpts, xRobotsTag);
-        const renEx = extractPage(rendered, url, baseHost, keyOpts, xRobotsTag);
         const diff = diffRawVsRendered(rawEx, renEx, { raw: rawHtml, rendered });
         const found = db.db.prepare('SELECT url_key FROM pages WHERE url=? LIMIT 1').get(url) as { url_key?: string } | undefined;
         const key = found?.url_key ?? url;

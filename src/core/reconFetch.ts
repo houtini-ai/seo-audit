@@ -5,7 +5,8 @@
 
 import { guardedFetch } from './guardedFetch.js';
 import { readCapped, MAX_HTML_BYTES } from './cappedBody.js';
-import { extractPage, decodeHtmlBody } from './extract.js';
+import { decodeHtmlBody } from './extract.js';
+import { extractSafely } from './extractSafely.js';
 
 /**
  * Owned-page access path for content recon: fetch one of OUR pages live and run the
@@ -34,7 +35,7 @@ export async function fetchOwnPage(url: string, hostForm: 'apex' | 'www' | 'asis
     signal: AbortSignal.timeout(timeoutMs),
   });
   const html = decodeHtmlBody((await readCapped(res, MAX_HTML_BYTES)).buf, res.headers.get('content-type'));
-  const ex = extractPage(html, url, host, { hostForm }, res.headers.get('x-robots-tag'));
+  const ex = await extractSafely(html, url, host, { hostForm }, res.headers.get('x-robots-tag'));
 
   const chunks = ex.bodyChunks ?? [];
   const fulltextLower = chunks.map(c => `${c.heading} ${c.text}`).join(' ').toLowerCase();

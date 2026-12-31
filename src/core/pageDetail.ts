@@ -74,7 +74,8 @@ const syllables = (word: string): number => {
 export function readingEase(passages: string[]): { sentences: number; score: number | null } {
   let sentences = 0, words = 0, syl = 0;
   for (const p of passages) {
-    for (const s of p.split(/[.!?]+(?=\s|$)/)) {
+    // One mark at a time: with "+", a long row of them that ends in a letter took hours to read.
+    for (const s of p.split(/[.!?](?=\s|$)/)) {
       const tokens = s.match(/[A-Za-z][A-Za-z'’-]*/g);
       if (!tokens || tokens.length < 3) continue; // a label or a list crumb, not a sentence
       sentences++;
@@ -99,7 +100,7 @@ export function canonicalFromLinkHeader(header: string | null | undefined, base:
 
 /** The URL a meta refresh sends visitors to, or null when it only reloads the page. */
 export function refreshTarget(content: string | null | undefined, base: string): string | null {
-  const m = /^\s*[\d.]*\s*[;,]?\s*url\s*=\s*['"]?([^'"]+)/i.exec(content ?? '');
+  const m = /^\s*(?:[\d.]+\s*)?(?:[;,]\s*)?url\s*=\s*['"]?([^'"]+)/i.exec(content ?? '');
   if (!m) return null;
   try { return new URL(m[1].trim(), base).toString(); } catch { return null; }
 }
@@ -139,7 +140,7 @@ export function extractDetail(
   });
   $('[style*="url("]').each((_, el) => {
     if (images.length >= MAX_IMAGES_PER_PAGE) return;
-    const m = /background(?:-image)?\s*:[^;]*url\(\s*['"]?([^'")]+)/i.exec($(el).attr('style') ?? '');
+    const m = /background(?:-image)?\s*:(?:(?!background(?:-image)?\s*:)[^;])*url\(\s*['"]?([^'")]+)/i.exec($(el).attr('style') ?? '');
     const url = m ? abs(m[1]) : null;
     if (url) images.push({ url, kind: 'background', alt: null, width: null, height: null, loading: null, srcset: false, inContent: inContent(el), linked: linked(el), position: images.length + 1 });
   });

@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { extractPage } from '../../src/core/extract.js';
+import { extractPage, MAX_LINKS_PER_PAGE } from '../../src/core/extract.js';
 import { loadHtml, withinLimits } from '../../src/core/safeHtml.js';
 
 const root = path.resolve(import.meta.dirname, '../..'), N = 60_000;
@@ -28,7 +28,7 @@ describe('a page made to hold up the crawl', () => {
     }
   });
   it('very wide: links, paragraphs and attributes', () => {
-    expect(read(Array.from({ length: N }, (_, i) => `<a href=/p${i}>a</a>`).join('')).x.links).toHaveLength(N); expect(read('<p>x</p>'.repeat(N)).x.wordCount).toBe(N);
+    const links = read(Array.from({ length: N }, (_, i) => `<a href=/p${i}>a</a>`).join('')).x; expect(links.internalLinks).toBe(N); expect(links.links).toHaveLength(MAX_LINKS_PER_PAGE); expect(read('<p>x</p>'.repeat(N)).x.wordCount).toBe(N);
     const { x, ms } = read(`<p ${Array.from({ length: N }, (_, i) => `a${i}="1"`).join(' ')}>kept</p>`); expect(x.wordCount).toBe(1); expect(ms).toBeLessThan(9000);
   });
 });

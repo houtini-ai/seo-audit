@@ -9,10 +9,11 @@ import { Agent, fetch as ufetch } from 'undici';
 import { AuditDatabase } from './AuditDatabase.js';
 import { dbPathFor } from './paths.js';
 import { urlKey, hostFormForProperty, type UrlKeyOptions } from './url-key.js';
-import { extractPage, isInternalHost, decodeHtmlBody } from './extract.js';
+import { isInternalHost, decodeHtmlBody } from './extract.js';
+import { extractSafely } from './extractSafely.js';
 import { fetchRobotsTxt, rulesFromText, robotsUnreachable, robotsTokenFor } from './robots.js';
 import { headerNoindex } from './robotsDirectives.js';
-import { ownSiteAgent, publicOnlyAgent, wasRefused } from './netGuard.js';
+import { newVisit, ownSiteAgent, publicOnlyAgent, wasRefused } from './netGuard.js';
 import { storeRobotsTxt } from './robotsStore.js';
 import { probeTls, storeTls, ensureTlsSchema, tlsTwin } from './tlsProbe.js';
 import { finalizeLinkGraph } from './linkGraph.js';
@@ -402,6 +403,7 @@ export class Crawler {
     const baseHost = new URL(seed).hostname;
     const keyOpts: UrlKeyOptions = { hostForm: hostFormForProperty(siteUrl) };
     const origin = new URL(seed).origin;
+    newVisit(baseHost);
 
     const dispatcher = makeDispatcher(Math.min((opts.maxConcurrency ?? 8) * 2, 32));
     let guardDispatcher: Agent | null = null; // public-addresses-only pool for off-host asset probes, made on first use
@@ -731,7 +733,7 @@ export class Crawler {
         if (r.truncated) errorInsert.run(crawlId, r.finalUrl, 'body-truncated', `HTML body over ${MAX_HTML_BYTES / 1024 / 1024} MB: read and extracted up to that size only`);
         const status = offsite ? (r.redirects[0]?.status ?? r.status) : r.status;
         const isHtml = !offsite && isHtmlContentType(r.contentType);
-        const ex = isHtml && r.status === 200 ? extractPage(r.body, r.finalUrl, baseHost, keyOpts, r.xRobotsTag, r.link) : null;
+        const ex = isHtml && r.status === 200 ? await extractSafely(r.body, r.finalUrl, baseHost, keyOpts, r.xRobotsTag, r.link) : null;
         // Only HTML 200s are indexable; otherwise capture WHY not (status/type/directive/canonical).
         const { indexable, reason } = offsite
           ? { indexable: 0, reason: 'redirect' as const }
@@ -787,6 +789,8 @@ export class Crawler {
         });
 
         if (ex) {
+          const found = ex.internalLinks + ex.externalLinks;
+          if (found > ex.links.length) errorInsert.run(crawlId, r.finalUrl, 'links-cut', `${found} links on the page: the first ${ex.links.length} were kept and followed`);
           for (const src of ex.imageSrcs) imageRefs.set(src, (imageRefs.get(src) ?? 0) + 1);
           for (const im of ex.detail.images) {
             imageBuf.push({ crawl_id: crawlId, page_key: finalKey, url: im.url, kind: im.kind, alt: im.alt, width: im.width, height: im.height, loading: im.loading,
