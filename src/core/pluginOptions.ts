@@ -10,7 +10,7 @@
  * `CLAUDE_PLUGIN_OPTION_<KEY>` (its `userConfig` key, upper-cased), e.g.
  * `"CLAUDE_PLUGIN_OPTION_DATAFORSEO_USERNAME": "${user_config.dataforseo_username}"`.
  * This runs once at start-up, before anything reads process.env, and copies each plugin option
- * onto the name the rest of the code (and google-auth-library) uses. A real value already set
+ * onto the name the rest of the code uses. A real value already set
  * under the usual name wins; a blank, placeholder or unsubstituted one is replaced.
  */
 import { placeholderReason } from './secrets.js';

@@ -10,6 +10,15 @@ Each release is tagged `vX.Y.Z` on the release commit (tagging lapsed between 0.
 
 ## [Unreleased]
 
+## [1.8.5] — 2026-12-31
+
+### Security
+- **26 fewer packages to install, 104 instead of 130.** The console now asks Google directly, instead of through Google's two libraries. One of the packages they bring in, `node-fetch`, has two known faults and no mended version. Only requests to Google used it. The sign-in goes to Google's own addresses and never follows a redirect.
+
+### Changed
+- A Search Console sync stops at once when you cancel it.
+- The manual describes the fixes Claude writes as they have been since 1.8.4.
+
 ## [1.8.4] — 2026-12-31
 
 ### Changed

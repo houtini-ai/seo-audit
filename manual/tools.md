@@ -121,11 +121,18 @@ Direct, read-only access to the property database. It **counts and adds up in th
 ## Fixes
 
 ### `fix_finding`
-Give it a finding id from `run_audit` (`findingId`, or `check` + `url`) and it returns a fix to paste, built from your own data: a JSON-LD block for missing or invalid schema, with the values it can't know marked TODO, an exact-match 301 rule (`redirectFormat`: `htaccess`, the default, `nginx` or `nextjs`) - to the destination the crawler recorded for a redirect chain or a link to a redirect, and to the closest live page by URL tokens for a broken internal link, so check that one before shipping it - or internal-link suggestions: from the 80 indexable pages with the most internal PageRank, the five closest to the receiver by URL tokens, PageRank breaking ties. Redirect chains get collapsed to single hops. It only returns text: it never writes to your site.
+Give it a finding id from `run_audit` (`findingId`, or `check` + `url`) and it returns a fix to paste, built from your own data. It is one of these:
+
+- **A JSON-LD block** for a page with no structured data, with the values it can't know marked TODO. When the page has markup with something missing or wrong, it names the fields to add and writes no second block.
+- **The links to edit**, for internal links that go through a redirect: each page and the address to use. The redirect already works, so there is no rule to add.
+- **An exact-match 301 rule** (`redirectFormat`: `htaccess`, the default, `nginx` or `nextjs`). A redirect chain goes straight to the destination the crawler recorded. For a page that has gone (404 or 410) the destination is a guess, the live page with the most similar address, so that rule comes commented out: check it, then remove the comment mark. There is no rule for an address with a query, for the home page, for a rule that would loop, or for a page that errors or asks for a sign-in. The reply says why.
+- **Internal-link suggestions**: from the 80 indexable pages with the most internal PageRank, the five closest to the receiver by URL tokens, PageRank breaking ties.
+
+It only returns text: it never writes to your site.
 > Generate the fix for finding 12
 > Write the redirect rule for /old-page in nginx format
 
-Checks without a generator return their deterministic fix guidance instead, so the tool always answers. The same guidance comes back with a `handOff` reason when the data is there but no safe fix exists (a redirect that ends on a 404 or a noindex page: you choose the replacement), and with a `stale` reason when the finding's data has gone from the latest crawl (re-crawl and re-audit). `ipr-bleed-by-status` findings get a 301 the same way a broken internal link does, and a `redirect-to-non-indexable` finding gets a direct 301 only when the final page is canonicalised to a live, indexable page.
+Checks without a generator return their deterministic fix guidance instead, so the tool always answers. The same guidance comes back with a `handOff` reason when the data is there but no safe fix exists (a redirect that ends on a 404 or a noindex page: you choose the replacement), and with a `stale` reason when the finding's data has gone from the latest crawl (re-crawl and re-audit). `ipr-bleed-by-status` findings get the same reply as a broken internal link, and a `redirect-to-non-indexable` finding gets a direct 301 only when the final page is canonicalised to a live, indexable page.
 
 ## Growth and content
 
