@@ -256,26 +256,40 @@ const GOOGLE_HTML_BYTES = 2 * 1024 * 1024;
  * internal-links-to-redirects: the flagged key is a redirect SOURCE; the crawler recorded where it
  * actually goes. Find the chain containing it and use that real destination.
  */
-const linksToRedirectsFix: FixGenerator = (finding, data, options) => {
+const linksToRedirectsFix: FixGenerator = (finding, data) => {
   const hostForm = hostFormForProperty(data.siteUrl) ?? 'asis';
-  let knownTarget: string | null = null;
-  for (const row of data.db.prepare(`SELECT url, redirects FROM pages WHERE redirects IS NOT NULL AND redirects <> ''`).iterate() as IterableIterator<{ url: string; redirects: string }>) {
+  let finalUrl = (data.db.prepare('SELECT final_url f FROM redirect_sources WHERE url_key = ?').get(finding.urlKey) as { f: string | null } | undefined)?.f ?? null;
+  if (!finalUrl) for (const row of data.db.prepare(`SELECT url, redirects FROM pages WHERE redirects IS NOT NULL AND redirects <> ''`).iterate() as IterableIterator<{ url: string; redirects: string }>) {
     try {
       const hops = JSON.parse(row.redirects) as { from?: string }[];
-      if (hops.some(h => h.from && urlKey(String(h.from), { hostForm }) === finding.urlKey)) { knownTarget = row.url; break; }
+      if (hops.some(h => h.from && urlKey(String(h.from), { hostForm }) === finding.urlKey)) { finalUrl = row.url; break; }
     } catch { /* skip malformed */ }
   }
-  return { outcome: 'generated', kind: 'redirect', fix: suggestRedirect(finding.urlKey ?? '', [], options.redirectFormat, knownTarget) };
+  if (!finalUrl) return { outcome: 'stale', reason: `The latest crawl holds no redirect for ${finding.urlKey} - re-crawl and re-audit.` };
+  // The server already redirects, so a rule adds nothing: what is wrong is on the pages that link to the old address.
+  const MOST = 100, from = data.db.prepare('SELECT DISTINCT p.url page, l.target_url link FROM links l JOIN pages p ON p.url_key = l.source_key WHERE l.target_key = ? AND l.is_internal = 1 ORDER BY p.ipr DESC LIMIT ?').all(finding.urlKey, MOST + 1) as { page: string; link: string }[];
+  return { outcome: 'generated', kind: 'link-edits', fix: { changeLinkTo: finalUrl, on: from.slice(0, MOST), ...(from.length > MOST ? { more: `Only the first ${MOST} are listed.` } : {}), note: 'Edit the link on each page. The redirect itself already works and needs no new rule.' } };
 };
 /**
- * broken-internal-links and ipr-bleed-by-status: a genuinely dead target (4xx/5xx). No recorded destination exists, so fall
- * back to token-overlap fuzzy matching against live, indexable pages.
+ * broken-internal-links and ipr-bleed-by-status: a dead target. Only 404 and 410 say the page has gone. A page that
+ * errors (5xx) or asks for a sign-in (401, 403) may well come back, and a permanent redirect would take it away for good.
  */
 const deadTargetFix: FixGenerator = (finding, data, options) => {
+  const status = (data.db.prepare('SELECT status_code s FROM pages WHERE url_key = ?').get(finding.urlKey) as { s: number | null } | undefined)?.s ?? Number(finding.evidence.status);
+  if (status !== 404 && status !== 410) return { outcome: 'hand-off', reason: status >= 500 ? `This address answers ${status}, a server error, so the page may still exist. Fix the error first. Don't redirect it.` : `This address answers ${status || 'nothing we recorded'}, which doesn't mean the page has gone. Check whether visitors should be able to open it, then repoint the links or open the page.` };
   const livePages = data.db
     .prepare('SELECT url FROM pages WHERE status_code = 200 AND indexable = 1')
     .all() as { url: string }[];
   return { outcome: 'generated', kind: 'redirect', fix: suggestRedirect(finding.urlKey ?? '', livePages, options.redirectFormat) };
+};
+/**
+ * invalid-schema and missing-required-fields: the page has markup that needs correcting. A new block guessed from the
+ * address would be a second, different one, and only the owner knows the missing facts (a date, a place, a price).
+ */
+const schemaIssuesFix: FixGenerator = (finding) => {
+  const issues = finding.evidence.issues as { type?: string | null; detail?: string; fields?: string[] }[] | undefined;
+  if (!issues?.length) return { outcome: 'stale', reason: `The latest audit holds no such fault for ${finding.urlKey} - re-crawl and re-audit.` };
+  return { outcome: 'hand-off', reason: `Correct the markup already on the page, with facts from the page itself: ${issues.slice(0, 10).map(i => `${i.type ?? 'a block'}: ${i.fields?.length ? `add ${i.fields.join(', ')}` : i.detail ?? 'not valid'}`).join('; ')}.` };
 };
 /** The structured-data checks: a JSON-LD block filled from the crawled page. No crawled page = a Stale finding. */
 const jsonLdFix: FixGenerator = (finding, data) => {
@@ -707,13 +721,13 @@ export const CHECKS: CheckDef[] = [
     id: 'invalid-schema', category: 'schema', severity: 'high', labels: ['D'], certainty: 1, effortBase: 3, fixType: 'per-page',
     title: 'Invalid structured data', fix: 'Fix the JSON-LD so each block parses and carries @context (https://schema.org) + a valid @type.',
     run: (c) => schemaFindings(c, ['parse', 'context', 'type']),
-    generateFix: jsonLdFix,
+    generateFix: schemaIssuesFix,
   },
   {
     id: 'missing-required-fields', category: 'schema', severity: 'med', labels: ['D'], certainty: 1, effortBase: 3, fixType: 'per-page',
     title: 'Structured data missing required fields', fix: 'Add the Google-required properties for the detected schema type (cited per finding).',
     run: (c) => schemaFindings(c, ['required']),
-    generateFix: jsonLdFix,
+    generateFix: schemaIssuesFix,
   },
   {
     id: 'schema-value-errors', category: 'schema', severity: 'med', labels: ['D'], certainty: 1, effortBase: 1, fixType: 'per-page',

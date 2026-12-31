@@ -4,7 +4,8 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { rmSync } from 'node:fs';
 import { AuditDatabase } from '../dist/core/AuditDatabase.js';
-import { triage404s, slugSimilarity, tokenWeights, verifyLive } from '../dist/core/triage404.js';
+import { triage404s, verifyLive } from '../dist/core/triage404.js';
+import { slugSimilarity, tokenWeights } from '../dist/core/slugs.js';
 
 let pass = 0, fail = 0;
 const check = (name, cond, detail) => { if (cond) { pass++; console.log(`  ok  ${name}`); } else { fail++; console.log(`FAIL  ${name} :: ${detail}`); } };

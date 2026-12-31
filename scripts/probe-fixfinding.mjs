@@ -52,7 +52,7 @@ const findings = [
   { check_id: 'internal-links-to-redirects', category: 'crawlability', severity: 'med', url_key: 'https://www.example.com/unrecorded', evidence: '{"linkingPages":1}' },
   // 9: invalid-schema on a page gone from the crawl (stale); 10: missing-required-fields on a crawled page
   { check_id: 'invalid-schema', category: 'schema', severity: 'high', url_key: 'https://www.example.com/not-crawled', evidence: '{"issues":[]}' },
-  { check_id: 'missing-required-fields', category: 'schema', severity: 'med', url_key: 'https://www.example.com/products/blue-widget', evidence: '{"issues":[]}' },
+  { check_id: 'missing-required-fields', category: 'schema', severity: 'med', url_key: 'https://www.example.com/products/blue-widget', evidence: '{"issues":[{"type":"Product","detail":"missing offers","fields":["offers"]}]}' },
   // 11: orphan-with-impressions whose query is boolean search syntax (unusable as anchor text)
   { check_id: 'orphan-with-impressions', category: 'merged', severity: 'high', url_key: 'https://www.example.com/products/blue-widget', evidence: JSON.stringify({ query: '"blue widget" OR (widget -red)', impressions: 90 }) },
   // 12: ipr-bleed-by-status on the same dead target broken-internal-links flags
@@ -86,11 +86,11 @@ const viaCheck = (id, redirectFormat = 'htaccess') => {
   const r = viaCheck(5);
   console.log('\n[5] redirect-chain → registry', JSON.stringify(r));
   check('redirect-chain: kind redirect', r?.kind === 'redirect', r?.kind);
-  check('redirect-chain: one rule per hop, to the final path', JSON.stringify(r?.fix?.rules) === JSON.stringify(['RedirectMatch 301 ^/a$ /new-widgets', 'RedirectMatch 301 ^/b$ /new-widgets']), JSON.stringify(r?.fix?.rules));
+  check('redirect-chain: one rule per hop, to the final path', JSON.stringify(r?.fix?.rules) === JSON.stringify(['RedirectMatch 301 ^/a/?$ /new-widgets', 'RedirectMatch 301 ^/b/?$ /new-widgets']), JSON.stringify(r?.fix?.rules));
   check('redirect-chain: finalUrl and chain carried', r?.fix?.finalUrl === 'https://www.example.com/new-widgets' && r?.fix?.chain?.length === 2, JSON.stringify(r?.fix));
   check('redirect-chain: no handOff/stale on a generated fix', !r?.handOff && !r?.stale, JSON.stringify(r));
   const ng = viaCheck(5, 'nginx');
-  check('redirect-chain: nginx format honoured', ng?.fix?.rules?.[0] === 'rewrite ^/a$ /new-widgets permanent;', JSON.stringify(ng?.fix?.rules));
+  check('redirect-chain: nginx format honoured', ng?.fix?.rules?.[0] === 'rewrite ^/a/?$ /new-widgets permanent;', JSON.stringify(ng?.fix?.rules));
 }
 
 // 6) redirect-chain whose chain is gone → Stale finding
@@ -108,9 +108,10 @@ const viaCheck = (id, redirectFormat = 'htaccess') => {
   const r = viaCheck(2);
   console.log('\n[2b] broken-internal-links → registry', JSON.stringify(r));
   check('broken-internal-links: kind redirect', r?.kind === 'redirect', r?.kind);
-  check('broken-internal-links: fuzzy match + exact-match 301', r?.fix?.suggested === 'https://www.example.com/products/blue-widget' && r?.fix?.score === 0.67 && r?.fix?.rule === 'RedirectMatch 301 ^/products/blue-widgets$ /products/blue-widget', JSON.stringify(r?.fix));
+  const lines = r?.fix?.rule?.split('\n') ?? [];
+  check('broken-internal-links: a guess, with its rule commented out', r?.fix?.suggested === 'https://www.example.com/products/blue-widget' && r?.fix?.score >= 0.6 && lines.every(l => l.startsWith('# ')) && lines.at(-1) === '# RedirectMatch 301 ^/products/blue-widgets/?$ /products/blue-widget', JSON.stringify(r?.fix));
   const ng = viaCheck(2, 'nginx');
-  check('broken-internal-links: nginx format honoured', ng?.fix?.rule === 'rewrite ^/products/blue-widgets$ /products/blue-widget permanent;', ng?.fix?.rule);
+  check('broken-internal-links: nginx format honoured', ng?.fix?.rule?.endsWith('# rewrite ^/products/blue-widgets/?$ /products/blue-widget permanent;'), ng?.fix?.rule);
 }
 
 // 4) a Check with no Fix generator → its Fix guidance, no hand-off, not stale
@@ -127,7 +128,7 @@ const viaCheck = (id, redirectFormat = 'htaccess') => {
   const r = viaCheck(12);
   console.log('\n[12] ipr-bleed-by-status → registry', JSON.stringify(r));
   check('ipr-bleed: kind redirect', r?.kind === 'redirect', r?.kind);
-  check('ipr-bleed: fuzzy 301 to the closest live, indexable page', r?.fix?.suggested === 'https://www.example.com/products/blue-widget' && r?.fix?.rule === 'RedirectMatch 301 ^/products/blue-widgets$ /products/blue-widget', JSON.stringify(r?.fix));
+  check('ipr-bleed: fuzzy 301 to the closest live, indexable page', r?.fix?.suggested === 'https://www.example.com/products/blue-widget' && r?.fix?.rule?.endsWith('# RedirectMatch 301 ^/products/blue-widgets/?$ /products/blue-widget'), JSON.stringify(r?.fix));
 }
 
 // 13-15) redirect-to-non-indexable: direct 301 to the canonical's real URL, hand-off on a 404, stale when the canonical isn't crawled
@@ -135,7 +136,7 @@ const viaCheck = (id, redirectFormat = 'htaccess') => {
   const r = viaCheck(13);
   console.log('\n[13] redirect-to-non-indexable (canonicalised) → registry', JSON.stringify(r));
   check('non-indexable canonicalised: kind redirect', r?.kind === 'redirect', r?.kind);
-  check('non-indexable canonicalised: 301 to the canonical page\'s real URL, not its key', r?.fix?.suggested === 'https://example.com/widgets-canonical' && r?.fix?.rule === 'RedirectMatch 301 ^/old-widgets$ /widgets-canonical', JSON.stringify(r?.fix));
+  check('non-indexable canonicalised: 301 to the canonical page\'s real URL, not its key', r?.fix?.suggested === 'https://example.com/widgets-canonical' && r?.fix?.rule === 'RedirectMatch 301 ^/old-widgets/?$ /widgets-canonical', JSON.stringify(r?.fix));
   const h = viaCheck(14);
   console.log('[14] redirect-to-non-indexable (404) → registry', JSON.stringify(h));
   check('non-indexable 404: hand-off, kind explanation', h?.kind === 'explanation' && typeof h?.handOff?.reason === 'string' && !h?.stale, JSON.stringify(h));
@@ -155,10 +156,10 @@ const viaCheck = (id, redirectFormat = 'htaccess') => {
 {
   const r = viaCheck(7);
   console.log('\n[7] internal-links-to-redirects → registry', JSON.stringify(r));
-  check('links-to-redirects: kind redirect', r?.kind === 'redirect', r?.kind);
-  check('links-to-redirects: recorded destination used verbatim', r?.fix?.suggested === 'https://www.example.com/new-widgets' && r?.fix?.score === 1 && r?.fix?.rule === 'RedirectMatch 301 ^/a$ /new-widgets', JSON.stringify(r?.fix));
+  check('links-to-redirects: links to edit, not a rule', r?.kind === 'link-edits' && !r?.fix?.rule, r?.kind);
+  check('links-to-redirects: recorded destination used verbatim', r?.fix?.changeLinkTo === 'https://www.example.com/new-widgets' && Array.isArray(r?.fix?.on), JSON.stringify(r?.fix));
   const none = viaCheck(8);
-  check('links-to-redirects: no recorded destination → no guessed target', none?.kind === 'redirect' && none?.fix?.suggested === null && /no confident match/.test(none?.fix?.rule), JSON.stringify(none?.fix));
+  check('links-to-redirects: no recorded destination → no guessed target', none?.kind === 'explanation' && !!none?.stale, JSON.stringify(none));
 }
 
 // 1b) missing-structured-data → JSON-LD filled from the crawled page
@@ -172,11 +173,11 @@ const viaCheck = (id, redirectFormat = 'htaccess') => {
   check('json-ld: paste-ready script tag', r?.fix?.scriptTag?.startsWith('<script type="application/ld+json">'), r?.fix?.scriptTag?.slice(0, 40));
 }
 
-// 10) missing-required-fields → the same JSON-LD generator (a product page)
+// 10) missing-required-fields → handed to a person, with the missing fields named
 {
   const r = viaCheck(10);
   console.log('\n[10] missing-required-fields → registry', r?.kind, r?.fix?.type);
-  check('missing-required-fields: kind json-ld for its page', r?.kind === 'json-ld' && r?.fix?.type === 'Product' && r?.fix?.jsonLd?.name === 'Blue Widget', JSON.stringify(r?.fix?.jsonLd));
+  check('missing-required-fields: names what to add, and writes no second block', r?.kind === 'explanation' && /Product: add offers/.test(r?.handOff?.reason ?? ''), JSON.stringify(r));
 }
 
 // 9) invalid-schema on a page no longer crawled → Stale finding (was an ad-hoc no_page error)

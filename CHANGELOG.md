@@ -15,6 +15,9 @@ Each release is tagged `vX.Y.Z` on the release commit (tagging lapsed between 0.
 - **Releases are built on GitHub**, with proof of the commit they came from. The build tools are pinned to exact versions, and CodeQL scans the code.
 
 ### Fixed
+- **Written redirect rules can't take the wrong page with them.** An old address with a query, such as `/?p=123`, gave a rule for the page at its path, which could be the home page. A redirect to the same path gave a rule that loops. Neither gets a rule now, and the reply says why. A destination that is only a guess comes commented out, and a page that errors or asks for a sign-in is never redirected.
+- Links that go through a redirect: the reply lists the pages to edit and the address to use, not a rule the server doesn't need.
+- Written structured data no longer says a product is in stock, or takes a banner for a logo. Markup with missing fields is corrected by you: the reply names the fields.
 - A backslash in a page address or a search could break a table in Claude's answer.
 
 ## [1.8.3] — 2026-12-31
