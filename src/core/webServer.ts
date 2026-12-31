@@ -192,8 +192,9 @@ export async function startDashboardServer(opts: WebServerOptions): Promise<{ ur
         const inject = `<script>window.__SAC_WEB__=${JSON.stringify(full).replace(/</g, '\\u003c')};</script>`;
         // Replacement FUNCTION, not string — $-sequences in the payload must stay literal.
         const html = opts.uiHtml().replace(/<head([^>]*)>/i, (_m, attrs: string) => `<head${attrs}>${inject}`);
-        // Never framed by another page (clickjacking the sidebar's actions).
-        res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'x-frame-options': 'DENY', 'content-security-policy': "frame-ancestors 'none'" });
+        // Never framed by another page (clickjacking the sidebar's actions). The page holds its own script and style, so
+        // those can't be limited here; what can be is plug-ins, a changed base address and requests to other sites.
+        res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'x-frame-options': 'DENY', 'content-security-policy': "frame-ancestors 'none'; object-src 'none'; base-uri 'none'; form-action 'self'; connect-src 'self'" });
         res.end(html);
       };
       const redirect = (to: string): void => { res.writeHead(302, { location: to }); res.end(); };

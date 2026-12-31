@@ -8,7 +8,9 @@
 // plus a small h() element factory for components that need live wiring.
 
 export const esc = (s: string): string =>
-  s.replace(/[&<>"]/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch] as string));
+  s.replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch] as string));
+/** An address for a link's href. It can come from somebody else's page, so anything but a web address (javascript:, data:) goes nowhere. */
+export const safeHref = (url: string | null | undefined): string => (/^https?:\/\//i.test(url ?? '') ? esc(url!) : '#');
 
 /** Text to copy, in its own box with a button. Selecting it by hand takes nothing else with it. */
 export const codeBox = (text: string, said = 'Copied'): string => `<div class="key-code"><pre tabindex="0">${esc(text)}</pre><button type="button" class="ask-copy" data-ask-copy="${esc(text)}" data-said="${esc(said)}">Copy</button></div>`;
