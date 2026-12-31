@@ -4,7 +4,7 @@
  */
 
 import { readFileSync } from 'node:fs';
-import { JWT } from 'google-auth-library';
+import { GoogleAccount } from './googleAccount.js';
 import { placeholderReason } from './secrets.js';
 
 /**
@@ -34,13 +34,12 @@ export function googleFromEnv(env: NodeJS.ProcessEnv = process.env, setting = 'G
   let k: { client_email?: string; private_key?: string; private_key_id?: string };
   try { k = JSON.parse(readFileSync(file, 'utf8')); } catch { return null; }
   if (!k.client_email || !k.private_key) return null;
-  const clients = new Map<string, JWT>();
+  const account = new GoogleAccount({ email: k.client_email, key: k.private_key, keyId: k.private_key_id });
   return {
     email: k.client_email,
     call: async (url, o) => {
-      let c = clients.get(o.scope); if (!c) clients.set(o.scope, c = new JWT({ email: k.client_email, key: k.private_key, keyId: k.private_key_id, scopes: [o.scope] }));
       for (let attempt = 0; ; attempt++) {
-        try { return (await c.request({ url, method: o.method ?? 'GET', ...(o.body === undefined ? {} : { data: o.body }), timeout: 60000 })).data; } catch (e) {
+        try { return await account.ask(url, o); } catch (e) {
           const err = googleError(e);
           // Only reads are tried again: a write may have worked before the answer was lost.
           const read = (o.method ?? 'GET') === 'GET' || /:search$|:runReport$|\/searchAnalytics\/query$/.test(url);

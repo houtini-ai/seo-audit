@@ -4,8 +4,7 @@
  */
 
 import { readFileSync } from 'node:fs';
-import { searchconsole, type searchconsole_v1 } from '@googleapis/searchconsole';
-import { JWT } from 'google-auth-library';
+import { GoogleAccount } from './googleAccount.js';
 import type { GscProperty, GscApiRow, FetchOptions } from './types.js';
 
 const ROW_LIMIT = 25000; // GSC API max per request
@@ -68,21 +67,17 @@ export interface PageResult {
   startRow: number;
 }
 
-/** Thin googleapis wrapper for Search Console (ported from better-search-console). */
+const SCOPE = 'https://www.googleapis.com/auth/webmasters.readonly', API = 'https://searchconsole.googleapis.com';
+const ANSWER_MS = 180_000; // a full page of 25,000 rows can take Google a minute or two
+
+/** Search Console's three questions, asked with the user's service account. */
 export class GscClient {
-  private auth: JWT;
-  private searchconsole: searchconsole_v1.Searchconsole;
+  private readonly google: Pick<GoogleAccount, 'ask'>;
   /** Why the key file could not be used, said at the first request. */
   private keyProblem: string | null = null;
 
   constructor(credentialsPath: string) {
-    // Build the service-account JWT client ourselves and hand it to the API client as `auth`.
-    // Passing `keyFile`/`credentials` to GoogleAuth is deprecated in google-auth-library
-    // (googleauth.js warns on both: "use the `auth` object constructor instead"). JWT's own
-    // keyFile reader rejects this key ("account not found"), so we read client_email/private_key
-    // out of the JSON and pass them directly — the one form that both authenticates and is quiet.
-    // The read is wrapped so a missing or malformed path never throws at construction: the first
-    // authorized request then fails clearly instead, exactly as GoogleAuth({ keyFile }) did (GSC
+    // A missing or malformed file never throws here: the first request says what is wrong with it (Search Console
     // stays optional, so the dashboard and other tools still start without a key).
     let email: string | undefined, key: string | undefined, keyId: string | undefined;
     try {
@@ -96,24 +91,17 @@ export class GscClient {
       keyId = k.private_key_id;
       if (!email || !key) this.keyProblem = `The Google key file ${credentialsPath} is not a service account key: it has no ${email ? 'private_key' : 'client_email'}. Download a JSON key for the service account in Google Cloud.`;
     } catch (err) {
-      // The library's own words for this are "No key or keyFile set", with neither the file nor the reason.
       this.keyProblem = `The Google key file ${credentialsPath} could not be read: ${err instanceof SyntaxError ? 'it is not valid JSON' : err instanceof Error ? err.message : String(err)}.`;
     }
-    this.auth = new JWT({
-      email,
-      key,
-      keyId,
-      scopes: ['https://www.googleapis.com/auth/webmasters.readonly'],
-    });
-    this.searchconsole = searchconsole({ version: 'v1', auth: this.auth });
+    this.google = new GoogleAccount({ email: email ?? '', key: key ?? '', keyId });
   }
 
   private needKey(): void { if (this.keyProblem) throw new Error(this.keyProblem); }
 
   async listProperties(): Promise<GscProperty[]> {
     this.needKey();
-    const response: any = await withRetry(() => this.searchconsole.sites.list());
-    const sites = response.data.siteEntry || [];
+    const answer = await withRetry(() => this.google.ask(`${API}/webmasters/v3/sites`, { scope: SCOPE }));
+    const sites = answer.siteEntry || [];
     return sites.map((site: any) => ({ siteUrl: site.siteUrl, permissionLevel: site.permissionLevel }));
   }
 
@@ -121,9 +109,9 @@ export class GscClient {
   async inspectUrl(siteUrl: string, inspectionUrl: string): Promise<any> {
     this.needKey();
     const res: any = await withRetry(() =>
-      this.searchconsole.urlInspection.index.inspect({ requestBody: { inspectionUrl, siteUrl } }),
+      this.google.ask(`${API}/v1/urlInspection/index:inspect`, { scope: SCOPE, method: 'POST', body: { inspectionUrl, siteUrl }, timeoutMs: ANSWER_MS }),
     );
-    return res.data.inspectionResult ?? {};
+    return res.inspectionResult ?? {};
   }
 
   /**
@@ -150,9 +138,9 @@ export class GscClient {
       }
 
       const response: any = await withRetry(() =>
-        this.searchconsole.searchanalytics.query({
-          siteUrl,
-          requestBody: {
+        this.google.ask(`${API}/webmasters/v3/sites/${encodeURIComponent(siteUrl)}/searchAnalytics/query`, {
+          scope: SCOPE, method: 'POST', timeoutMs: ANSWER_MS, signal,
+          body: {
             startDate: options.startDate,
             endDate: options.endDate,
             dimensions,
@@ -162,13 +150,13 @@ export class GscClient {
             ...(options.searchType ? { type: options.searchType } : {}),
             ...(options.scope ? { scope: options.scope } : {}),
             ...(options.filters?.length ? { dimensionFilterGroups: [{ filters: options.filters.map(f => ({ ...f, operator: 'equals' })) }] } : {}),
-          } as searchconsole_v1.Schema$SearchAnalyticsQueryRequest,
+          },
         }),
         { signal, onWait },
       ).catch((err: unknown) => { if (signal?.aborted) return null; throw err; }); // cancelled while waiting: the loop below ends it
       if (!response) continue;
 
-      const rows: GscApiRow[] = (response.data.rows || []).map((row: any) => ({
+      const rows: GscApiRow[] = (response.rows || []).map((row: any) => ({
         keys: row.keys,
         clicks: row.clicks,
         impressions: row.impressions,

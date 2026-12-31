@@ -1,7 +1,7 @@
 // Probe: query the GSC APIs and report data we DON'T yet store.
 // Run outside the MCP (GOOGLE_APPLICATION_CREDENTIALS must point at the GSC key):
 //   node scripts/probe-gsc.mjs sc-domain:example.com https://example.com/
-import { google } from 'googleapis';
+import { googleFromEnv } from '../dist/core/googleApi.js';
 
 const creds = process.env.GOOGLE_APPLICATION_CREDENTIALS;
 if (!creds) {
@@ -11,17 +11,11 @@ if (!creds) {
 const siteUrl = process.argv[2] ?? 'sc-domain:houtini.com';
 const inspectUrl = process.argv[3] ?? 'https://houtini.com/';
 
-const auth = new google.auth.GoogleAuth({
-  keyFile: creds,
-  scopes: ['https://www.googleapis.com/auth/webmasters.readonly'],
-});
-const sc = google.searchconsole({ version: 'v1', auth });
+const google = googleFromEnv(), scope = 'https://www.googleapis.com/auth/webmasters.readonly', API = 'https://searchconsole.googleapis.com';
+const ask = async (at, body) => ({ data: await google.call(API + at, { scope, method: 'POST', body }) });
 
 // 1) Search Analytics — what the response carries vs what we store.
-const sa = await sc.searchanalytics.query({
-  siteUrl,
-  requestBody: { startDate: '2026-05-01', endDate: '2026-06-10', dimensions: ['query', 'page', 'date', 'device', 'country'], rowLimit: 1 },
-});
+const sa = await ask(`/webmasters/v3/sites/${encodeURIComponent(siteUrl)}/searchAnalytics/query`, { startDate: '2026-11-01', endDate: '2026-11-30', dimensions: ['query', 'page', 'date', 'device', 'country'], rowLimit: 1 });
 console.log('\n# probe-gsc', siteUrl);
 console.log('\n## searchAnalytics response');
 console.log('  top-level keys:', Object.keys(sa.data).join(', '));
@@ -32,7 +26,7 @@ console.log('  MISSED: the "searchAppearance" dimension is never requested → A
 // 2) URL Inspection API — rich per-URL indexing data we currently store NONE of.
 console.log('\n## URL Inspection API (urlInspection.index.inspect) — WE STORE NONE OF THIS');
 try {
-  const ins = await sc.urlInspection.index.inspect({ requestBody: { inspectionUrl: inspectUrl, siteUrl } });
+  const ins = await ask('/v1/urlInspection/index:inspect', { inspectionUrl: inspectUrl, siteUrl });
   const r = ins.data.inspectionResult ?? {};
   const idx = r.indexStatusResult ?? {};
   console.log('  indexStatusResult fields:', Object.keys(idx).join(', '));

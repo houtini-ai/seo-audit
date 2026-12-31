@@ -53,7 +53,7 @@ describe('a Search Console sync', () => {
 });
 describe('the Search Console client', () => {
   const key = path.join(dir, 'key.json'); writeFileSync(key, JSON.stringify({ client_email: 'a@b.example', private_key: 'x' }));
-  const client = (answers: unknown[]): { c: GscClient; asked: () => number } => { const c = new GscClient(key); let n = 0; (c as any).searchconsole = { searchanalytics: { query: async () => { const a = answers[Math.min(n++, answers.length - 1)]; if (a instanceof Error) throw a; return { data: { rows: a } }; } } }; return { c, asked: () => n }; };
+  const client = (answers: unknown[]): { c: GscClient; asked: () => number } => { const c = new GscClient(key); let n = 0; (c as any).google = { ask: async () => { const a = answers[Math.min(n++, answers.length - 1)]; if (a instanceof Error) throw a; return { rows: a }; } }; return { c, asked: () => n }; };
   const quota = (m = 'Search Analytics load quota exceeded'): Error => Object.assign(new Error(m), { code: 429 }), range = { startDate: '2026-01-01', endDate: '2026-01-02', dimensions: ['date'] };
   it('waits minutes for Google\'s load limit and then goes on', async () => {
     vi.useFakeTimers(); const { c } = client([quota(), quota(), [{ keys: ['2026-01-01'], clicks: 1 }]]), waits: number[] = [];
