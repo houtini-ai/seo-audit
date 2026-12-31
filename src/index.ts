@@ -5,7 +5,8 @@
  */
 
 // seo-audit-console — MCP server entry point.
-// First import: maps Claude plugin options (CLAUDE_PLUGIN_OPTION_*) onto the usual env names
+import './core/nodeCheck.js'; // first: an old Node can't load the rest
+// Next: maps Claude plugin options (CLAUDE_PLUGIN_OPTION_*) onto the usual env names
 // before any module reads process.env.
 import './core/pluginOptions.js';
 import { createServer } from './server.js';

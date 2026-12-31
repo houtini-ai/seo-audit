@@ -10,6 +10,8 @@ Each release is tagged `vX.Y.Z` on the release commit (tagging lapsed between 0.
 
 ## [Unreleased]
 
+- **An older Node.js is told apart from a fault.** We said Node 22.12 was enough, but anything below 22.15 stopped at once on "Cannot read properties of undefined". The minimum is now stated as 22.19, and an older one gets a message that says what to install.
+
 ## [1.8.2] — 2026-12-31
 
 - **The one-click install works with the Node built into Claude Desktop.** It could not open its database there, so nothing worked unless you had Node 24 of your own and had turned the built-in one off. The database engine now loads in any version.

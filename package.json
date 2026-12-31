@@ -174,7 +174,7 @@
     "typecheck:tests": "tsc -p tests/tsconfig.json"
   },
   "engines": {
-    "node": ">=22.12.0"
+    "node": ">=22.19.0"
   },
   "dependencies": {
     "@googleapis/searchconsole": "^11.0.1",

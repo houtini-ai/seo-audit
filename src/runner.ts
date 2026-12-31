@@ -4,6 +4,7 @@
  *  SPDX-License-Identifier: LicenseRef-Houtini-SUL-1.0
  */
 
+import './core/nodeCheck.js'; // first: an old Node can't load the rest
 import { runFromEnv } from './core/jobRunner.js';
 
 /**

@@ -19,7 +19,7 @@ You start with one sentence:
 
 Claude then collects your Google Search Console history, crawls the site, asks Google how it sees your top pages, runs 196 checks and updates a dashboard on your computer. It writes you an SEO audit and a content audit from the results, and offers both as a PDF. Findings are ranked by the clicks a fix could win for the time it takes, and for some of them Claude can write the fix: the redirect rule, the structured data or the internal links.
 
-To install it you need Node.js 22 or newer, and a Google key file that can read your Search Console. In Claude Code it is then one command:
+To install it you need [Node.js](https://nodejs.org) 22.19 or newer, and a Google key file that can read your Search Console. In Claude Code it is then one command:
 
 ```bash
 claude mcp add seo-audit-console --env GOOGLE_APPLICATION_CREDENTIALS=C:/path/to/service-account.json -- npx -y @houtini/seo-audit-console

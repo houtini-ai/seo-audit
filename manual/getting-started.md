@@ -6,7 +6,7 @@ This page takes you from nothing to your first audit. You install the console, g
 
 - **Claude Desktop** or **Claude Code** (any MCP client works; these are the two I test on).
 - A **Google Search Console property you own**. If your site isn't verified there yet, do that first: it's free and takes about ten minutes.
-- **Node.js 22.12 or newer**, unless you use the one-click install for Windows. It's a free program that runs the console, and step 0 shows you how to get it.
+- **Node.js 22.19 or newer**, unless you use the one-click install for Windows. It's a free program that runs the console, and step 0 shows you how to get it.
 
 These are optional, and you can add any of them later:
 
@@ -51,7 +51,7 @@ Skip this step if you used the one-click install.
 node --version
 ```
 
-You should see a version number, such as `v24.11.0`. Anything from `v22.12` up is fine. If the command isn't found, close the terminal, open a new one and try again.
+You should see a version number, such as `v24.11.0`. `v22.19` or later is fine, and so is any `v24`. If yours is older, install the LTS version over it. If the command isn't found, close the terminal, open a new one and try again.
 
 **Git** is a second free program, and only the source route in step 1 uses it. On Windows, get it from [git-scm.com](https://git-scm.com/download/win) and accept the defaults. On a Mac, type `git --version` in Terminal and say yes if macOS offers to install its command-line tools.
 
