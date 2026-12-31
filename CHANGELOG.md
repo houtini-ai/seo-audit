@@ -10,6 +10,9 @@ Each release is tagged `vX.Y.Z` on the release commit (tagging lapsed between 0.
 
 ## [Unreleased]
 
+- **The one-click install works with the Node built into Claude Desktop.** It could not open its database there, so nothing worked unless you had Node 24 of your own and had turned the built-in one off. The database engine now loads in any version.
+- **An empty Data directory box means the usual folder.** Some versions of Claude pass the box's own template text, which was taken as the name of a folder.
+
 ## [1.8.1] — 2026-12-31
 
 - **Backlinks and ranking history say what they cost** when they finish, as every other paid lookup does.

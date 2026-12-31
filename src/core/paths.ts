@@ -130,6 +130,11 @@ export const isNetworkPath = (p: string): boolean => /^[\\/]{2}/.test(p.trim());
 export function readConfigDataDir(): string | undefined {
   try { return (JSON.parse(readFileSync(CONFIG_PATH, 'utf8')) as { dataDir?: string }).dataDir; } catch { return undefined; }
 }
+/** SAC_DATA_DIR, when it is a folder. An app can hand over an empty box as its own template text, "${user_config.sac_data_dir}": that is no answer, not a folder of that name. */
+export function envDataDir(env: NodeJS.ProcessEnv = process.env): string | undefined {
+  const v = env.SAC_DATA_DIR?.trim();
+  return v && !v.includes('${') ? v : undefined;
+}
 export function resolveDataDir(): string {
-  return process.env.SAC_DATA_DIR?.trim() || readConfigDataDir() || DEFAULT_DATA_DIR;
+  return envDataDir() || readConfigDataDir() || DEFAULT_DATA_DIR;
 }

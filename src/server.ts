@@ -64,7 +64,7 @@ import { computeTopicGaps, type GapKeywordRow } from './audit/topicGaps.js';
 import { AuditDatabase } from './core/AuditDatabase.js';
 import { setupStatus, setupStatusLine, setupStatusText } from './core/setupStatus.js';
 import { requireStoredProperty } from './core/auditGuard.js';
-import { dbPathFor, sanitizeProperty, jobScopeFor, CONFIG_PATH, DEFAULT_DATA_DIR, isNetworkPath, resolveDataDir } from './core/paths.js';
+import { dbPathFor, sanitizeProperty, jobScopeFor, CONFIG_PATH, DEFAULT_DATA_DIR, envDataDir, isNetworkPath, resolveDataDir } from './core/paths.js';
 import { npxInContainerWarning } from './core/startupHints.js';
 import { withToolHints } from './core/toolHints.js';
 import { followStart, followUp } from './core/followUp.js';
@@ -595,7 +595,7 @@ export function createServer(): { server: McpServer; run: () => Promise<void> } 
       }
       return {
         content: [{ type: 'text', text: `Audit data is stored in: ${dataDir()}` }],
-        structuredContent: { active: dataDir(), default: DEFAULT_DATA_DIR, env: process.env.SAC_DATA_DIR ?? null, configFile: CONFIG_PATH },
+        structuredContent: { active: dataDir(), default: DEFAULT_DATA_DIR, env: envDataDir() ?? null, configFile: CONFIG_PATH },
       };
     },
   );
@@ -2666,7 +2666,7 @@ Ask the user in chat whether to ${action} ${prune.siteUrl}, and only if they say
         if (action !== 'list' && !domain) throw new Error(`${action} needs a domain${action === 'add' ? ' (or domains)' : ''}.`);
         if (action === 'add') {
           const d = store.addWatched(domain!, { locationCode: loc?.code, group: group ?? null });
-          return { content: [{ type: 'text' as const, text: `Watching ${d.domain} (${LOCATION_LABEL[d.locationCode] ?? d.locationCode})${d.groupLabel ? ` in group "${d.groupLabel}"` : ''}.${loc?.note ? ` Note: ${loc.note}.` : ''} It has no data until the next refresh: refresh_portfolio quotes the cost first.` }], structuredContent: { added: d } };
+          return { content: [{ type: 'text' as const, text: `Watching ${d.domain} (${LOCATION_LABEL[d.locationCode] ?? d.locationCode})${d.groupLabel ? ` in group "${d.groupLabel}"` : ''}.${loc?.note ? ` Note: ${loc.note}.` : ''} It has no data until the next refresh: refresh_portfolio fetches it (paid).` }], structuredContent: { added: d } };
         }
         if (action === 'remove') {
           const n = store.removeWatched(domain!, loc?.code);

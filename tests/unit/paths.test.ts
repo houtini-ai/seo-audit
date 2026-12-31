@@ -1,14 +1,24 @@
 import Database from 'better-sqlite3';
-import { rmSync } from 'node:fs';
+import { readdirSync, readFileSync, rmSync } from 'node:fs';
 import path from 'node:path';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { _resetDbPathCache, dbPathFor, jobScopeFor, sanitizeProperty } from '../../src/core/paths.js';
+import { _resetDbPathCache, dbPathFor, envDataDir, jobScopeFor, sanitizeProperty } from '../../src/core/paths.js';
 import { tmpDir } from './tmp.js';
 
 const root = tmpDir('paths');
 const own = (dir: string, file: string, ...sites: string[]): void => { const db = new Database(path.join(dir, file)); db.exec('CREATE TABLE property_meta (site_url TEXT)'); for (const s of sites) db.prepare('INSERT INTO property_meta VALUES (?)').run(s); db.close(); };
 const name = (dir: string, s: string): string => path.basename(dbPathFor(dir, s));
 
+it('an empty data folder box is no answer, never a folder named after the template', () => {
+  for (const v of ['${user_config.sac_data_dir}', '', '  ', undefined]) expect(envDataDir({ SAC_DATA_DIR: v })).toBeUndefined();
+  expect(envDataDir({ SAC_DATA_DIR: ' C:\\seo data ' })).toBe('C:\\seo data');
+});
+// Claude Desktop runs an extension on the Node inside the app, which refuses a module built for ordinary Node. Only the
+// Node-API kind loads in both. The one-click install shipped the other kind up to 1.8.1 and could not open its database.
+it('the database engine loads in any Node, the one inside Claude Desktop too', () => {
+  const dir = 'node_modules/better-sqlite3/prebuilds', files = readdirSync(dir).filter(f => f.endsWith('.node')); expect(files).toEqual(expect.arrayContaining(['win32-x64.node', 'darwin-arm64.node']));
+  for (const f of files) { const bytes = readFileSync(path.join(dir, f), 'latin1'); expect(bytes, f).toContain('napi_register_module_v1'); expect(bytes, f).not.toMatch(/node_register_module_v\d/); }
+});
 describe('a property has a database of its own', () => {
   beforeEach(_resetDbPathCache);
   it('the domain, http and https properties of one site never share a file', () => {

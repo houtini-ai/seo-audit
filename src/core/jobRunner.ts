@@ -10,6 +10,7 @@ import { JobManager, jobsDbPath, RUNNER_STOPPED_ERROR, type ClaimedJob } from '.
 import { runJobKind, submitJob, type JobDeps } from './jobKinds.js';
 import { startPortfolioScheduler } from './portfolioSchedule.js';
 import { PORTFOLIO_JOB_SCOPE } from './PortfolioStore.js';
+import { envDataDir } from './paths.js';
 import { GscClient } from './GscClient.js';
 import { GscSync } from './GscSync.js';
 import { UrlInspector } from './UrlInspector.js';
@@ -68,7 +69,7 @@ const intFromEnv = (v: string | undefined, def: number, min: number, max: number
 
 /** The data dir, resolved exactly as the MCP server resolves it: SAC_DATA_DIR > ~/.seo-audit-console.json > Documents. */
 export function runnerDataDir(env: NodeJS.ProcessEnv = process.env): string {
-  const fromEnv = env.SAC_DATA_DIR?.trim();
+  const fromEnv = envDataDir(env);
   if (fromEnv) return fromEnv;
   try {
     const cfg = JSON.parse(readFileSync(path.join(os.homedir(), '.seo-audit-console.json'), 'utf8')) as { dataDir?: string };
