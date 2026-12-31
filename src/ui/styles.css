@@ -1300,3 +1300,15 @@ td .chg { margin-left: 2px; }
 .speed-look { overflow-wrap: anywhere; min-width: 200px; }
 .speed-look div + div { margin-top: 6px; }
 .speed-parts, .speed-pages { overflow-x: auto; margin-bottom: 14px; }
+
+/* A new user's first screens: the sites to audit, and a site with nothing yet. */
+.first-list { list-style: none; margin: 12px 0 0; padding: 0; max-height: 420px; overflow-y: auto; }
+.first-list li { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 0; border-top: 1px solid var(--border-subtle, var(--border-standard)); }
+.first-list .btn-primary { margin-top: 0; flex: none; color: var(--accent-on); background: var(--accent-button); border-color: var(--accent-button); }
+#pf-first:not(:empty) { margin: 0 0 16px; }
+.first-site { min-width: 0; overflow-wrap: anywhere; font-weight: 550; } .first-site .muted { font-weight: 400; font-size: 13px; }
+.first-more > summary { cursor: pointer; font-weight: 550; } .first-more[open] > summary { margin-bottom: 8px; }
+.first-page { padding: 0; text-align: left; } .first-run #sideActions { display: none; }
+.first-bar { height: 4px; border-radius: 2px; margin-top: 14px; background: var(--bg-inset); overflow: hidden; }
+.first-bar span { display: block; height: 100%; width: 30%; background: var(--accent); animation: sa-slide 1.6s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) { .first-bar span { animation: none; width: 100%; opacity: .5; } }

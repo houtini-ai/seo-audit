@@ -10,6 +10,16 @@ Each release is tagged `vX.Y.Z` on the release commit (tagging lapsed between 0.
 
 ## [Unreleased]
 
+## [1.8.3] — 2026-12-31
+
+- **A new user is shown what to do first.**
+  - After Claude lists your Search Console sites, it offers a first audit, or the dashboard once there is something to see.
+  - The dashboard's first page lists the sites you can audit, each with a **Run first audit** button. The page follows the audit and opens by itself when your figures arrive.
+  - A site with nothing stored says "No data yet" with the same button. It used to say "unknown property".
+  - Only sites your own Search Console key can read can be started this way, and it buys nothing.
+- **The install guide covers the plugin in the Claude app**, with a picture for each step, and says what to do about "Connection closed".
+- **An older Node.js is told apart from a fault.** We said Node 22.12 was enough, but anything below 22.15 stopped at once on "Cannot read properties of undefined". The minimum is now stated as 22.19, and an older one gets a message that says what to install.
+
 ## [1.8.2] — 2026-12-31
 
 - **The one-click install works with the Node built into Claude Desktop.** It could not open its database there, so nothing worked unless you had Node 24 of your own and had turned the built-in one off. The database engine now loads in any version.
@@ -874,7 +884,7 @@ Fixes and features from the 0.13.1 code review and the first field test (issues 
   - **`discover-crawl-waste`** — site-level: crawl budget spent on redirects / non-indexable URLs.
 
 ### Fixed
-- A **Fable 5.1 code audit** of the new cluster caught two evidence-accuracy bugs, fixed before release:
+- A **code audit** of the new cluster caught two evidence-accuracy bugs, fixed before release:
   - Array `@type` handling — `["Article","BlogPosting"]` is no longer misread as generic `Article` (removed 337 false positives on a test site).
   - `discover-image-schema` now requires a real article node (an empty-array `.some()` had flagged pages with no article schema at all).
 - Eligibility now treats typed JSON-LD as authoritative over a blanket `og:type=article`, so listing/product pages aren't matched.

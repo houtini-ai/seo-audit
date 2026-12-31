@@ -11,6 +11,7 @@ import { renderDomainOverview } from './portfolio-domain.js';
 import { copyText, browserDownload } from './lib/host-io.js';
 import { toCsv } from '../core/csv.js';
 import { isSmallPct, pctText } from '../core/displayRules.js';
+import { paintSitesToAudit } from './first-run.js';
 import { canExcel, excelStored, excelTable } from './lib/excel.js';
 
 interface Change { from: string; to: string; mode: 'pct' | 'abs'; value: number; diff: number }
@@ -69,6 +70,7 @@ type View = { type: 'table' } | { type: 'domain'; domain: string; locationCode?:
 
 let payload: PortfolioPayload | null = null;
 let loading = false;
+let firstBox: HTMLElement | null = null;
 let error: string | null = null;
 let view: View = { type: 'table' };
 let currentTab: TabKey = 'all';
@@ -344,7 +346,9 @@ function renderTable(el: HTMLElement): void {
   const cols = 8 + (showPaid ? 1 : 0);
   const rows = visibleRows();
 
-  el.innerHTML = `
+  // With nothing here there is nothing to compare, export or refresh: only what to do first.
+  const bare = p.empty && host!.web;
+  el.innerHTML = bare ? `<div id="pf-first"></div>${addForm()}<div class="empty-state"><h2>No domains yet</h2><p>Your sites appear here after their first audit. To follow a competitor, add its domain above.</p></div>` : `
     <div class="page-header">
       <div class="heading">
         <h2 class="pf-h">Domains</h2>
@@ -374,8 +378,9 @@ function renderTable(el: HTMLElement): void {
         ${host!.canRefresh ? '<button class="btn" type="button" id="pf-reload" title="Re-read the stored data (free). New DataForSEO numbers need a portfolio refresh from chat.">Reload data</button>' : ''}
       </div>
     </div>
+    ${host!.web ? '<div id="pf-first"></div>' : ''}
     ${addForm()}
-    ${p.empty ? `<div class="empty-state"><h2>No domains yet</h2><p>${host!.web ? 'Sync a property, or watch a domain with the form above.' : 'Sync a property, or ask in chat to add a domain to watch.'}</p></div>` : `
+    ${p.empty ? `<div class="empty-state"><h2>No domains yet</h2><p>Ask Claude to audit your site, or to watch a competitor.</p></div>` : `
     <div class="tabs-row">
       <div class="tabs" role="tablist">
         <button type="button" role="tab" class="tab ${currentTab === 'all' ? 'active' : ''}" data-tab="all">All <span class="tab-n">${p.rows.length}</span></button>
@@ -417,6 +422,10 @@ function renderTable(el: HTMLElement): void {
       Estimated figures are DataForSEO estimates for each row's country. Clicks are measured by Google Search Console. Domain Rank is DataForSEO's rank (0 to 100), not an Authority Score. AI mentions cover Google AI Overviews and ChatGPT only; ChatGPT data is US-only.
     </div>`}`;
 
+  // The sites still to audit are asked for once, and kept through every redraw of this table.
+  const first = el.querySelector<HTMLElement>('#pf-first');
+  if (first && firstBox) first.replaceWith(firstBox);
+  else if (first) { firstBox = first; void paintSitesToAudit(first, callServer, p.counts.owned === 0); }
   el.querySelectorAll<HTMLElement>('[data-sort]').forEach(x => x.addEventListener('click', () => {
     const col = x.dataset.sort as SortColumn;
     if (sortColumn === col) sortDir = sortDir === 1 ? -1 : 1; else { sortColumn = col; sortDir = col === 'domain' ? 1 : -1; }

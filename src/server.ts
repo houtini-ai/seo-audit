@@ -111,6 +111,7 @@ import { versionInfo, versionLine } from './core/versionInfo.js';
 import { quotePortfolioRefresh } from './core/PortfolioRefresh.js';
 import { getPortfolioData, getDomainOverview, readSchedule } from './core/portfolioData.js';
 import { askFirst, gateTool, usd } from './core/paidGate.js';
+import { afterListing, notAudited, readable } from './core/firstRun.js';
 import { agreed, priceOf } from './core/spendGuard.js';
 import { reconQueries, reconSerp, RECON_PRICE } from './core/reconJob.js';
 import { firstResult, itemsOf, resultsOf, type DfsSearchVolume, type DfsSearchIntent, type DfsCompetitor, type DfsRelevantPage, type DfsRankedKeyword } from './core/dfsTypes.js';
@@ -470,7 +471,7 @@ export function createServer(): { server: McpServer; run: () => Promise<void> } 
     uiHtml: () => readFileSync(path.join(__dirname, 'src', 'ui', 'dashboard.html'), 'utf8'),
     report: siteUrl => writeA4Report(dataDir(), siteUrl, apiKeysStatus(), SERVER_VERSION),
     // Dashboard actions run on this server's own job manager: queued for the runner in external mode.
-    call: buildWebCallHandlers({ dataDir, apiKeys: apiKeysStatus, dfs: () => dfs, jobs: { pick: () => jobs, deps: jobDeps, gsc: () => !!sync } }),
+    call: buildWebCallHandlers({ dataDir, apiKeys: apiKeysStatus, dfs: () => dfs, jobs: { pick: () => jobs, deps: jobDeps, gsc: () => !!sync, ...(gsc ? { sites: async () => readable(await gsc!.listProperties()) } : {}) } }),
     ...(port != null ? { port } : {}),
   });
   // Idempotent auto-start used by refresh_property / run_audit. Best-effort: a served port that
@@ -1184,14 +1185,15 @@ Ask the user in chat whether to ${action} ${prune.siteUrl}, and only if they say
     },
     async () => {
       const properties = await requireGsc(gsc).listProperties();
+      const sites = readable(properties), fresh = notAudited(dataDir(), properties.map(p => p.siteUrl)), next = afterListing(sites, fresh.filter(s => sites.includes(s)));
       // Zero properties is nearly always the service account not yet added as a user on them.
       const none = properties.length ? '' : (() => {
         const email = setupStatus(dataDir()).gsc.clientEmail;
         return ` The key works but sees no property: in Search Console, open the property → Settings → Users and permissions → Add user, and add ${email ?? 'the service account\'s client_email'} (Restricted is enough).`;
       })();
       return {
-        content: [{ type: 'text', text: `${properties.length} properties: ${properties.map(p => p.siteUrl).join(', ')}${none}` }],
-        structuredContent: { properties },
+        content: [{ type: 'text', text: `${properties.length} properties: ${properties.map(p => p.siteUrl).join(', ')}${none}${next ? `\n\n${next}` : ''}` }],
+        structuredContent: { properties: properties.map(p => ({ ...p, hasData: !fresh.includes(p.siteUrl) })), ...(next ? { next } : {}) },
       };
     },
   );

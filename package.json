@@ -1,6 +1,6 @@
 {
   "name": "@houtini/seo-audit-console",
-  "version": "1.8.2",
+  "version": "1.8.3",
   "mcpName": "io.github.houtini-ai/seo-audit-console",
   "description": "SEO console for Claude: audits with 196 checks, content planning, keyword and link research, AI visibility.",
   "type": "module",
@@ -174,7 +174,7 @@
     "typecheck:tests": "tsc -p tests/tsconfig.json"
   },
   "engines": {
-    "node": ">=22.12.0"
+    "node": ">=22.19.0"
   },
   "dependencies": {
     "@googleapis/searchconsole": "^11.0.1",

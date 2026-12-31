@@ -6,7 +6,7 @@ This page takes you from nothing to your first audit. You install the console, g
 
 - **Claude Desktop** or **Claude Code** (any MCP client works; these are the two I test on).
 - A **Google Search Console property you own**. If your site isn't verified there yet, do that first: it's free and takes about ten minutes.
-- **Node.js 22.12 or newer**, unless you use the one-click install for Windows. It's a free program that runs the console, and step 0 shows you how to get it.
+- **Node.js 22.19 or newer**, unless you use the one-click install for Windows. It's a free program that runs the console, and step 0 shows you how to get it.
 
 These are optional, and you can add any of them later:
 
@@ -19,6 +19,7 @@ These are optional, and you can add any of them later:
 
 | You have | Do this |
 |---|---|
+| The Claude app, using its Code tab, on Windows or a Mac | [Step 0](#0-install-nodejs), [step 2](#2-connect-google-search-console), then [add the plugin](#add-the-plugin-in-the-claude-app). There is no file to edit. |
 | Claude Desktop on Windows | [Step 2](#2-connect-google-search-console), then the [one-click install](#one-click-install-claude-desktop-on-windows). There is no file to edit. |
 | Claude Desktop on a Mac | [Step 0](#0-install-nodejs), [step 2](#2-connect-google-search-console), then [step 3a](#3a-configure-claude-desktop). |
 | Claude Code | [Step 0](#0-install-nodejs), [step 2](#2-connect-google-search-console), then [step 3b](#3b-configure-claude-code). |
@@ -38,6 +39,37 @@ The bundle is one file that holds the console and everything it needs. It's for 
 
 To change an answer later, go back to **Extensions** and click SEO Audit Console. When the form is saved, go to [step 4](#4-first-run).
 
+## Add the plugin in the Claude app
+
+SEO Audit Console is in Claude's plugin directory. The plugin works in the app's Code tab, not in ordinary chat. There's a longer walk-through at [houtini.com](https://houtini.com/articles/seo-audit-in-claude/). Do [step 0](#0-install-nodejs) and [step 2](#2-connect-google-search-console) first: the plugin can't start without Node.js, and it asks for your Google key file.
+
+1. In the Claude app, open **Settings > Plugins** and search for `houtini`. Choose **Houtini SEO Audit Console**.
+
+   ![Searching for houtini on the Plugins page, with Houtini SEO Audit Console highlighted](../assets/setup/plugin-1-find.png)
+
+2. Click **Add**. Claude warns you that the plugin runs a program on your computer. That program is the console. Click **Continue**.
+
+   ![The warning that this plugin includes local MCP servers, with Cancel and Continue buttons](../assets/setup/plugin-2-warning.png)
+
+3. Click **Open settings**, or the **Settings** tab marked **Needs setup**.
+
+   ![The plugin's page after adding it, with an Open settings button and a Settings tab marked Needs setup](../assets/setup/plugin-3-open-settings.png)
+
+4. In **Google service account key (JSON)**, type the full path to the key file from step 2, such as `C:\Users\you\Documents\google-key.json`. Leave the other boxes empty for now. Each one switches on an optional service.
+
+   ![The plugin's settings, with the path to the Google key file filled in](../assets/setup/plugin-4-google-key.png)
+
+5. Click **Save** at the bottom of the page. A second box asks you to confirm. Click **Save** there too: **Cancel** is the one that's highlighted.
+
+   ![The confirmation box, with Cancel highlighted and Save beside it](../assets/setup/plugin-5-save.png)
+
+6. **Start a new session.** The one you have open doesn't pick up the settings.
+7. Ask *"List my Search Console properties"*. When you see your site, go to [step 4](#4-first-run). A finished audit opens beside the chat:
+
+   ![A finished audit in the Claude app: the dashboard's Summary, with the five things to do first](../assets/setup/plugin-6-audit-complete.png)
+
+The first start downloads the console, so it can take half a minute or more. If Claude says it couldn't connect, start another new session: the download is usually done by then. If it still can't, see [Troubleshooting](#troubleshooting).
+
 ## 0. Install Node.js
 
 Skip this step if you used the one-click install.
@@ -51,7 +83,7 @@ Skip this step if you used the one-click install.
 node --version
 ```
 
-You should see a version number, such as `v24.11.0`. Anything from `v22.12` up is fine. If the command isn't found, close the terminal, open a new one and try again.
+You should see a version number, such as `v24.11.0`. `v22.19` or later is fine, and so is any `v24`. If yours is older, install the LTS version over it. If the command isn't found, close the terminal, open a new one and try again.
 
 **Git** is a second free program, and only the source route in step 1 uses it. On Windows, get it from [git-scm.com](https://git-scm.com/download/win) and accept the defaults. On a Mac, type `git --version` in Terminal and say yes if macOS offers to install its command-line tools.
 
@@ -386,6 +418,9 @@ If the catalog entry still runs `npx`, the server logs a warning at start-up (in
 
 ## Troubleshooting
 
+- **"Connection closed", or `'npx' is not recognized as an internal or external command`.** Claude can't find Node.js. [Install it](#0-install-nodejs), close Claude completely, including its icon by the clock, and open it again. On Windows you can use the [one-click install](#one-click-install-claude-desktop-on-windows) instead, which doesn't need Node.js.
+- **"SEO Audit Console needs a newer Node.js."** Yours is too old. Install the version marked LTS over it, then restart Claude.
+- **It fails to connect the first time only.** The first start downloads the console, and Claude waits 30 seconds for it. Start a new session and try again.
 - **Not sure what's set up?** Ask *"run seo_audit_help"*. It starts with **Setup on this machine**: whether your Search Console key file is found and valid (with its email address), which optional keys are on, how many properties have data, and how to fix each gap. It's free. The dashboard's **Settings** page shows the same keys and can test each one.
 - **`list properties` is empty.** The service account hasn't been added to your property: see [giving the account access](#give-the-account-access-to-your-site).
 - **`list properties` gives an error, or Claude doesn't know the tool.** Check that the path to your key file is right and that the settings file has no missing comma or quote, then fully restart Claude. **Settings > Developer** in Claude Desktop shows whether the server started.

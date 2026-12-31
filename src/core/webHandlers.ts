@@ -5,6 +5,7 @@
 
 import type { WebCallHandlers } from './webServer.js';
 import { listLocalProperties } from './properties.js';
+import { noDataYet, notAudited } from './firstRun.js';
 import { getDashboardDataAsync } from './dashboardAsync.js';
 import { listFindings, sectionIssues } from './findingsQuery.js';
 import { crawlExplorer } from './crawlExplorer.js';
@@ -57,7 +58,8 @@ export interface WebHandlerDeps {
   keyCheck?: CheckDeps;
   /** And of the text models. */
   model?: { score: typeof scorePassages; embed: typeof embed };
-  jobs?: { pick: () => JobManager; all?: () => JobManager[]; deps: JobDeps; gsc: () => boolean };
+  jobs?: { pick: () => JobManager; all?: () => JobManager[]; deps: JobDeps; gsc: () => boolean;
+    /** The sites the user's own Search Console key can read. Only these may have a first audit started from here. */ sites?: () => Promise<string[]> };
 }
 
 /** Job kinds the dashboard may start. All free: nothing here calls a paid API. */
@@ -97,8 +99,15 @@ export function buildWebCallHandlers(deps: WebHandlerDeps): WebCallHandlers {
   // empty database for any siteUrl posted at the API.
   const requireProperty = (a: Record<string, unknown>): string => {
     const want = String(a.siteUrl ?? '');
-    if (!listLocalProperties(dataDir()).some(p => p.siteUrl === want)) throw new Error(`unknown property ${want}`);
+    if (!listLocalProperties(dataDir()).some(p => p.siteUrl === want)) throw new Error(noDataYet(want));
     return want;
+  };
+  // Asked at most every five minutes: the list changes when somebody is added to a property.
+  let listed: { at: number; sites: string[] } | null = null;
+  const searchConsoleSites = async (fresh = false): Promise<string[]> => {
+    if (!deps.jobs?.sites) return [];
+    if (fresh || !listed || Date.now() - listed.at > 300_000) listed = { at: Date.now(), sites: await deps.jobs.sites() };
+    return listed.sites;
   };
   /** Keeps a dashboard lookup that has no table of its own. */
   const keep = (siteUrl: string, kind: Parameters<typeof keepLookup>[1], key: string, data: unknown): void => {
@@ -217,6 +226,25 @@ export function buildWebCallHandlers(deps: WebHandlerDeps): WebCallHandlers {
         jobId = submitJob(manager, 'inspect', { siteUrl, ...(limit > 0 ? { limit: Math.min(2000, Math.round(limit)) } : {}) }, j.deps, scope);
       }
       return { jobId, kind, queued: manager.external };
+    },
+    // Sites in Search Console with nothing stored here, for the page a new user lands on.
+    sites_to_audit: async () => {
+      if (!deps.jobs?.sites) return { sites: [], connected: false };
+      try { return { sites: notAudited(dataDir(), await searchConsoleSites()), connected: true }; }
+      catch (e) { return { sites: [], connected: true, error: e instanceof Error ? e.message.slice(0, 200) : String(e) }; }
+    },
+    /**
+     * The whole first audit of a site not held yet: sync, crawl, inspect, audit. Free. The one job that may make a
+     * database, so the site must be one the user's own Search Console key reads: a page elsewhere, or a mistyped
+     * address, can't make this crawl somebody's site.
+     */
+    first_audit: async (a) => {
+      const j = requireJobs(), siteUrl = String(a.siteUrl ?? '');
+      if (!(await searchConsoleSites()).includes(siteUrl) && !(await searchConsoleSites(true)).includes(siteUrl)) throw new Error('That site is not in your Search Console, so it can\'t be audited from here.');
+      const live = liveJobTypes(dataDir(), jobScopeFor(dataDir(), siteUrl));
+      if (live && ['refresh', 'crawl', 'sync'].some(k => live.has(k) || live.queued?.has(k) || live.queuedNoRunner?.has(k))) return { siteUrl, already: true };
+      const manager = j.pick();
+      return { siteUrl, jobId: submitJob(manager, 'refresh', { siteUrl, ranks: false }, j.deps, jobScopeFor(dataDir(), siteUrl)), queued: manager.external };
     },
     cancel_job: async (a) => {
       requireJobs();
