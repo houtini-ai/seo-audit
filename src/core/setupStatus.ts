@@ -35,7 +35,7 @@ export interface SetupStatus {
 
 const GSC_FIX = keyDef('searchConsole').fix;
 
-function gscStatus(env: NodeJS.ProcessEnv): SetupStatus['gsc'] {
+export function gscStatus(env: NodeJS.ProcessEnv = process.env): SetupStatus['gsc'] {
   const raw = env.GOOGLE_APPLICATION_CREDENTIALS;
   const reason = placeholderReason(raw);
   if (reason === 'unset' || reason === 'empty') return { ok: false, detail: 'GOOGLE_APPLICATION_CREDENTIALS is not set', fix: GSC_FIX };

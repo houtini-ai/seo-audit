@@ -1,5 +1,8 @@
+import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { budgetLine, decidePaid, gateTool, readBudget, withLedger } from '../../src/core/paidGate.js';
+import { beginOwed, budgetLine, decidePaid, gateTool, owe, owedBy, readBudget, withLedger } from '../../src/core/paidGate.js';
+import { JobManager } from '../../src/core/JobManager.js';
+import { disableSchedule, saveSchedule } from '../../src/core/portfolioSchedule.js';
 import { PortfolioStore } from '../../src/core/PortfolioStore.js';
 import { tmpDir } from './tmp.js';
 
@@ -42,5 +45,22 @@ describe('the spend record', () => {
     const s = new PortfolioStore(dir); let during = 0;
     await withLedger(s.db, { tier: 'research', quotedUsd: 2, note: 'n' }, async spend => { spend(0.5, false); during = readBudget(dir).promised!; }); s.close();
     expect(during).toBeCloseTo(1.5); expect(readBudget(dir).promised).toBe(0);
+  });
+});
+describe('the budget the user set', () => {
+  it('stays when the schedule is switched off, and goes only when it is removed', () => {
+    const dir = tmpDir('cap'); saveSchedule(dir, { budgetUsd: 3 }); expect(disableSchedule(dir)).toBe(3); expect(readBudget(dir).cap).toBe(3);
+    expect(disableSchedule(dir, { budgetUsd: 5 })).toBe(5); expect(disableSchedule(dir, { removeBudget: true })).toBeNull(); expect(readBudget(dir).cap).toBeNull(); expect(disableSchedule(dir, { budgetUsd: 1 })).toBe(1); expect(readBudget(dir).cap).toBe(1);
+  });
+});
+describe('money agreed to for a job that has not begun', () => {
+  const jobsOf = (dir: string): JobManager => new JobManager({ dbPath: path.join(dir, '_jobs.db'), runner: 'external' });
+  it('counts while the job waits, and not once it is stopped', () => {
+    const dir = tmpDir('owed'), jobs = jobsOf(dir), o = owe(dir, 2, false); expect(readBudget(dir).promised).toBe(2);
+    const id = jobs.submit('backlinks', {}, async () => 1); owedBy(dir, o, id); expect(readBudget(dir).promised).toBe(2); jobs.cancel(id); expect(readBudget(dir).promised).toBe(0); jobs.close();
+  });
+  it('is looked at again when the job begins: the budget may have gone meanwhile', () => {
+    const dir = tmpDir('owed2'), o = owe(dir, 2, false), agreed = owe(dir, 2, true); disableSchedule(dir, { budgetUsd: 1 });
+    expect(() => beginOwed(dir, o)).toThrow(/nothing was bought.*would exceed the \$1 monthly budget/); expect(() => beginOwed(dir, agreed)).not.toThrow(); expect(readBudget(dir).promised).toBe(0);
   });
 });

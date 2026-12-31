@@ -4,7 +4,7 @@
  */
 
 import { AuditDatabase } from './AuditDatabase.js';
-import { dbPathFor } from './paths.js';
+import { requireStoredProperty } from './auditGuard.js';
 import { gscFreshness } from './gscFreshness.js';
 import { scorePassages } from './reranker.js';
 
@@ -30,7 +30,7 @@ export async function buildDraftBrief(
   siteUrl: string,
   urlKey?: string,
 ): Promise<DraftBrief | { error: string }> {
-  const db = new AuditDatabase(dbPathFor(dataDir, siteUrl));
+  const db = new AuditDatabase(requireStoredProperty(dataDir, siteUrl));
   try {
     const sel = 'SELECT url_key url, body_chunks bc, max_passage_score mps, max_passage_query mpq, title FROM pages';
     const page = (urlKey

@@ -3,7 +3,7 @@
  *  SPDX-License-Identifier: LicenseRef-Houtini-SUL-1.0
  */
 
-import { mustBeAgreed, tellSpent } from './spendGuard.js';
+import { mustBeAgreed, tellSpent, unanswered } from './spendGuard.js';
 import { gzipSync, gunzipSync } from 'node:zlib';
 import type Database from 'better-sqlite3';
 import { openCache } from './cacheFile.js';
@@ -174,14 +174,18 @@ export class DataForSeoClient {
         tellSpent(0, true);
         return { tasks: JSON.parse(again.response_json), cached: true, cost: 0 };
       }
-      const res = await this.fetchImpl(`${BASE_URL}${endpoint}`, {
-        method: 'POST',
-        headers: { Authorization: this.auth, 'content-type': 'application/json' },
-        body: JSON.stringify(body),
-        signal: AbortSignal.timeout(timeoutMs),
-      });
-      // A gateway error page is HTML: report its HTTP status, not "Unexpected token '<'".
-      const json: any = await res.json().catch(() => null);
+      const signal = AbortSignal.timeout(timeoutMs);
+      let res: Response, json: any;
+      try {
+        res = await this.fetchImpl(`${BASE_URL}${endpoint}`, {
+          method: 'POST',
+          headers: { Authorization: this.auth, 'content-type': 'application/json' },
+          body: JSON.stringify(body),
+          signal,
+        });
+        // A gateway error page is HTML: report its HTTP status, not "Unexpected token '<'".
+        json = await res.json().catch(e => { if (signal.aborted) throw e; return null; });
+      } catch (e) { throw signal.aborted ? unanswered(endpoint, body) : e; }
       if (!res.ok || !json || json.status_code >= 40000) {
         throw new Error(`DataForSEO ${endpoint} failed: ${res.status} ${json ? json.status_message ?? '' : 'the reply was not JSON'}`.trim());
       }

@@ -141,6 +141,8 @@ CREATE TABLE IF NOT EXISTS portfolio_run (
   quoted_usd REAL, spent_usd REAL NOT NULL DEFAULT 0, calls INTEGER NOT NULL DEFAULT 0,
   cache_hits INTEGER NOT NULL DEFAULT 0, status TEXT NOT NULL, note TEXT, job_id TEXT);
 CREATE INDEX IF NOT EXISTS idx_portfolio_run_started ON portfolio_run(started_at);
+-- Money agreed to for a job that has not begun (paidGate.ts), so that the next one asked for sees it. Gone once it begins.
+CREATE TABLE IF NOT EXISTS paid_promise (id INTEGER PRIMARY KEY AUTOINCREMENT, at TEXT NOT NULL, usd REAL NOT NULL, job_id TEXT);
 -- Keyword position tracking (keywordTracking.ts). The list the user chose, per location: one live SERP
 -- per (keyword, location) answers the position of every portfolio domain at that location.
 CREATE TABLE IF NOT EXISTS tracked_keyword (

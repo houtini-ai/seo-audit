@@ -8,6 +8,7 @@ import type { DataForSeoClient, DfsResponse } from './DataForSeoClient.js';
 import { PortfolioStore, LOCATION_LABEL, type PortfolioDomain } from './PortfolioStore.js';
 import { serpCheckPrice } from './portfolioPlan.js';
 import { classifyDfsError } from './PortfolioRefresh.js';
+import { fromStored, UnansweredError } from './spendGuard.js';
 import { organicHost, hostMatchesDomain } from './serpHost.js';
 import { serpItemHas } from './serpRecon.js';
 
@@ -247,6 +248,14 @@ function selectKeywords(store: PortfolioStore, sel: KeywordCheckSelection): { ta
   return { targets, notTracked: [...want].filter(k => !have.has(k)) };
 }
 
+const readSerp = (dfs: DataForSeoClient, t: TrackedKeyword, depth: number): Promise<DfsResponse> =>
+  dfs.serpOrganic(t.keyword, t.locationCode, t.languageCode, depth, { resolvePoisonedResults: true, maxAgeDays: CHECK_MAX_AGE_DAYS });
+/** Whether every page this check reads is already held, so that it costs nothing. */
+export async function checkIsStored(dataDir: string, dfs: DataForSeoClient, sel: KeywordCheckSelection, depth = DEFAULT_TRACK_DEPTH): Promise<boolean> {
+  const store = new PortfolioStore(dataDir);
+  try { const { targets } = selectKeywords(store, sel); return (await fromStored(async () => { for (const t of targets) await readSerp(dfs, t, depth); })).wanted === null; } finally { store.close(); }
+}
+
 const domainsAt = (domains: PortfolioDomain[], loc: number): string[] => [...new Set(domains.filter(d => d.locationCode === loc).map(d => d.domain))].sort();
 
 export function quoteKeywordCheck(store: PortfolioStore, sel: KeywordCheckSelection, depth = DEFAULT_TRACK_DEPTH): KeywordCheckQuote {
@@ -295,7 +304,7 @@ export async function runKeywordCheck(
     const startedAt = new Date().toISOString();
     const prior = store.spentThisMonth(new Date(startedAt));
     const runId = Number(store.db.prepare(`INSERT INTO portfolio_run (started_at, tier, trigger, quoted_usd, status, job_id) VALUES (?, 'keywords', 'manual', ?, 'running', ?)`).run(startedAt, quote.usd, args.jobId ?? null).lastInsertRowid);
-    let spent = 0, calls = 0, cacheHits = 0, checked = 0;
+    let spent = 0, guessed = 0, calls = 0, cacheHits = 0, checked = 0;
     const failed: KeywordCheckResult['failed'] = [];
     const skippedBudget: string[] = [];
     const r4 = (v: number) => Math.round(v * 10000) / 10000;
@@ -306,11 +315,12 @@ export async function runKeywordCheck(
       if (args.budgetUsd != null && prior + spent + quote.usdPerKeyword > args.budgetUsd + 1e-9) { skippedBudget.push(t.keyword); continue; }
       update({ runId, keyword: t.keyword, done: i, total: targets.length, spentSoFar: r4(spent) });
       try {
-        const r = await dfs.serpOrganic(t.keyword, t.locationCode, t.languageCode, depth, { resolvePoisonedResults: true, maxAgeDays: CHECK_MAX_AGE_DAYS });
+        const r = await readSerp(dfs, t, depth);
         calls++; if (r.cached) cacheHits++; spent += r.cost || 0; ledger();
         writeCheck(store.db, t.keyword, t.locationCode, parseSerpPositions(r, domainsAt(domains, t.locationCode), depth), { cost: r.cost || 0, cached: r.cached });
         checked++;
       } catch (e) {
+        if (e instanceof UnansweredError) { calls++; spent += e.usd ?? 0; guessed += e.usd ?? 0; ledger(); }
         const { status, error } = classifyDfsError(e);
         failed.push({ keyword: t.keyword, locationCode: t.locationCode, error: error.slice(0, 300) });
         // An API that is not enabled fails the same way every time: don't keep trying.
@@ -322,6 +332,7 @@ export async function runKeywordCheck(
     const note = [
       `${checked} of ${targets.length} keyword${targets.length === 1 ? '' : 's'} checked at depth ${depth}, ${calls} SERP calls (${cacheHits} from cache), spent $${r4(spent)} (quoted $${quote.usd})`,
       failed.length ? `${failed.length} failed` : '',
+      guessed ? `about $${r4(guessed)} of it is an estimate, for lookups that were not answered` : '',
       skippedBudget.length ? `${skippedBudget.length} skipped to stay within the $${args.budgetUsd} monthly budget` : '',
     ].filter(Boolean).join('; ');
     store.db.prepare(`UPDATE portfolio_run SET finished_at = ?, status = ?, note = ? WHERE id = ?`).run(new Date().toISOString(), status, note, runId);

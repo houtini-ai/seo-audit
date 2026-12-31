@@ -63,7 +63,7 @@ import { suggestPages } from './audit/opportunities.js';
 import { computeTopicGaps, type GapKeywordRow } from './audit/topicGaps.js';
 import { AuditDatabase } from './core/AuditDatabase.js';
 import { dataDirFault, takeNotices } from './core/cacheFile.js';
-import { setupStatus, setupStatusLine, setupStatusText } from './core/setupStatus.js';
+import { gscStatus, setupStatus, setupStatusLine, setupStatusText } from './core/setupStatus.js';
 import { requireStoredProperty } from './core/auditGuard.js';
 import { dbPathFor, sanitizeProperty, jobScopeFor, CONFIG_PATH, DEFAULT_DATA_DIR, envDataDir, isNetworkPath, resolveDataDir } from './core/paths.js';
 import { npxInContainerWarning } from './core/startupHints.js';
@@ -75,7 +75,6 @@ import { runQueryData, QUERYABLE_TABLES, FILTER_OPS, METRIC_FNS, truncateCell } 
 import { ftsIndexFor, pendingBackfills, INLINE_BACKFILL_MAX_ROWS, type FtsIndex } from './core/fts.js';
 import { storageSummary, pruneProperty, fmtBytes } from './core/dataStorage.js';
 import { parseSqliteUtc } from './core/sqliteTime.js';
-import { scoreSitePassages } from './core/passageScore.js';
 import { transformers } from './core/localModel.js';
 import { buildDraftBrief } from './core/draftBrief.js';
 
@@ -111,9 +110,9 @@ import { selectEvidenceColumns } from './core/evidenceColumns.js';
 import { versionInfo, versionLine } from './core/versionInfo.js';
 import { quotePortfolioRefresh } from './core/PortfolioRefresh.js';
 import { getPortfolioData, getDomainOverview, readSchedule } from './core/portfolioData.js';
-import { askFirst, gateTool, usd } from './core/paidGate.js';
+import { askFirst, gateTool, owe, usd, type Owed } from './core/paidGate.js';
 import { afterListing, notAudited, readable } from './core/firstRun.js';
-import { agreed, priceOf } from './core/spendGuard.js';
+import { agreed, fromStored, priceOf } from './core/spendGuard.js';
 import { reconQueries, reconSerp, RECON_PRICE } from './core/reconJob.js';
 import { firstResult, itemsOf, resultsOf, type DfsSearchVolume, type DfsSearchIntent, type DfsCompetitor, type DfsRelevantPage, type DfsRankedKeyword } from './core/dfsTypes.js';
 import { startAlerts } from './core/research/alerts.js';
@@ -121,7 +120,7 @@ import { startSchedules } from './core/siteSchedule.js';
 import { previewSchedule, saveSchedule, disableSchedule, startPortfolioScheduler } from './core/portfolioSchedule.js';
 import { quoteSuggest, runSuggest, ownedRowFor, SUGGEST_DEFAULT_LIMIT, SUGGEST_MAX_LIMIT } from './core/competitorSuggest.js';
 import {
-  addTrackedKeywords, removeTrackedKeywords, readTrackedPositions, quoteKeywordCheck, runKeywordCheck,
+  addTrackedKeywords, checkIsStored, removeTrackedKeywords, readTrackedPositions, quoteKeywordCheck, runKeywordCheck,
   positionLabel, changeLabel, normalizeKeyword, MAX_TRACKED_KEYWORDS, DEFAULT_TRACK_DEPTH, SYNC_MAX_KEYWORDS,
 } from './core/keywordTracking.js';
 import {
@@ -410,8 +409,9 @@ export function createServer(): { server: McpServer; run: () => Promise<void> } 
   // SAC_JOB_RUNNER=external (#56): jobs are only queued here and a seo-audit-runner process runs them.
   const jobs = new JobManager({ dbPath: jobsDbPath(dataDir()), runner: jobRunnerModeFromEnv() });
 
-  const credPath = process.env.GOOGLE_APPLICATION_CREDENTIALS;
-  const gsc = credPath ? new GscClient(credPath) : null;
+  // A key that is a placeholder, missing or unreadable is no key: requireGsc then says which, before a job starts.
+  const gscKey = gscStatus();
+  const gsc = gscKey.ok ? new GscClient(process.env.GOOGLE_APPLICATION_CREDENTIALS!.trim()) : null;
   const sync = gsc ? new GscSync(gsc, dataDir()) : null;
   const inspector = gsc ? new UrlInspector(gsc, dataDir()) : null;
   const crawler = new Crawler(dataDir()); // no GSC credentials required
@@ -443,8 +443,8 @@ export function createServer(): { server: McpServer; run: () => Promise<void> } 
   // Jobs are named kinds run from their arguments (src/core/jobKinds.ts), so the same job can run
   // here or, queued, in the job runner (#56). withDashboard is resolved at call time (defined below).
   const jobDeps: JobDeps = { dataDir, sync, inspector, crawler, refresh, rankTracker, backlinks, entities, dfs, cruxSync, withDashboard: (siteUrl, fn) => withDashboard(siteUrl, fn) };
-  const startFor = <K extends JobKindName>(siteUrl: string, kind: K, args: JobArgsByKind[K]): string =>
-    submitJob(jobs, kind, args, jobDeps, jobScope(siteUrl));
+  const startFor = <K extends JobKindName>(siteUrl: string, kind: K, args: JobArgsByKind[K], owed?: Owed): string =>
+    submitJob(jobs, kind, args, jobDeps, jobScope(siteUrl), owed);
   /**
    * Ask the user, not the model, to confirm an irreversible action (MCP elicitation). 'unsupported'
    * when the client can't ask (no form elicitation): the caller then needs a typed confirmation.
@@ -465,9 +465,16 @@ export function createServer(): { server: McpServer; run: () => Promise<void> } 
   };
   // What every tool that can buy something takes: see askFirst.
   const PAY = { confirm: z.boolean().optional(), overBudget: z.boolean().optional() };
+  const WORD = z.string().trim().min(1, 'A blank entry');
+  /** The range a sync is asked for, refused in words before a job starts. */
+  const checkDates = (startDate?: string, endDate?: string): void => {
+    for (const [name, d] of Object.entries({ startDate, endDate })) if (d !== undefined && !(/^\d{4}-\d{2}-\d{2}$/.test(d) && new Date(`${d}T00:00:00Z`).toJSON()?.startsWith(d))) throw new Error(`${name} "${d}" is not a date. Write it as YYYY-MM-DD, such as ${isoDaysAgo(90)}.`);
+    const start = startDate ?? isoDaysAgo(90), end = endDate ?? isoDaysAgo(0);
+    if (start > end) throw new Error(`startDate ${start}${startDate ? '' : ' (90 days ago, as none was given)'} is after endDate ${end}.`);
+  };
   const RANKED = '/v3/dataforseo_labs/google/ranked_keywords/live', COMPETITORS = '/v3/dataforseo_labs/google/competitors_domain/live';
   const requireGsc = <T>(v: T | null): T => {
-    if (!v) throw new Error('GOOGLE_APPLICATION_CREDENTIALS is not set — required for Search Console access. Call seo_audit_help for what is configured on this machine and how to set it up.');
+    if (!v) throw new Error(`${gscKey.detail} - it is required for Search Console access. ${gscKey.fix ?? ''} Call seo_audit_help for what is configured on this machine.`);
     return v;
   };
   const requireDfs = <T>(v: T | null): T => {
@@ -879,23 +886,15 @@ Ask the user in chat whether to ${action} ${prune.siteUrl}, and only if they say
     'score_passages',
     {
       title: 'Score passage relevance (AI-search readiness)',
-      description: 'Run a local cross-encoder reranker (ms-marco-MiniLM-L-6-v2, downloaded once to a cache, no Python) over each ranking page\'s heading chunks against its top Search Console query, and persist the single best-passage relevance score. It SCORES relevance (a classifier — it cannot hallucinate). Powers the `weak-passage-answer` check: does any one passage clearly answer the query? Returns the score for EVERY page it scored (not just the failures) with the flag threshold, the band convention and the run\'s own distribution, so a passing page\'s score is readable without a second query_data hop. On-demand + ML-heavy (~0.6s/page), bounded to pages that already rank. `limit` caps pages (highest-impression first); `minImpressions` sets the floor (default 50). First run downloads ~90 MB. Re-run after a re-crawl.',
-      inputSchema: { siteUrl: z.string(), limit: z.number().int().min(1).max(2000).optional(), minImpressions: z.number().int().min(0).optional(), urls: z.array(z.string()).optional().describe('Only report these pages (they are still scored site-wide; this filters the returned list)') },
+      description: 'Does any one passage on a ranking page clearly answer its top Search Console query? A small model on this computer (~90 MB, downloaded once) scores each page\'s sections and keeps the best. Feeds the `weak-passage-answer` check. The finished job lists every page\'s score with the threshold and the scale. Async job (~0.6 s a page): poll check_sync_status. `limit` caps pages (default 500, most impressions first); `minImpressions` sets the floor (default 50). Re-run after a re-crawl.',
+      inputSchema: { siteUrl: z.string(), limit: z.number().int().min(1).max(2000).optional(), minImpressions: z.number().int().min(0).optional(), urls: z.array(z.string()).optional().describe('Report only these pages') },
     },
     async ({ siteUrl, limit, minImpressions, urls }) => {
-      const r = await scoreSitePassages(dataDir(), siteUrl, { limit, minImpressions });
-      const keys = urls?.length ? new Set(urls.map(u => urlKey(u, { hostForm: hostFormForProperty(siteUrl) ?? 'asis' }))) : null;
-      const shown = keys ? r.pages.filter(p => keys.has(p.url)) : r.pages;
-      const rows = shown.slice(0, 25).map(p => `  ${String(p.score).padStart(7)}  ${p.band.padEnd(8)} ${p.url.replace(/^https?:\/\/[^/]+/, '')} · "${p.query}" (${p.impressions} impr)`).join('\n');
-      const d = r.distribution;
-      const text = `Scored ${r.scored} ranking pages; ${r.flagged} below the weak threshold of ${r.threshold} — run_audit surfaces those as weak-passage-answer.\n\n` +
-        `Scale: ${r.scale}\n` +
-        (d ? `This run: min ${d.min} · p25 ${d.p25} · median ${d.median} · p75 ${d.p75} · max ${d.max}\n` : '') +
-        (rows ? `\nScores (${shown.length === r.pagesTotal ? `all ${r.pagesTotal}` : `${shown.length} of ${r.pagesTotal}`}, showing up to 25):\n${rows}` : '');
-      return {
-        content: [{ type: 'text', text }],
-        structuredContent: { ...r, ...(keys ? { pages: shown, pagesReturned: shown.length } : {}) } as unknown as Record<string, unknown>,
-      };
+      requireStoredProperty(dataDir(), siteUrl);
+      if (jobRunnerModeFromEnv() !== 'external') await transformers(); // say what is missing now, not when the job fails
+      // Async job, like find_duplicates: 500 pages take about five minutes, and apps stop waiting for a tool after one.
+      const jobId = startFor(siteUrl, 'passages', { siteUrl, limit, minImpressions, urls });
+      return jobStarted({ jobId, status: 'running', siteUrl }, `Passage scoring started for ${siteUrl} (job ${jobId}). It runs on this computer, about 0.6 seconds a page (the first run downloads ~90 MB); poll check_sync_status with jobId "${jobId}". The finished job lists the scores.`);
     },
   );
 
@@ -1041,9 +1040,10 @@ Ask the user in chat whether to ${action} ${prune.siteUrl}, and only if they say
     {
       title: 'Response vs Render (JavaScript rendering tier)',
       description: '[Opt-in: needs the optional `playwright` package + `npx playwright install chromium`] Render a bounded sample of indexable pages in headless Chromium and compare with the raw HTML: content and links that exist ONLY after JavaScript runs. Saves to render_audit; run_audit then reports `content-only-in-rendered-dom`, `canonical-changed-by-js`, `title-changed-by-js`, `noindex-changed-by-js`, `hydration-content-loss` and `schema-only-rendered`. Slow, so a separate async job: poll check_crawl_status. `limit` caps pages (default 10, lowest raw word count first); `urls` renders specific pages.',
-      inputSchema: { siteUrl: z.string(), limit: z.number().int().min(1).max(200).optional(), urls: z.array(z.string()).optional() },
+      inputSchema: { siteUrl: z.string(), limit: z.number().int().min(1).max(200).optional(), urls: z.array(z.string()).max(200, 'Too many pages, so nothing was run: 200 at most').optional() },
     },
     async ({ siteUrl, limit, urls }) => {
+      requireStoredProperty(dataDir(), siteUrl);
       const jobId = startFor(siteUrl, 'render', { siteUrl, limit, urls });
       return jobStarted({ jobId, status: 'running', siteUrl }, `Render pass started for ${siteUrl} (job ${jobId}). Headless Chromium renders each sampled page (a few seconds each), so poll check_crawl_status with jobId "${jobId}"; the finished job reports which pages depend on JavaScript. If Playwright/Chromium isn’t installed the job returns a one-line install hint and the HTTP audit is unaffected.`);
     },
@@ -1053,10 +1053,11 @@ Ask the user in chat whether to ${action} ${prune.siteUrl}, and only if they say
     'find_duplicates',
     {
       title: 'Find near-duplicate content (semantic embeddings)',
-      description: 'Embed each indexable HTML page\'s title+body with a local sentence model (all-MiniLM-L6-v2, downloaded once to a cache, no Python, no API cost) and flag pairs whose cosine similarity clears a threshold — the semantic near-duplicate / cannibalisation signal. Persists pairs to near_duplicates; run_audit then reports them as `near-duplicate-content` (judgement — needs includeJudgement:true). On-demand + ML-ish; `limit` caps pages compared (default 500, highest word-count first), `threshold` the cosine bar (default 0.9). The model reads ~the first 200 words, so it catches templated/boilerplate duplicates and thin variants — verify a pair before consolidating. First run downloads ~90 MB. Re-run after a re-crawl.',
+      description: 'Embed each indexable HTML page\'s title+body with a local sentence model (all-MiniLM-L6-v2, downloaded once to a cache, no Python, no API cost) and flag pairs whose cosine similarity clears a threshold — the semantic near-duplicate / cannibalisation signal. Persists pairs to near_duplicates; run_audit then reports them as `near-duplicate-content` (judgement — needs includeJudgement:true). `limit` caps pages compared (default 500, highest word-count first), `threshold` the cosine bar (default 0.9). The model reads ~the first 200 words: verify a pair before consolidating. First run downloads ~90 MB. Re-run after a re-crawl.',
       inputSchema: { siteUrl: z.string(), threshold: z.number().min(0.5).max(1).optional(), limit: z.number().int().min(2).max(2000).optional() },
     },
     async ({ siteUrl, threshold, limit }) => {
+      requireStoredProperty(dataDir(), siteUrl);
       if (jobRunnerModeFromEnv() !== 'external') await transformers(); // say what is missing now, not when the job fails
       // Async job: the first run downloads the model and embedding up to `limit` pages (CPU, cold
       // cache, large sites) can exceed the ~60s tool ceiling — return a jobId and poll.
@@ -1074,7 +1075,7 @@ Ask the user in chat whether to ${action} ${prune.siteUrl}, and only if they say
     },
     async ({ siteUrl, urlKey }) => {
       const r = await buildDraftBrief(dataDir(), siteUrl, urlKey);
-      if ('error' in r) return { content: [{ type: 'text', text: r.error }], structuredContent: r };
+      if ('error' in r) return { isError: true, content: [{ type: 'text', text: r.error }], structuredContent: r };
       const voice = r.voice.map((v, i) => `  [V${i + 1}${v.heading ? ` · ${v.heading}` : ''}] ${v.text}`).join('\n');
       const facts = r.facts.map((f, i) => `  [F${i + 1} · rel ${f.relevance}${f.heading ? ` · ${f.heading}` : ''}] ${f.text}`).join('\n');
       const text = `WRITING BRIEF — ${r.url}\nTarget query: “${r.topQuery ?? '(unknown)'}”\nGap: ${r.gap}\n\nTASK\n${r.brief}\n\nVOICE (match this — the page's own writing):\n${voice || '  (no substantial passages)'}\n\nFACTS (ground in these — the page's most query-relevant content; invent nothing beyond them):\n${facts || '  (none)'}`;
@@ -1150,12 +1151,13 @@ Ask the user in chat whether to ${action} ${prune.siteUrl}, and only if they say
             | { check_id: string; url_key: string | null; evidence: string | null }
             | undefined;
           if (!row) {
-            return { content: [{ type: 'text', text: `No finding #${findingId} for ${siteUrl}. Run run_audit first.` }], structuredContent: { error: 'not_found', findingId } };
+            return { isError: true, content: [{ type: 'text', text: `No finding #${findingId} for ${siteUrl}. Run run_audit first.` }], structuredContent: { error: 'not_found', findingId } };
           }
           checkId = row.check_id;
           affectedKey = row.url_key;
           evidence = row.evidence ? JSON.parse(row.evidence) : {};
         } else if (check && url) {
+          if (!listChecks().some(c => c.id === check)) throw new Error(`Unknown check: ${check}. See list_checks.`);
           const hostForm = hostFormForProperty(siteUrl) ?? 'asis';
           affectedKey = urlKey(url, { hostForm });
           const row = db.db.prepare('SELECT evidence FROM findings WHERE check_id = ? AND url_key = ? ORDER BY id DESC LIMIT 1').get(check, affectedKey) as
@@ -1222,7 +1224,7 @@ Ask the user in chat whether to ${action} ${prune.siteUrl}, and only if they say
     'refresh_property',
     {
       title: 'Audit a site: sync, crawl, check and update the dashboard',
-      description: 'Use for "audit my site" or a domain: one job syncs Search Console, crawls, inspects URLs, reads field speed (CrUX, with its key), audits it all and updates the dashboard. A card in chat follows each step, then shows the results. [Free] ranks:true adds the paid DataForSEO ranking history (about $0.21; only when asked for). Set gsc/crawl/inspect/crux=false to run part. Search Console is incremental: 90 days first (startDate goes deeper), then new days only; full=true re-pulls everything; segments=true adds device and country (much heavier). To update one thing, use its own tool.',
+      description: 'Use for "audit my site" or a domain: one job syncs Search Console, crawls, inspects URLs, reads field speed (CrUX, with its key), audits it all and updates the dashboard. A card in chat follows each step, then shows the results. [Free] ranks:true adds the paid DataForSEO ranking history (about $0.21; only when asked for). Set gsc/crawl/inspect/crux=false to run part. Search Console is incremental: 90 days first (startDate goes deeper), then new days only; full=true re-pulls everything; segments=true adds device and country (much heavier). To update one thing, use its own tool. cancel:true stops the site\'s running jobs.',
       inputSchema: { ...PAY,
         siteUrl: z.string(),
         gsc: z.boolean().optional(),
@@ -1237,11 +1239,21 @@ Ask the user in chat whether to ${action} ${prune.siteUrl}, and only if they say
         endDate: z.string().optional(),
         maxPages: z.number().int().min(1).max(50000).optional(),
         inspectLimit: z.number().int().min(1).max(500).optional(),
+        cancel: z.boolean().optional().describe('Stop the jobs running for this site, and start nothing'),
       },
       _meta: { ui: { resourceUri: SYNC_PROGRESS_URI } },
     },
-    askFirst({ dataDir, tool: 'refresh_property', what: () => 'The audit is free. The ranking history asked for with it', cheaper: 'Leave the ranking history out', job: async a => { if (a.ranks === true && rankTracker) await rankTracker.stored(await propertyFor(assertPropertyId(a.siteUrl), listLocalProperties(dataDir()), async () => (gsc ? (await gsc.listProperties()).map(p => p.siteUrl) : [])), a.location); } }, async ({ siteUrl: asked, gsc: doGsc, crawl, inspect, ranks, crux, segments, full, location, startDate, endDate, maxPages, inspectLimit }) => {
+    askFirst({ dataDir, tool: 'refresh_property', what: () => 'The audit is free. The ranking history asked for with it', cheaper: 'Leave the ranking history out', job: async a => { if (a.ranks === true && rankTracker) await rankTracker.stored(await propertyFor(assertPropertyId(a.siteUrl), listLocalProperties(dataDir()), async () => (gsc ? (await gsc.listProperties()).map(p => p.siteUrl) : [])), a.location); } }, async ({ siteUrl: asked, gsc: doGsc, crawl, inspect, ranks, crux, segments, full, location, startDate, endDate, maxPages, inspectLimit, cancel }, owed) => {
+      if (!cancel) checkDates(startDate, endDate);
       const siteUrl = await propertyFor(assertPropertyId(asked), listLocalProperties(dataDir()), async () => (gsc ? (await gsc.listProperties()).map(p => p.siteUrl) : []));
+      if (cancel) {
+        const mine = jobs.possiblyRunning().filter(j => j.scope === jobScope(siteUrl)), name = (j: Job): string => `${j.type} (job ${j.id})`;
+        const stopped = mine.filter(j => jobs.cancel(j.id)), left = mine.filter(j => !stopped.includes(j));
+        return {
+          content: [{ type: 'text' as const, text: [mine.length ? '' : `Nothing is running for ${siteUrl}.`, stopped.length ? `Stopping ${stopped.map(name).join(', ')} for ${siteUrl}. What it has stored so far may be incomplete.` : '', left.length ? `${left.map(name).join(', ')} was started by another program, such as a second Claude window or the dashboard, so it can only be stopped there.` : ''].filter(Boolean).join(' ') }],
+          structuredContent: { siteUrl, stopping: stopped.map(j => j.id), notStopped: left.map(j => j.id) },
+        };
+      }
       // #117: a refresh with nothing to run is an explicit no-op, not a job that "completes" having
       // done nothing. A phase counts only when it is on AND has what it needs (credentials/keys).
       const runnable = {
@@ -1257,7 +1269,7 @@ Ask the user in chat whether to ${action} ${prune.siteUrl}, and only if they say
       }
       // Property is now populated: the shared helper starts the browser dashboard and puts its link
       // on the finished job (polled via check_sync_status), and skips that if the job was cancelled.
-      const jobId = startFor(siteUrl, 'refresh', { siteUrl, gsc: doGsc, crawl, inspect, ranks, crux, segments, full, location, startDate, endDate, maxPages, inspectLimit });
+      const jobId = startFor(siteUrl, 'refresh', { siteUrl, gsc: doGsc, crawl, inspect, ranks, crux, segments, full, location, startDate, endDate, maxPages, inspectLimit }, owed);
       return jobStarted({ jobId, status: 'running', siteUrl }, `Audit started for ${siteUrl} (job ${jobId}).`);
     }),
   );
@@ -1282,6 +1294,7 @@ Ask the user in chat whether to ${action} ${prune.siteUrl}, and only if they say
     async ({ siteUrl, startDate, endDate, dimensions, segments, full, searchType, replaceHistory }) => {
       assertPropertyId(siteUrl);
       const syncer = requireGsc(sync);
+      checkDates(startDate, endDate);
       const options: FetchOptions = {
         startDate: startDate ?? isoDaysAgo(90),
         endDate: endDate ?? isoDaysAgo(0),
@@ -1482,7 +1495,7 @@ Ask the user in chat whether to ${action} ${prune.siteUrl}, and only if they say
       title: 'Keyword search volume (DataForSEO)',
       description: '[Paid: Keywords API | Use for: demand sizing] True monthly search volume + CPC + competition for keywords (DataForSEO KEYWORDS_DATA). Default location: United States (2840).',
       inputSchema: { ...PAY,
-        keywords: z.array(z.string()).min(1).max(700),
+        keywords: z.array(WORD).min(1).max(700),
         location: z.union([z.string(), z.number()]).optional(),
         languageCode: z.string().optional(),
       },
@@ -1505,7 +1518,7 @@ Ask the user in chat whether to ${action} ${prune.siteUrl}, and only if they say
     {
       title: 'Related terms (People Also Ask + related searches)',
       description: '[Paid: SERP call PER KEYWORD - only for clicked/explicit keywords, never lists | Use for: the SERP context of a single keyword] People Also Ask questions and related searches for a keyword (DataForSEO SERP). Powers click-through "related terms" on the keyword charts.',
-      inputSchema: { ...PAY, keyword: z.string(), location: z.union([z.string(), z.number()]).optional(), languageCode: z.string().optional() },
+      inputSchema: { ...PAY, keyword: WORD, location: z.union([z.string(), z.number()]).optional(), languageCode: z.string().optional() },
     },
     askFirst({ dataDir, tool: 'related_terms', what: a => `Related searches for "${a.keyword}"` }, async ({ keyword, location, languageCode }) => {
       const client = requireDfs(dfs);
@@ -1521,9 +1534,9 @@ Ask the user in chat whether to ${action} ${prune.siteUrl}, and only if they say
     'youtube_discovery',
     {
       title: 'YouTube video discovery (DataForSEO SERP)',
-      description: '[Paid: SERP call PER KEYWORD | Use for: finding the videos that rank for a topic — content research, competitor video scan, freshness] The ranking YouTube videos for a keyword (DataForSEO YouTube organic SERP). Returns title, URL, channel, view count, publish date, duration and shorts/live flags, in rank order. Watch the top few to see what the winning videos actually cover. SERP scope, 20-day cache. Default location: United States (2840).',
+      description: '[Paid: SERP call PER KEYWORD | Use for: finding the videos that rank for a topic — content research, competitor video scan, freshness] The ranking YouTube videos for a keyword (DataForSEO YouTube organic SERP). Returns title, URL, channel, view count, publish date, duration and shorts/live flags, in rank order. 20-day cache. Default location: United States (2840).',
       inputSchema: { ...PAY,
-        keyword: z.string(),
+        keyword: WORD,
         location: z.union([z.string(), z.number()]).optional(),
         languageCode: z.string().optional(),
         blockDepth: z.number().int().min(1).max(200).optional().describe('How many ranking videos to collect (default 20)'),
@@ -1545,13 +1558,13 @@ Ask the user in chat whether to ${action} ${prune.siteUrl}, and only if they say
     'news_discovery',
     {
       title: 'News discovery (Google News RSS + DataForSEO)',
-      description: '[Google News is FREE (no key); DataForSEO adds a paid, richer Google News SERP | Use for: what has been PUBLISHED on a topic — freshness, "what changed since {date}", competitor coverage] Recent news for a keyword from Google News (the free RSS search feed — Google\'s old News API is retired) and/or the DataForSEO Google News SERP. Returns title, source, publish time, URL. Default source "both" merges + dedupes; pass source:"google" for a free keyless lookup, "dataforseo" for the paid SERP only. Default location: United States.',
+      description: '[Google News is FREE (no key); DataForSEO adds a paid, richer Google News SERP | Use for: what has been PUBLISHED on a topic — freshness, "what changed since {date}", competitor coverage] Recent news for a keyword: title, source, publish time, URL. source "google" (the default) is the free Google News feed, "dataforseo" the paid Google News SERP, "both" merges them. Default location: United States.',
       inputSchema: { ...PAY,
-        keyword: z.string(),
+        keyword: WORD,
         location: z.union([z.string(), z.number()]).optional(),
         languageCode: z.string().optional(),
         depth: z.number().int().min(1).max(200).optional().describe('How many news results (default 20)'),
-        source: z.enum(['google', 'dataforseo', 'both']).optional().describe('google = free Google News RSS; dataforseo = paid Google News SERP; both merges them; google is the default'),
+        source: z.enum(['google', 'dataforseo', 'both']).optional(),
       },
     },
     askFirst({ dataDir, tool: 'news_discovery', what: a => `DataForSEO's news results for "${a.keyword}"`, cheaper: 'Use source:"google", which is free' }, async ({ keyword, location, languageCode, depth, source }) => {
@@ -1598,9 +1611,9 @@ Ask the user in chat whether to ${action} ${prune.siteUrl}, and only if they say
     'topic_trend',
     {
       title: 'Google Trends interest over time (DataForSEO)',
-      description: '[Paid: Keywords API | Use for: seasonality + "is this rising or fading" — should we update now, when to publish; category monitoring — is a whole market growing] Google Trends relative interest (0–100) over time (DataForSEO KEYWORDS_DATA / google_trends). Give up to 5 keywords, a categoryCode (find it with trend_categories), or both: keywords alone search all categories; keywords + categoryCode narrow a term to one industry (e.g. "jaguar" in Autos); categoryCode alone returns interest in the WHOLE category, no keyword needed. related:true adds the top + rising related topics and queries (at most 1 keyword) — the category-only form surfaces what is breaking out across a market. Returns the time series plus a rising/falling/flat read. Defaults: past_12_months, web. Default location: United States.',
+      description: '[Paid: Keywords API | Use for: seasonality + "is this rising or fading" — should we update now, when to publish; category monitoring — is a whole market growing] Google Trends relative interest (0–100) over time (DataForSEO KEYWORDS_DATA / google_trends). Give up to 5 keywords, a categoryCode (find it with trend_categories), or both: both narrow a term to one industry ("jaguar" in Autos); categoryCode alone covers the WHOLE category. related:true adds top + rising related topics and queries (at most 1 keyword). Returns the series and a rising/falling/flat read. Defaults: past_12_months, web, United States.',
       inputSchema: { ...PAY,
-        keywords: z.array(z.string()).max(5).optional(),
+        keywords: z.array(WORD).max(5).optional(),
         categoryCode: z.number().int().min(1).optional(),
         related: z.boolean().optional(),
         location: z.union([z.string(), z.number()]).optional(),
@@ -1753,19 +1766,19 @@ Ask the user in chat whether to ${action} ${prune.siteUrl}, and only if they say
         limit: z.number().int().min(1).max(50).optional().describe('Pages per batch (default 5; async so large batches are fine)'),
         minImpressions: z.number().int().min(1).optional(),
         location: z.union([z.string(), z.number()]).optional(),
-        urls: z.array(z.string()).optional().describe('Analyse these exact pages instead of auto-selecting'),
+        urls: z.array(z.string()).max(50, 'Too many pages, so nothing was run: 50 at most').optional().describe('Analyse these exact pages (50 at most) instead of auto-selecting'),
         scrapeCompetitors: z.boolean().optional().describe('Also read the top competitor pages (free)'),
         competitorLimit: z.number().int().min(1).max(12).optional().describe('How many competitors to fetch per page when scrapeCompetitors is on (default 5). Whatever is not fetched is listed as skipped, never dropped silently.'),
         crawlAs: z.enum(['browser', 'googlebot']).optional().describe('UA for the free HTTP fetch: browser (default, mimics a visit from Google — gets Reddit + mid-tier) or googlebot'),
       },
     },
-    askFirst({ dataDir, tool: 'recon_targets', what: a => `Checking ${a.urls?.length || a.limit || 5} of your pages against Google's results`, price: a => (a.urls?.length || a.limit || 5) * RECON_PRICE, cheaper: 'Check fewer pages', job: async a => { const client = requireDfs(dfs); for (const t of reconQueries(dataDir(), a)) await reconSerp(client, t, a.location); } }, async ({ siteUrl, limit, minImpressions, location, urls, scrapeCompetitors, competitorLimit, crawlAs }) => {
+    askFirst({ dataDir, tool: 'recon_targets', what: a => `Checking ${a.urls?.length || a.limit || 5} of your pages against Google's results`, price: a => (a.urls?.length || a.limit || 5) * RECON_PRICE, cheaper: 'Check fewer pages', job: async a => { const client = requireDfs(dfs); for (const t of reconQueries(dataDir(), a)) await reconSerp(client, t, a.location); } }, async ({ siteUrl, limit, minImpressions, location, urls, scrapeCompetitors, competitorLimit, crawlAs }, owed) => {
       requireDfs(dfs); // fail fast if no DataForSEO creds, before starting the job
       const count = urls?.length || limit || 5;
       // Async job: N live page-fetches + N serialised SERP calls exceed the ~60s MCP ceiling
       // past a handful of pages, so return a jobId and poll (like refresh_property).
       // The job body lives in src/core/reconJob.ts so a job runner can run it from these arguments (#56).
-      const jobId = startFor(siteUrl, 'recon', { siteUrl, limit, minImpressions, location, urls, scrapeCompetitors, competitorLimit, crawlAs });
+      const jobId = startFor(siteUrl, 'recon', { siteUrl, limit, minImpressions, location, urls, scrapeCompetitors, competitorLimit, crawlAs }, owed);
       return jobStarted({ jobId, status: 'running', siteUrl }, `Content recon started for ${count} page(s) — job ${jobId}. Each page is a live page-fetch + a serialised SERP call (a few seconds each), so poll check_sync_status with jobId "${jobId}"; the finished job's result carries the per-page verdicts, to-dos and a summary.`);
     }),
   );
@@ -1816,7 +1829,7 @@ Ask the user in chat whether to ${action} ${prune.siteUrl}, and only if they say
     'recon_todos',
     {
       title: 'List, track and annotate content-recon to-dos',
-      description: 'The content-recon to-do board. With no id: list to-dos (optionally filter by page or status), grouped by page with each page\'s verdict — the pick-a-page-to-work-on surface, and the hand-off to content-machine. With id: update one to-do — set status (open → researching → drafted → shipped → dismissed) and/or append a dated annotation note (your own observations, the history). With remeasure:true on a shipped to-do (set status:shipped in the same call, or one already shipped) it fetches the SERP live (paid: one DataForSEO SERP call, ~$0.006, never from cache; same market as the baseline unless you pass location) and records the outcome, so you can see whether the fix moved you from AIO-uncited to cited, or up the organic ranks. The reply states the cost, and the page\'s stored rank and citation state are updated too.',
+      description: 'The content-recon to-do board. With no id: list to-dos (optionally filter by page or status), grouped by page with each page\'s verdict. With id: update one to-do — set status (open → researching → drafted → shipped → dismissed) and/or append a dated annotation note (your own observations, the history). With remeasure:true on a shipped to-do (set status:shipped in the same call, or one already shipped) it fetches the SERP live (paid: one DataForSEO SERP call, ~$0.006, never from cache; same market as the baseline unless you pass location) and records the outcome, so you can see whether the fix moved you from AIO-uncited to cited, or up the organic ranks. The reply states the cost, and the page\'s stored rank and citation state are updated too.',
       inputSchema: { ...PAY,
         siteUrl: z.string(),
         urlKey: z.string().optional().describe('Filter the list to one page'),
@@ -1899,7 +1912,7 @@ Ask the user in chat whether to ${action} ${prune.siteUrl}, and only if they say
     'keyword_list',
     {
       title: 'Cluster a keyword list into topics with own/weak/absent verdicts',
-      description: 'Demand-first keyword clustering from stored data - NO paid calls. Give it a keyword list (or omit keywords to use your top 500 GSC queries) and it clusters them by the page Google ALREADY answers them with (two keywords that rank via the same URL belong together - the strongest clustering signal, free from your own GSC data), then groups non-ranking keywords lexically. Each cluster gets a deterministic verdict: OWN (best position <=3), WEAK (lower than that), ABSENT (no ranking page), plus the ranking URL, summed 90-day impressions and clicks. The keyword-research workhorse: paste a client keyword list, get the topic map and where you stand. Chain with keyword_volume for market volumes on the interesting clusters, or draft_content for the absent ones.',
+      description: 'Demand-first keyword clustering from stored data - NO paid calls. Give it a keyword list (or omit keywords to use your top 500 GSC queries) and it clusters them by the page Google ALREADY answers them with, then groups non-ranking keywords lexically. Each cluster gets a deterministic verdict: OWN (best position <=3), WEAK (lower than that), ABSENT (no ranking page), plus the ranking URL, summed 90-day impressions and clicks. Chain with keyword_volume for market volumes on the interesting clusters, or draft_content for the absent ones.',
       inputSchema: {
         siteUrl: z.string(),
         keywords: z.array(z.string()).max(2000).optional().describe('The keyword list. Omit to derive from your top 500 GSC queries by impressions'),
@@ -1932,8 +1945,8 @@ Ask the user in chat whether to ${action} ${prune.siteUrl}, and only if they say
     'search_intent',
     {
       title: 'Search intent classification (DataForSEO Labs)',
-      description: '[Paid: Labs, up to 1000 kw/call | Use for: intent mapping before content planning] Classify the search intent (informational / navigational / commercial / transactional) of keywords — primary label + probability + secondary intents. Use it to spot intent mismatch: e.g. a transactional product page ranking for an informational query (a common cause of high impressions / low CTR). Pass siteUrl to persist the intents so run_audit can surface intent-vs-pagetype-mismatch. Labs call, cached 20 days, up to 1000 keywords. Language-only (no location).',
-      inputSchema: { ...PAY, keywords: z.array(z.string()).min(1).max(1000), siteUrl: z.string().optional() },
+      description: '[Paid: Labs, up to 1000 kw/call | Use for: intent mapping before content planning] Classify the search intent (informational / navigational / commercial / transactional) of keywords — primary label + probability + secondary intents. Use it to spot intent mismatch, a common cause of high impressions with a low CTR. Pass siteUrl to persist the intents so run_audit can surface intent-vs-pagetype-mismatch. Cached 20 days. Language-only (no location).',
+      inputSchema: { ...PAY, keywords: z.array(WORD).min(1).max(1000), siteUrl: z.string().optional() },
     },
     askFirst({ dataDir, tool: 'search_intent', what: a => `The reason for searching, for ${a.keywords.length === 1 ? 'one keyword' : `${a.keywords.length} keywords`}` }, async ({ keywords, siteUrl }) => {
       const client = requireDfs(dfs);
@@ -1965,7 +1978,7 @@ Ask the user in chat whether to ${action} ${prune.siteUrl}, and only if they say
     'page_lighthouse',
     {
       title: 'Page Lighthouse — lab Core Web Vitals (DataForSEO On-Page)',
-      description: '[Paid: On-Page, ONE URL per call | Use for: CWV evidence on a page that earns clicks] Run a live Lighthouse audit for ONE url: lab Core Web Vitals (LCP, CLS, TBT, FCP, Speed Index), category scores (performance/SEO/best-practices/accessibility), and the top time-saving opportunities. Complements GSC/CrUX field data (aggregate + delayed) with on-demand lab data. Pass siteUrl to persist the CWV so run_audit can surface high-yield-cwv-fail. Paid On-Page call (~2000 credits), slow (~20–120s), cached 20 days.',
+      description: '[Paid: On-Page, ONE URL per call | Use for: CWV evidence on a page that earns clicks] Run a live Lighthouse audit for ONE url: lab Core Web Vitals (LCP, CLS, TBT, FCP, Speed Index), category scores (performance/SEO/best-practices/accessibility), and the top time-saving opportunities. Pass siteUrl to persist the CWV so run_audit can surface high-yield-cwv-fail. Paid On-Page call (~2000 credits), slow (~20–120s), cached 20 days.',
       inputSchema: { ...PAY, url: z.string().url(), forMobile: z.boolean().optional(), siteUrl: z.string().optional() },
     },
     askFirst({ dataDir, tool: 'page_lighthouse', what: a => `A lab speed test of ${a.url}` }, async ({ url, forMobile, siteUrl }) => {
@@ -2024,7 +2037,7 @@ Ask the user in chat whether to ${action} ${prune.siteUrl}, and only if they say
     {
       title: 'Competitor domains (DataForSEO Labs)',
       description: '[Paid: Labs | Use for: naming the real competitor set] Discover the domains competing with a target for the same organic keywords (ranked by keyword overlap), with intersection counts and organic traffic estimates. The seed list for content-gap analysis (feed these into page_intersection). Labs call, cached 20 days. Pass location + language for the right market.',
-      inputSchema: { ...PAY, target: z.string(), location: z.union([z.string(), z.number()]).optional(), languageCode: z.string().optional(), limit: z.number().int().min(1).max(100).optional() },
+      inputSchema: { ...PAY, target: WORD, location: z.union([z.string(), z.number()]).optional(), languageCode: z.string().optional(), limit: z.number().int().min(1).max(100).optional() },
     },
     askFirst({ dataDir, tool: 'competitors_domain', what: a => `Who competes with ${a.target}` }, async ({ target, location, languageCode, limit }) => {
       const client = requireDfs(dfs);
@@ -2052,7 +2065,7 @@ Ask the user in chat whether to ${action} ${prune.siteUrl}, and only if they say
       title: 'Content gap — page intersection (DataForSEO Labs)',
       description: '[Paid: Labs | Use for: page-level content gap vs named rival URLs] Find keywords that competitor pages rank for but your page does NOT (the content gap). Pass competitor URLs as `competitorUrls` (max 20; wildcards like https://site.com/blog/* allowed) and your own URL(s) in `excludePages` (max 10) to subtract. Returns gap keywords sorted by search volume, with each competitor’s rank. Labs call, cached 20 days. Pass location + language.',
       inputSchema: { ...PAY,
-        competitorUrls: z.array(z.string()).min(1).max(20),
+        competitorUrls: z.array(WORD).min(1).max(20),
         excludePages: z.array(z.string()).max(10).optional(),
         location: z.union([z.string(), z.number()]).optional(),
         languageCode: z.string().optional(),
@@ -2109,7 +2122,7 @@ Ask the user in chat whether to ${action} ${prune.siteUrl}, and only if they say
       title: 'Domain visibility over time (DataForSEO Labs)',
       description: '[Paid: Labs | Use for: visibility-over-time trend, any domain, no GSC needed] Monthly organic visibility for ANY domain or subdomain — no Search Console access needed: ranking-keyword totals, position distribution (1–3 / 4–10 / 11–20 / 21–100) and estimated traffic volume (ETV) per month, plus a trend verdict. Pass location (name or code) for the right market.',
       inputSchema: { ...PAY,
-        target: z.string().describe('Domain or subdomain, no scheme (e.g. example.com or blog.example.com)'),
+        target: WORD.describe('Domain or subdomain, no scheme (e.g. example.com or blog.example.com)'),
         location: z.union([z.string(), z.number()]).optional(),
         languageName: z.string().optional(),
         months: z.number().int().min(1).max(24).optional().describe('Months of history ending last month (default 12). Sent as date_from; longer windows cost more (billed per monthly item).'),
@@ -2184,7 +2197,7 @@ Ask the user in chat whether to ${action} ${prune.siteUrl}, and only if they say
       title: 'Top ranking pages on a domain (DataForSEO Labs)',
       description: '[Paid: Labs | Use for: where rival traffic actually lands] The top organic pages of ANY domain or subdomain, ranked by estimated traffic volume (ETV): page, ranking-keyword count, ETV and top-3 / top-10 keyword counts. The "top pages" view — works on competitors, no crawl or GSC needed. Labs call, cached 20 days. Pass location for the right market. Grain: page × domain. Joins: domain → Labs tools; URL → pages.url_key on your own property.',
       inputSchema: { ...PAY,
-        target: z.string().describe('Domain or subdomain, no scheme'),
+        target: WORD.describe('Domain or subdomain, no scheme'),
         location: z.union([z.string(), z.number()]).optional(),
         languageCode: z.string().optional(),
         limit: z.number().int().min(1).max(100).optional(),
@@ -2237,7 +2250,7 @@ Ask the user in chat whether to ${action} ${prune.siteUrl}, and only if they say
       title: 'Ranked keywords for a domain / URL / folder (DataForSEO Labs)',
       description: '[Paid: Labs - ONE call replaces any keyword loop | Use for: full keyword footprint of a domain/page/folder] Every keyword a target ranks for in Google organic — scope it to a whole domain, a subdomain, ONE page (scope:url with the full URL), or a subfolder (scope:folder + folder:"/blog/"). Returns keyword, position, search volume, ETV, the ranking URL, plus keyword difficulty, search intent and SERP features where the response carries them. Set aioOnly:true to list only keywords whose SERP shows a Google AI Overview (exposure, not citation). Works on any site. Pass location for the right market. Grain: keyword × target. Joins: keyword → GSC search_analytics.query; URL → pages.url_key.',
       inputSchema: { ...PAY,
-        target: z.string().describe('Domain, subdomain, or full URL (full URL required for scope:url)'),
+        target: WORD.describe('Domain, subdomain, or full URL (full URL required for scope:url)'),
         scope: z.enum(['domain', 'subdomain', 'url', 'folder']).optional(),
         folder: z.string().optional().describe('Required when scope is folder, e.g. "/blog/"'),
         location: z.union([z.string(), z.number()]).optional(),
@@ -2335,7 +2348,7 @@ Ask the user in chat whether to ${action} ${prune.siteUrl}, and only if they say
   // The DataForSEO location saved on a property (track_ranks, portfolio "location"), or undefined.
   const savedDfsLocation = (siteUrl: string): string | number | undefined => {
     try {
-      const d = new AuditDatabase(dbPathFor(dataDir(), siteUrl));
+      const d = new AuditDatabase(requireStoredProperty(dataDir(), siteUrl));
       try { return d.getDfsLocation(siteUrl) ?? undefined; } finally { d.close(); }
     } catch { return undefined; }
   };
@@ -2353,7 +2366,7 @@ Ask the user in chat whether to ${action} ${prune.siteUrl}, and only if they say
     'serp_features',
     {
       title: 'SERP-feature footprint (AI Overviews, snippets, PAA)',
-      description: '[Paid: Labs, ONE call | Use for: AI-Overview / zero-click exposure with real numbers] How much of your keyword universe carries each SERP feature - AI Overviews, featured snippets, People Also Ask, shopping, video - weighted by search volume, and how much of that volume you already rank page 1 for. ONE DataForSEO Labs ranked_keywords pull (top-volume sample, cached 20 days, never per-keyword SERP loops). Answers "how exposed are we to AI Overviews / zero-click?" with real numbers. Deterministic: feature PRESENCE (from the Labs index). Judgement proxy: page-1 rank stands in for feature ownership - true ownership needs per-keyword SERP calls (see ranked_keywords aioOnly + the cookbook). Persists to the property DB so the dashboard charts it.',
+      description: '[Paid: Labs, ONE call | Use for: AI-Overview / zero-click exposure with real numbers] How much of your keyword universe carries each SERP feature - AI Overviews, featured snippets, People Also Ask, shopping, video - weighted by search volume, and how much of that volume you already rank page 1 for. ONE DataForSEO Labs ranked_keywords pull (top-volume sample, cached 20 days). Deterministic: feature PRESENCE. Proxy: page-1 rank stands in for owning the feature. Persists to the property DB so the dashboard charts it.',
       inputSchema: { ...PAY,
         siteUrl: z.string().describe('The GSC property - results persist to its database'),
         target: z.string().optional().describe('Override the analysed domain (defaults to the property host)'),
@@ -2364,6 +2377,7 @@ Ask the user in chat whether to ${action} ${prune.siteUrl}, and only if they say
     },
     askFirst({ dataDir, tool: 'serp_features', what: () => 'The search features on your keywords' }, async ({ siteUrl, target, location, languageCode, limit }) => {
       const client = requireDfs(dfs);
+      const file = requireStoredProperty(dataDir(), siteUrl); // before paying: a mistyped property has nowhere to save to
       const domain = dfsHost(target ?? siteUrl);
       // The property's saved market (track_ranks / portfolio) unless one is passed: without it the
       // client falls back to the United States, and a UK site was charted on US volumes.
@@ -2381,7 +2395,7 @@ Ask the user in chat whether to ${action} ${prune.siteUrl}, and only if they say
         };
       }).filter(s => s.keyword);
       const fp = computeSerpFootprint(domain, dfsLocationLabel(loc, r), sample);
-      const db = new AuditDatabase(dbPathFor(dataDir(), siteUrl));
+      const db = new AuditDatabase(file);
       try { persistSerpFootprint(db.db, fp); } finally { db.close(); }
       const lines = fp.features.map(f =>
         `| ${f.label} | ${f.volumeSharePct}% | ${fmtNum(f.volume)} | ${f.keywords} | ${f.page1SharePct}% |`);
@@ -2404,10 +2418,10 @@ Ask the user in chat whether to ${action} ${prune.siteUrl}, and only if they say
     'market_sizing',
     {
       title: 'Market Sizing and Prioritisation (share of voice vs competitors)',
-      description: '[Paid: Labs, one call per domain (<=5) | Use for: sizing the organic market and who owns it] Build the organic market map: your domain plus up to 4 named competitors, one ranked_keywords pull each, unioned into a keyword universe. Returns total monthly demand (deduplicated search volume), each domain\'s share of voice (ETV share) overall and per topic cluster, and the leader per cluster. Deterministic: the competitor set and ranked keywords (Labs index). Judgement: ETV is DataForSEO\'s CTR-curve traffic estimate - the SoV percentages inherit that. Persists to the property DB for the dashboard chart.',
+      description: '[Paid: Labs, one call per domain (<=5) | Use for: sizing the organic market and who owns it] Build the organic market map: your domain plus up to 4 named competitors, one ranked_keywords pull each, unioned into a keyword universe. Returns total monthly demand (deduplicated search volume), each domain\'s share of voice (ETV share) overall and per topic cluster, and the leader per cluster. ETV is DataForSEO\'s traffic estimate, so the shares are estimates too. Persists to the property DB for the dashboard chart.',
       inputSchema: { ...PAY,
         siteUrl: z.string(),
-        competitors: z.array(z.string()).min(1).max(4).describe('Competitor domains, e.g. ["rival.com", "other.co.uk"]'),
+        competitors: z.array(WORD).min(1).max(4).describe('Competitor domains, e.g. ["rival.com", "other.co.uk"]'),
         location: z.union([z.string(), z.number()]).optional(),
         languageCode: z.string().optional(),
         limitPerDomain: z.number().int().min(100).max(1000).optional().describe('Keywords sampled per domain (default 1000, by volume)'),
@@ -2415,6 +2429,7 @@ Ask the user in chat whether to ${action} ${prune.siteUrl}, and only if they say
     },
     askFirst({ dataDir, tool: 'market_sizing', what: a => `Your market against ${a.competitors.join(', ')}`, price: a => (a.competitors.length + 1) * priceOf(RANKED, [{ limit: a.limitPerDomain ?? 1000 }]), cheaper: 'Name fewer competitors, or lower limitPerDomain' }, async ({ siteUrl, competitors, location, languageCode, limitPerDomain }) => {
       const client = requireDfs(dfs);
+      const file = requireStoredProperty(dataDir(), siteUrl); // before paying
       const own = dfsHost(siteUrl);
       const domains = [own, ...competitors.map(c => dfsHost(c)).filter(c => c && c !== own)];
       const inputs = [];
@@ -2438,7 +2453,7 @@ Ask the user in chat whether to ${action} ${prune.siteUrl}, and only if they say
         });
       }
       const m = computeMarketSizing(inputs, locLabel);
-      const db = new AuditDatabase(dbPathFor(dataDir(), siteUrl));
+      const db = new AuditDatabase(file);
       try { persistMarketSizing(db.db, m); } finally { db.close(); }
       const sovLine = m.domains.map(d => `${d === own ? '**' + d + '**' : d} ${m.sovByDomain[d]}%`).join(' · ');
       const clusterRows = m.clusters.map(c =>
@@ -2465,7 +2480,7 @@ Ask the user in chat whether to ${action} ${prune.siteUrl}, and only if they say
       description: '[Paid: Labs, <=4 calls | Use for: topic-level gap plan vs competitors] What related topics should this site cover to be seen as expert in its space? Pulls competitor keyword footprints, subtracts everything YOU already surface for (every GSC query with impressions) or already have a page about (title/H1/slug near-match), clusters the surviving gap keywords lexically, and scores each topic by summed search volume × how many competitors rank there. Each topic names the owning competitor with an example URL, your nearest existing page to build from, and (when resolve_entities has run) whether it sits beside entities you already cover. Pass competitors explicitly (max 3) or let it derive the top 2 from ranking overlap. Needs synced GSC data.',
       inputSchema: { ...PAY,
         siteUrl: z.string(),
-        competitors: z.array(z.string()).max(3).optional().describe('Competitor domains (max 3, e.g. ["rival.com"]). Omitted → derived via competitors_domain'),
+        competitors: z.array(WORD).max(3).optional().describe('Competitor domains (max 3, e.g. ["rival.com"]). Omitted → derived via competitors_domain'),
         location: z.union([z.string(), z.number()]).optional(),
         limit: z.number().int().min(1).max(50).optional().describe('Topics to return (default 15)'),
       },
@@ -2473,15 +2488,17 @@ Ask the user in chat whether to ${action} ${prune.siteUrl}, and only if they say
     askFirst({ dataDir, tool: 'topic_gaps', what: () => 'Subjects your competitors rank for and you do not', price: a => (a.competitors?.length ? a.competitors.length : 2) * priceOf(RANKED, [{ limit: 1000 }]) + (a.competitors?.length ? 0 : priceOf(COMPETITORS, [{ limit: 10 }])), cheaper: 'Name fewer competitors' }, async ({ siteUrl, competitors, location, limit }) => {
       if (!dfs) {
         return {
+          isError: true,
           content: [{ type: 'text', text: 'topic_gaps needs DataForSEO credentials (set DATAFORSEO_USERNAME / DATAFORSEO_PASSWORD in your MCP config). The rest of the audit works without them — this tool compares competitor keyword footprints, which requires DataForSEO Labs.' + DATAFORSEO_SIGNUP_HINT }],
           structuredContent: { error: 'no_dataforseo_credentials' },
         };
       }
-      const db = new AuditDatabase(dbPathFor(dataDir(), siteUrl));
+      const db = new AuditDatabase(requireStoredProperty(dataDir(), siteUrl));
       try {
         const gscRows = (db.db.prepare('SELECT COUNT(*) n FROM search_analytics').get() as { n: number }).n;
         if (!gscRows) {
           return {
+            isError: true,
             content: [{ type: 'text', text: `No synced Search Console data for ${siteUrl} — run refresh_property (or sync_gsc) first. topic_gaps subtracts your real GSC footprint; without it every competitor keyword would look like a gap.` }],
             structuredContent: { error: 'no_gsc_data', siteUrl },
           };
@@ -2506,6 +2523,7 @@ Ask the user in chat whether to ${action} ${prune.siteUrl}, and only if they say
           derived = true;
           if (!comps.length) {
             return {
+              isError: true,
               content: [{ type: 'text', text: `No competitor domains derivable for ${ourHost} in this market — pass competitors explicitly (e.g. competitors:["rival.com"]).` }],
               structuredContent: { error: 'no_competitors', target: ourHost, cost: totalCost },
             };
@@ -2616,7 +2634,9 @@ Ask the user in chat whether to ${action} ${prune.siteUrl}, and only if they say
     const q = quoteSuggest(n);
     const where = LOCATION_LABEL[owned.locationCode] ?? `location ${owned.locationCode}`;
     const quoteMd = `Competitor suggestions for ${owned.domain} in ${where} (its saved DataForSEO location): one Labs competitors_domain call for the top ${n} competitors by shared keywords (${q.rows} rows incl. ${owned.domain} itself), about ${usd(q.usd)}. Cached for 20 days: asking again within that is free.`;
-    const gate = gateTool({
+    // An answer already held costs nothing, so neither the price nor the budget comes into it.
+    const held = dfs && (await fromStored(() => dfs.competitorsDomain(owned.domain, owned.locationCode, owned.languageCode, q.rows))).wanted === null;
+    const gate = held ? { reply: null } : gateTool({
       dataDir: dataDir(), quoteMd, quote: q, confirm, overBudget, repeat: 'portfolio action "suggest"', cheaper: 'Ask for fewer competitors',
       structured: { domain: owned.domain, locationCode: owned.locationCode },
     });
@@ -2697,6 +2717,7 @@ Ask the user in chat whether to ${action} ${prune.siteUrl}, and only if they say
         }
         if (action === 'location') {
           if (!loc) throw new Error('location needs a location code or country name.');
+          if (loc.note) throw new Error(`Nothing was changed: ${loc.note}`);
           store.syncOwned();
           const rows = store.list().filter(d => d.domain === normaliseDomain(domain!));
           if (!rows.length) throw new Error(`${domain} is not in the portfolio.`);
@@ -2724,7 +2745,7 @@ Ask the user in chat whether to ${action} ${prune.siteUrl}, and only if they say
       });
       const text = `Portfolio: ${p.counts.owned} owned, ${p.counts.watched} watched, ${p.counts.attention} need attention. Changes compare ${L} with ${P} (last complete months).\n\n`
         + `| Domain | Kind | Country | Clicks 28d (GSC, measured) | Organic keywords | Organic traffic (est.) | Referring domains | Domain Rank (DataForSEO) | AI mentions (AIO + ChatGPT) | Audit health | Needs attention |\n|---|---|---|---|---|---|---|---|---|---|---|\n${lines.join('\n')}`
-        + `\n\nRefresh: weekly data ${p.refresh.weeklyCapturedAt ?? 'never'}, monthly history ${p.refresh.monthlyCapturedAt ?? 'never'}; spent ${usd(p.refresh.spentThisMonth)} this month${p.refresh.schedule?.enabled ? `; scheduled, budget ${p.refresh.schedule.budgetUsd}/month` : '; no schedule'}.`
+        + `\n\nRefresh: weekly data ${p.refresh.weeklyCapturedAt ?? 'never'}, monthly history ${p.refresh.monthlyCapturedAt ?? 'never'}; spent ${usd(p.refresh.spentThisMonth)} this month${p.refresh.schedule?.enabled ? `; scheduled, budget ${p.refresh.schedule.budgetUsd}/month` : `; no schedule${p.refresh.schedule ? `, paid lookups limited to ${p.refresh.schedule.budgetUsd}/month` : ''}`}.`
         + (p.notes.length ? `\n${p.notes.join('\n')}` : '') + portfolioLink() + portfolioNudge();
       return { content: [{ type: 'text' as const, text }], structuredContent: { counts: p.counts, months: p.months, rows: p.rows.length } };
     },
@@ -2734,7 +2755,7 @@ Ask the user in chat whether to ${action} ${prune.siteUrl}, and only if they say
     'refresh_portfolio',
     {
       title: 'Refresh the portfolio from DataForSEO (paid)',
-      description: '[Paid: DataForSEO Labs + Backlinks + LLM Mentions. confirm:false = price only] Fetch the portfolio data. tier "weekly" = current traffic estimates, Domain Rank, referring domains, backlinks, new/lost, search-results mix (bulk calls, cents for the whole portfolio); "monthly" = monthly history (keywords, traffic, positions, referring domains, AI mentions per platform), countries, top pages by traffic and by links, AI-cited pages and co-cited sources (per domain); "all" = both (default). Runs as an async job (poll check_sync_status) and records actual spend; cache hits are free. A scheduled monthly budget counts manual runs too, refused over the cap unless overBudget:true (only when the user explicitly agrees). An API family not enabled on the account fails alone; the rest continues.',
+      description: '[Paid: DataForSEO Labs + Backlinks + LLM Mentions. confirm:false = price only] Fetch the portfolio data. tier "weekly" = current traffic estimates, Domain Rank, referring domains, backlinks, new/lost, search-results mix (bulk calls, cents for the whole portfolio); "monthly" = monthly history (keywords, traffic, positions, referring domains, AI mentions per platform), countries, top pages by traffic and by links, AI-cited pages and co-cited sources (per domain); "all" = both (default). Runs as an async job (poll check_sync_status) and records actual spend; cache hits are free. A monthly budget, where the user has set one, counts manual runs too, refused over the cap unless overBudget:true (only when the user explicitly agrees). An API family not enabled on the account fails alone; the rest continues.',
       inputSchema: {
         tier: z.enum(['weekly', 'monthly', 'all']).optional(),
         domains: z.array(z.string()).max(60).optional().describe('Limit to these domains (default: the whole portfolio)'),
@@ -2752,7 +2773,7 @@ Ask the user in chat whether to ${action} ${prune.siteUrl}, and only if they say
       requireDfs(dfs);
       const live = liveJobTypes(dataDir(), PORTFOLIO_JOB_SCOPE);
       if (live && (live.has('portfolio') || live.queued?.has('portfolio'))) throw new Error('A portfolio refresh is already running or queued: poll check_sync_status.');
-      const jobId = submitJob(jobs, 'portfolio', { tier, trigger: 'manual', domains, budgetUsd: gate.budgetUsd }, jobDeps, PORTFOLIO_JOB_SCOPE);
+      const jobId = submitJob(jobs, 'portfolio', { tier, trigger: 'manual', domains, budgetUsd: gate.budgetUsd }, jobDeps, PORTFOLIO_JOB_SCOPE, owe(dataDir(), q.usd, overBudget === true));
       return jobStarted({ jobId, status: 'running', tier, quotedUsd: q.usd }, `Portfolio ${tier} refresh started (job ${jobId}), quoted about ${usd(q.usd)}. Poll check_sync_status; then portfolio or get_portfolio shows the table.`);
     },
   );
@@ -2809,7 +2830,10 @@ Ask the user in chat whether to ${action} ${prune.siteUrl}, and only if they say
         const locLines = q.byLocation.map(l => `| ${l.label} | ${l.keywords} | ${l.domains.length ? l.domains.join(', ') : '(no portfolio domain here)'} |`).join('\n');
         const quoteMd = `Quote: ${q.keywords} keyword${q.keywords === 1 ? '' : 's'} x ${usd(q.usdPerKeyword)} = about ${usd(q.usd)} (top ${q.depth} organic results each).\n\n| Location | Keywords | Domains reported |\n|---|---|---|\n${locLines}\n\n${q.note}`
           + (q.notTracked.length ? `\nNot tracked, so not in the quote: ${q.notTracked.join(', ')}.` : '');
-        const gate = gateTool({ dataDir: dataDir(), quoteMd, quote: q, confirm, overBudget, repeat: 'track_keywords action "check"', cheaper: 'Check fewer keywords' });
+        // Checked in the last day: nothing to buy, so neither the price nor the budget comes into it.
+        const held = !!dfs && await checkIsStored(dataDir(), dfs, { keywords, locationCode: loc?.code }, depth);
+        if (held && confirm === false) return { content: [{ type: 'text' as const, text: 'These keywords were checked in the last 24 hours, so checking them now is free. Nothing was started.' }], structuredContent: { quote: { ...q, usd: 0 }, confirmed: false } };
+        const gate: ReturnType<typeof gateTool> = held ? { reply: null, budgetUsd: null } : gateTool({ dataDir: dataDir(), quoteMd, quote: q, confirm, overBudget, repeat: 'track_keywords action "check"', cheaper: 'Check fewer keywords' });
         if (gate.reply) return gate.reply;
         const client = requireDfs(dfs);
         const args = { keywords, locationCode: loc?.code, depth, trigger: 'manual' as const, budgetUsd: gate.budgetUsd };
@@ -2826,7 +2850,7 @@ Ask the user in chat whether to ${action} ${prune.siteUrl}, and only if they say
         }
         const live = liveJobTypes(dataDir(), PORTFOLIO_JOB_SCOPE);
         if (live && (live.has('keywords') || live.queued?.has('keywords'))) throw new Error('A keyword check is already running or queued: poll check_sync_status.');
-        const jobId = submitJob(jobs, 'keywords', args, jobDeps, PORTFOLIO_JOB_SCOPE);
+        const jobId = submitJob(jobs, 'keywords', args, jobDeps, PORTFOLIO_JOB_SCOPE, held ? undefined : owe(dataDir(), q.usd, overBudget === true));
         return jobStarted({ jobId, status: 'running', keywords: q.keywords, quotedUsd: q.usd }, `Keyword check started (job ${jobId}) for ${q.keywords} keywords, quoted about ${usd(q.usd)}. Poll check_sync_status; then track_keywords action "list" shows the positions.`);
       }
       // list (free)
@@ -2914,7 +2938,7 @@ Ask the user in chat whether to ${action} ${prune.siteUrl}, and only if they say
           const failed = r.failed.length ? `\nFailed: ${r.failed.map(f => `${AI_ENGINES[f.engine].label} on "${f.prompt}": ${f.error}`).join('; ')}` : '';
           return { content: [{ type: 'text' as const, text: `${r.note}.${failed}\n\nai_prompt_panel action "list" shows the results.` + portfolioLink() }], structuredContent: { result: r } as unknown as Record<string, unknown> };
         }
-        const jobId = submitJob(jobs, 'ai_panel', args, jobDeps, PORTFOLIO_JOB_SCOPE);
+        const jobId = submitJob(jobs, 'ai_panel', args, jobDeps, PORTFOLIO_JOB_SCOPE, owe(dataDir(), q.usd, overBudget === true));
         return jobStarted({ jobId, status: 'running', calls: q.calls, quotedUsd: q.usd, month: q.month }, `AI prompt panel run for ${q.month} started (job ${jobId}): ${q.calls} answers, quoted about ${usd(q.usd)}. Poll check_sync_status; then ai_prompt_panel action "list" shows the results.`);
       }
       // list (free)
@@ -2954,23 +2978,26 @@ Ask the user in chat whether to ${action} ${prune.siteUrl}, and only if they say
   server.registerTool(
     'schedule_portfolio_refresh',
     {
-      title: 'Schedule portfolio refreshes with a monthly budget (two-step)',
-      description: 'Set up automatic portfolio refreshes: the weekly tier on a weekday plus the monthly tier on a day of the month, never exceeding a monthly USD budget (portfolio refreshes only). Two-step consent: without confirm:true it previews the cadence, the per-run quotes and the projected monthly cost and saves nothing; show that to the user and ask. With confirm:true it saves the schedule, which is the user\'s consent to spend up to the cap. A run whose cost has risen more than 25% since consent (domains added) is skipped until the schedule is re-confirmed. enabled:false with confirm:true turns scheduling off. The schedule runs in the job runner (SAC_JOB_RUNNER=external) or in this MCP process while it is running; a missed run happens once on the next start.',
+      title: 'Schedule portfolio refreshes, and set the monthly budget (two-step)',
+      description: 'Set up automatic portfolio refreshes: the weekly tier on a weekday plus the monthly tier on a day of the month, under a monthly USD budget. The budget covers EVERY paid lookup, those asked for in chat or on the dashboard too. Two-step consent: without confirm:true it previews the cadence, the per-run quotes and the projected monthly cost and saves nothing; show that to the user and ask. With confirm:true it saves the schedule, which is the user\'s consent to spend up to the cap. A run whose cost has risen more than 25% since consent (domains added) is skipped until the schedule is re-confirmed. enabled:false with confirm:true turns scheduling off and keeps the budget: add budgetUsd to set one without a schedule, or removeBudget:true to have no limit. The schedule runs in the job runner (SAC_JOB_RUNNER=external) or in this MCP process while it is running; a missed run happens once on the next start.',
       inputSchema: {
         budgetUsd: z.number().min(0).max(10000).optional(),
         weeklyDow: z.number().int().min(0).max(6).optional().describe('0 = Sunday ... 6 = Saturday (default 1, Monday)'),
         monthlyDom: z.number().int().min(1).max(28).optional().describe('Day of the month for the monthly tier (default 3)'),
         enabled: z.boolean().optional(),
+        removeBudget: z.boolean().optional(),
         confirm: z.boolean().optional(),
       },
     },
-    async ({ budgetUsd, weeklyDow, monthlyDom, enabled, confirm }) => {
+    async ({ budgetUsd, weeklyDow, monthlyDom, enabled, removeBudget, confirm }) => {
+      if (removeBudget && (enabled !== false || budgetUsd != null)) throw new Error('A schedule always has a budget: removeBudget goes with enabled:false, and without budgetUsd.');
       if (enabled === false) {
-        if (!confirm) return { content: [{ type: 'text' as const, text: 'This would turn scheduled portfolio refreshes off. Confirm with confirm:true.' }], structuredContent: { confirmed: false } };
-        disableSchedule(dataDir());
-        return { content: [{ type: 'text' as const, text: 'Scheduled portfolio refreshes are off. Manual refreshes still work (refresh_portfolio).' }], structuredContent: { enabled: false } };
+        if (!confirm) return { content: [{ type: 'text' as const, text: `This would turn scheduled portfolio refreshes off${removeBudget ? ' and remove the monthly limit on paid lookups' : budgetUsd != null ? `, and limit all paid lookups to $${budgetUsd} a month` : ''}. Confirm with confirm:true.` }], structuredContent: { confirmed: false } };
+        const cap = disableSchedule(dataDir(), { budgetUsd, removeBudget });
+        const limit = cap == null ? 'No monthly limit is set on paid lookups.' : `Your limit of $${cap} a month still applies to every paid lookup, in chat and on the dashboard. To remove it, call this again with enabled:false, removeBudget:true and confirm:true.`;
+        return { content: [{ type: 'text' as const, text: `Scheduled portfolio refreshes are off. ${limit} Manual refreshes still work (refresh_portfolio).` }], structuredContent: { enabled: false, budgetUsd: cap } };
       }
-      if (budgetUsd == null) throw new Error('budgetUsd is required: the monthly cap in USD for scheduled portfolio refreshes.');
+      if (budgetUsd == null) throw new Error('budgetUsd is required: the monthly cap in USD on every paid lookup, scheduled or asked for.');
       if (!confirm) {
         const p = previewSchedule(dataDir(), { budgetUsd, weeklyDow, monthlyDom });
         return { content: [{ type: 'text' as const, text: `${p.note}\nNext weekly run ${p.nextWeeklyDue}, next monthly run ${p.nextMonthlyDue}.\n\nNothing saved. Ask the user to confirm, then call again with confirm:true.` }], structuredContent: { preview: p, confirmed: false } };
@@ -3041,7 +3068,7 @@ Ask the user in chat whether to ${action} ${prune.siteUrl}, and only if they say
       // big payload OUT of the model's context/token limit (per the MCP Apps large-data pattern).
       const data = await getDashboardDataAsync(dataDir(), siteUrl);
       if (data.empty) {
-        return { content: [{ type: 'text', text: `No synced data for ${siteUrl} yet — run refresh_property.` }], structuredContent: { siteUrl, empty: true } };
+        return { isError: true, content: [{ type: 'text', text: `No synced data for ${siteUrl || 'that site'} yet — run refresh_property.` }], structuredContent: { siteUrl, empty: true } };
       }
       const c = data.summary?.current;
       const summary = `Dashboard opened for ${siteUrl} — ${c?.clicks ?? 0} clicks / ${c?.impressions ?? 0} impressions (last 28d)` +
@@ -3110,7 +3137,7 @@ Ask the user in chat whether to ${action} ${prune.siteUrl}, and only if they say
           } finally { adb.close(); }
         }
         const r = await writeA4Report(dataDir(), siteUrl, apiKeysStatus(), SERVER_VERSION);
-        if (!r) return { content: [{ type: 'text', text: `No synced data for ${siteUrl} — run refresh_property first.` }], structuredContent: { error: 'empty', siteUrl } };
+        if (!r) return { isError: true, content: [{ type: 'text', text: `No synced data for ${siteUrl} — run refresh_property first.` }], structuredContent: { error: 'empty', siteUrl } };
         return {
           content: [{ type: 'text', text: `A4 report saved: ${r.htmlFile}\n${r.note}` + browserLink(siteUrl) }],
           structuredContent: { path: r.htmlFile, pdf: r.pdfFile, siteUrl, format: 'a4', findings: r.findings },
@@ -3118,7 +3145,7 @@ Ask the user in chat whether to ${action} ${prune.siteUrl}, and only if they say
       }
       const data = { ...(await getDashboardDataAsync(dataDir(), siteUrl)), apiKeys: apiKeysStatus() };
       if (data.empty) {
-        return { content: [{ type: 'text', text: `No synced data for ${siteUrl} — run refresh_property first.` }], structuredContent: { error: 'empty', siteUrl } };
+        return { isError: true, content: [{ type: 'text', text: `No synced data for ${siteUrl} — run refresh_property first.` }], structuredContent: { error: 'empty', siteUrl } };
       }
       const tpl = readFileSync(path.join(__dirname, 'src', 'ui', 'dashboard.html'), 'utf8');
       const json = JSON.stringify(data).replace(/</g, '\\u003c'); // prevent </script> breakout
@@ -3212,9 +3239,9 @@ Ask the user in chat whether to ${action} ${prune.siteUrl}, and only if they say
         historyMonths: z.number().int().min(1).max(36).optional().describe('Months of history to pull (default 12)'),
       },
     },
-    askFirst({ dataDir, tool: 'pull_backlinks', what: a => `The backlinks of ${dfsHost(a.siteUrl)}`, price: a => backlinksPrice(a), job: async a => { await requireDfs(backlinks).stored(a.siteUrl, a); } }, async ({ siteUrl, limit, statusLimit, profile, domainLimit, anchorLimit, historyMonths }) => {
+    askFirst({ dataDir, tool: 'pull_backlinks', what: a => `The backlinks of ${dfsHost(a.siteUrl)}`, price: a => backlinksPrice(a), job: async a => { assertPropertyId(a.siteUrl); await requireDfs(backlinks).stored(a.siteUrl, a); } }, async ({ siteUrl, limit, statusLimit, profile, domainLimit, anchorLimit, historyMonths }, owed) => {
       requireDfs(backlinks); // fail fast, before queueing
-      const jobId = startFor(siteUrl, 'backlinks', { siteUrl, limit, statusLimit, profile, domainLimit, anchorLimit, historyMonths });
+      const jobId = startFor(siteUrl, 'backlinks', { siteUrl, limit, statusLimit, profile, domainLimit, anchorLimit, historyMonths }, owed);
       return jobStarted({ jobId, status: 'running', siteUrl }, `Backlink pull started for ${siteUrl} (job ${jobId}). Poll check_sync_status, then run_audit for backlinks-to-404.`);
     }),
   );
@@ -3229,7 +3256,7 @@ Ask the user in chat whether to ${action} ${prune.siteUrl}, and only if they say
       description: '[Paid: Backlinks subscription (separate - 40204 = not activated), up to ~$0.035, or ~$0.048 when it finds the competitors too | Use for: prospect list for link outreach] Answers "what links do our competitors have that we don’t?" One competitor works too (competitors:["companyx.com"]). One domain_intersection call over the targets (excluding your domain), aggregated per prospect: targets linked, domain trust (rank 0-1000), worst spam score, followed or not, anchor mix. Sorted FOLLOWED first, then domain trust, spam filtered out. When MAJESTIC_API_KEY is set, prospects get Majestic Trust Flow + Topical Trust Flow and are RE-SORTED by Trust Flow, which drops directories. Results persist to link_prospects. Pass targets (max 20) or let it derive the top few.',
       inputSchema: { ...PAY,
         siteUrl: z.string(),
-        competitors: z.array(z.string()).max(20).optional().describe('Target domains - your competitors, or a single company (max 20, e.g. ["rival.com"]). Omitted → top few derived via competitors_domain'),
+        competitors: z.array(WORD).max(20).optional().describe('Target domains - your competitors, or a single company (max 20, e.g. ["rival.com"]). Omitted → top few derived via competitors_domain'),
         location: z.union([z.string(), z.number()]).optional().describe('For competitor derivation only (e.g. "United Kingdom")'),
         poolLimit: z.number().int().min(10).max(1000).optional().describe('Prospect rows to pull from DataForSEO (default 300)'),
         minIntersections: z.number().int().min(1).max(20).optional().describe('Keep domains linking to >= this many targets (default 1)'),
@@ -3240,7 +3267,7 @@ Ask the user in chat whether to ${action} ${prune.siteUrl}, and only if they say
         enrichLimit: z.number().int().min(1).max(500).optional().describe('Max prospects sent to Majestic for Trust Flow (default 100; batched by 100, ~1 unit each)'),
       },
     },
-    askFirst({ dataDir, tool: 'link_intersect', what: () => 'Sites that link to your competitors and not to you', price: a => priceOf('/v3/backlinks/domain_intersection/live', [{ limit: a.poolLimit ?? 300 }]) + (a.competitors?.length ? 0 : priceOf(COMPETITORS, [{ limit: 10 }])) }, async ({ siteUrl, competitors, location, poolLimit, minIntersections, maxSpamScore, dofollowOnly, topN, sort, enrichLimit }) => {
+    askFirst({ dataDir, tool: 'link_intersect', what: () => 'Sites that link to your competitors and not to you', price: a => priceOf('/v3/backlinks/domain_intersection/live', [{ limit: a.poolLimit ?? 300 }]) + (a.competitors?.length ? 0 : priceOf(COMPETITORS, [{ limit: 10 }])) }, async ({ siteUrl, competitors, location, poolLimit, minIntersections, maxSpamScore, dofollowOnly, topN, sort, enrichLimit, confirm }) => {
       const li = requireDfs(linkIntersect);
       const ownHost = dfsHost(siteUrl);
 
@@ -3274,12 +3301,17 @@ Ask the user in chat whether to ${action} ${prune.siteUrl}, and only if they say
         derived = true;
         if (!comps.length) {
           return {
+            isError: true,
             content: [{ type: 'text', text: `No competitor domains derivable for ${ownHost} - pass competitors explicitly (e.g. competitors:["rival.com"]).` }],
             structuredContent: { error: 'no_competitors', target: ownHost },
           };
         }
       }
 
+      if (confirm === false && majestic) {
+        await requireDfs(dfs).domainIntersection(comps, ownHost, poolLimit ?? 300); // stored, or the price is given instead of this
+        return { content: [{ type: 'text', text: `DataForSEO's part is already stored, so it is free. Majestic may use up to ${enrichLimit ?? 100} of your units, about one a prospect. Nothing was run. Call link_intersect again without confirm:false to run it.` }], structuredContent: { quote: { usd: 0, majesticUnits: enrichLimit ?? 100 }, confirmed: false } };
+      }
       const result = await li.run(siteUrl, {
         competitors: comps,
         ...(poolLimit != null ? { poolLimit } : {}),
@@ -3324,6 +3356,7 @@ Ask the user in chat whether to ${action} ${prune.siteUrl}, and only if they say
       inputSchema: { siteUrl: z.string(), limit: z.number().int().min(1).max(500).optional(), language: z.string().optional() },
     },
     async ({ siteUrl, limit, language }) => {
+      requireStoredProperty(dataDir(), siteUrl);
       const jobId = startFor(siteUrl, 'entities', { siteUrl, limit, language });
       return jobStarted({ jobId, status: 'running', siteUrl }, `Entity resolution started for ${siteUrl} (job ${jobId}). Poll check_sync_status, then run_audit includeJudgement:true for entity-internal-link-gap.`);
     },
@@ -3393,9 +3426,9 @@ Ask the user in chat whether to ${action} ${prune.siteUrl}, and only if they say
       description: '[Paid: Labs historical_rank_overview, about $0.21 for the full history back to 2020-10 | Use for: the property\'s rank-history time axis] Ingest the DataForSEO over-time sequence (monthly rank distribution + ETV) into rank_history, so rank charts have a real time axis reconciled with GSC. A cache hit costs nothing. Pass location once (e.g. "Australia", "United Kingdom") — it is saved per property. Async job.',
       inputSchema: { ...PAY, siteUrl: z.string(), location: z.union([z.string(), z.number()]).optional() },
     },
-    askFirst({ dataDir, tool: 'track_ranks', what: a => `The ranking history of ${dfsHost(a.siteUrl)}`, job: async a => { await requireDfs(rankTracker).stored(a.siteUrl, a.location); } }, async ({ siteUrl, location }) => {
+    askFirst({ dataDir, tool: 'track_ranks', what: a => `The ranking history of ${dfsHost(a.siteUrl)}`, job: async a => { assertPropertyId(a.siteUrl); await requireDfs(rankTracker).stored(a.siteUrl, a.location); } }, async ({ siteUrl, location }, owed) => {
       requireDfs(rankTracker); // fail fast, before queueing
-      const jobId = startFor(siteUrl, 'rank_history', { siteUrl, location });
+      const jobId = startFor(siteUrl, 'rank_history', { siteUrl, location }, owed);
       return jobStarted({ jobId, status: 'running', siteUrl }, `Rank-history ingest started for ${siteUrl} (job ${jobId}). Poll check_sync_status.`);
     }),
   );
@@ -3416,6 +3449,7 @@ Ask the user in chat whether to ${action} ${prune.siteUrl}, and only if they say
     },
     async ({ siteUrl, urls, limit, force }) => {
       if (!cruxSync) throw new Error('CRUX_API_KEY is not set (or still a placeholder) - required for CrUX. It is a free Google Cloud API key with the Chrome UX Report API enabled: see manual/getting-started.md, "CrUX key (optional)".');
+      assertPropertyId(siteUrl);
       const jobId = startFor(siteUrl, 'crux', { siteUrl, urls, limit, force });
       return jobStarted({ jobId, status: 'running', siteUrl }, `CrUX sync started for ${siteUrl} (job ${jobId}). Poll check_sync_status, then run_audit.`);
     },
@@ -3424,7 +3458,7 @@ Ask the user in chat whether to ${action} ${prune.siteUrl}, and only if they say
   const run = async (): Promise<void> => {
     const transport = new StdioServerTransport();
     await server.connect(transport);
-    console.error(`${SERVER_NAME} v${SERVER_VERSION} running on stdio (data: ${dataDir()}${credPath ? '' : ', GSC disabled — no credentials'})`);
+    console.error(`${SERVER_NAME} v${SERVER_VERSION} running on stdio (data: ${dataDir()}${gscKey.ok ? '' : `, GSC disabled: ${gscKey.detail}`})`);
     const npxHint = npxInContainerWarning();
     if (npxHint) console.error(npxHint);
     startAlerts(dataDir);
