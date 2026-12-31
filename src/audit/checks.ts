@@ -1005,7 +1005,7 @@ export const CHECKS: CheckDef[] = [
     },
   },
   {
-    // Hobo "Signal Coherence" / Goldmine; leak: anchor_mismatch. Google leans on internal anchors to
+    // Do the links agree with the ranking? Google leans on internal anchors to
     // understand a page's topic — if the IN-CONTENT inbound anchors never mention the query the page
     // actually ranks for, that's an incoherent internal signal. Guard against boilerplate FPs by using
     // ONLY placement='body' anchors (nav/footer/aside excluded) and requiring ≥3 of them.
@@ -1060,7 +1060,7 @@ export const CHECKS: CheckDef[] = [
       .map(x => ({ urlKey: x.urlKey, evidence: { topQuery: x.q, maxPassageScore: x.mps, impressions: x.impr ?? 0, note: 'best passage scores below the reranker confidence threshold' } })),
   },
   {
-    // Dejan: search weights the opening heavily and AI answers front-load. If the ranking query's
+    // Search weights the opening heavily and AI answers front-load. If the ranking query's
     // terms are present LATER in the page but absent from the opening (~first 2 chunks / ~200 words),
     // the answer is buried. (body-missing-top-query handles total absence; this is the buried case.)
     // Informational intent only — front-loading matters less for navigational/transactional queries.
@@ -1085,7 +1085,7 @@ export const CHECKS: CheckDef[] = [
     },
   },
   {
-    // Dejan "density beats length": AI grounds ~370 words/page, diminishing past ~1,500. A very long
+    // Density beats length: AI grounds ~370 words/page, diminishing past ~1,500. A very long
     // page with an over-long unbroken section grounds poorly — split it into focused, headed passages.
     id: 'content-bloat', category: 'content', severity: 'low', labels: ['D', 'N'], certainty: 0.6, effortBase: 5, fixType: 'per-page',
     title: 'Very long sections', fix: 'Sections on this page average more than 500 words. Add subheadings where the subject changes, or tighten the text, so readers can find each answer.',
@@ -1103,7 +1103,7 @@ export const CHECKS: CheckDef[] = [
     },
   },
   {
-    // Hobo Level 3 freshness / lastSignificantUpdate. Gemini guard: YoY windows (negate seasonality
+    // Freshness that matters: a real update, not a new date. Year-on-year windows (negate seasonality
     // + zero-click-SERP CTR loss). Flag when the page hasn't been meaningfully re-dated in >12 months
     // AND clicks are down >25% YoY AND impressions down >15% YoY (impressions confirm ranking decay,
     // not just CTR). Needs ~13 months of GSC — guarded by spanDays so it stays silent on shallow syncs.

@@ -884,7 +884,7 @@ Fixes and features from the 0.13.1 code review and the first field test (issues 
   - **`discover-crawl-waste`** — site-level: crawl budget spent on redirects / non-indexable URLs.
 
 ### Fixed
-- A **Fable 5.1 code audit** of the new cluster caught two evidence-accuracy bugs, fixed before release:
+- A **code audit** of the new cluster caught two evidence-accuracy bugs, fixed before release:
   - Array `@type` handling — `["Article","BlogPosting"]` is no longer misread as generic `Article` (removed 337 false positives on a test site).
   - `discover-image-schema` now requires a real article node (an empty-array `.some()` had flagged pages with no article schema at all).
 - Eligibility now treats typed JSON-LD as authoritative over a blanket `og:type=article`, so listing/product pages aren't matched.
