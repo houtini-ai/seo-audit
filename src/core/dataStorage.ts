@@ -12,7 +12,9 @@
 import Database from 'better-sqlite3';
 import { readdirSync, statSync, existsSync, rmSync, readFileSync, writeFileSync, renameSync } from 'node:fs';
 import path from 'node:path';
-import { dbPathFor } from './paths.js';
+import { dbPathFor, sameSite, sanitizeProperty, sitesIn } from './paths.js';
+import { listLocalProperties } from './properties.js';
+import { ResearchStore } from './research/store.js';
 
 /** How many recent audit runs / crawl snapshots clear-crawl-history keeps. */
 export const KEEP_RECENT = 5;
@@ -298,6 +300,31 @@ export interface PruneResult {
   detail: Record<string, unknown>;
 }
 
+/** True for a file of the console's own, such as the store of paid answers: never a property, whatever it was asked for as. A damaged file is not judged. */
+function notAProperty(dbFile: string): boolean {
+  if (CACHE_DB_NAMES.has(path.basename(dbFile).toLowerCase())) return true;
+  let db: Database.Database | null = null;
+  try {
+    db = new Database(dbFile, { readonly: true, fileMustExist: true });
+    const tables = db.prepare(`SELECT name FROM sqlite_master WHERE type = 'table'`).pluck().all() as string[];
+    return tables.length > 0 && !tables.includes('property_meta');
+  } catch { return false; } finally { db?.close(); }
+}
+
+/** The reports written for a property. Left out when another property's reports go by the same name. */
+function reportsOf(dataDir: string, siteUrl: string): string[] {
+  const stem = sanitizeProperty(siteUrl);
+  if (listLocalProperties(dataDir).some(p => !sameSite(p.siteUrl, siteUrl) && sanitizeProperty(p.siteUrl) === stem)) return [];
+  return ['-dashboard.html', '-report-a4.html', '-report-a4.pdf'].map(end => path.join(dataDir, 'reports', stem + end)).filter(f => existsSync(f));
+}
+
+/** Runs against a property's schedule, when there is a research database to hold one. */
+function withSchedule<T>(dataDir: string, none: T, fn: (db: Database.Database) => T): T {
+  if (!ResearchStore.exists(dataDir)) return none;
+  const s = new ResearchStore(dataDir);
+  try { return fn(s.db); } finally { s.close(); }
+}
+
 export function pruneProperty(
   dataDir: string,
   siteUrl: string,
@@ -316,9 +343,19 @@ export function pruneProperty(
   if (!existsSync(dbFile)) {
     return { ...base, ok: false, refused: `No database for ${siteUrl} at ${dbFile} — nothing to ${action}. Check list via data_storage (no args).`, detail: { dbFile } };
   }
+  if (notAProperty(dbFile)) {
+    return { ...base, ok: false, refused: `${path.basename(dbFile)} is one of the console's own files, not a property's. Nothing was changed.`, detail: { dbFile } };
+  }
   const bytesBefore = sizeWithSidecars(dbFile);
 
   if (action === 'delete-property') {
+    // An old file can hold two properties, and the other one's older history exists nowhere else.
+    const others = sitesIn(dbFile).filter(s => !sameSite(s, siteUrl));
+    if (others.length) {
+      return { ...base, ok: false, detail: { dbFile, sharedWith: others }, refused: `Not deleted: ${dbFile} also holds the data of ${others.join(' and ')}, which would go with it. Nothing was changed. To take ${siteUrl} off the dashboard, hide it instead.` };
+    }
+    const every = withSchedule(dataDir, undefined, db => db.prepare('SELECT every FROM site_schedule WHERE site_url = ?').pluck().get(siteUrl) as string | undefined);
+    const reports = reportsOf(dataDir, siteUrl), reportNames = reports.map(f => path.basename(f));
     const listing = storageSummary(dataDir, siteUrl);
     const summary = listing.properties[0];
     // This database's `<file>.bak-*` copies, by name: found even when the database itself is unreadable.
@@ -326,20 +363,25 @@ export function pruneProperty(
     const backupBytes = backups.reduce((n, b) => n + b.bytes, 0);
     if (!confirm) {
       return {
-        ...base, ok: false, detail: { dbFile, bytes: bytesBefore, rows: summary, backups: backups.map(b => b.file), backupBytes },
+        ...base, ok: false, detail: { dbFile, bytes: bytesBefore, rows: summary, backups: backups.map(b => b.file), backupBytes, schedule: every ?? null, reports: reportNames },
         refused: `REFUSED — delete-property is destructive and needs confirm:true. This would permanently delete ${dbFile} (+ -wal/-shm), ${fmtBytes(bytesBefore)}: ` +
           `${summary?.searchAnalytics ?? '?'} search_analytics rows (+${summary?.searchAnalyticsSegments ?? 0} segment rows), ${summary?.pages ?? '?'} pages, ${summary?.links ?? '?'} links, ${summary?.pageSnapshots ?? '?'} snapshots, ${summary?.findings ?? '?'} findings` +
-          `${backups.length ? `, and its ${backups.length} backup file(s) (${backups.map(b => b.file).join(', ')}, ${fmtBytes(backupBytes)})` : ''}. ` +
+          `${backups.length ? `, and its ${backups.length} backup file(s) (${backups.map(b => b.file).join(', ')}, ${fmtBytes(backupBytes)})` : ''}` +
+          `${every ? `, its refresh every ${every}` : ''}${reports.length ? `, and its ${reports.length} report file(s) (${reportNames.join(', ')})` : ''}. ` +
           `Search Console history can be re-synced, but only the last 16 months: anything older${backups.length ? ' exists only in this database and those backups' : ' exists only in this database'}. Re-run with confirm:true to proceed.`,
       };
     }
     for (const suffix of ['', '-wal', '-shm']) rmSync(dbFile + suffix, { force: true });
+    // With no database the schedule would make a new one at its next turn, and go on reporting on the site.
+    if (every) try { withSchedule(dataDir, 0, db => db.prepare('DELETE FROM site_schedule WHERE site_url = ?').run(siteUrl).changes); } catch { /* busy: startDue drops a schedule whose database is gone */ }
     // Its backups go with it (each is a full-size copy nothing else would ever remove), and its
     // row-count cache entry.
     for (const b of backups) for (const suffix of ['', '-wal', '-shm']) rmSync(path.join(dataDir, b.file) + suffix, { force: true });
     const countsCache = readCountsCache(dataDir);
     if (path.basename(dbFile) in countsCache) { delete countsCache[path.basename(dbFile)]; writeCountsCache(dataDir, countsCache); }
-    return { ...base, ok: true, detail: { dbFile, bytesFreed: bytesBefore + backupBytes, backupsDeleted: backups.map(b => b.file) } };
+    // A report open in another program can't be deleted: say so, as the rest is already gone.
+    const reportsKept = reports.filter(f => { try { rmSync(f, { force: true }); return false; } catch { return true; } });
+    return { ...base, ok: true, detail: { dbFile, bytesFreed: bytesBefore + backupBytes, backupsDeleted: backups.map(b => b.file), scheduleDeleted: !!every, reportsDeleted: reports.filter(f => !reportsKept.includes(f)).map(f => path.basename(f)), reportsKept } };
   }
 
   if (action === 'vacuum') {

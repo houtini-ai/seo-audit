@@ -10,14 +10,32 @@
 // JSON-RPC) — any diagnostics go to stderr.
 
 import { writeFileSync } from 'node:fs';
+import { ownPackage } from './ownPackage.js';
 import { startRenderProxy, type RenderProxy } from './renderProxy.js';
 import { stampPdfInfo, type PdfInfo } from './pdfInfo.js';
+import { inContainer } from './webServer.js';
 
 let browserP: Promise<any> | null = null;
 
 // Import through a variable specifier so TypeScript doesn't statically resolve the OPTIONAL dependency
 // at build time (it isn't installed in the default build), while runtime import still works when present.
 const PLAYWRIGHT = 'playwright';
+const loadPlaywright = async (): Promise<any> => { if (!ownPackage(PLAYWRIGHT, import.meta.url)) throw new Error('not installed'); return import(PLAYWRIGHT); };
+
+/**
+ * The browser's sandbox is what stands between a hacked page and the user's files, so it is on. It is off only where
+ * Chromium can't start with it: in a container, which is a wall of its own, and as root on Linux.
+ */
+export const launchOptions = (container = inContainer(), root = process.platform === 'linux' && process.getuid?.() === 0): { headless: true; chromiumSandbox: boolean; args: string[] } => ({
+  headless: true, chromiumSandbox: !container && !root, args: ['--disable-dev-shm-usage', '--force-webrtc-ip-handling-policy=disable_non_proxied_udp'],
+});
+/** Why it didn't start, and what to do. Never tried again without the sandbox. */
+export function launchFault(e: unknown): RendererUnavailableError {
+  const m = e instanceof Error ? e.message : String(e);
+  return new RendererUnavailableError(/No usable sandbox|sandboxing failed/i.test(m)
+    ? 'Chromium could not start with its sandbox, which protects this computer from the pages it opens, so nothing was opened. Some Linux systems block it: allow unprivileged user namespaces for Chromium, or run the console in Docker.'
+    : `Playwright is installed but Chromium would not launch — run \`npx playwright install chromium\`. (${m.slice(0, 140)})`);
+}
 
 /** Rendering can't work at all on this install (no `playwright` package, or no browser binary).
  * Distinct from a per-URL failure (timeout, unreachable page), which a batch skips and carries on from. */
@@ -29,23 +47,23 @@ export class RendererUnavailableError extends Error {
  * NOT proof that rendering works: npm installs the optional package without its browser, so the
  * launch can still fail, and renderHtml then throws RendererUnavailableError. */
 export async function rendererAvailable(): Promise<boolean> {
-  try { await import(PLAYWRIGHT); return true; } catch { return false; }
+  try { await loadPlaywright(); return true; } catch { return false; }
 }
 
 /** Launch a headless Chromium, or throw RendererUnavailableError saying what to install. */
 async function launchChromium(): Promise<any> {
   let pw: any;
   try {
-    pw = await import(PLAYWRIGHT);
+    pw = await loadPlaywright();
   } catch {
     throw new RendererUnavailableError('Rendering needs the optional "playwright" package: run `npm i playwright && npx playwright install chromium`. The rest of the audit works without it (the crawler is HTTP-only by design).');
   }
   try {
-    const how = { headless: true, args: ['--no-sandbox', '--disable-dev-shm-usage', '--force-webrtc-ip-handling-policy=disable_non_proxied_udp'] };
+    const how = launchOptions();
     // The small headless browser, or the full one where only that is installed.
     return await pw.chromium.launch(how).catch((e: unknown) => pw.chromium.launch({ ...how, channel: 'chromium' }).catch(() => { throw e; }));
   } catch (e) {
-    throw new RendererUnavailableError(`Playwright is installed but Chromium would not launch — run \`npx playwright install chromium\`. (${e instanceof Error ? e.message.slice(0, 140) : String(e)})`);
+    throw launchFault(e);
   }
 }
 

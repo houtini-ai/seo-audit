@@ -3,6 +3,7 @@
  *  SPDX-License-Identifier: LicenseRef-Houtini-SUL-1.0
  */
 
+import { createHash } from 'node:crypto';
 import path from 'node:path';
 import { existsSync } from 'node:fs';
 import Database from 'better-sqlite3';
@@ -30,11 +31,24 @@ function legacyStem(siteUrl: string): string {
     .replace(/^_|_$/g, '');
 }
 
-/** Turn a GSC property identifier into a safe filename stem (collision-free across forms). */
+/** Turn a GSC property identifier into a safe filename stem. The forms never share one; two folders can (/a/b/ and /a_b/), which dbPathFor settles. */
 export function sanitizeProperty(siteUrl: string): string {
   const stem = legacyStem(siteUrl);
   const scheme = /^(https?):\/\//.exec(siteUrl)?.[1];
   return scheme ? `${stem}_${scheme}` : stem;
+}
+
+/** The properties a database names in property_meta. None when it is unreadable, or older than that table. */
+export function sitesIn(file: string): string[] {
+  let db: Database.Database | null = null;
+  try {
+    db = new Database(file, { readonly: true, fileMustExist: true });
+    return db.prepare('SELECT DISTINCT site_url FROM property_meta').pluck().all() as string[];
+  } catch {
+    return [];
+  } finally {
+    db?.close();
+  }
 }
 
 /**
@@ -43,30 +57,18 @@ export function sanitizeProperty(siteUrl: string): string {
  * still using it and give the other a clean one, rather than guessing which rows belong to whom.
  */
 function legacyBelongsSolelyTo(file: string, siteUrl: string): boolean {
-  let db: Database.Database | null = null;
-  try {
-    db = new Database(file, { readonly: true, fileMustExist: true });
-    const rows = db.prepare('SELECT DISTINCT site_url FROM property_meta').all() as { site_url: string }[];
-    return rows.length === 1 && rows[0].site_url === siteUrl;
-  } catch {
-    return false; // unreadable, or pre-property_meta - don't adopt it
-  } finally {
-    db?.close();
-  }
+  const s = sitesIn(file);
+  return s.length === 1 && s[0] === siteUrl;
 }
 
+/** One address written two ways: the case of the host, and a slash at the end, make no difference. */
+const plain = (s: string): string => { try { const u = new URL(s); return (u.origin === 'null' ? u.href : u.origin + u.pathname).replace(/\/+$/, ''); } catch { return s; } };
+export const sameSite = (a: string, b: string): boolean => a === b || plain(a) === plain(b);
+
 /** True when a database names one or more properties in property_meta and this siteUrl is not one of them. */
-function namesOnlyOthers(file: string, siteUrl: string): boolean {
-  let db: Database.Database | null = null;
-  try {
-    db = new Database(file, { readonly: true, fileMustExist: true });
-    const rows = db.prepare('SELECT DISTINCT site_url FROM property_meta').all() as { site_url: string }[];
-    return rows.length > 0 && !rows.some(r => r.site_url === siteUrl);
-  } catch {
-    return false; // unreadable, or pre-property_meta: leave it to its stem, as before
-  } finally {
-    db?.close();
-  }
+function namesOnlyOthers(file: string, siteUrl: string, same: (a: string, b: string) => boolean = (a, b) => a === b): boolean {
+  const s = sitesIn(file);
+  return s.length > 0 && !s.some(x => same(x, siteUrl));
 }
 
 // dbPathFor is called on nearly every tool invocation; the legacy probe opens a file, so memoise.
@@ -82,9 +84,13 @@ export function dbPathFor(dataDir: string, siteUrl: string): string {
   let chosen = preferred;
 
   // Only URL-prefix properties changed stem, so only they can have a legacy file to adopt.
-  if (/^https?:\/\//.test(siteUrl) && !existsSync(preferred)) {
+  if (/^https?:\/\//.test(siteUrl)) {
+    // Two folders can come out as one name (/a/b/ and /a_b/). The first keeps it; the other gets a name of its own,
+    // because a crawl clears the pages of whatever file it opens.
+    const own = path.join(dataDir, `${sanitizeProperty(siteUrl)}_${createHash('sha256').update(plain(siteUrl)).digest('hex').slice(0, 8)}.db`);
     const legacy = path.join(dataDir, `${legacyStem(siteUrl)}.db`);
-    if (legacy !== preferred && existsSync(legacy) && legacyBelongsSolelyTo(legacy, siteUrl)) {
+    if (existsSync(own) || (existsSync(preferred) && namesOnlyOthers(preferred, siteUrl, sameSite))) chosen = own;
+    else if (!existsSync(preferred) && legacy !== preferred && existsSync(legacy) && legacyBelongsSolelyTo(legacy, siteUrl)) {
       chosen = legacy; // grandfathered in place - no file moves, no data loss
     }
   }
@@ -98,7 +104,8 @@ export function dbPathFor(dataDir: string, siteUrl: string): string {
     const own = path.join(dataDir, `${legacyStem(siteUrl)}_domain.db`);
     if (existsSync(own) || (existsSync(preferred) && namesOnlyOthers(preferred, siteUrl))) chosen = own;
   }
-  resolved.set(cacheKey, chosen);
+  // A file not made yet is looked for again: another property may take the name first.
+  if (existsSync(chosen)) resolved.set(cacheKey, chosen);
   return chosen;
 }
 
@@ -127,6 +134,8 @@ export const DEFAULT_DATA_DIR = path.join(homedir(), 'Documents', 'seo-audit-con
  * server as soon as such a path is touched, so the user is asked before anything looks at it.
  */
 export const isNetworkPath = (p: string): boolean => /^[\\/]{2}/.test(p.trim());
+/** "~/seo-data", as people write it: the home folder, not a folder called "~". */
+export const expandHome = (p: string): string => p.trim().replace(/^~(?=$|[\\/])/, () => homedir());
 export function readConfigDataDir(): string | undefined {
   try { return (JSON.parse(readFileSync(CONFIG_PATH, 'utf8')) as { dataDir?: string }).dataDir; } catch { return undefined; }
 }

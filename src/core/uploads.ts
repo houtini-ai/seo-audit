@@ -18,9 +18,14 @@ const FOLDER = '_uploads', DAY = 86400000;
 export const MOST_UPLOAD = 1024 * 1024 * 1024, MOST_TABLE = 60 * 1024 * 1024;
 const folder = (dataDir: string): string => path.join(dataDir, FOLDER);
 
+/** Deletes files nobody used within a day: a server log holds the addresses of visitors. */
+export function sweepUploads(dataDir: string): void {
+  let names: string[] = []; try { names = readdirSync(folder(dataDir)); } catch { return; } // none was ever given
+  for (const f of names) { const p = path.join(folder(dataDir), f); try { if (Date.now() - statSync(p).mtimeMs > DAY) rmSync(p, { force: true }); } catch { /* another program has it */ } }
+}
 export async function saveUpload(dataDir: string, from: Readable, most = MOST_UPLOAD): Promise<string> {
   const dir = folder(dataDir); mkdirSync(dir, { recursive: true });
-  for (const f of readdirSync(dir)) { const p = path.join(dir, f); try { if (Date.now() - statSync(p).mtimeMs > DAY) rmSync(p, { force: true }); } catch { /* another program has it */ } }
+  sweepUploads(dataDir);
   const part = path.join(dir, `${randomBytes(8).toString('hex')}.part`), hash = createHash('sha256'); let size = 0;
   try {
     await pipeline(from, new Transform({ transform(c: Buffer, _e, done) { size += c.length; if (size > most) return done(new Error(`That file is over ${Math.round(most / 1048576)} MB.`)); hash.update(c); done(null, c); } }), createWriteStream(part));

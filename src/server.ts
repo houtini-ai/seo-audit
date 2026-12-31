@@ -64,7 +64,7 @@ import { computeTopicGaps, type GapKeywordRow } from './audit/topicGaps.js';
 import { AuditDatabase } from './core/AuditDatabase.js';
 import { setupStatus, setupStatusLine, setupStatusText } from './core/setupStatus.js';
 import { requireStoredProperty } from './core/auditGuard.js';
-import { dbPathFor, sanitizeProperty, jobScopeFor, CONFIG_PATH, DEFAULT_DATA_DIR, envDataDir, isNetworkPath, resolveDataDir } from './core/paths.js';
+import { dbPathFor, sanitizeProperty, jobScopeFor, CONFIG_PATH, DEFAULT_DATA_DIR, envDataDir, expandHome, isNetworkPath, resolveDataDir } from './core/paths.js';
 import { npxInContainerWarning } from './core/startupHints.js';
 import { withToolHints } from './core/toolHints.js';
 import { followStart, followUp } from './core/followUp.js';
@@ -575,8 +575,13 @@ export function createServer(): { server: McpServer; run: () => Promise<void> } 
     },
     async ({ path: newPath, confirm }) => {
       if (newPath) {
-        const away = isNetworkPath(newPath);
-        newPath = path.resolve(newPath);
+        const fixed = envDataDir(), away = isNetworkPath(newPath);
+        // That setting is read first at every start, so a choice saved here would never be used.
+        if (fixed) {
+          return { content: [{ type: 'text', text: `Not changed. The SAC_DATA_DIR setting decides the folder, and it says ${fixed}. Change it where that is set: "Data directory" in the extension's settings in Claude Desktop, or the env part of this server's entry in Claude's settings file. Then restart Claude.` }], structuredContent: { refused: 'set_by_environment', env: fixed, active: dataDir() } };
+        }
+        newPath = path.resolve(expandHome(newPath));
+        if (confirm) confirm = path.resolve(expandHome(confirm));
         // Where Search Console data is written is the user's decision: a page the model read could have asked for
         // the move. Told by the user, the model passes `confirm` and it is done; otherwise the user is asked. A
         // folder on another computer is always put to the user, where the app can ask. Nothing is touched before the yes.
@@ -590,7 +595,7 @@ export function createServer(): { server: McpServer; run: () => Promise<void> } 
         mkdirSync(newPath, { recursive: true });
         writeFileSync(CONFIG_PATH, JSON.stringify({ dataDir: newPath }, null, 2));
         return {
-          content: [{ type: 'text', text: `Data location set to ${newPath}. Restart Claude Desktop to apply (this session still uses ${dataDir()}). Move existing .db files there to keep your synced data.` }],
+          content: [{ type: 'text', text: `Data location set to ${newPath}. It applies when Claude restarts; until then the data stays in ${dataDir()}. To keep what is there, quit Claude, and the dashboard if it runs by itself, then move everything in that folder to the new one: every file, not only the .db files, as the newest data can be in the files beside them.` }],
           structuredContent: { requested: newPath, active: dataDir(), restartRequired: true, configFile: CONFIG_PATH },
         };
       }
@@ -605,7 +610,7 @@ export function createServer(): { server: McpServer; run: () => Promise<void> } 
     'data_storage',
     {
       title: 'Data storage summary + pruning',
-      description: 'Data hygiene. No args: every property database (size, row counts, last sync and crawl, link prospect age) plus cache and report folder sizes. siteUrl narrows to one. `prune:{siteUrl, action}`: "vacuum" (compact), "clear-crawl-history" (keep the 5 most recent audit runs and crawl snapshots, delete older), "delete-property" (remove the DB files and their .bak-* backups), "repair" with confirm:true (back up, reindex and re-check: the fix for "database disk image is malformed"; async job). clear-crawl-history and delete-property are for the USER to decide: without confirm they refuse and name what would go; ask the user, and only on their yes pass confirm. Refuses while any job is running. `check:true` (with siteUrl) runs a full integrity check as an async job (minutes on a multi-GB DB; "quick" is faster but misses missing-index-row damage).',
+      description: 'Data hygiene. No args: every property database (size, row counts, last sync and crawl, link prospect age) plus cache and report folder sizes. siteUrl narrows to one. `prune:{siteUrl, action}`: "vacuum" (compact), "clear-crawl-history" (keep the 5 most recent audit runs and crawl snapshots, delete older), "delete-property" (remove the DB files, their .bak-* backups, the schedule and the reports), "repair" with confirm:true (back up, reindex and re-check: the fix for "database disk image is malformed"; async job). clear-crawl-history and delete-property are for the USER to decide: without confirm they refuse and name what would go; ask the user, and only on their yes pass confirm. Refuses while any job is running. `check:true` (with siteUrl) runs a full integrity check as an async job (minutes on a multi-GB DB; "quick" is faster but misses missing-index-row damage).',
       inputSchema: {
         siteUrl: z.string().optional(),
         prune: z.object({
@@ -651,7 +656,7 @@ export function createServer(): { server: McpServer; run: () => Promise<void> } 
         return jobStarted({ jobId, status: 'running', siteUrl: prune.siteUrl }, `Repair started for ${prune.siteUrl}: integrity check, backup, REINDEX of damaged indexes, re-check. Poll check_sync_status.`);
       }
       if (prune) {
-        const running = jobs.possiblyRunning().map(j => ({ id: j.id, type: j.type })); // conservative: a busy owner can look stale for a while
+        const running = (): { id: string; type: string }[] => jobs.possiblyRunning().map(j => ({ id: j.id, type: j.type })); // conservative: a busy owner can look stale for a while
         const action = prune.action as 'vacuum' | 'clear-crawl-history' | 'delete-property';
         let confirmed = confirm === true || confirm === prune.siteUrl;
         if (confirmed && action !== 'vacuum') {
@@ -659,7 +664,7 @@ export function createServer(): { server: McpServer; run: () => Promise<void> } 
           // names what would go; the user answers in the client (elicitation), where the model
           // can't answer for them. A client without elicitation must pass the property name typed
           // out, after asking the user in chat.
-          const preview = pruneProperty(dataDir(), prune.siteUrl, action, false, running);
+          const preview = pruneProperty(dataDir(), prune.siteUrl, action, false, running());
           if (!preview.ok && preview.refused && !/needs confirm/i.test(preview.refused)) {
             return { content: [{ type: 'text', text: preview.refused }], structuredContent: preview as unknown as Record<string, unknown> };
           }
@@ -679,13 +684,14 @@ Ask the user in chat whether to ${action} ${prune.siteUrl}, and only if they say
           }
           confirmed = true;
         }
-        const r = pruneProperty(dataDir(), prune.siteUrl, action, confirmed, running);
+        // Looked at again: a job may have started while the question was on screen.
+        const r = pruneProperty(dataDir(), prune.siteUrl, action, confirmed, running());
         if (!r.ok) {
           return { content: [{ type: 'text', text: r.refused ?? `Could not ${prune.action}.` }], structuredContent: r as unknown as Record<string, unknown> };
         }
         const d = r.detail;
         const line = prune.action === 'delete-property'
-          ? `Deleted ${prune.siteUrl}'s database${Array.isArray(d.backupsDeleted) && d.backupsDeleted.length ? ` and its ${d.backupsDeleted.length} backup file(s)` : ''} (${fmtBytes(Number(d.bytesFreed) || 0)} freed).`
+          ? `Deleted ${prune.siteUrl}'s database${Array.isArray(d.backupsDeleted) && d.backupsDeleted.length ? `, its ${d.backupsDeleted.length} backup file(s)` : ''}${d.scheduleDeleted ? ', its scheduled refresh' : ''}${Array.isArray(d.reportsDeleted) && d.reportsDeleted.length ? `, its ${d.reportsDeleted.length} report file(s)` : ''} (${fmtBytes(Number(d.bytesFreed) || 0)} freed).${Array.isArray(d.reportsKept) && d.reportsKept.length ? ` Still open in another program, so delete by hand: ${d.reportsKept.join(', ')}.` : ''}`
           : prune.action === 'vacuum'
             ? `Vacuumed ${prune.siteUrl}: ${fmtBytes(Number(d.bytesBefore) || 0)} → ${fmtBytes(Number(d.bytesAfter) || 0)} (${fmtBytes(Number(d.bytesReclaimed) || 0)} reclaimed).`
             : `Cleared crawl/audit history for ${prune.siteUrl} beyond the 5 most recent completed runs: ${fmtBytes(Number(d.bytesBefore) || 0)} → ${fmtBytes(Number(d.bytesAfter) || 0)} (${fmtBytes(Number(d.bytesReclaimed) || 0)} reclaimed).`;
