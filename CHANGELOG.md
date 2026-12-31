@@ -10,9 +10,11 @@ Each release is tagged `vX.Y.Z` on the release commit (tagging lapsed between 0.
 
 ## [Unreleased]
 
+## [1.8.4] — 2026-12-31
+
 ### Changed
 - **The README explains Claude's "can run code" warning:** what runs, what it reads, writes and sends, and how to remove it. SECURITY.md says what we have tested and what is still a risk.
-- **Releases are built on GitHub**, with proof of the commit they came from. The build tools are pinned to exact versions, and CodeQL scans the code.
+- **The one-click installer is built on GitHub**, with proof of the commit it came from. The build tools are pinned to exact versions, and CodeQL scans the code.
 
 ### Security
 - **Pages opened in the optional browser run inside Chromium's sandbox.** On a Linux system that blocks it, the console says what to do and opens nothing.
