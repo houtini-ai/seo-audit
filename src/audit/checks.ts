@@ -171,10 +171,14 @@ const spanDays = (c: CheckContext): number => {
 /**
  * Both windows of a comparison are held: `days` up to the last finalised day, and as many ending `back` days
  * earlier. Days missing from one of them read as clicks won or lost. The dashboard's rule (priorHeld), asked both ways.
+ * Google sends nothing for a day the site was not shown, so on a quiet site a gap is a quiet day and not a missing one.
  */
+const QUIET = 10; // impressions a day: every site measured above this had all its days, and those below it had gaps
 const windowsHeld = (c: CheckContext, table: string, days = 28, back = 28): boolean => {
-  const d = c.gscMaxDate!, n = (from: number, to: number): number => rows(c, `SELECT COUNT(DISTINCT date) n FROM ${table} WHERE date > date(?, ?) AND date <= date(?, ?)`, d, `-${from} days`, d, `-${to} days`)[0].n;
-  const now = n(days, 0), before = n(back + days, back), start = new Date(Date.parse(d) - (back + days - 1) * 864e5).toISOString().slice(0, 10);
+  const d = c.gscMaxDate!, held = (from: number, to: number): { n: number; i: number } => rows(c, `SELECT COUNT(DISTINCT date) n, COALESCE(SUM(impressions), 0) i FROM ${table} WHERE date > date(?, ?) AND date <= date(?, ?)`, d, `-${from} days`, d, `-${to} days`)[0];
+  const a = held(days, 0), b = held(back + days, back), now = a.n, before = b.n;
+  if (Math.max(a.i / (now || 1), b.i / (before || 1)) < QUIET) return true;
+  const start = new Date(Date.parse(d) - (back + days - 1) * 864e5).toISOString().slice(0, 10);
   return priorHeld(rows(c, `SELECT MIN(date) m FROM ${table}`)[0].m, start, now, before) && priorHeld(start, start, before, now);
 };
 const NOT_BOTH = 'Days are missing from the last 28 days or the 28 before, so the two can\'t be compared. Sync Search Console, or wait until both are held.';

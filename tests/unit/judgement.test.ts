@@ -95,6 +95,11 @@ describe('what a crawl or a sync did not reach', () => {
       expect(only('indexable-not-in-sitemap', db)).toMatchObject({ note: expect.stringMatching(/posts\.xml could not be read/), found: [] });
     });
   });
+  it('a quiet site with days nobody saw it is still compared', () => {
+    const s = site(); s.crawl([['/']]);
+    s.shown(3, 30, 'tents', '/', 1, 3); for (let n = 31; n <= 58; n += 2) s.shown(n, n, 'tents', '/', 0, 3);
+    s.open(db => expect(only('rising-pages', db, day(3)).note).toBeNull());
+  });
   it('days missing from either window are not a rise or a fall', () => {
     const s = site(); s.crawl([['/a']]); s.shown(3, 90, 'flat', '/a', 5, 50);
     const gap = (from: number, to: number) => s.open(db => { db.prepare('DELETE FROM search_analytics WHERE date BETWEEN ? AND ?').run(day(to), day(from)); return ['rising-pages', 'traffic-decay'].map(id => only(id, db, day(3))); });
