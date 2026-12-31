@@ -10,7 +10,7 @@ We fix it first, then publish [an advisory](https://github.com/houtini-ai/seo-au
 
 [Why Claude warns you](README.md#why-claude-warns-you) lists what runs on your computer, what it reads and writes, and how to remove it. [Privacy and data](README.md#privacy-and-data) lists every service it contacts.
 
-- **Your Google key** gives only what you grant it. Search Console needs no more than **Restricted** access, which can read and not change. Merchant Center has no read-only key, so give that account the lowest role that works. This console only reads your products.
+- **Your Google key** gives only what you grant it. For Search Console we suggest **Full**, the level we have tested. The console signs in to it read-only, so it can't change anything there. Merchant Center has no read-only key, so give that account the lowest role that works. This console only reads your products.
 - **Your keys** stay on your computer and go only to the service they belong to.
 - **The dashboard** answers only your own computer, unless you set it up otherwise in Docker. It refuses requests that come from other websites.
 - **Other people's pages** can't point it at your network. A link or redirect on them that leads to a private address is refused.

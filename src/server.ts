@@ -1189,7 +1189,7 @@ Ask the user in chat whether to ${action} ${prune.siteUrl}, and only if they say
       // Zero properties is nearly always the service account not yet added as a user on them.
       const none = properties.length ? '' : (() => {
         const email = setupStatus(dataDir()).gsc.clientEmail;
-        return ` The key works but sees no property: in Search Console, open the property → Settings → Users and permissions → Add user, and add ${email ?? 'the service account\'s client_email'} (Restricted is enough).`;
+        return ` The key works but sees no property: in Search Console, open the property → Settings → Users and permissions → Add user, and add ${email ?? 'the service account\'s client_email'} (choose Full).`;
       })();
       return {
         content: [{ type: 'text', text: `${properties.length} properties: ${properties.map(p => p.siteUrl).join(', ')}${none}${next ? `\n\n${next}` : ''}` }],
