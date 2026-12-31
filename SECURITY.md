@@ -31,6 +31,8 @@ We found two faults and fixed both in 1.8.0. A hostile `robots.txt` could freeze
 
 **Pages can talk to Claude.** Claude reads text from the pages you crawl, and a page could hide instructions in it. No scan can rule that out, for this or any other tool that reads the web. Be wary if Claude suggests something you didn't ask for after reading a site, above all one that isn't yours.
 
+**Your own computer is trusted.** The dashboard has no password. Other programs on the computer, and other people signed in to it at the same time, can open it, read what it shows and use its buttons.
+
 ## How a release is made
 
 - `master` can't be deleted or have its history overwritten, and a published release can't be changed.
