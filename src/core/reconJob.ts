@@ -12,6 +12,7 @@ import { urlKey, hostFormForProperty } from './url-key.js';
 import { gscFreshness } from './gscFreshness.js';
 import { fetchCompetitorContent, routeFor } from './reconResearch.js';
 import { fetchOwnPage } from './reconFetch.js';
+import { languageAt } from './PortfolioStore.js';
 import { parseSerpForRecon, reconVerdict } from './serpRecon.js';
 import type { DataForSeoClient } from './DataForSeoClient.js';
 import { dashboardServerUrl } from './webServer.js';
@@ -44,7 +45,7 @@ const dfsHost = (t: string): string =>
 const SERP_DEPTH = 20;
 /** The one Google page looked at for each of ours, and the most it costs. */
 export const reconSerp = (client: DataForSeoClient, query: string, location?: string | number): ReturnType<DataForSeoClient['serpOrganic']> =>
-  client.serpOrganic(query, location, 'en', SERP_DEPTH, { loadAsyncAiOverview: true, resolvePoisonedResults: true, resolveGotoUrls: true });
+  client.serpOrganic(query, location, languageAt(location), SERP_DEPTH, { loadAsyncAiOverview: true, resolvePoisonedResults: true, resolveGotoUrls: true });
 export const RECON_PRICE = priceOf('/v3/serp/google/organic/live/advanced', [{ depth: SERP_DEPTH, resolve_poisoned_results: true, load_async_ai_overview: true }]);
 
 function pickTargets(db: AuditDatabase, { siteUrl, urls, limit, minImpressions }: ReconJobArgs, maxDate: string): ReturnType<typeof selectReconTargets> {

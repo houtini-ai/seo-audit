@@ -5,7 +5,7 @@
 
 import type Database from 'better-sqlite3';
 import type { DataForSeoClient, DfsResponse } from './DataForSeoClient.js';
-import { PortfolioStore, LOCATION_ISO, LOCATION_LABEL } from './PortfolioStore.js';
+import { PortfolioStore, languageAt, LOCATION_ISO, LOCATION_LABEL } from './PortfolioStore.js';
 import { DFS_PRICES } from './portfolioPlan.js';
 import { classifyDfsError } from './PortfolioRefresh.js';
 import { citationSource, hostMatchesDomain } from './serpHost.js';
@@ -88,7 +88,7 @@ export function listPrompts(db: Database.Database, locationCode?: number): Panel
 export interface AddPromptsResult { added: string[]; alreadyInPanel: string[]; invalid: { prompt: string; reason: string }[]; overCap: string[]; total: number }
 
 /** Add prompts at one location. The panel is capped at MAX_AI_PROMPTS; the overflow is returned, never dropped silently. */
-export function addPrompts(store: PortfolioStore, prompts: string[], locationCode: number, languageCode = 'en'): AddPromptsResult {
+export function addPrompts(store: PortfolioStore, prompts: string[], locationCode: number, languageCode = languageAt(locationCode)): AddPromptsResult {
   const out: AddPromptsResult = { added: [], alreadyInPanel: [], invalid: [], overCap: [], total: 0 };
   const exists = store.db.prepare(`SELECT 1 FROM ai_prompt WHERE lower(prompt) = lower(?) AND location_code = ?`);
   const ins = store.db.prepare(`INSERT INTO ai_prompt (prompt, location_code, language_code) VALUES (?, ?, ?)`);

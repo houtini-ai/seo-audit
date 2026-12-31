@@ -67,8 +67,8 @@ export const audience: View = {
   id: 'audience', label: 'Audience', group: 'Audience', question: 'Where is this topic talked about, by whom, and in what words?',
   fields: [
     { id: 'topic', kind: 'text', what: 'topic', label: 'Topic, competitor site or kind of customer', example: 'trail running' },
-    { id: 'searches', kind: 'lines', what: 'keyword', label: `Searches to study (${MIN_SEARCHES} to ${MAX_SEARCHES}, one per line)`, example: 'trail running shoes\nhow to start trail running', suggest: true },
-    { id: 'rivals', kind: 'lines', what: 'domain', label: 'Competitors, to see who links to them (optional)', example: 'example.com' },
+    { id: 'searches', kind: 'lines', what: 'keyword', max: MAX_SEARCHES, label: `Searches to study (${MIN_SEARCHES} to ${MAX_SEARCHES}, one per line)`, example: 'trail running shoes\nhow to start trail running', suggest: true },
+    { id: 'rivals', kind: 'lines', what: 'domain', max: 5, label: 'Competitors, to see who links to them (optional)', example: 'example.com' },
     { id: 'youtube', kind: 'tick', label: 'Search YouTube too', on: true, help: `The first ${EXTRA} searches.` },
     { id: 'news', kind: 'tick', label: 'Search Google News too', on: true, help: `The first ${EXTRA} searches.` },
     { id: 'podcasts', kind: 'tick', label: 'Find podcasts', on: true, help: 'Free. Reads each show\'s feed.' },

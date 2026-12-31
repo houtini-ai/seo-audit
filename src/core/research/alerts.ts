@@ -10,6 +10,7 @@ import { embed } from '../embeddings.js';
 import { politeReader } from '../politeReader.js';
 import { localScorer } from './coverage.js';
 import type { Ask, RunCtx } from './base.js';
+import { forgetWriters } from './outreach.js';
 import { stories } from './stories.js';
 import { ResearchStore } from './store.js';
 import type { Payload } from './types.js';
@@ -42,16 +43,17 @@ export function saveAlert(s: ResearchStore, o: { resultId: number; every: string
 }
 export const deleteAlert = (s: ResearchStore, id: number): boolean => s.db.prepare('DELETE FROM story_alert WHERE id = ?').run(id).changes > 0;
 
-interface Line { title: string; from: string; url: string; up: string | null }
+/** Titles and links only. Which of the user's own searches a story matches stays here: whoever has the address can read the post. */
+interface Line { title: string; from: string; url: string }
 function rowsOf(p: Payload): Line[] {
   const t = p.tables.find(x => x.id === 'stories'); if (!t) return [];
-  const at = (k: string): number => t.columns.findIndex(c => c.key === k), up = at('up');
-  return t.rows.map(r => ({ title: String(r[0]), from: String(r[at('from')] ?? ''), url: String(r[at('link')] ?? ''), up: up >= 0 && r[up] ? String(r[up]) : null }));
+  const at = (k: string): number => t.columns.findIndex(c => c.key === k);
+  return t.rows.map(r => ({ title: String(r[0]), from: String(r[at('from')] ?? ''), url: String(r[at('link')] ?? '') }));
 }
 export function digest(title: string, p: Payload, seen: ReadonlySet<string>): { text: string | null; urls: string[] } {
   const fresh = rowsOf(p).filter(x => !seen.has(x.url));
   if (!fresh.length) return { text: null, urls: [] };
-  return { urls: fresh.slice(0, IN_DIGEST).map(x => x.url), text: [`${fresh.length} new ${fresh.length === 1 ? 'story' : 'stories'} close to "${title}":`, ...fresh.slice(0, IN_DIGEST).map(x => `- ${x.title} (${x.from})${x.up ? `, matches your rising search ${x.up}` : ''}\n  ${x.url}`), ...(fresh.length > IN_DIGEST ? [`and ${fresh.length - IN_DIGEST} more. They come next time, if they are still in the news.`] : [])].join('\n') };
+  return { urls: fresh.slice(0, IN_DIGEST).map(x => x.url), text: [`${fresh.length} new ${fresh.length === 1 ? 'story' : 'stories'} close to "${title}":`, ...fresh.slice(0, IN_DIGEST).map(x => `- ${x.title} (${x.from})\n  ${x.url}`), ...(fresh.length > IN_DIGEST ? [`and ${fresh.length - IN_DIGEST} more. They come next time, if they are still in the news.`] : [])].join('\n') };
 }
 /** Discord reads "content", the others "text". Public addresses only, and never through a redirect. */
 export async function send(webhook: string, text: string, fetchImpl: typeof ufetch = ufetch): Promise<void> {
@@ -72,6 +74,8 @@ export async function runAlert(s: ResearchStore, r: Row, ctx: RunCtx, post: (url
   let result: string;
   try {
     const p = await stories.run(JSON.parse(r.ask) as Ask, ctx), seen = JSON.parse(r.seen) as string[], d = digest(r.title, p, new Set(seen));
+    // Reading the feeds takes minutes, and the user may have pressed Stop meanwhile.
+    if (d.text && !s.db.prepare('SELECT 1 FROM story_alert WHERE id = ?').get(r.id)) return 'Stopped, so nothing was sent.';
     if (d.text) { await post(r.webhook, d.text); s.db.prepare('UPDATE story_alert SET seen = ? WHERE id = ?').run(JSON.stringify([...d.urls, ...seen].slice(0, KEEP_SEEN)), r.id); }
     result = d.text ? `Sent ${d.urls.length} new.` : 'Nothing new, so nothing was sent.';
   } catch (e) { result = `Failed: ${e instanceof Error ? e.message : String(e)}`; }
@@ -85,7 +89,7 @@ export function startAlerts(dataDir: () => string): () => void {
     if (busy || !ResearchStore.exists(dataDir())) return; busy = true;
     let s: ResearchStore | null = null;
     try {
-      const store = s = new ResearchStore(dataDir());
+      const store = s = new ResearchStore(dataDir()); forgetWriters(store);
       for (let r = claimAlert(store); r; r = claimAlert(store)) await runAlert(store, r, {
         dataDir: dataDir(), store, maxSerpAgeDays: 0, say: () => {}, score: localScorer, embed, reader: null, google: null, merchant: null, speed: () => Promise.reject(new Error('not used')), visit: politeReader(), visitOwn: politeReader(), fetchOwn: () => Promise.reject(new Error('not used')), botList: () => Promise.reject(new Error('not used')), sources: sourcesFor(dataDir()),
         readPage: () => Promise.reject(new Error('not used')), paid: () => Promise.reject(new Error('Alerts never make paid lookups.')),

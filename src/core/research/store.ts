@@ -129,9 +129,11 @@ export class ResearchStore {
   forgetOldScores(): void { for (const t of ['passage_score', 'text_vector']) this.db.prepare(`DELETE FROM ${t} WHERE used_day < ?`).run(Math.floor(Date.now() / 86400000) - 90); }
 
   // ── Google results pages ──
-  saveSerp(k: SerpKey, data: unknown): void {
-    this.db.prepare(`INSERT OR REPLACE INTO research_serp (keyword, location_code, language_code, depth, complete, fetched_at, data) VALUES (?,?,?,?,?,?,?)`)
-      .run(k.keyword, k.locationCode, k.languageCode, k.depth, k.complete ? 1 : 0, new Date().toISOString(), JSON.stringify(data));
+  /** `at`: when Google was read. An older reading never replaces a newer one. */
+  saveSerp(k: SerpKey, data: unknown, at = new Date().toISOString()): void {
+    this.db.prepare(`INSERT INTO research_serp (keyword, location_code, language_code, depth, complete, fetched_at, data) VALUES (?,?,?,?,?,?,?)
+      ON CONFLICT(keyword, location_code, language_code, depth, complete) DO UPDATE SET fetched_at = excluded.fetched_at, data = excluded.data WHERE excluded.fetched_at >= fetched_at`)
+      .run(k.keyword, k.locationCode, k.languageCode, k.depth, k.complete ? 1 : 0, at, JSON.stringify(data));
   }
   /** The newest stored page at least this deep and this complete, no older than maxAgeDays. */
   serp<T>(k: SerpKey, maxAgeDays: number): { fetchedAt: string; data: T } | null {

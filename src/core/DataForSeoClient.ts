@@ -11,6 +11,7 @@ import { createHash } from 'node:crypto';
 import { mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { parseSqliteUtc } from './sqliteTime.js';
+import { languageAt } from './PortfolioStore.js';
 
 /**
  * DataForSEO client modelled on the official connection (api.dataforseo.com, Basic
@@ -38,6 +39,8 @@ export interface DfsResponse {
   tasks: any[];
   cached: boolean;
   cost: number;
+  /** When DataForSEO gave this answer (ISO): for a stored one, not today. */
+  fetchedAt?: string;
 }
 
 const BASE_URL = 'https://api.dataforseo.com';
@@ -166,7 +169,7 @@ export class DataForSeoClient {
       .get(key) as { response_json: string; cost: number; fetched_at: string } | undefined;
     if (row && Date.now() - parseSqliteUtc(row.fetched_at) < ttlMs) {
       tellSpent(0, true);
-      return { tasks: JSON.parse(row.response_json), cached: true, cost: 0 };
+      return { tasks: JSON.parse(row.response_json), cached: true, cost: 0, fetchedAt: new Date(parseSqliteUtc(row.fetched_at)).toISOString() };
     }
     if (this.guard) mustBeAgreed(endpoint, body);
 
@@ -178,7 +181,7 @@ export class DataForSeoClient {
         .get(key) as { response_json: string; fetched_at: string } | undefined;
       if (again && Date.now() - parseSqliteUtc(again.fetched_at) < ttlMs) {
         tellSpent(0, true);
-        return { tasks: JSON.parse(again.response_json), cached: true, cost: 0 };
+        return { tasks: JSON.parse(again.response_json), cached: true, cost: 0, fetchedAt: new Date(parseSqliteUtc(again.fetched_at)).toISOString() };
       }
       const res = await this.fetchImpl(`${BASE_URL}${endpoint}`, {
         method: 'POST',
@@ -226,7 +229,7 @@ export class DataForSeoClient {
           console.error(`[dataforseo] ${endpoint}: paid response returned but not cached: ${e instanceof Error ? e.message : String(e)}`);
         }
       }
-      return { tasks, cached: false, cost };
+      return { tasks, cached: false, cost, fetchedAt: new Date().toISOString() };
     });
   }
 
@@ -482,14 +485,14 @@ export class DataForSeoClient {
    * data DataForSEO holds for this endpoint, so the default pulls everything available (~6 years).
    * Billed per monthly item returned, so callers that only need a recent window should pass a
    * later dateFrom (see historicalDateFrom). */
-  async historicalRankOverview(target: string, location?: string | number, languageCode = 'en', languageName?: string, dateFrom = HISTORICAL_MIN_DATE_FROM): Promise<DfsResponse> {
+  async historicalRankOverview(target: string, location?: string | number, languageCode = languageAt(location), languageName?: string, dateFrom = HISTORICAL_MIN_DATE_FROM): Promise<DfsResponse> {
     return this.call('/v3/dataforseo_labs/google/historical_rank_overview/live', [
       { target, ...this.loc(location), ...(languageName ? { language_name: languageName } : { language_code: languageCode }), date_from: dateFrom },
     ]);
   }
 
   /** Labs — a domain's top ranking pages by estimated organic traffic (relevant_pages). */
-  async relevantPages(target: string, location?: string | number, languageCode = 'en', limit = 25): Promise<DfsResponse> {
+  async relevantPages(target: string, location?: string | number, languageCode = languageAt(location), limit = 25): Promise<DfsResponse> {
     return this.call('/v3/dataforseo_labs/google/relevant_pages/live', [
       {
         target,
@@ -510,7 +513,7 @@ export class DataForSeoClient {
   async rankedKeywords(
     target: string,
     location?: string | number,
-    languageCode = 'en',
+    languageCode = languageAt(location),
     limit = 50,
     orderBy = 'ranked_serp_element.serp_item.etv,desc',
     filters?: unknown[],
@@ -610,7 +613,7 @@ export class DataForSeoClient {
   }
 
   /** Labs — competitor domains by organic keyword overlap (discovery seed for gap analysis). */
-  async competitorsDomain(target: string, location?: string | number, languageCode = 'en', limit = 20): Promise<DfsResponse> {
+  async competitorsDomain(target: string, location?: string | number, languageCode = languageAt(location), limit = 20): Promise<DfsResponse> {
     return this.call('/v3/dataforseo_labs/google/competitors_domain/live', [
       { target, ...this.loc(location), language_code: languageCode, limit: Math.min(limit, 1000), exclude_top_domains: true },
     ]);
@@ -647,7 +650,7 @@ export class DataForSeoClient {
 
   /** Labs: current organic / paid ETV + keyword count per target, at ONE location (ETV is per
    * location: an AU site read at the US default is near zero), so callers group targets by location. */
-  async bulkTrafficEstimation(targets: string[], location?: string | number, languageCode = 'en', opts: DfsCallOptions = {}): Promise<DfsResponse> {
+  async bulkTrafficEstimation(targets: string[], location?: string | number, languageCode = languageAt(location), opts: DfsCallOptions = {}): Promise<DfsResponse> {
     return this.call('/v3/dataforseo_labs/google/bulk_traffic_estimation/live', [{ targets, ...this.loc(location), language_code: languageCode }], opts);
   }
 
@@ -659,7 +662,7 @@ export class DataForSeoClient {
 
   /** Labs: ranked_keywords with limit 1, for its result-level `metrics` block (organic / paid /
    * featured_snippet / local_pack / ai_overview_reference position counts). A null block means none counted. */
-  async rankedKeywordsMetrics(target: string, location?: string | number, languageCode = 'en', opts: DfsCallOptions = {}): Promise<DfsResponse> {
+  async rankedKeywordsMetrics(target: string, location?: string | number, languageCode = languageAt(location), opts: DfsCallOptions = {}): Promise<DfsResponse> {
     // item_types is required for the SERP-feature counts: without it featured_snippet, local_pack and
     // ai_overview_reference come back null (verified live; fixtures ranked_keywords_metrics vs _item_types).
     return this.call('/v3/dataforseo_labs/google/ranked_keywords/live', [{
@@ -675,7 +678,7 @@ export class DataForSeoClient {
 
   /** LLM Mentions: mentions + ai_search_volume for up to 10 domains in one task, for ONE platform
    * ('google' = AI Overviews, 'chat_gpt'; ChatGPT data is United States only). */
-  async llmMultiTargetMetrics(platform: 'google' | 'chat_gpt', domains: string[], location: number = 2840, languageCode = 'en', opts: DfsCallOptions = {}): Promise<DfsResponse> {
+  async llmMultiTargetMetrics(platform: 'google' | 'chat_gpt', domains: string[], location: number = 2840, languageCode = languageAt(location), opts: DfsCallOptions = {}): Promise<DfsResponse> {
     return this.call('/v3/ai_optimization/llm_mentions/multi_target_metrics/live', [{
       location_code: location, language_code: languageCode, platform,
       targets: domains.map(d => ({ key: d, target: [{ domain: d }] })),
@@ -683,17 +686,17 @@ export class DataForSeoClient {
   }
 
   /** LLM Mentions: monthly mentions + ai_search_volume for a domain (from 2025-08; the current month is partial). */
-  async llmHistorical(domain: string, platform: 'google' | 'chat_gpt', location: number = 2840, languageCode = 'en', opts: DfsCallOptions = {}): Promise<DfsResponse> {
+  async llmHistorical(domain: string, platform: 'google' | 'chat_gpt', location: number = 2840, languageCode = languageAt(location), opts: DfsCallOptions = {}): Promise<DfsResponse> {
     return this.call('/v3/ai_optimization/llm_mentions/historical/live', [{ location_code: location, language_code: languageCode, platform, target: [{ domain }] }], opts);
   }
 
   /** LLM Mentions: the domain's pages cited most. */
-  async llmTopMentionedPages(domain: string, platform: 'google' | 'chat_gpt', location: number = 2840, languageCode = 'en', limit = 20, opts: DfsCallOptions = {}): Promise<DfsResponse> {
+  async llmTopMentionedPages(domain: string, platform: 'google' | 'chat_gpt', location: number = 2840, languageCode = languageAt(location), limit = 20, opts: DfsCallOptions = {}): Promise<DfsResponse> {
     return this.call('/v3/ai_optimization/llm_mentions/top_mentioned_pages/live', [{ location_code: location, language_code: languageCode, platform, target: [{ domain }], limit }], opts);
   }
 
   /** LLM Mentions: domains cited in the same answers as the target ("top cited sources"). */
-  async llmTopMentionedDomains(domain: string, platform: 'google' | 'chat_gpt', location: number = 2840, languageCode = 'en', limit = 20, opts: DfsCallOptions = {}): Promise<DfsResponse> {
+  async llmTopMentionedDomains(domain: string, platform: 'google' | 'chat_gpt', location: number = 2840, languageCode = languageAt(location), limit = 20, opts: DfsCallOptions = {}): Promise<DfsResponse> {
     return this.call('/v3/ai_optimization/llm_mentions/top_mentioned_domains/live', [{ location_code: location, language_code: languageCode, platform, target: [{ domain }], limit }], opts);
   }
 
@@ -701,7 +704,7 @@ export class DataForSeoClient {
     competitorUrls: string[],
     excludeUrls: string[],
     location?: string | number,
-    languageCode = 'en',
+    languageCode = languageAt(location),
     limit = 100,
   ): Promise<DfsResponse> {
     const pages: Record<string, string> = {};

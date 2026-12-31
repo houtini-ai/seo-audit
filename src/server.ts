@@ -103,7 +103,7 @@ import { clusterKeywordList } from './audit/keywordList.js';
 import type { FetchOptions } from './core/types.js';
 import { dataForSeoCredentials, optionalSecret, cruxApiKey } from './core/secrets.js';
 import { CruxSync, CRUX_DEFAULT_URL_LIMIT } from './core/CruxSync.js';
-import { PortfolioStore, PORTFOLIO_JOB_SCOPE, resolveLocation, LOCATION_LABEL } from './core/PortfolioStore.js';
+import { PortfolioStore, PORTFOLIO_JOB_SCOPE, resolveLocation, languageAt, LOCATION_LABEL } from './core/PortfolioStore.js';
 import { normaliseDomain } from './core/portfolioTarget.js';
 import { writeA4Report } from './core/reportA4.js';
 import { selectEvidenceColumns } from './core/evidenceColumns.js';
@@ -1831,7 +1831,7 @@ Ask the user in chat whether to ${action} ${prune.siteUrl}, and only if they say
             const loc = location ?? base.location ?? undefined;
             // Same depth + async-AIO + poisoned-SERP handling as recon_targets, so before/after are
             // comparable. maxAgeDays:0 forces a live fetch: the cached response IS the baseline.
-            const serpResp = await client.serpOrganic(row.query, loc, 'en', 20, { loadAsyncAiOverview: true, resolvePoisonedResults: true, maxAgeDays: 0 });
+            const serpResp = await client.serpOrganic(row.query, loc, languageAt(loc), 20, { loadAsyncAiOverview: true, resolvePoisonedResults: true, maxAgeDays: 0 });
             const serp = parseSerpForRecon(serpResp, dfsHost(siteUrl), 20);
             const cited = (v: unknown) => (v == null ? 'unknown' : v ? 'yes' : 'no');
             outcome = JSON.stringify({ organicRank: serp.ourOrganicRank, serpDepth: 20, aioCitesUs: serp.aioCitesUs, aioResolved: serp.aioResolved, restoredFromWeb: serp.restoredFromWeb, location: loc ?? null, cost: serpResp.cost, at: new Date().toISOString().slice(0, 10) });
@@ -2749,7 +2749,7 @@ Ask the user in chat whether to ${action} ${prune.siteUrl}, and only if they say
         action: z.enum(['list', 'add', 'remove', 'check']).optional(),
         keywords: z.array(z.string().min(1).max(200)).min(1).max(MAX_TRACKED_KEYWORDS).optional().describe('add/remove: the keywords; check: only these'),
         location: z.union([z.number().int(), z.string()]).optional().describe('Location code or country name'),
-        language: z.string().regex(/^[a-z]{2}$/).optional().describe('add: language code (default en)'),
+        language: z.string().regex(/^[a-z]{2}$/).optional().describe('add: language code (default: that of the country)'),
         domain: z.string().optional().describe('list: one domain'),
         depth: z.number().int().min(10).max(100).multipleOf(10).optional().describe(`check: organic results per keyword (default ${DEFAULT_TRACK_DEPTH})`),
         confirm: z.boolean().optional(),
@@ -2769,7 +2769,7 @@ Ask the user in chat whether to ${action} ${prune.siteUrl}, and only if they say
             return { content: [{ type: 'text' as const, text: `${r.removed.length ? `Stopped tracking ${r.removed.length}: ${r.removed.join(', ')}. Their check history is kept.` : 'Nothing removed.'}${r.notTracked.length ? `\nNot tracked${loc ? ` in ${where(loc.code)}` : ''}: ${r.notTracked.join(', ')}.` : ''}` }], structuredContent: r };
           }
           const at = loc?.code ?? 2840;
-          const r = addTrackedKeywords(st, keywords, at, language ?? 'en');
+          const r = addTrackedKeywords(st, keywords, at, language);
           st.syncOwned();
           const doms = [...new Set(st.list().filter(d => d.locationCode === at).map(d => d.domain))];
           const text = [
@@ -2843,7 +2843,7 @@ Ask the user in chat whether to ${action} ${prune.siteUrl}, and only if they say
         action: z.enum(['list', 'add', 'remove', 'run']).optional(),
         prompts: z.array(z.string().min(1).max(MAX_AI_PROMPT_LENGTH)).min(1).max(MAX_AI_PROMPTS).optional().describe('add/remove; run: only these'),
         location: z.union([z.number().int(), z.string()]).optional().describe('Location code or country name (default US)'),
-        language: z.string().regex(/^[a-z]{2}$/).optional().describe('add: language code (default en)'),
+        language: z.string().regex(/^[a-z]{2}$/).optional().describe('add: language code (default: that of the country)'),
         engines: z.array(z.enum(['chatgpt', 'claude', 'gemini', 'perplexity', 'ai_mode'])).min(1).optional().describe('run: only these'),
         domain: z.string().optional().describe('list: per-prompt detail'),
         rerun: z.boolean().optional(),
@@ -2864,7 +2864,7 @@ Ask the user in chat whether to ${action} ${prune.siteUrl}, and only if they say
             return { content: [{ type: 'text' as const, text: `${r.removed.length ? `Removed ${r.removed.length} prompt${r.removed.length === 1 ? '' : 's'}; their answers are kept.` : 'Nothing removed.'}${r.notInPanel.length ? `\nNot in the panel${loc ? ` for ${where(loc.code)}` : ''}: ${r.notInPanel.join(' | ')}` : ''}` }], structuredContent: r };
           }
           const at = loc?.code ?? 2840;
-          const r = addPrompts(st, prompts, at, language ?? 'en');
+          const r = addPrompts(st, prompts, at, language);
           const text = [
             r.added.length ? `Added ${r.added.length} prompt${r.added.length === 1 ? '' : 's'} for ${where(at)}.` : 'No new prompts added.',
             r.alreadyInPanel.length ? `Already in the panel: ${r.alreadyInPanel.join(' | ')}` : '',
