@@ -10,7 +10,7 @@ import { getDashboardDataAsync } from './dashboardAsync.js';
 import type { DashboardData } from './dashboardData.js';
 import { liveCrawlKind } from './auditGuard.js';
 import { jobScopeFor } from './paths.js';
-import type { JobManager } from './JobManager.js';
+import { COLLECTION_KINDS, type JobManager } from './JobManager.js';
 import { submitJob, type JobDeps } from './jobKinds.js';
 import { nextMonthly, nextWeekly } from './portfolioSchedule.js';
 import { send, webhookArg } from './research/alerts.js';
@@ -77,7 +77,8 @@ const set = (s: ResearchStore, site: string, result: string, now: Date): void =>
 export function startDue(s: ResearchStore, o: ScheduleDeps, now = new Date()): string[] {
   const started: string[] = [];
   for (const r of s.db.prepare('SELECT * FROM site_schedule WHERE next_at <= ? AND job_id IS NULL ORDER BY next_at').all(now.toISOString()) as Row[]) {
-    if (liveCrawlKind(o.dataDir(), r.site_url)) continue; // something is writing this site already: look again next minute
+    // Something is writing this site already (a sync alone would refuse the refresh, and the week with it): look again next minute.
+    if (liveCrawlKind(o.dataDir(), r.site_url) || o.pick().liveForScope?.(jobScopeFor(o.dataDir(), r.site_url), COLLECTION_KINDS)) continue;
     // Taken before it is started, so that two programs looking at once start it once.
     if (s.db.prepare("UPDATE site_schedule SET next_at = ?, job_id = 'starting', last_at = ? WHERE site_url = ? AND next_at = ? AND job_id IS NULL").run(due(r.every, r.day, now), now.toISOString(), r.site_url, r.next_at).changes !== 1) continue;
     try {

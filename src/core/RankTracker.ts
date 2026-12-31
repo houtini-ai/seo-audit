@@ -47,9 +47,9 @@ export class RankTracker {
     const db = new AuditDatabase(dbPathFor(this.dataDir, siteUrl));
     try {
       db.upsertProperty(siteUrl, hostFormForProperty(siteUrl) ?? 'asis');
-      if (opts.location !== undefined) db.setDfsLocation(siteUrl, opts.location);
       const location = opts.location ?? db.getDfsLocation(siteUrl);
       const r = await this.dfs.historicalRankOverview(target, location);
+      if (opts.location !== undefined) db.setDfsLocation(siteUrl, opts.location); // once it has worked: a mistyped one would break every later lookup
       const items: any[] = r.tasks[0]?.result?.[0]?.items ?? [];
       const upsert = db.db.prepare(
         `INSERT INTO rank_history (period, pos_1_3, pos_4_10, pos_11_20, pos_21_100, etv, keyword_count,
