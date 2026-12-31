@@ -6,7 +6,7 @@
 // SEO Console - the domain overview for one portfolio domain. Honesty rules:
 // estimated vs measured are always labelled; the partial month is hollow "to date"; unknown is never
 // "no"; no AI visibility score.
-import { esc, fmtNum, fmtCompact, fmtDate, fmtMonth } from './lib/h.js';
+import { esc, safeHref, fmtNum, fmtCompact, fmtDate, fmtMonth } from './lib/h.js';
 import { EChartWrapper, chartPalette, axisDefaults, tooltipDefaults, monoFont } from './lib/echart.js';
 import { askButton, askChip, askClaudePrompt } from './askClaude.js';
 import { isSmallPct, pctText } from '../core/displayRules.js';
@@ -356,7 +356,7 @@ export function renderDomainOverview(root: HTMLElement, o: any, opts: { onBack: 
 
   const clicksCell = (clicks: number | null): string =>
     !isOwned ? '<td class="n" title="watched domain: no Search Console">-</td>' : `<td class="n">${clicks === null ? '-' : fmtNum(clicks)}</td>`;
-  const pageCell = (url: string): string => `<a class="pf-url" href="${esc(url)}" target="_blank" rel="noopener" title="${esc(url)}">${esc(pathFromUrl(url))}</a>`;
+  const pageCell = (url: string): string => `<a class="pf-url" href="${safeHref(url)}" target="_blank" rel="noopener" title="${esc(url)}">${esc(pathFromUrl(url))}</a>`;
   const n = (v: number | null): string => (v === null ? '-' : fmtNum(v));
 
   const renderCountries = (): void => {

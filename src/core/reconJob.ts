@@ -15,6 +15,7 @@ import { fetchOwnPage } from './reconFetch.js';
 import { languageAt } from './PortfolioStore.js';
 import { parseSerpForRecon, reconVerdict } from './serpRecon.js';
 import type { DataForSeoClient } from './DataForSeoClient.js';
+import { theirWords } from './theirWords.js';
 import { dashboardServerUrl } from './webServer.js';
 import { selectReconTargets, targetFor, deterministicTodos, persistReconPage, insertTodos, pageState, crawlRealityOverride, clusterCannibalisation, opportunityBasis } from '../audit/recon.js';
 
@@ -168,7 +169,8 @@ export async function runReconJob(
 
         competitorContent = [];
         for (const c of chosen) {
-          competitorContent.push(await fetchCompetitorContent(c.url, { maxChars: 4000, ua: crawlAs }));
+          const read = await fetchCompetitorContent(c.url, { maxChars: 4000, ua: crawlAs });
+          competitorContent.push(read.content ? { ...read, content: theirWords(read.url, read.content) } : read);
         }
         const notes = [
           skipped.length ? `${skipped.length} identified competitor page(s) not fetched (competitorLimit ${lim}) — raise competitorLimit or fetch them directly.` : '',

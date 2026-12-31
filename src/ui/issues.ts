@@ -11,7 +11,7 @@ import { showSort, type SortChange, type SortDir } from './lib/data-grid.js';
 import type { DashboardData } from '../core/dashboardData.js';
 import { WORKSTREAMS, workstreamOf } from '../audit/workstreams.js';
 import { issuePrompt } from '../core/prompts.js';
-import { esc, fmtNum, icons, sevBadge } from './lib/index.js';
+import { esc, safeHref, fmtNum, icons, sevBadge } from './lib/index.js';
 import { toast } from './lib/host-io.js';
 import { canExcel, excelTable } from './lib/excel.js';
 import { askButton, promptTarget } from './askClaude.js';
@@ -128,7 +128,7 @@ export function renderJobs(el: HTMLElement, fc: Findings, ctx: IssuesCtx): (chec
       }
     };
     if (ctx.live) void load();
-    else { rows = fc.top.filter(f => f.check_id === id); if (rows.length) draw(count); else list.innerHTML = examples.map(u => `<div class="rec-ex"><a class="rec-url" href="${esc(u)}" target="_blank" rel="noopener">${esc(u)}</a></div>`).join(''); }
+    else { rows = fc.top.filter(f => f.check_id === id); if (rows.length) draw(count); else list.innerHTML = examples.map(u => `<div class="rec-ex"><a class="rec-url" href="${safeHref(u)}" target="_blank" rel="noopener">${esc(u)}</a></div>`).join(''); }
     const gh = body.querySelector<HTMLButtonElement>('[data-gh]');
     if (gh) gh.onclick = (): void => {
       const box = body.querySelector<HTMLElement>('[data-ghbox]')!; box.hidden = !box.hidden; if (box.hidden) return;

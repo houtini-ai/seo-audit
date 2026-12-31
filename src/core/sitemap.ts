@@ -4,7 +4,7 @@
  */
 
 import { gunzipSync } from 'node:zlib';
-import { readCapped, MAX_SITEMAP_BYTES } from './cappedBody.js';
+import { readCapped, MAX_ROBOTS_BYTES, MAX_SITEMAP_BYTES } from './cappedBody.js';
 import { urlKey, type UrlKeyOptions } from './url-key.js';
 import { agentFor, hopFetch } from './guardedFetch.js';
 import { CHROME_HEADERS, looksBotBlocked } from './userAgents.js';
@@ -22,11 +22,31 @@ const LOC = /<loc>\s*([^<\s]+?)\s*<\/loc>/gi;
 // numeric + the five predefined entities so stored URLs match crawl/GSC url_keys and the
 // crawler seeds fetch the real URL, not the literal `&amp;` form. `&amp;` is decoded last
 // so `&amp;lt;` correctly yields `&lt;` rather than `<`.
+// A number past the last character there is stays as written: it threw, and every sitemap was lost with it.
+const character = (as: string, n: number): string => (n <= 0x10ffff ? String.fromCodePoint(n) : as);
 const decodeXmlEntities = (s: string): string => s
-  .replace(/&#x([0-9a-f]+);/gi, (_, h: string) => String.fromCodePoint(parseInt(h, 16)))
-  .replace(/&#(\d+);/g, (_, d: string) => String.fromCodePoint(Number(d)))
+  .replace(/&#x([0-9a-f]+);/gi, (m, h: string) => character(m, parseInt(h, 16)))
+  .replace(/&#(\d+);/g, (m, d: string) => character(m, Number(d)))
   .replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&apos;/g, "'")
   .replace(/&amp;/g, '&');
+
+/**
+ * What stands between each `open` and the next `close`. The search ends at the first one left open: as one regular
+ * expression, each of a million unclosed tags read the rest of the file again, and nothing else could run for hours.
+ */
+function* between(txt: string, open: RegExp, close: RegExp): Generator<{ from: number; to: number; inside: string }> {
+  const a = new RegExp(open.source, 'gi'), b = new RegExp(close.source, 'gi');
+  for (let m = a.exec(txt); m; m = a.exec(txt)) {
+    b.lastIndex = a.lastIndex; const end = b.exec(txt); if (!end) return;
+    yield { from: m.index, to: b.lastIndex, inside: txt.slice(a.lastIndex, end.index) };
+    a.lastIndex = b.lastIndex;
+  }
+}
+function unwrapCdata(txt: string): string {
+  const out: string[] = []; let at = 0;
+  for (const c of between(txt, /<!\[CDATA\[/, /\]\]>/)) { out.push(txt.slice(at, c.from), c.inside); at = c.to; }
+  return out.length ? out.join('') + txt.slice(at) : txt;
+}
 
 /** GET with redirects followed. `finalUrl` is where it landed - Yoast answers /sitemap.xml and
  * /wp-sitemap.xml with a redirect to /sitemap_index.xml, and that has to be known to avoid fetching
@@ -44,7 +64,8 @@ const MAX_HOPS = 5;
 // `failedStatus` carries the HTTP status of a failed fetch (0 = no response) for the per-file record.
 // `chromeFallback`: a bot block (403, 999, a WAF challenge) under the crawler's UA is retried once
 // with the Chrome headers, as the page fetch does, so a walled site's sitemaps are still read.
-async function fetchText(url: string, ua: string, ownHost: string, failedStatus?: { status: number }, signal?: AbortSignal, chromeFallback = false): Promise<Fetched | null> {
+async function fetchText(url: string, ua: string, ownHost: string, failedStatus?: { status: number }, signal?: AbortSignal, chromeFallback = false, robots = false): Promise<Fetched | null> {
+  const most = robots ? MAX_ROBOTS_BYTES : MAX_SITEMAP_BYTES;
   try {
     let current = url;
     let res: Response | null = null;
@@ -71,11 +92,11 @@ async function fetchText(url: string, ua: string, ownHost: string, failedStatus?
     if (!res) return null;
     if (!res.ok) { if (failedStatus) failedStatus.status = res.status; try { await res.body?.cancel(); } catch { /* no body */ } return null; }
     const finalUrl = current;
-    const { buf, truncated } = await readCapped(res, MAX_SITEMAP_BYTES);
-    if (truncated) return { text: '', finalUrl, oversized: true };
+    const { buf, truncated } = await readCapped(res, most);
+    if (truncated && !robots) return { text: '', finalUrl, oversized: true };
     const ct = (res.headers.get('content-type') ?? '').toLowerCase();
     if (finalUrl.toLowerCase().endsWith('.gz') || url.toLowerCase().endsWith('.gz') || ct.includes('gzip')) {
-      try { return { text: gunzipSync(buf, { maxOutputLength: MAX_SITEMAP_BYTES }).toString('utf8'), finalUrl }; } catch (err) {
+      try { return { text: gunzipSync(buf, { maxOutputLength: most }).toString('utf8'), finalUrl }; } catch (err) {
         if (err instanceof RangeError || (err as { code?: string })?.code === 'ERR_BUFFER_TOO_LARGE') return { text: '', finalUrl, oversized: true };
         return { text: buf.toString('utf8'), finalUrl };
       }
@@ -152,10 +173,10 @@ export async function fetchSitemapUrls(
 
   // Discover sitemap locations from robots.txt; fall back to /sitemap.xml.
   const sources: string[] = [];
-  const robots = (await fetchText(new URL('/robots.txt', origin).toString(), ua, ownHost, undefined, signal, chromeFallback))?.text;
+  const robots = (await fetchText(new URL('/robots.txt', origin).toString(), ua, ownHost, undefined, signal, chromeFallback, true))?.text;
   // A relative value (`Sitemap: /sitemap.xml`) is resolved against the origin: it used to be
   // requested as written, which is not a URL, and was reported as a sitemap that didn't respond.
-  if (robots) for (const m of robots.matchAll(/^\s*sitemap:\s*(\S+)/gim)) {
+  if (robots) for (const m of robots.matchAll(/^[ \t\uFEFF]*sitemap:[ \t]*(\S+)/gim)) {
     const v = m[1].trim();
     try { sources.push(/^https?:\/\//i.test(v) ? v : new URL(v, origin).toString()); } catch { sources.push(v); }
   }
@@ -188,7 +209,6 @@ export async function fetchSitemapUrls(
   let capped = false;
   const isAbsoluteHttp = (u: string): boolean => { try { return /^https?:$/.test(new URL(u).protocol); } catch { return false; } };
   let fetched = 0;
-  const URL_BLOCK = /<url>([\s\S]*?)<\/url>/gi;
   const LOC_ONE = /<loc>\s*([^<\s]+?)\s*<\/loc>/i;
   const LASTMOD_ONE = /<lastmod>\s*([^<\s]+?)\s*<\/lastmod>/i;
   const add = (loc: string, lastmod: string | null): void => {
@@ -207,7 +227,7 @@ export async function fetchSitemapUrls(
     if (got.oversized) { oversized.push(sm); files.push({ ...file, outcome: 'oversized' }); continue; }
     // <loc><![CDATA[https://…]]></loc> is valid XML and several generators write it: unwrap it, or
     // every such URL was counted as an invalid <loc> and neither seeded nor stored.
-    const txt = got.text.includes('<![CDATA[') ? got.text.replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1') : got.text;
+    const txt = unwrapCdata(got.text);
     // A catch-all route can answer 200 with HTML for /sitemap.xml: only count real sitemap XML.
     // A failed fetch is NOT marked parsed, so another spelling of the same sitemap is still tried.
     if (!txt || !/<(urlset|sitemapindex)[\s>]/i.test(txt)) { files.push({ ...file, outcome: 'not-sitemap', bytes: Buffer.byteLength(txt ?? '') }); continue; }
@@ -237,15 +257,16 @@ export async function fetchSitemapUrls(
     // in full even once the crawl's URL cap stops collecting, so the 50,000 limit is judged on the file.
     file.kind = 'urlset';
     let entries = 0;
-    for (const b of txt.matchAll(URL_BLOCK)) {
+    const blocks = [...between(txt, /<url>/, /<\/url>/)].map(b => b.inside);
+    for (const b of blocks) {
       entries++;
-      const loc = b[1].match(LOC_ONE)?.[1];
+      const loc = b.match(LOC_ONE)?.[1];
       if (!loc) { file.invalidLocs++; continue; }
       const u = decodeXmlEntities(loc);
       if (!isAbsoluteHttp(u)) { file.invalidLocs++; continue; }
-      if (out.size < maxUrls) add(u, b[1].match(LASTMOD_ONE)?.[1] ?? null);
+      if (out.size < maxUrls) add(u, b.match(LASTMOD_ONE)?.[1] ?? null);
     }
-    file.news = readNews([...txt.matchAll(URL_BLOCK)].map(b => b[1]));
+    file.news = readNews(blocks);
     // Defensive fallback for malformed sitemaps that list bare <loc>s without <url> wrappers.
     if (entries === 0) {
       for (const m of txt.matchAll(LOC)) {

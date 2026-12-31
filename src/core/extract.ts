@@ -193,6 +193,8 @@ export interface NonCrawlableLink {
 }
 /** Share of the page's text an element holding an <article>/<h1> must carry to count as wrapping the main content. */
 const NOSNIPPET_WRAP_SHARE = 0.25;
+/** Links kept per page. Three pages of 450,000 links each made a database of 379 MB. The totals still count them all. */
+export const MAX_LINKS_PER_PAGE = 5000;
 /** Items kept per page; `total` always carries the full count. */
 export const NON_CRAWLABLE_MAX = 25;
 export interface NosnippetSummary {
@@ -506,8 +508,32 @@ export function extractPage(
   // Compared as url_keys: https://example.com/post/ and https://www.example.com/post are one page.
   const sameKey = (a: string, b: string): boolean => { try { return urlKey(a, keyOpts) === urlKey(b, keyOpts); } catch { return false; } };
   // A clickable wrapper (<li onclick>) around a real <a href> to the same place is fine: Google follows the link.
-  const wrapsRealLink = (el: any, target: string): boolean =>
-    $(el).find('a[href]').toArray().some(a => { try { return sameKey(new URL(($(a).attr('href') ?? '').trim(), docBase).toString(), target); } catch { return false; } });
+  // Each link is worked out once and found by its place in the page: asking every wrapper for its links
+  // again took minutes on wrappers inside wrappers.
+  const places = (() => {
+    let made: { span: Map<unknown, [number, number]>; links: Map<string, number[]> } | null = null;
+    return () => {
+      if (made) return made;
+      const span = new Map<unknown, [number, number]>(), at = new Map<string, number[]>(); let n = 0;
+      const walk = (el: any): void => {
+        const from = n++;
+        if (el.name === 'a' && el.attribs?.href !== undefined) {
+          try { const k = urlKey(new URL(el.attribs.href.trim(), docBase).toString(), keyOpts), l = at.get(k); if (l) l.push(from); else at.set(k, [from]); } catch { /* not an address */ }
+        }
+        for (const c of el.children ?? []) if (c.children) walk(c);
+        span.set(el, [from, n]);
+      };
+      walk($.root()[0]);
+      return (made = { span, links: at });
+    };
+  })();
+  const wrapsRealLink = (el: any, target: string): boolean => {
+    const { span, links: at } = places(), s = span.get(el), l = at.get(urlKey(target, keyOpts));
+    if (!s || !l) return false;
+    let lo = 0, hi = l.length; // the first of those links after the wrapper opens
+    while (lo < hi) { const mid = (lo + hi) >> 1; if (l[mid] > s[0]) hi = mid; else lo = mid + 1; }
+    return lo < l.length && l[lo] < s[1];
+  };
   const recordNc = (el: any, kind: NonCrawlableLink['kind'], target: string): void => {
     nonCrawlableTotal++;
     if (nonCrawlableItems.length < NON_CRAWLABLE_MAX) nonCrawlableItems.push({ kind, selector: elSelector(el).slice(0, SIG_MAX), target, placement: placementOf($, el) });
@@ -619,8 +645,8 @@ export function extractPage(
     // Fonts declared in inline <style> @font-face blocks ("where visible": external CSS isn't fetched).
     $('style').each((_, el) => {
       const css = $(el).text();
-      for (const face of css.matchAll(/@font-face\s*{([^}]*)}/gi)) {
-        for (const m of face[1].matchAll(/url\(\s*['"]?([^'")]+)['"]?\s*\)/gi)) add(el, m[1], 'font');
+      for (const face of css.matchAll(/@font-face\s*{([^{}]*)}/gi)) {
+        for (const m of face[1].matchAll(/url\(([^()]*)\)/gi)) add(el, m[1].trim().replace(/^['"]|['"]$/g, ''), 'font');
       }
     });
   }
@@ -648,6 +674,7 @@ export function extractPage(
     const isInternal = isInternalHost(target.hostname, baseHost);
     if (isInternal) internalLinks++;
     else externalLinks++;
+    if (links.length >= MAX_LINKS_PER_PAGE) return;
     links.push({
       targetUrl: target.toString(),
       targetKey: urlKey(target.toString(), keyOpts),
