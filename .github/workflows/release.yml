@@ -1,0 +1,108 @@
+name: Release
+
+# Builds the npm package and the one-click installer from a version tag, on GitHub, with proof of which commit they
+# came from. The package is STAGED on npm: it goes live only when a maintainer approves it there with a second factor.
+# The installer waits in a draft release. So a tag, or somebody who gets into this repo, can't publish by itself.
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch: # a rehearsal: builds and tests everything, and publishes nothing
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    env:
+      PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1'
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: '24' # nothing is taken from a cache in a release build
+
+      - name: The tag is this version, everywhere it is written
+        if: github.event_name == 'push'
+        run: node scripts/check-release.mjs "$GITHUB_REF_NAME"
+
+      - run: npm ci
+
+      - name: Build
+        run: npm run clean && npm run build
+
+      - name: Test
+        run: npm run typecheck:tests && npm run test:unit && npm run test:mcp && npm run test:built-in
+
+      - name: Pack the npm package and the installer
+        run: |
+          mkdir out
+          npm pack --ignore-scripts --pack-destination out
+          node scripts/build-mcpb.mjs
+          cp mcpb-dist/seo-audit-console.mcpb out/
+          cd out && sha256sum * | tee SHA256SUMS.txt
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: release
+          path: out/
+          retention-days: 14
+
+  npm:
+    if: github.event_name == 'push'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      id-token: write # says to npm which repo, workflow and commit this is
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: release
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: '24'
+          registry-url: 'https://registry.npmjs.org'
+
+      - name: npm that can stage
+        run: npm install -g --ignore-scripts npm@11.21.3
+
+      - name: Stage it, for a maintainer to approve on npmjs.com
+        run: npm stage publish ./houtini-seo-audit-console-*.tgz --access public
+
+  installer:
+    if: github.event_name == 'push'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # the draft release
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: release
+          path: out
+
+      - name: Sign for where the installer came from
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: out/seo-audit-console.mcpb
+
+      - name: Draft release, to publish once npm has the package
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          node scripts/check-release.mjs "$GITHUB_REF_NAME" --notes > notes.md
+          gh release create "$GITHUB_REF_NAME" out/seo-audit-console.mcpb out/SHA256SUMS.txt --draft --verify-tag --title "${GITHUB_REF_NAME#v}" --notes-file notes.md

@@ -98,7 +98,7 @@ run('npm ci --omit=dev --no-audit --no-fund', staging);
 // 3. pack
 rmSync(outFile, { force: true });
 console.error('Packing with @anthropic-ai/mcpb...');
-run(`npx --yes @anthropic-ai/mcpb pack "${staging}" "${outFile}"`, root);
+run(`npx --yes @anthropic-ai/mcpb@2.1.2 pack "${staging}" "${outFile}"`, root);
 
 const mb = (statSync(outFile).size / 1024 / 1024).toFixed(1);
 console.error(`\nDone: ${outFile} (${mb} MB)`);

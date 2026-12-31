@@ -168,6 +168,7 @@ scripts/*
 !scripts/probe-triage404.mjs
 !scripts/probe-web-unified.mjs
 !scripts/qa-crawl.mjs
+!scripts/check-release.mjs
 !scripts/run-probes.mjs
 !scripts/smoke.mjs
 

@@ -247,6 +247,25 @@ The dashboard also uses four tools of its own to fetch its data: `get_dashboard_
 - **A failed run keeps your data.** The last crawl or sync is replaced only once new data has arrived.
 - **Fixes are text.** The tool writes the rule or the markup for you to use, and never writes to your site.
 
+## Why Claude warns you
+
+When you add this plugin, Claude says it "can run code there without asking". It says that about every plugin that runs on your computer, and it's right to: this one is a program. It has to be, because it crawls your site and keeps your data on your own machine instead of ours. This is all it does there:
+
+| | |
+|---|---|
+| **Runs** | One Node.js program, started by Claude. It starts no other program, unless you add Playwright for PDFs and JavaScript checks, which opens its own Chromium. |
+| **Reads** | Its own data folder, and the Google key file you point it to. Its Settings page also looks in Claude's settings files, to tell you which of its keys are set. It shows the names, never the values, and doesn't change those files. |
+| **Writes** | Its data folder (`Documents/seo-audit-console`, unless you choose another), a small settings file in your home folder, and a cache for the optional downloads. |
+| **Opens** | A dashboard at `127.0.0.1`, which only your own computer can reach. |
+| **Sends** | Only what the next section lists. Nothing goes to Houtini, and there is no telemetry. |
+| **Spends** | Nothing, unless you add a paid DataForSEO account and ask for a paid lookup. |
+
+It never changes your website.
+
+**Check it yourself.** All the code is in this repo. [Socket](https://socket.dev/npm/package/@houtini/seo-audit-console) scans each npm release, [CodeQL](https://github.com/houtini-ai/seo-audit/actions/workflows/github-code-scanning/codeql) scans the code, and [SECURITY.md](SECURITY.md) says what we have tested, what we found and what is still a risk.
+
+**To remove it,** remove the plugin in Claude and delete the data folder. Then delete the service account in Google Cloud, so that its key stops working.
+
 ## Privacy and data
 
 Your Search Console data, crawls and results live in SQLite files on your own computer, under `SAC_DATA_DIR`. There is no telemetry, and nothing is sent to Houtini. What Claude reads to answer you goes to Claude, like the rest of your conversation.

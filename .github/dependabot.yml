@@ -1,0 +1,11 @@
+# The tools our builds run on are pinned to exact commits. This proposes the new ones, together, once a month.
+# Flaws in npm packages are reported by Dependabot alerts whether or not they are listed here.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+    groups:
+      build-tools:
+        patterns: ['*']
