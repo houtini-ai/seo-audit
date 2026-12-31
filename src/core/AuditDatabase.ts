@@ -761,6 +761,7 @@ export class AuditDatabase {
     ensure('audit_runs', 'check_ids', 'check_ids TEXT');         // JSON array of the check ids that ran (sorted); a regrouped check as id@N (its finding grain, history.ts)
     ensure('audit_runs', 'server_version', 'server_version TEXT');
     ensure('audit_runs', 'capped', 'capped TEXT');               // JSON {check id: pages with the issue} where more were found than are kept
+    ensure('audit_runs', 'not_collected', 'not_collected TEXT'); // JSON array of the checks that had no data to read in this run; NULL before it was noted
     refreshAgentFixes(this.db);
     ensure('agent_readiness', 'bots', 'bots TEXT');           // JSON [{bot,operator,group,verdict,inherits}] (aiBots.ts); NULL before it existed
     ensure('pages', 'images_missing_dimensions', 'images_missing_dimensions INTEGER DEFAULT 0');

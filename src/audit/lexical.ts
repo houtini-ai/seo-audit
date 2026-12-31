@@ -10,8 +10,11 @@
  */
 export const STOP = new Set(['the', 'a', 'an', 'and', 'or', 'of', 'for', 'to', 'in', 'on', 'with', 'your', 'you', 'is', 'are', 'best', 'how', 'what', 'vs', 'why', 'can', 'my', 'i', 'it']);
 
-export const tokenize = (s: string): string[] =>
-  (s || '').toLowerCase().replace(/[^a-z0-9 ]+/g, ' ').split(/\s+/).filter(t => t.length >= 2 && !STOP.has(t));
+/** Accents are ignored ("telefono" is "Teléfono"), and every script's letters count. */
+export const fold = (s: string): string => (s || '').normalize('NFD').replace(/\p{M}+/gu, '').normalize('NFC').toLowerCase();
+export const wordsOf = (s: string): string[] => fold(s).split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+
+export const tokenize = (s: string): string[] => wordsOf(s).filter(t => t.length >= 2 && !STOP.has(t));
 
 export const jaccard = (a: Set<string>, b: Set<string>): number => {
   if (!a.size || !b.size) return 0;

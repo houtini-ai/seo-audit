@@ -313,8 +313,8 @@ export function deterministicTodos(
   if (own.dateModified) {
     const ageDays = Math.round((Date.parse(todayIso) - Date.parse(own.dateModified)) / 86400000);
     if (ageDays > 90) {
-      out.push({ action: `Refresh the content (dateModified is ${ageDays} days old) — genuinely update, don't just restamp`,
-        type: 'freshness', rationale: 'Stale content loses ground on freshness-sensitive queries; a real update (not a date bump) is the lever.',
+      out.push({ action: 'Refresh the content — genuinely update, don\'t just restamp',
+        type: 'freshness', rationale: `Last updated ${ageDays} days ago. Stale content loses ground on freshness-sensitive queries; a real update (not a date bump) is the lever.`,
         evidence: { dateModified: own.dateModified, ageDays }, priority: w('freshness') });
     }
   }
@@ -379,16 +379,17 @@ export function persistReconPage(db: Database.Database, p: {
 }
 
 /** Insert to-dos for a page. `baseline` snapshots the rank/citation state so outcome is measurable.
- * De-dupes on (url_key, action) so a re-run doesn't pile up identical open items. */
+ * De-dupes on (url_key, action) so a re-run doesn't pile up identical open items; a refresh or a
+ * consolidation is one job per page however its figures move, so for those the type is enough. */
 export function insertTodos(db: Database.Database, urlKey: string, query: string, todos: DraftTodo[],
   baseline: Record<string, unknown>, source: 'auto' | 'research'): number {
-  const exists = db.prepare(`SELECT 1 FROM recon_todo WHERE url_key=? AND action=? AND status NOT IN ('shipped','dismissed')`);
+  const exists = db.prepare(`SELECT 1 FROM recon_todo WHERE url_key=? AND (action=? OR (source='auto' AND ?='auto' AND type=? AND type IN ('freshness','cannibalisation'))) AND status NOT IN ('shipped','dismissed')`);
   const ins = db.prepare(`INSERT INTO recon_todo (url_key, query, action, type, rationale, evidence, priority, source, baseline)
     VALUES (?,?,?,?,?,?,?,?,?)`);
   let n = 0;
   const tx = db.transaction(() => {
     for (const t of todos) {
-      if (exists.get(urlKey, t.action)) continue;
+      if (exists.get(urlKey, t.action, source, t.type)) continue;
       ins.run(urlKey, query, t.action, t.type, t.rationale, JSON.stringify(t.evidence), t.priority, source, JSON.stringify(baseline));
       n++;
     }

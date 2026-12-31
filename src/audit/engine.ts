@@ -73,7 +73,7 @@ export interface AuditResult {
   byCategory: Record<string, number>;
   /** `count` is findings STORED; when the per-check cap bit, `totalFound` is the real number. */
   byCheck: { checkId: string; category: string; severity: string; count: number; priority: number; totalFound?: number; truncated?: boolean }[];
-  /** Checks whose findings exceeded MAX_PER_CHECK, with their true totals — never cap silently. */
+  /** Checks that found more than is kept (MAX_PER_CHECK, or a shortlist's own `most`), with their true totals — never cap silently. */
   truncatedChecks?: { checkId: string; stored: number; totalFound: number }[];
   /** Checks whose source data was never collected (CheckDef.collected): unknown, not passed. */
   notCollected?: { checkId: string; note: string }[];
@@ -257,20 +257,22 @@ export function runAudit(dataDir: string, siteUrl: string, opts: AuditOptions = 
         // Over the cap, keep the findings with the most traffic (then by url_key, so the stored set
         // is the same from run to run): the checks return rows in table order, so the 500 kept were
         // arbitrary and a site's top page could be the one left out.
-        if (all.length > MAX_PER_CHECK) {
+        // A shortlist (`most`) is already best first, and its effort is that of the list, not of all there is.
+        const keep = chk.most ?? MAX_PER_CHECK;
+        if (!chk.most && all.length > keep) {
           const clicksOf = (f: RawFinding): number => (f.urlKey ? trafficMap.get(f.urlKey)?.clicks : null) ?? 0;
           all = [...all].sort((a, b) => clicksOf(b) - clicksOf(a) || (a.urlKey ?? '').localeCompare(b.urlKey ?? ''));
         }
         // Effort scales with the REAL number of affected pages, not the stored sample. Scaling on
         // the capped length understates E (log10(509) vs log10(5009)) and therefore INFLATES
         // priority = (T×Y×C)/E on exactly the biggest checks — the cap was reordering the report.
-        const scale = effortScale(chk.fixType, all.length);
-        const findings = all.slice(0, MAX_PER_CHECK);
-        if (all.length > MAX_PER_CHECK) {
+        const scale = effortScale(chk.fixType, chk.most ? Math.min(all.length, keep) : all.length);
+        const findings = all.slice(0, keep);
+        if (all.length > keep) {
           truncated.set(chk.id, all.length); cappedPages[chk.id] = new Set(all.flatMap(f => (f.urlKey ? [f.urlKey] : []))).size;
           // The pages past the cap still carry a crit/high issue: keep their keys for the health score.
-          if (chk.severity === 'crit' || chk.severity === 'high') {
-            for (const f of all.slice(MAX_PER_CHECK)) if (f.urlKey) insertErrorPage.run(runId, f.urlKey);
+          if (!chk.most && (chk.severity === 'crit' || chk.severity === 'high')) {
+            for (const f of all.slice(keep)) if (f.urlKey) insertErrorPage.run(runId, f.urlKey);
           }
         }
         const E = Math.max(chk.effortBase * scale, 0.0001); // effort in ~hours
@@ -353,10 +355,10 @@ export function runAudit(dataDir: string, siteUrl: string, opts: AuditOptions = 
     const health = computeHealth(db.db, runId);
     db.db.prepare(
       `UPDATE audit_runs SET finished_at=datetime('now'), finding_count=?, status='completed', crawl_id=?,
-         health_score=?, health_error_pages=?, health_total_pages=?, health_basis=?, check_ids=?, server_version=?, capped=?
+         health_score=?, health_error_pages=?, health_total_pages=?, health_basis=?, check_ids=?, server_version=?, capped=?, not_collected=?
        WHERE run_id=?`,
     ).run(total, crawlId, health?.score ?? null, health?.errorPages ?? null, health?.totalPages ?? null,
-      health ? 'audit-2' : 'none:no-pages', checkIdsWithGrain(db.db, runId, checks.map(c => c.id), { pageTotals: pageSrc.source === 'page-totals', queryTotals: querySrc.source === 'query-totals' }), serverVersion(), JSON.stringify(cappedPages), runId);
+      health ? 'audit-2' : 'none:no-pages', checkIdsWithGrain(db.db, runId, checks.map(c => c.id), { pageTotals: pageSrc.source === 'page-totals', queryTotals: querySrc.source === 'query-totals' }), serverVersion(), JSON.stringify(cappedPages), JSON.stringify(notCollected.map(n => n.checkId)), runId);
     startedRunId = null;
 
     // Stored counts, annotated with the true total wherever the per-check cap bit — a bare
@@ -370,7 +372,7 @@ export function runAudit(dataDir: string, siteUrl: string, opts: AuditOptions = 
         return t ? { ...row, totalFound: t, truncated: true } : row;
       });
     const truncatedChecks = [...truncated.entries()]
-      .map(([checkId, totalFound]) => ({ checkId, stored: MAX_PER_CHECK, totalFound }))
+      .map(([checkId, totalFound]) => ({ checkId, stored: CHECKS.find(c => c.id === checkId)?.most ?? MAX_PER_CHECK, totalFound }))
       .sort((a, b) => b.totalFound - a.totalFound);
     // `top` is the headline, not the dump (0.16.1): parsed objects, capped (default 10), evidence
     // trimmed, and each check's title + fix given once in `checks` instead of on every finding.

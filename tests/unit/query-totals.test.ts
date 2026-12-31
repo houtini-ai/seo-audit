@@ -66,8 +66,8 @@ describe('the audit history', () => {
     expect(regroupedBetween(db, before, totals)).toEqual(['lost-queries', 'nonbrand-decline-masked', 'position-slipping', 'striking-distance']);
     expect(regroupedBetween(db, totals, { ...totals, run_id: 'c' })).toEqual([]);
   });
-  it('before the sync, leaves out only the check that now raises one finding per search', () => {
+  it('before the sync, leaves out only the checks whose rules changed', () => {
     const before = run('a', JSON.stringify(ids.map(id => `${id}@3`)));
-    expect(regroupedBetween(db, before, run('b', checkIdsWithGrain(db, 'b', ids, {})))).toEqual(['striking-distance']);
+    expect(regroupedBetween(db, before, run('b', checkIdsWithGrain(db, 'b', ids, {})))).toEqual(['lost-queries', 'striking-distance']);
   });
 });

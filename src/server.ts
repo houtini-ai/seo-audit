@@ -130,6 +130,7 @@ import {
 } from './core/aiPromptPanel.js';
 
 /** suggest_pages / content_opportunities while a crawl is refilling `pages` (BUG-3). */
+const NEEDS_CRAWL = 'The site has not been crawled yet, so no new pages are proposed: without the crawl there is no telling which pages already exist. Run start_crawl or refresh_property first.';
 const crawlInProgressText = (c: { crawlId: string; startedAt: string }): string =>
   `A crawl is in progress (${c.crawlId}, started ${c.startedAt}), so the page list holds only part of the site. New-page proposals are withheld until it finishes: mid-crawl, the "a page already covers this query" check can't see pages that haven't been re-crawled yet and would propose pages you already have. Check with check_crawl_status, then run this again.`;
 
@@ -1656,6 +1657,7 @@ Ask the user in chat whether to ${action} ${prune.siteUrl}, and only if they say
         const r = suggestPages(db.db, { ...(minImpressions != null ? { minImpressions } : {}), ...(maxProposals != null ? { maxProposals } : {}) });
         const top = r.proposals.slice(0, 15).map(p => `• "${p.headTerm}" — ${p.totalImpressions} impr, currently pos ${p.bestPosition}${p.intent ? `, ${p.intent}` : ''} (${p.queries.length} queries)`).join('\n');
         const intentTip = r.proposals.length && r.proposals.every(p => !p.intent) ? `\n\nTip: run \`search_intent\` for this property first to rank these by search intent (currently unweighted).` : '';
+        if (r.needsCrawl) return { content: [{ type: 'text', text: NEEDS_CRAWL }], structuredContent: { ...r, note: NEEDS_CRAWL } as unknown as Record<string, unknown> };
         if (r.crawlInProgress) return {
           content: [{ type: 'text', text: crawlInProgressText(r.crawlInProgress) }],
           structuredContent: r as unknown as Record<string, unknown>,
@@ -1682,10 +1684,10 @@ Ask the user in chat whether to ${action} ${prune.siteUrl}, and only if they say
       const db = new AuditDatabase(requireStoredProperty(dataDir(), siteUrl));
       let proposals: ReturnType<typeof suggestPages>['proposals'];
       let weak: ReturnType<typeof clusterKeywordList>['clusters'];
-      let crawling: ReturnType<typeof suggestPages>['crawlInProgress'];
+      let withheld: string | null;
       try {
         const sp = suggestPages(db.db, { maxProposals: n });
-        proposals = sp.proposals; crawling = sp.crawlInProgress;
+        proposals = sp.proposals; withheld = sp.needsCrawl ? NEEDS_CRAWL : sp.crawlInProgress ? crawlInProgressText(sp.crawlInProgress) : null;
         const fresh = gscFreshness(db.db);
         weak = clusterKeywordList(db.db, undefined, { maxDate: fresh.effectiveMax }).clusters
           .filter(c => c.verdict === 'weak' && c.bestPosition != null && c.bestPosition >= 4 && c.bestPosition <= 20).slice(0, n);
@@ -1694,7 +1696,7 @@ Ask the user in chat whether to ${action} ${prune.siteUrl}, and only if they say
       const decay = (dash.contentDecay ?? []).slice(0, n);
       const snippets = (dash.quickWins ?? []).filter(q => q.type === 'snippet').sort((a, b) => b.potential - a.potential).slice(0, n);
       const sect: string[] = [];
-      sect.push(`## 1. Write next - demand you already have, no winning page\n` + (crawling ? `_${crawlInProgressText(crawling)}_` : proposals.length
+      sect.push(`## 1. Write next - demand you already have, no winning page\n` + (withheld ? `_${withheld}_` : proposals.length
         ? `| Proposed page (head term) | Impressions/mo | Best pos today | Queries |\n|---|---|---|---|\n` +
           proposals.map(p => `| ${p.headTerm.replace(/[\\|]/g, '\\$&')} | ${fmtNum(p.totalImpressions)} | ${p.bestPosition} | ${p.queries.length} |`).join('\n')
         : '_No unserved-demand gaps found._'));
@@ -1718,7 +1720,7 @@ Ask the user in chat whether to ${action} ${prune.siteUrl}, and only if they say
         content: [{ type: 'text', text: md }],
         structuredContent: {
           siteUrl,
-          writeNext: proposals, ...(crawling ? { writeNextWithheld: crawlInProgressText(crawling) } : {}), refreshNow: decay, rewriteSnippets: snippets,
+          writeNext: proposals, ...(withheld ? { writeNextWithheld: withheld } : {}), refreshNow: decay, rewriteSnippets: snippets,
           strengthen: weak.map(c => ({ head: c.head, bestPosition: c.bestPosition, impressions: c.impressions, url: c.url, keywords: c.keywords.length })),
         } as unknown as Record<string, unknown>,
       };

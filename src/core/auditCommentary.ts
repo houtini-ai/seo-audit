@@ -8,6 +8,7 @@ import type { DashboardData } from './dashboardData.js';
 import { LATEST_COMPLETED_RUN_WHERE } from '../audit/history.js';
 import { firstFindings } from '../audit/workstreams.js';
 import { tokenize } from '../audit/lexical.js';
+import { pagesFound } from './displayRules.js';
 import { PLAIN_TITLES } from '../audit/plainTitles.js';
 
 /**
@@ -72,8 +73,8 @@ export function auditBrief(d: DashboardData): string {
   if (bs) out.push(`- Where Google names the search: ${n(bs.nonBranded.clicks)} clicks without the brand name${bs.priorNonBrandedClicks != null ? ` (${n(bs.priorNonBrandedClicks)} before)` : ''}, ${n(bs.branded.clicks)} with it. Google hides the search for the other clicks: they are not brand clicks.`);
   if (d.healthScore) out.push(`- Site health ${d.healthScore.score} of 100: ${n(d.healthScore.errorPages)} of ${n(d.healthScore.totalPages)} pages have a critical or high finding.`);
   for (const x of firstFindings(f?.top ?? [], 6)) {
-    const r = fixOf.get(x.check_id), b = f!.byCheck.find(y => y.check_id === x.check_id), judged = /"N"/.test(x.labels ?? '');
-    out.push(`- ${PLAIN_TITLES[x.check_id] ?? r?.title ?? x.check_id} (${x.check_id}, ${x.severity}${b?.urls ? `, ${n(b.urls)} ${b.urls === 1 ? 'page' : 'pages'}` : ''}${judged ? ', a judgement' : ''}). Most affected: ${at(x.url_key)}.${r?.fix ? ` Fix: ${r.fix.split(/(?<=\.)\s/)[0].slice(0, 220)}` : ''}`);
+    const r = fixOf.get(x.check_id), b = f!.byCheck.find(y => y.check_id === x.check_id), pages = b ? pagesFound(b) : 0, judged = /"N"/.test(x.labels ?? '');
+    out.push(`- ${PLAIN_TITLES[x.check_id] ?? r?.title ?? x.check_id} (${x.check_id}, ${x.severity}${pages ? `, ${n(pages)} ${pages === 1 ? 'page' : 'pages'}` : ''}${judged ? ', a judgement' : ''}). Most affected: ${at(x.url_key)}.${r?.fix ? ` Fix: ${r.fix.split(/(?<=\.)\s/)[0].slice(0, 220)}` : ''}`);
   }
   if (d.speedCauses?.parts.length) out.push(`- What slows pages down (listed by the crawl, not timed part by part): ${d.speedCauses.parts.map(p => `${p.part}: ${p.found}${p.look.length ? ` Look at ${p.look.slice(0, 3).map(l => l.replace(/^https?:\/\/[^/]+(?=\/)/, '')).join('; ')}.` : ''}`).join(' ')}`);
   out.push('', 'FACTS FOR THE CONTENT AUDIT');

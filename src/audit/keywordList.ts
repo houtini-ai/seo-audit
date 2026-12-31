@@ -4,6 +4,7 @@
  */
 
 import type Database from 'better-sqlite3';
+import { jaccard, wordsOf } from './lexical.js';
 import { gscFreshness } from '../core/gscFreshness.js';
 import { queryRowsFor, queryTotals } from '../core/gscQueryTotals.js';
 
@@ -40,14 +41,7 @@ export interface KeywordListResult {
 }
 
 const tokens = (s: string): Set<string> =>
-  new Set(s.toLowerCase().split(/[^a-z0-9]+/).filter(t => t.length > 1));
-
-const jaccard = (a: Set<string>, b: Set<string>): number => {
-  if (!a.size || !b.size) return 0;
-  let inter = 0;
-  for (const t of a) if (b.has(t)) inter++;
-  return inter / (a.size + b.size - inter);
-};
+  new Set(wordsOf(s).filter(t => t.length > 1));
 
 export function clusterKeywordList(db: Database.Database, keywordsIn: string[] | undefined, opts?: { maxKeywords?: number; maxDate?: string | null }): KeywordListResult {
   const cap = opts?.maxKeywords ?? 2000;
