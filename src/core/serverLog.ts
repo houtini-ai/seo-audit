@@ -68,9 +68,14 @@ export function rangesOf(json: unknown): (ip: string) => boolean {
 }
 
 // ── One line ──
-export interface Hit { ip: string; day: string; path: string; status: number; agent: string; host: string | null }
+export interface Hit { ip: string; day: string; path: string; status: number; /** '' when the log does not say. */ agent: string; host: string | null }
 const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
-const COMMON = /^(?:(\S+?)(?::\d+)?\s+)??([0-9a-f.:]+)(?:,\s*[0-9a-f.:]+)*\s+\S+\s+.*?\[(\d\d)\/(\w{3})\/(\d{4}):[^\]]*\]\s+"(?:[A-Z]+)\s+(\S+)[^"]*"\s+(\d{3})\s.*"((?:[^"\\]|\\.)*)"[^"]*$/i;
+const COMMON = /^(?:(\S+?)(?::\d+)?\s+)??([0-9a-f.:]+)(?:,\s*[0-9a-f.:]+)*\s+\S+\s+.*?\[(\d\d)\/(\w{3})\/(\d{4}):[^\]]*\]\s+"(?:[A-Z]+)\s+(\S+)[^"]*"\s+(\d{3})\s(.*)$/i;
+/** The crawler's name among the quoted fields after the answer. It is the second, after the page linked from, but some logs quote the visitor's real address after it and some leave the linking page out. */
+function agentIn(rest: string): string {
+  const q = [...rest.matchAll(/"((?:[^"\\]|\\.)*)(?:"|$)/g)].map(m => m[1]), name = (s: string): boolean => s !== '-' && !/^https?:\/\//i.test(s) && !/^[\da-f.:,\s]*$/i.test(s);
+  return q[1] === '-' || (q[1] != null && name(q[1])) ? q[1] : q.filter(name).pop() ?? '';
+}
 const dayOf = (v: unknown): string | null => {
   if (v == null || v === '') return null;
   const n = Number(v), t = Number.isFinite(n) ? n * (n > 1e17 ? 1e-6 : n > 1e14 ? 1e-3 : n > 1e11 ? 1 : 1000) : Date.parse(String(v));
@@ -89,18 +94,18 @@ export function lineReader(): (line: string) => Hit | null {
       const uri = pick(o, 'ClientRequestURI', 'request_uri', 'uri', 'path', 'url', 'ClientRequestPath') ?? r.uri ?? r.requestUrl ?? (typeof o.request === 'string' ? o.request.split(' ')[1] : null);
       const day = dayOf(pick(o, 'EdgeStartTimestamp', 'time_iso8601', 'timestamp', '@timestamp', 'time', 'ts', 'msec', 'datetime')), ip = pick(o, 'ClientIP', 'remote_addr', 'client_ip', 'remote_ip', 'ip', 'clientIp') ?? r.client_ip ?? r.remote_ip ?? r.remoteIp;
       const status = Number(pick(o, 'EdgeResponseStatus', 'status', 'status_code', 'response_status') ?? r.status);
-      return agent && uri && day && ip ? place(String(ip), day, String(uri), status, String(agent), (pick(o, 'ClientRequestHost', 'host', 'http_host') ?? r.host ?? null) as string | null) : null;
+      return uri && day && ip ? place(String(ip), day, String(uri), status, String(agent ?? ''), (pick(o, 'ClientRequestHost', 'host', 'http_host') ?? r.host ?? null) as string | null) : null;
     }
     if (fields) {
       const c = line.split(line.includes('\t') ? '\t' : ' '), at = (...n: string[]): string | null => { for (const k of n) { const i = fields!.indexOf(k), v = i >= 0 ? c[i] : undefined; if (v && v !== '-') return v; } return null; };
       const agent = at('cs(user-agent)'), stem = at('cs-uri-stem'), day = at('date'), ip = at('c-ip'), q = at('cs-uri-query');
-      if (!agent || !stem || !day || !ip || !/^\d{4}-\d\d-\d\d$/.test(day)) return null;
-      let a = agent.replace(/\+/g, ' '); try { a = decodeURIComponent(a); } catch { /* as it is */ }
+      if (!stem || !day || !ip || !/^\d{4}-\d\d-\d\d$/.test(day)) return null;
+      let a = (agent ?? '').replace(/\+/g, ' '); try { a = decodeURIComponent(a); } catch { /* as it is */ }
       return place(ip, day, stem + (q ? `?${q}` : ''), Number(at('sc-status')), a, at('x-host-header', 'cs(host)', 'cs-host'));
     }
     const m = COMMON.exec(line); if (!m) return null;
     const month = MONTHS.indexOf(m[4].toLowerCase()); if (month < 0) return null;
-    return place(m[2], `${m[5]}-${String(month + 1).padStart(2, '0')}-${m[3]}`, m[6], Number(m[7]), m[8], m[1] && /[a-z]/i.test(m[1]) && m[1].includes('.') ? m[1] : null);
+    return place(m[2], `${m[5]}-${String(month + 1).padStart(2, '0')}-${m[3]}`, m[6], Number(m[7]), agentIn(m[8]), m[1] && /[a-z]/i.test(m[1]) && m[1].includes('.') ? m[1] : null);
   };
 }
 function place(ip: string, day: string, uri: string, status: number, agent: string, host: string | null): Hit {
@@ -133,11 +138,12 @@ async function* linesOf(from: Readable): AsyncGenerator<string> {
 }
 export async function readLog(text: Readable, o: { ours: (host: string) => boolean; proof: (bot: string, ip: string) => Proof; say?: (lines: number) => void }): Promise<LogRead> {
   const out: LogRead = { lines: 0, read: 0, elsewhere: 0, from: null, to: null, bots: new Map(), pages: new Map(), days: new Map(), cut: 0 }, one = lineReader();
+  let named = 0;
   for await (const line of linesOf(text)) {
     if (!line.trim() || line.length > 32768) continue;
     if (++out.lines % 200_000 === 0) o.say?.(out.lines);
     const h = one(line); if (!h) { if (out.lines > 2000 && !out.read) throw new Error(NOT_A_LOG); continue; }
-    out.read++; if (!out.from || h.day < out.from) out.from = h.day; if (!out.to || h.day > out.to) out.to = h.day;
+    out.read++; if (h.agent && h.agent !== '-') named++; if (!out.from || h.day < out.from) out.from = h.day; if (!out.to || h.day > out.to) out.to = h.day;
     const b = BOTS.find(x => x.token.test(h.agent)); if (!b) continue;
     if (h.host && !o.ours(h.host)) { out.elsewhere++; continue; }
     const p = o.proof(b.name, h.ip); let s = out.bots.get(b.name); if (!s) out.bots.set(b.name, s = { real: 0, fake: 0, unchecked: 0, errors: 0, paths: new Set(), last: '' });
@@ -149,6 +155,9 @@ export async function readLog(text: Readable, o: { ours: (host: string) => boole
     v[kind]++; if (h.day >= v.last) { v.last = h.day; v.status = h.status; }
   }
   if (!out.read) throw new Error(NOT_A_LOG);
+  // Without names nothing can be said about crawlers, and "none came" would be a guess.
+  if (named < out.read * 0.01) throw new Error(NO_NAMES);
   return out;
 }
+const NO_NAMES = 'This log does not say who asked for each page, so crawlers can\'t be told from visitors. Turn on the "User-Agent" field in your server\'s log format (Apache and nginx call it "combined"), then export a new log.';
 const NOT_A_LOG = 'That does not look like a web server log. Export the access log as plain text or .gz: Apache, nginx, IIS, CloudFront and Cloudflare logs can be read.';
