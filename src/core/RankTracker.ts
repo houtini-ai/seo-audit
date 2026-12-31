@@ -3,6 +3,7 @@
  *  SPDX-License-Identifier: LicenseRef-Houtini-SUL-1.0
  */
 
+import { locationFromTld } from './PortfolioStore.js';
 import { existsSync } from 'node:fs';
 import { AuditDatabase } from './AuditDatabase.js';
 import type { DataForSeoClient, DfsResponse } from './DataForSeoClient.js';
@@ -26,13 +27,16 @@ const n = (v: unknown): number => Number(v) || 0;
  * Ingests the DataForSEO over-time sequence (monthly rank distribution + ETV) into
  * rank_history, so charts have a real time axis to reconcile against GSC's daily data.
  */
+/** The country a site's address ends in, as All domains takes it: without this a .co.uk site's history was that of the United States. */
+const homeCountry = (siteUrl: string): number | undefined => locationFromTld(targetForProperty(siteUrl)) ?? undefined;
+
 export class RankTracker {
   constructor(private readonly dfs: DataForSeoClient, private readonly dataDir: string) {}
 
   /** The same lookup `run` makes, writing nothing: to learn whether its answer is already stored. */
   async stored(siteUrl: string, location?: string | number): Promise<void> {
     const file = dbPathFor(this.dataDir, siteUrl), db = existsSync(file) ? new AuditDatabase(file) : null;
-    try { await this.dfs.historicalRankOverview(targetForProperty(siteUrl), location ?? db?.getDfsLocation(siteUrl)); } finally { db?.close(); }
+    try { await this.dfs.historicalRankOverview(targetForProperty(siteUrl), location ?? db?.getDfsLocation(siteUrl) ?? homeCountry(siteUrl)); } finally { db?.close(); }
   }
 
   async run(
@@ -47,9 +51,9 @@ export class RankTracker {
     const db = new AuditDatabase(dbPathFor(this.dataDir, siteUrl));
     try {
       db.upsertProperty(siteUrl, hostFormForProperty(siteUrl) ?? 'asis');
-      if (opts.location !== undefined) db.setDfsLocation(siteUrl, opts.location);
-      const location = opts.location ?? db.getDfsLocation(siteUrl);
+      const location = opts.location ?? db.getDfsLocation(siteUrl) ?? homeCountry(siteUrl);
       const r = await this.dfs.historicalRankOverview(target, location);
+      if (opts.location !== undefined) db.setDfsLocation(siteUrl, opts.location); // once it has worked: a mistyped one would break every later lookup
       const { periods, range } = this.store(db, r);
       update({ siteUrl, periods });
       return { siteUrl, target, periods, range, cached: r.cached, cost: r.cost };

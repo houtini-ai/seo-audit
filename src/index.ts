@@ -11,8 +11,7 @@ import './core/nodeCheck.js'; // first: an old Node can't load the rest
 import './core/pluginOptions.js';
 import { createServer } from './server.js';
 
-const { run } = createServer();
-run().catch((err: unknown) => {
-  console.error('[seo-audit-console] fatal:', err instanceof Error ? err.message : err);
+try { await createServer().run(); } catch (err) {
+  console.error('[seo-audit-console] could not start:', err instanceof Error ? err.message : err);
   process.exit(1);
-});
+}

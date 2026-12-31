@@ -3,13 +3,11 @@
  *  SPDX-License-Identifier: LicenseRef-Houtini-SUL-1.0
  */
 
-import { mustBeAgreed, tellSpent } from './spendGuard.js';
+import { mustBeAgreed, tellSpent, unanswered } from './spendGuard.js';
 import { gzipSync, gunzipSync } from 'node:zlib';
-import Database from 'better-sqlite3';
-import { useWal } from './wal.js';
+import type Database from 'better-sqlite3';
+import { openCache } from './cacheFile.js';
 import { createHash } from 'node:crypto';
-import { mkdirSync } from 'node:fs';
-import { dirname } from 'node:path';
 import { parseSqliteUtc } from './sqliteTime.js';
 import { languageAt } from './PortfolioStore.js';
 
@@ -104,10 +102,7 @@ export class DataForSeoClient {
     this.onCost = hooks.onCost;
     this.auth = 'Basic ' + Buffer.from(`${login}:${password}`).toString('base64');
     this.ttlMs = ttlDays * 86400000;
-    mkdirSync(dirname(cacheDbPath), { recursive: true });
-    this.cache = new Database(cacheDbPath);
-    useWal(this.cache);
-    this.cache.exec(`
+    this.cache = openCache(cacheDbPath, db => { db.exec(`
       CREATE TABLE IF NOT EXISTS dataforseo_cache (
         cache_key TEXT PRIMARY KEY,
         endpoint TEXT NOT NULL,
@@ -117,8 +112,7 @@ export class DataForSeoClient {
         fetched_at TEXT NOT NULL
       );
       CREATE INDEX IF NOT EXISTS idx_dfs_endpoint ON dataforseo_cache(endpoint);
-    `);
-    this.cache.exec(ARCHIVE_TABLE);
+    `); db.exec(ARCHIVE_TABLE); });
     // Entries no call can reuse (older than the client TTL and than the longest per-call maxAgeDays, the
     // portfolio's 25-day monthly tier) move to the archive, compressed: they were paid for, so they are
     // never thrown away. A few at a time, so opening stays quick.
@@ -183,14 +177,18 @@ export class DataForSeoClient {
         tellSpent(0, true);
         return { tasks: JSON.parse(again.response_json), cached: true, cost: 0, fetchedAt: new Date(parseSqliteUtc(again.fetched_at)).toISOString() };
       }
-      const res = await this.fetchImpl(`${BASE_URL}${endpoint}`, {
-        method: 'POST',
-        headers: { Authorization: this.auth, 'content-type': 'application/json' },
-        body: JSON.stringify(body),
-        signal: AbortSignal.timeout(timeoutMs),
-      });
-      // A gateway error page is HTML: report its HTTP status, not "Unexpected token '<'".
-      const json: any = await res.json().catch(() => null);
+      const signal = AbortSignal.timeout(timeoutMs);
+      let res: Response, json: any;
+      try {
+        res = await this.fetchImpl(`${BASE_URL}${endpoint}`, {
+          method: 'POST',
+          headers: { Authorization: this.auth, 'content-type': 'application/json' },
+          body: JSON.stringify(body),
+          signal,
+        });
+        // A gateway error page is HTML: report its HTTP status, not "Unexpected token '<'".
+        json = await res.json().catch(e => { if (signal.aborted) throw e; return null; });
+      } catch (e) { throw signal.aborted ? unanswered(endpoint, body) : e; }
       if (!res.ok || !json || json.status_code >= 40000) {
         throw new Error(`DataForSEO ${endpoint} failed: ${res.status} ${json ? json.status_message ?? '' : 'the reply was not JSON'}`.trim());
       }

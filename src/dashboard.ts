@@ -20,6 +20,7 @@ import { DataForSeoClient, dfsCacheDaysFromEnv } from './core/DataForSeoClient.j
 import { resolveDataDir } from './core/paths.js';
 import { GscClient } from './core/GscClient.js';
 import { readable } from './core/firstRun.js';
+import { gscStatus } from './core/setupStatus.js';
 import { dataForSeoCredentials, optionalSecret } from './core/secrets.js';
 
 /**
@@ -65,7 +66,7 @@ const uiHtml = (): string => readFileSync(path.join(__dirname, 'src', 'ui', 'das
 // SAC_JOB_RUNNER=external says so); with no runner, the job runs here, where a crawl still works.
 const jobDeps = buildJobDeps(DATA_DIR);
 // To name the sites the key can read, for a first audit.
-const gscKey = process.env.GOOGLE_APPLICATION_CREDENTIALS;
+const gscKey = gscStatus().ok ? process.env.GOOGLE_APPLICATION_CREDENTIALS!.trim() : null;
 let gsc: GscClient | null = null;
 const queue = new JobManager({ dbPath: jobsDbPath(DATA_DIR), runner: 'external' });
 const local = new JobManager({ dbPath: jobsDbPath(DATA_DIR) });

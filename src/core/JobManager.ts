@@ -336,7 +336,7 @@ export class JobManager {
     if (opts.scope && COLLECTION_KINDS.has(type)) {
       const busy = this.liveForScope(opts.scope, COLLECTION_KINDS);
       if (busy) {
-        throw new Error(`A ${busy.type} job is already running for this property. Wait for it to finish (poll check_sync_status) or cancel it, then start the ${type} again. If it runs in another program or container that was closed, it counts as running for up to 30 minutes after its last sign of life (${(busy.heartbeatAt ?? busy.updatedAt).slice(11, 16)} UTC) — two collection jobs on one property would corrupt the crawl and Search Console tables.`);
+        throw new Error(`A ${busy.type} job is already running for this property. Wait for it to finish (poll check_sync_status) or stop it, then start the ${type} again. If it runs in another program or container that was closed, it counts as running for up to 30 minutes after its last sign of life (${(busy.heartbeatAt ?? busy.updatedAt).slice(11, 16)} UTC) — two collection jobs on one property would corrupt the crawl and Search Console tables.`);
       }
     }
     return this.start(type, (update, signal, jobId) => run(plain, update, signal, jobId), opts);
@@ -839,6 +839,15 @@ export function runnerAlive(dataDir: string): boolean {
   } finally {
     db?.close();
   }
+}
+
+/** Jobs that wait their turn or are going on (a sign of life in the last two hours). Null when there is no registry to ask. */
+export function unfinishedJobIds(dataDir: string): Set<string> | null {
+  let db: Database.Database | null = null;
+  try {
+    db = new Database(jobsDbPath(dataDir), { readonly: true, fileMustExist: true });
+    return new Set(db.prepare("SELECT id FROM jobs WHERE state = 'queued' OR (state = 'running' AND COALESCE(heartbeat_at, updated_at) >= ?)").pluck().all(new Date(Date.now() - 2 * 3600000).toISOString()) as string[]);
+  } catch { return null; } finally { db?.close(); }
 }
 
 export function liveJobTypes(dataDir: string, scope?: string | null, staleMs = STALE_MS): LiveJobs | null {

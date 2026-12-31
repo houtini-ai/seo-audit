@@ -13,6 +13,7 @@ import {
   mapBulkItems, mapHistoricalRankOverview, mapBacklinksHistory, mapLlmHistorical, mapLlmTopDomains,
   mapLlmTopPages, mapCountries, mapSerpMix, mapDomainPages, mapRelevantPages,
 } from './portfolioIngest.js';
+import { UnansweredError } from './spendGuard.js';
 import { listLocalProperties } from './properties.js';
 
 /**
@@ -130,6 +131,7 @@ export async function runPortfolioRefresh(
           ok++;
           record(call, fam, 'ok');
         } catch (e) {
+          if (e instanceof UnansweredError) { calls++; spent += e.usd ?? 0; ledger(); } // sent, so it may be charged for
           failed++;
           const { status, error } = classifyDfsError(e);
           firstError ||= error;

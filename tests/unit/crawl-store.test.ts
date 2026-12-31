@@ -56,7 +56,7 @@ describe('a finished crawl', () => {
     await expect(crawl(url)).rejects.toThrow('disk full'); expect(count(url)).toBe(41); expect(last(url)).toMatchObject({ status: 'failed', error: 'disk full' });
   });
   it('is kept when not one page answers, and the new crawl is not called finished', async () => {
-    let down = false; const url = `${await site((q, r) => { if (down && !/robots|xml/.test(q.url!)) { r.writeHead(302, { location: 'http://[' }); r.end(); return true; } })}/`; await crawl(url); const kept = ask(url, 'SELECT last_crawl_id c FROM property_meta'); down = true;
+    let down = false; const url = `${await site((q, r) => { if (down && !/robots|xml/.test(q.url!)) { r.writeHead(302, { location: 'http://[' }); r.end(); return true; } return false; })}/`; await crawl(url); const kept = ask(url, 'SELECT last_crawl_id c FROM property_meta'); down = true;
     await expect(crawl(url)).rejects.toThrow(/No page could be read/);
     expect(last(url).status).toBe('failed'); expect(count(url)).toBe(1); expect(ask(url, 'SELECT last_crawl_id c FROM property_meta')).toEqual(kept);
   });
@@ -80,6 +80,7 @@ describe('what is crawled', () => {
     const asked: string[] = []; const o = await site((q, r) => {
       asked.push(q.url!); if (q.url === '/sitemap.xml') return xml(r, `<urlset><url><loc>${o}/blog/b</loc></url><url><loc>${o}/shop/s</loc></url></urlset>`);
       if (q.url === '/blog/moved') { r.writeHead(301, { location: '/shop/new' }); r.end(); return true; }
+      return false;
     }, () => ['/', '/blog/a', '/blog/moved', '/shop/x', '/blogger']);
     const url = `${o}/blog/`; await crawl(url);
     expect(asked.filter(u => !/robots|xml/.test(u)).sort()).toEqual(['/blog/', '/blog/a', '/blog/b', '/blog/moved']);
@@ -91,6 +92,7 @@ describe('what is crawled', () => {
     const o = await site((q, r) => {
       if (q.url === '/robots.txt') { r.writeHead(200); r.end('User-agent: *\nDisallow: /private'); return true; }
       if (q.url === '/sitemap.xml') return xml(r, `<urlset>${['/private1', '/private2', ...forty].map(p => `<url><loc>${o}${p}</loc></url>`).join('')}</urlset>`);
+      return false;
     }), url = `${o}/`;
     change(url, `INSERT INTO gsc_page_totals (date, page, page_key, clicks, impressions) VALUES ('2026-06-01', '${o}/less', 'k1', 3, 9), ('2026-06-01', '${o}/most', 'k2', 80, 90), ('2026-06-01', '${o}/seen', 'k3', 0, 90)`);
     const r = await crawl(url, { maxPages: 20 }); expect(r.crawled).toBeLessThan(20); expect(r.capped).toBe(true); expect(last(url)).toMatchObject({ status: 'completed', capped: 1 });

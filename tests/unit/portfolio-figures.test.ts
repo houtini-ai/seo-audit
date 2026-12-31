@@ -44,6 +44,12 @@ it('a refresh asks for ranking history once, in the site\'s country, and keeps t
   expect(a.getDfsLocation(site)).toBeUndefined(); a.close(); // the country was worked out, not chosen by the user
 });
 
+it('ranking history asked for by itself is that of the site\'s own country too', async () => {
+  const dir = tmpDir('home'), site = 'sc-domain:shop.co.uk'; own(dir, site); const { dfs, calls } = vendor(dir, () => ({ items: [] }));
+  await new RankTracker(dfs, dir).run(site, {}, () => { /* quiet */ }, new AbortController().signal);
+  expect(calls.map(c => c.b.location_code)).toEqual([2826]);
+});
+
 it('every figure of a German domain is asked for in German, and ChatGPT in English', async () => {
   const dir = tmpDir('german'), st = new PortfolioStore(dir); st.addWatched('laden.example', { locationCode: 2276 }); st.addWatched('winkel.example', { locationCode: 2056, languageCode: 'fr' });
   expect(st.list().map(d => d.languageCode)).toEqual(['de', 'fr']); addTrackedKeywords(st, ['stiefel'], 2276); addTrackedKeywords(st, ['boots'], 2276, 'en'); expect(st.db.prepare('SELECT language_code FROM tracked_keyword ORDER BY keyword').pluck().all()).toEqual(['en', 'de']); st.close();
@@ -58,7 +64,7 @@ it('AI mentions are only added up for months that hold both sources', () => {
   const row = getPortfolioData(dir, new Date('2026-12-15')).rows[0]; expect(row.attention).toEqual([]); expect(row.aiMentions).toMatchObject({ value: 500, asOf: '2026-10', month: { to: '2026-10', diff: 0 }, platforms: { google: 100, chat_gpt: 400 } });
   // The download names both, each at its own latest full month.
   const t = storedWorkbook(dir, 'domains', 0)!.tabs.find(x => x.sheet.name === 'Domains')!, at = (l: string): number => t.sheet.columns.findIndex(c => c.label.startsWith(l));
-  expect([...t.sheet.rows].map(r => [r[at('AI Overview')], r[at('ChatGPT')]])).toEqual([[105, 400]]);
+  expect([...(t.sheet.rows as Iterable<unknown[]>)].map(r => [r[at('AI Overview')], r[at('ChatGPT')]])).toEqual([[105, 400]]);
 });
 
 describe('a tracked keyword', () => {

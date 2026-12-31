@@ -4,7 +4,7 @@
  */
 
 import { AuditDatabase } from './AuditDatabase.js';
-import { dbPathFor } from './paths.js';
+import { requireStoredProperty } from './auditGuard.js';
 import { embed, cosine } from './embeddings.js';
 
 /** Default "near-duplicate" bar. all-MiniLM cosine runs ~0.95+ for near-identical pages, ~0.6-0.85
@@ -43,7 +43,7 @@ export async function findNearDuplicates(
 ): Promise<NearDuplicateResult> {
   const threshold = opts.threshold ?? NEAR_DUP_THRESHOLD;
   const cap = opts.limit ? Math.floor(opts.limit) : 500;
-  const db = new AuditDatabase(dbPathFor(dataDir, siteUrl));
+  const db = new AuditDatabase(requireStoredProperty(dataDir, siteUrl));
   try {
     const empty: NearDuplicateResult = { embedded: 0, threshold, scale: SIMILARITY_NOTE, capped: false, cap, pairs: [], pairsTotal: 0, pagesWithDuplicate: 0 };
     // Indexable HTML pages with extractable body. Order by word_count so, when capped, we compare the

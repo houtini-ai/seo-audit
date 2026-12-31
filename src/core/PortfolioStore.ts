@@ -145,6 +145,8 @@ CREATE TABLE IF NOT EXISTS portfolio_run (
   quoted_usd REAL, spent_usd REAL NOT NULL DEFAULT 0, calls INTEGER NOT NULL DEFAULT 0,
   cache_hits INTEGER NOT NULL DEFAULT 0, status TEXT NOT NULL, note TEXT, job_id TEXT);
 CREATE INDEX IF NOT EXISTS idx_portfolio_run_started ON portfolio_run(started_at);
+-- Money agreed to for a job that has not begun (paidGate.ts), so that the next one asked for sees it. Gone once it begins.
+CREATE TABLE IF NOT EXISTS paid_promise (id INTEGER PRIMARY KEY AUTOINCREMENT, at TEXT NOT NULL, usd REAL NOT NULL, job_id TEXT);
 -- Keyword position tracking (keywordTracking.ts). The list the user chose, per location: one live SERP
 -- per (keyword, location) answers the position of every portfolio domain at that location.
 CREATE TABLE IF NOT EXISTS tracked_keyword (
@@ -193,6 +195,9 @@ export class PortfolioStore {
       useWal(this.db);
       this.db.pragma('busy_timeout = 5000');
       this.db.exec(SCHEMA);
+      // Turning a schedule off used to lift its limit on spending. Now the limit stays until it is removed, so one
+      // switched off before that change is cleared, once: it must not come back into force unasked.
+      if (this.db.pragma('user_version', { simple: true }) === 0) this.db.transaction(() => { this.db.exec('DELETE FROM portfolio_schedule WHERE enabled = 0'); this.db.pragma('user_version = 1'); })();
     }
   }
 

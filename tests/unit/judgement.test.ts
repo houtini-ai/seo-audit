@@ -84,6 +84,8 @@ describe('opened and resolved', () => {
 describe('what a crawl or a sync did not reach', () => {
   it('a crawl that found as many addresses as its limit is not the whole site', () => {
     const s = site(); s.crawl([['/'], ['/a', { inlink_count: 0 }]], { max: 30, crawled: 27, found: 30 }); s.open(db => expect(only('orphan-with-impressions', db).note).toMatch(/stopped before the end/));
+    // A crawl that recorded whether its limit left anything out is taken at its word, both ways.
+    for (const [capped, note] of [[0, null], [1, expect.stringMatching(/stopped before the end/)]] as const) s.open(db => { db.prepare('UPDATE crawl_metadata SET capped = ?').run(capped); expect(only('orphan-with-impressions', db).note).toEqual(note); });
     s.crawl([['/']], { max: 30, crawled: 27, found: 29 }); s.open(db => expect(only('orphan-with-impressions', db).note).toBeNull());
   });
   it('a sitemap that could not be read says nothing about missing pages', () => {

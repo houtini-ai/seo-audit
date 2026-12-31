@@ -7,6 +7,7 @@ import { PortfolioStore, PORTFOLIO_JOB_SCOPE } from './PortfolioStore.js';
 import { planRefresh, quotePlan, type PortfolioTierSel } from './portfolioPlan.js';
 import { liveJobTypes } from './JobManager.js';
 import type { PortfolioRefreshArgs } from './PortfolioRefresh.js';
+import { readSchedule } from './portfolioData.js';
 
 /**
  * Scheduled portfolio refreshes. Recording a schedule is
@@ -62,7 +63,7 @@ export function previewSchedule(dataDir: string, input: ScheduleInput, now: Date
       nextWeeklyDue: nextWeekly(now, weeklyDow).toISOString(), nextMonthlyDue: nextMonthly(now, monthlyDom).toISOString(),
       note: `Weekly on ${DOW[weeklyDow]} ($${wq} a run) plus monthly on day ${monthlyDom} ($${mq}): about $${projected} a month for ${ds.length} domains. `
         + (projected <= input.budgetUsd ? `That fits the $${input.budgetUsd} cap.` : `That exceeds the $${input.budgetUsd} cap, so once it's reached the rest of the month's work is skipped.`)
-        + ' The cap covers portfolio refreshes only.',
+        + ' The cap covers every paid lookup, the ones you ask for in chat or on the dashboard too.',
     };
   } finally { store.close(); }
 }
@@ -86,10 +87,14 @@ export function saveSchedule(dataDir: string, input: ScheduleInput, now: Date = 
   } finally { store.close(); }
 }
 
-export function disableSchedule(dataDir: string, now: Date = new Date()): void {
+/** Turns the schedule off. The monthly cap is the user's limit on every paid lookup, so it stays, at `budgetUsd` when one is given, until it is removed. Returns it. */
+export function disableSchedule(dataDir: string, o: { budgetUsd?: number; removeBudget?: boolean } = {}, now: Date = new Date()): number | null {
   const store = new PortfolioStore(dataDir);
   try {
+    if (o.removeBudget) { store.db.prepare('DELETE FROM portfolio_schedule WHERE id = 1').run(); return null; }
+    if (o.budgetUsd != null) store.db.prepare('INSERT INTO portfolio_schedule (id, enabled, budget_usd_month) VALUES (1, 0, ?) ON CONFLICT(id) DO UPDATE SET budget_usd_month = excluded.budget_usd_month').run(o.budgetUsd);
     store.db.prepare(`UPDATE portfolio_schedule SET enabled = 0, next_weekly_due = NULL, next_monthly_due = NULL, updated_at = ? WHERE id = 1`).run(now.toISOString());
+    return readSchedule(store.db)?.budgetUsd ?? null;
   } finally { store.close(); }
 }
 

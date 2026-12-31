@@ -31,7 +31,8 @@ export function demoCopy(name) {
 }
 /** Once the program using it has ended. */
 export const removeCopy = base => { try { rmSync(base, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }); } catch { /* the system clears its own temporary files */ } };
-function cleanEnv(data, home) {
+/** Nothing of the user's: no keys, no settings, no network. */
+export function cleanEnv(data, home) {
   const keep = Object.fromEntries(Object.entries(process.env).filter(([k]) => /^(PATH|SystemRoot|windir|ComSpec|PATHEXT|TEMP|TMP|TMPDIR|LANG|LC_ALL|PROCESSOR_\w+|NUMBER_OF_PROCESSORS)$/i.test(k)));
   return { ...keep, HOME: home, USERPROFILE: home, APPDATA: path.join(home, 'appdata'), LOCALAPPDATA: path.join(home, 'localappdata'), SAC_DATA_DIR: data, SAC_AUTOSERVE: '0', NODE_OPTIONS: `--import ${pathToFileURL(path.join(ROOT, 'tests/shared/no-network.mjs')).href}` };
 }

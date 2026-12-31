@@ -4,7 +4,8 @@
  */
 
 import { AuditDatabase } from './AuditDatabase.js';
-import { dbPathFor } from './paths.js';
+import { requireStoredProperty } from './auditGuard.js';
+import { hostFormForProperty, urlKey } from './url-key.js';
 import { gscFreshness } from './gscFreshness.js';
 import { maxPassageScore } from './reranker.js';
 
@@ -49,8 +50,10 @@ export async function scoreSitePassages(
   dataDir: string,
   siteUrl: string,
   opts: { limit?: number; minImpressions?: number; maxPagesReturned?: number } = {},
+  update: (p: Record<string, unknown>) => void = () => {},
+  signal?: AbortSignal,
 ): Promise<PassageScoreResult> {
-  const db = new AuditDatabase(dbPathFor(dataDir, siteUrl));
+  const db = new AuditDatabase(requireStoredProperty(dataDir, siteUrl));
   try {
     const empty: PassageScoreResult = { scored: 0, flagged: 0, threshold: WEAK_PASSAGE_THRESHOLD, scale: PASSAGE_SCALE_NOTE, distribution: null, pages: [], pagesReturned: 0, pagesTotal: 0, weakest: [] };
     const maxDate = gscFreshness(db.db).effectiveMax;
@@ -73,6 +76,8 @@ export async function scoreSitePassages(
     const weakest: { url: string; query: string; score: number }[] = [];
     const all: PassageScoreRow[] = [];
     for (const pg of pages) {
+      if (signal?.aborted) break; // each score is stored as it is made
+      update({ scored, total: pages.length });
       let chunks: { heading?: string; text?: string }[];
       try { chunks = JSON.parse(pg.bc); } catch { continue; }
       const passages = chunks
@@ -101,4 +106,20 @@ export async function scoreSitePassages(
   } finally {
     db.close();
   }
+}
+
+/** The score_passages job: the scores, and the text that says them. `urls` narrows what is reported; the site is scored all the same. */
+export async function passagesJob(
+  dataDir: string, o: { siteUrl: string; limit?: number; minImpressions?: number; urls?: string[] }, update: (p: Record<string, unknown>) => void, signal: AbortSignal,
+): Promise<PassageScoreResult & { siteUrl: string; summary: string }> {
+  const r = await scoreSitePassages(dataDir, o.siteUrl, o, update, signal);
+  const keys = o.urls?.length ? new Set(o.urls.map(u => urlKey(u, { hostForm: hostFormForProperty(o.siteUrl) ?? 'asis' }))) : null;
+  const pages = keys ? r.pages.filter(p => keys.has(p.url)) : r.pages, d = r.distribution;
+  const rows = pages.slice(0, 25).map(p => `  ${String(p.score).padStart(7)}  ${p.band.padEnd(8)} ${p.url.replace(/^https?:\/\/[^/]+/, '')} · "${p.query}" (${p.impressions} impr)`).join('\n');
+  const summary = r.scored
+    ? `Scored ${r.scored} ranking pages; ${r.flagged} below the weak threshold of ${r.threshold} - run_audit surfaces those as weak-passage-answer.\n\nScale: ${r.scale}\n`
+      + (d ? `This run: min ${d.min} · p25 ${d.p25} · median ${d.median} · p75 ${d.p75} · max ${d.max}\n` : '')
+      + (rows ? `\nScores (${pages.length === r.pagesTotal ? `all ${r.pagesTotal}` : `${pages.length} of ${r.pagesTotal}`}, showing up to 25):\n${rows}` : '')
+    : `No page could be scored. It needs pages with stored text (a crawl) that Search Console showed at least ${o.minImpressions ?? 50} times for one search in the last 28 days.`;
+  return { siteUrl: o.siteUrl, summary, ...r, pages, pagesReturned: pages.length };
 }

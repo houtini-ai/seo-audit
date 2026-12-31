@@ -226,12 +226,12 @@ const textCut = (chunks: { text?: string }[]): boolean => chunks.length >= MAX_C
 /**
  * The crawl behind the current pages reached its end. If it hit its page limit, was cancelled or
  * failed, a page with no links to it, or absent, may only be one whose neighbours were not fetched.
- * max_pages NULL = no limit. Addresses FOUND are held against it too: one that redirects to a page already
+ * A crawl since `capped` says itself whether its limit left anything out. Before that: max_pages NULL = no limit, and addresses FOUND are held against it too: one that redirects to a page already
  * held, or fails, takes a place in the queue without counting as crawled, so a crawl can stop short of its limit.
  */
 function completeCrawl(c: CheckContext): { id: string } | null {
-  const m = c.db.prepare('SELECT crawl_id id, status, urls_crawled c, urls_discovered d, max_pages m FROM crawl_metadata WHERE crawl_id = (SELECT crawl_id FROM pages LIMIT 1)').get() as { id: string; status: string | null; c: number; d: number | null; m: number | null } | undefined;
-  return !m || m.status !== 'completed' || m.c === 0 || (m.m != null && Math.max(m.c, m.d ?? 0) >= m.m) ? null : m;
+  const m = c.db.prepare('SELECT crawl_id id, status, urls_crawled c, urls_discovered d, max_pages m, capped k FROM crawl_metadata WHERE crawl_id = (SELECT crawl_id FROM pages LIMIT 1)').get() as { id: string; status: string | null; c: number; d: number | null; m: number | null; k: number | null } | undefined;
+  return !m || m.status !== 'completed' || m.c === 0 || (m.k != null ? m.k === 1 : m.m != null && Math.max(m.c, m.d ?? 0) >= m.m) ? null : m;
 }
 const NEEDS_WHOLE_CRAWL = (c: CheckContext): string | null => completeCrawl(c) ? null : 'The last crawl stopped before the end of the site (page limit, cancelled or failed), so pages without links to them can\'t be told apart. Crawl again with a higher limit.';
 

@@ -35,7 +35,7 @@ DataForSEO charges your account there for each lookup. Nothing goes through Hout
 - **`page_lighthouse` takes one URL at a time**, because each run is a full Lighthouse test and takes 20 to 120 seconds. The Speed test in Research is free and uses Google's own.
 - **Majestic bills separately**, in its own units, and only when `MAJESTIC_API_KEY` is set. `link_intersect` uses roughly one unit per prospect (100 at most by default), and `pull_backlinks` looks up your most-backlinked pages (500 at most per pull). Both are cached for 30 days. Details are in [the Majestic section](#the-directory-problem-and-the-majestic-fix) below.
 
-What a month costs depends on how curious you are. Settings on the dashboard can hold you to a monthly budget.
+What a month costs depends on how curious you are. A monthly budget holds every paid lookup to a limit: ask Claude to set one.
 
 ## The competitive workflows
 

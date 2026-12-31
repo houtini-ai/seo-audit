@@ -108,6 +108,13 @@ export async function researchChat(h: WebCallHandlers, a: ResearchArgs, o: { wai
   if (needsFile(v)) throw new Error(`"${v.label}" reads a file from the user's computer, so it runs on the dashboard, under Research.`);
   const known = new Set(v.fields.map(f => f.id)), odd = Object.keys(a.input ?? {}).filter(k => !known.has(k));
   if (odd.length) throw new Error(`"${v.label}" has no input called ${odd.join(', ')}. It takes ${[...known].join(', ') || 'none'}.`);
+  for (const f of v.fields) {
+    const x = a.input?.[f.id]; if (x == null || x === '') continue;
+    // Read as the first choice, or cut short, it would buy something that was not asked for.
+    if (f.kind === 'choice' && !f.options.some(o => o.value === String(x))) throw new Error(`"${v.label}" can't take ${JSON.stringify(x)} for input.${f.id}. Choose one of ${f.options.map(o => `"${o.value}"`).join(', ') || 'its saved results: there are none yet'}.`);
+    const most = f.kind === 'lines' ? Math.max(50, f.max ?? 0) : 0, given = Array.isArray(x) ? x.length : String(x).split(/[\n,]/).filter(l => l.trim()).length;
+    if (most && given > most) throw new Error(`"${v.label}" takes ${most} at most for input.${f.id}, and got ${given}.`);
+  }
   const empty = v.fields.find(f => 'must' in f && f.must && !String(a.input?.[f.id] ?? '').trim());
   if (empty) throw new Error(`"${v.label}" needs input.${empty.id}: ${empty.label}.`);
   const q = await call<{ saved?: { id: number }; quoteId: string; usd: number; lines: PlanLine[]; budget: Budget; seconds?: number }>('research_quote', { view: v.id, input: { ...a.input, siteUrl: a.siteUrl, locationCode: a.country }, fresh: a.fresh === true });

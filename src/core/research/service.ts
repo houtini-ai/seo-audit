@@ -16,6 +16,7 @@ import { suggestPaid, suggestPrice } from './audience.js';
 import { corePhrases, suggestFree, varied } from './audienceTerms.js';
 import { addContacts, deleteOutreach, editOutreach, outreachList, outreachLists, type ContactEdit, withoutNever } from './outreach.js';
 import { decidePaid, readBudget, withLedger, type Budget } from '../paidGate.js';
+import { UnansweredError } from '../spendGuard.js';
 import { DEFAULT_LOCATION_CODE, LOCATION_LABEL, PortfolioStore } from '../PortfolioStore.js';
 import { addNote, deleteNote } from './history.js';
 import { saveSections, siteSections } from '../siteSections.js';
@@ -113,14 +114,14 @@ export function researchHandlers(deps: ResearchDeps): WebCallHandlers {
   const start = (q: Quote, runId: string): void => {
     const run = runs.get(runId)!;
     const dfs = q.usd > 0 ? deps.dfs?.() ?? null : null;
-    const go = async (spend: (cost: number, cached: boolean) => void): Promise<void> => {
+    const go = async (spend: (cost: number, cached: boolean, guess?: boolean) => void): Promise<void> => {
       const paid: RunCtx['paid'] = async (step, call) => {
         // A lookup that wasn't in the quote is a fault in the view, never a silent charge.
         if (!dfs) throw new Error('This needed a paid lookup that was not in the quote, so it was stopped.');
         // A quote is the most a run should cost. A little over is rounding; more means the prices have changed.
         if (run.spentUsd > q.usd * 1.1 + 0.01) throw new Error('This cost more than its quote, so it was stopped. What was read is kept and is not paid for again.');
         run.step = step;
-        const r = await call(dfs, paidOpts(q.fresh ? 0 : SERP_DAYS));
+        const r = await call(dfs, paidOpts(q.fresh ? 0 : SERP_DAYS)).catch((e: unknown) => { if (e instanceof UnansweredError) { spend(e.usd ?? 0, false, true); run.spentUsd += e.usd ?? 0; } throw e; });
         spend(r.cost, r.cached); if (!r.cached) run.spentUsd += r.cost || 0;
         return r;
       };

@@ -98,10 +98,13 @@ for (const [name, args] of TOOLS) {
   ok(`${name}: asking for it over the cap is refused in dollars`, r.structuredContent?.overBudget === true && /would exceed the \$0\.041 monthly budget/.test(t), t);
 }
 ok('nothing ran, nothing was fetched', runs() === before && network === 0, { runs: runs(), before, network });
-// With the cap lifted it does reach the vendor: the gate is what held it, not a broken tool.
+// The cap is the user's limit on every paid lookup: switching the schedule off leaves it in force.
 store.db.prepare('UPDATE portfolio_schedule SET enabled = 0').run();
+ok('with the schedule off, the cap still holds', (await call('portfolio', { action: 'suggest', domain: 'example.com' })).structuredContent?.overBudget === true && network === 0);
+// With the cap removed it does reach the vendor: the gate is what held it, not a broken tool.
+store.db.prepare('DELETE FROM portfolio_schedule').run();
 await call('portfolio', { action: 'suggest', domain: 'example.com' });
-ok('with the cap off, asking runs it', network === 1 && runs() === before + 1, { network, runs: runs() });
+ok('with the cap removed, asking runs it', network === 1 && runs() === before + 1, { network, runs: runs() });
 
 store.close();
 await client.close();

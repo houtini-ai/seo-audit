@@ -7,6 +7,7 @@ import type { DataForSeoClient, DfsResponse } from './DataForSeoClient.js';
 import { PortfolioStore, LOCATION_LABEL, type PortfolioDomain } from './PortfolioStore.js';
 import { competitorsPrice } from './portfolioPlan.js';
 import { normaliseDomain, isValidDomain } from './portfolioTarget.js';
+import { UnansweredError } from './spendGuard.js';
 
 /**
  * Competitor suggestions for an owned property: one DataForSEO Labs competitors_domain call
@@ -128,7 +129,7 @@ export async function runSuggest(dataDir: string, dfs: DataForSeoClient, domain:
     try {
       r = await dfs.competitorsDomain(owned.domain, owned.locationCode, owned.languageCode, q.rows);
     } catch (e) {
-      store.db.prepare(`UPDATE portfolio_run SET finished_at = ?, status = 'failed', note = ? WHERE id = ?`).run(new Date().toISOString(), `competitor suggestions for ${owned.domain}: ${(e instanceof Error ? e.message : String(e)).slice(0, 300)}`, runId);
+      store.db.prepare(`UPDATE portfolio_run SET finished_at = ?, status = 'failed', spent_usd = ?, note = ? WHERE id = ?`).run(new Date().toISOString(), e instanceof UnansweredError ? e.usd ?? 0 : 0, `competitor suggestions for ${owned.domain}: ${(e instanceof Error ? e.message : String(e)).slice(0, 300)}`, runId);
       throw e;
     }
     let parsed: ReturnType<typeof parseCompetitorSuggestions>;

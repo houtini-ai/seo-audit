@@ -13,7 +13,7 @@ import type { Crawler } from './Crawler.js';
 import type { Refresh } from './Refresh.js';
 import type { RankTracker } from './RankTracker.js';
 import { backlinksPrice, type Backlinks } from './Backlinks.js';
-import { buy } from './paidGate.js';
+import { beginOwed, buy, notOwed, owedBy, type Owed } from './paidGate.js';
 import { agreed, priceOf } from './spendGuard.js';
 import type { Entities } from './Entities.js';
 import type { DataForSeoClient } from './DataForSeoClient.js';
@@ -26,6 +26,7 @@ import { checkIntegrity, repairIndexes } from './integrity.js';
 import { backfillInWorker } from './fts.js';
 import { auditRender } from './renderAudit.js';
 import { findNearDuplicates } from './nearDuplicate.js';
+import { passagesJob } from './passageScore.js';
 import { RECON_PRICE, runReconJob, type ReconJobArgs } from './reconJob.js';
 import { runPortfolioRefresh, type PortfolioRefreshArgs } from './PortfolioRefresh.js';
 import { runKeywordCheck, type KeywordCheckArgs } from './keywordTracking.js';
@@ -67,7 +68,7 @@ export interface JobDeps {
   withDashboard?: (siteUrl: string, fn: Body) => Body;
 }
 
-const NO_GSC = 'GOOGLE_APPLICATION_CREDENTIALS is not set — required for Search Console access.';
+const NO_GSC = 'GOOGLE_APPLICATION_CREDENTIALS is not set, or its key file can\'t be read - required for Search Console access.';
 const NO_DFS = 'DATAFORSEO_USERNAME / DATAFORSEO_PASSWORD not set — required for DataForSEO.' + DATAFORSEO_SIGNUP_HINT;
 const NO_CRUX = 'CRUX_API_KEY is not set (or still a placeholder) - required for CrUX.';
 const need = <T>(v: T | null, msg: string): T => {
@@ -101,6 +102,7 @@ export interface JobArgsByKind {
   entities: { siteUrl: string; limit?: number; language?: string };
   render: { siteUrl: string; limit?: number; urls?: string[] };
   duplicates: { siteUrl: string; threshold?: number; limit?: number };
+  passages: { siteUrl: string; limit?: number; minImpressions?: number; urls?: string[] };
   integrity: { siteUrl: string; mode: 'quick' | 'full' };
   repair: { siteUrl: string };
   /** `dbName`: the property DB's FILE NAME (as the job scope), never an absolute path - the process
@@ -153,6 +155,7 @@ export const JOB_KINDS: { [K in JobKindName]: KindFn<K> } = {
     auditRender(deps.dataDir(), siteUrl, { ...(limit != null ? { limit } : {}), ...(urls?.length ? { urls } : {}) }, update, signal),
   duplicates: ({ siteUrl, threshold, limit }, deps) =>
     findNearDuplicates(deps.dataDir(), siteUrl, { ...(threshold != null ? { threshold } : {}), ...(limit != null ? { limit } : {}) }),
+  passages: (args, deps, update, signal) => passagesJob(deps.dataDir(), args, update, signal),
   integrity: ({ siteUrl, mode }, deps) => checkIntegrity(deps.dataDir(), siteUrl, mode),
   repair: ({ siteUrl }, deps) => repairIndexes(deps.dataDir(), siteUrl),
   'fts-index': async ({ siteUrl, dbName, indexes }, deps, update, signal) => {
@@ -187,16 +190,23 @@ export function runJobKind(type: string, args: Record<string, unknown>, deps: Jo
   if (!isJobKind(type)) {
     return Promise.reject(new Error(`Unknown job type "${type}". The process running it is older or newer than the MCP server that queued it: run the same @houtini/seo-audit-console version in both.`));
   }
+  const { owed, ...own } = args as { owed?: Owed };
+  if (owed) try { beginOwed(deps.dataDir(), owed); } catch (e) { return Promise.reject(e as Error); }
   // The portfolio kinds record their job id in portfolio_run, so a run in the ledger points to its job.
-  const a = (type === 'portfolio' || type === 'keywords' || type === 'ai_panel') && jobId ? { ...args, jobId } : args;
+  const a = (type === 'portfolio' || type === 'keywords' || type === 'ai_panel') && jobId ? { ...own, jobId } : own;
   return (JOB_KINDS[type] as KindFn<JobKindName>)(a as unknown as JobArgsByKind[JobKindName], deps, update, signal);
 }
 
 /**
  * Start a job of a named kind: queued for the job runner when the manager is in external mode,
  * otherwise run here. The arguments are JSON round-tripped on both paths, so a kind never sees
- * anything in-process that the runner could not have read back from the registry.
+ * anything in-process that the runner could not have read back from the registry. `owed`: the price agreed to
+ * for it (paidGate.ts), held against the budget until it begins.
  */
-export function submitJob<K extends JobKindName>(jobs: JobManager, kind: K, args: JobArgsByKind[K], deps: JobDeps, scope?: string): string {
-  return jobs.submit(kind, args as unknown as Record<string, unknown>, (a, update, signal, jobId) => runJobKind(kind, a, deps, update, signal, jobId), scope ? { scope } : {});
+export function submitJob<K extends JobKindName>(jobs: JobManager, kind: K, args: JobArgsByKind[K], deps: JobDeps, scope?: string, owed?: Owed): string {
+  try {
+    const id = jobs.submit(kind, { ...args, ...(owed ? { owed } : {}) } as unknown as Record<string, unknown>, (a, update, signal, jobId) => runJobKind(kind, a, deps, update, signal, jobId), scope ? { scope } : {});
+    if (owed) owedBy(deps.dataDir(), owed, id);
+    return id;
+  } catch (e) { if (owed) notOwed(deps.dataDir(), owed); throw e; }
 }
