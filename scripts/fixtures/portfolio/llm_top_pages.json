@@ -1,0 +1,286 @@
+{
+  "endpoint": "/v3/ai_optimization/llm_mentions/top_mentioned_pages/live",
+  "request": [
+    {
+      "location_code": 2840,
+      "language_code": "en",
+      "platform": "google",
+      "target": [
+        {
+          "domain": "fellwalkingjacket.example"
+        }
+      ],
+      "limit": 3
+    }
+  ],
+  "tasks": [
+    {
+      "id": "task-30",
+      "status_code": 20000,
+      "status_message": "Ok.",
+      "time": "0.4116 sec.",
+      "cost": 0.103,
+      "result_count": 1,
+      "path": [
+        "v3",
+        "ai_optimization",
+        "llm_mentions",
+        "top_mentioned_pages",
+        "live"
+      ],
+      "data": {
+        "api": "ai_optimization",
+        "function": "top_mentioned_pages",
+        "location_code": 2840,
+        "language_code": "en",
+        "platform": "google",
+        "target": [
+          {
+            "domain": "fellwalkingjacket.example"
+          }
+        ],
+        "limit": 3
+      },
+      "result": [
+        {
+          "total_count": 5086,
+          "offset": 0,
+          "items_count": 3,
+          "aggregated_metrics": {
+            "location": [
+              {
+                "key": 2405,
+                "mentions": 8590,
+                "ai_search_volume": 2453190
+              }
+            ],
+            "language": [
+              {
+                "key": "en",
+                "mentions": 8590,
+                "ai_search_volume": 2453190
+              }
+            ],
+            "platform": [
+              {
+                "key": "google",
+                "mentions": 8590,
+                "ai_search_volume": 2453190
+              }
+            ],
+            "sources_domain": [
+              {
+                "key": "www.youtube.com",
+                "mentions": 7656,
+                "ai_search_volume": 2224458
+              },
+              {
+                "key": "fellwalkingjacket.example",
+                "mentions": 7450,
+                "ai_search_volume": 1798579
+              },
+              {
+                "key": "www.reddit.com",
+                "mentions": 4788,
+                "ai_search_volume": 1321079
+              },
+              {
+                "key": "www.google.com",
+                "mentions": 3843,
+                "ai_search_volume": 695169
+              },
+              {
+                "key": "fellwalkingsetup.example",
+                "mentions": 1007,
+                "ai_search_volume": 214736
+              }
+            ],
+            "search_results_domain": [],
+            "brand_entities_title": [],
+            "brand_entities_category": [],
+            "total": {
+              "mentions": 8590,
+              "ai_search_volume": 2453190
+            }
+          },
+          "items": [
+            {
+              "page": "https://fellwalkingjacket.example/fell-walking-corals/",
+              "location": [
+                {
+                  "key": 2405,
+                  "mentions": 105,
+                  "ai_search_volume": 67958
+                }
+              ],
+              "language": [
+                {
+                  "key": "en",
+                  "mentions": 105,
+                  "ai_search_volume": 67958
+                }
+              ],
+              "platform": [
+                {
+                  "key": "google",
+                  "mentions": 105,
+                  "ai_search_volume": 67958
+                }
+              ],
+              "sources_domain": [
+                {
+                  "key": "fellwalkingjacket.example",
+                  "mentions": 105,
+                  "ai_search_volume": 67958
+                },
+                {
+                  "key": "www.youtube.com",
+                  "mentions": 98,
+                  "ai_search_volume": 66031
+                },
+                {
+                  "key": "www.reddit.com",
+                  "mentions": 71,
+                  "ai_search_volume": 42829
+                },
+                {
+                  "key": "www.google.com",
+                  "mentions": 39,
+                  "ai_search_volume": 14079
+                },
+                {
+                  "key": "www.shell.example",
+                  "mentions": 29,
+                  "ai_search_volume": 24759
+                }
+              ],
+              "search_results_domain": [],
+              "brand_entities_title": [],
+              "brand_entities_category": [],
+              "total": {
+                "mentions": 105,
+                "ai_search_volume": 67958
+              }
+            },
+            {
+              "page": "https://fellwalkingjacket.example/chalkvet-linen-hopper-2026/",
+              "location": [
+                {
+                  "key": 2405,
+                  "mentions": 62,
+                  "ai_search_volume": 13418
+                }
+              ],
+              "language": [
+                {
+                  "key": "en",
+                  "mentions": 62,
+                  "ai_search_volume": 13418
+                }
+              ],
+              "platform": [
+                {
+                  "key": "google",
+                  "mentions": 62,
+                  "ai_search_volume": 13418
+                }
+              ],
+              "sources_domain": [
+                {
+                  "key": "fellwalkingjacket.example",
+                  "mentions": 62,
+                  "ai_search_volume": 13418
+                },
+                {
+                  "key": "www.youtube.com",
+                  "mentions": 52,
+                  "ai_search_volume": 11727
+                },
+                {
+                  "key": "www.google.com",
+                  "mentions": 46,
+                  "ai_search_volume": 11013
+                },
+                {
+                  "key": "chalkvet.example",
+                  "mentions": 34,
+                  "ai_search_volume": 3371
+                },
+                {
+                  "key": "www.drift.example",
+                  "mentions": 34,
+                  "ai_search_volume": 4706
+                }
+              ],
+              "search_results_domain": [],
+              "brand_entities_title": [],
+              "brand_entities_category": [],
+              "total": {
+                "mentions": 62,
+                "ai_search_volume": 13418
+              }
+            },
+            {
+              "page": "https://fellwalkingjacket.example/topazs-guide-what-are-the-best-clover-clover-boots/",
+              "location": [
+                {
+                  "key": 2405,
+                  "mentions": 57,
+                  "ai_search_volume": 9239
+                }
+              ],
+              "language": [
+                {
+                  "key": "en",
+                  "mentions": 57,
+                  "ai_search_volume": 9239
+                }
+              ],
+              "platform": [
+                {
+                  "key": "google",
+                  "mentions": 57,
+                  "ai_search_volume": 9239
+                }
+              ],
+              "sources_domain": [
+                {
+                  "key": "fellwalkingjacket.example",
+                  "mentions": 57,
+                  "ai_search_volume": 9239
+                },
+                {
+                  "key": "www.google.com",
+                  "mentions": 51,
+                  "ai_search_volume": 8037
+                },
+                {
+                  "key": "www.youtube.com",
+                  "mentions": 46,
+                  "ai_search_volume": 8105
+                },
+                {
+                  "key": "www.pebblesag.example",
+                  "mentions": 38,
+                  "ai_search_volume": 5433
+                },
+                {
+                  "key": "www.reddit.com",
+                  "mentions": 30,
+                  "ai_search_volume": 4425
+                }
+              ],
+              "search_results_domain": [],
+              "brand_entities_title": [],
+              "brand_entities_category": [],
+              "total": {
+                "mentions": 57,
+                "ai_search_volume": 9239
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

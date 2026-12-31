@@ -1,0 +1,58 @@
+{
+  "endpoint": "/v3/backlinks/bulk_new_lost_referring_domains/live",
+  "request": [
+    {
+      "targets": [
+        "fellwalkingjacket.example",
+        "example.com.au"
+      ],
+      "date_from": "2026-09-24"
+    }
+  ],
+  "tasks": [
+    {
+      "id": "task-18",
+      "status_code": 20000,
+      "status_message": "Ok.",
+      "time": "0.0542 sec.",
+      "cost": 0.024072,
+      "result_count": 1,
+      "path": [
+        "v3",
+        "backlinks",
+        "bulk_new_lost_referring_domains",
+        "live"
+      ],
+      "data": {
+        "api": "backlinks",
+        "function": "bulk_new_lost_referring_domains",
+        "targets": [
+          "fellwalkingjacket.example",
+          "example.com.au"
+        ],
+        "date_from": "2026-09-24"
+      },
+      "result": [
+        {
+          "items_count": 2,
+          "items": [
+            {
+              "target": "fellwalkingjacket.example",
+              "new_referring_domains": 130,
+              "lost_referring_domains": 9,
+              "new_referring_main_domains": 36,
+              "lost_referring_main_domains": 7
+            },
+            {
+              "target": "example.com.au",
+              "new_referring_domains": 343,
+              "lost_referring_domains": 5,
+              "new_referring_main_domains": 26,
+              "lost_referring_main_domains": 4
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

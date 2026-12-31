@@ -20,7 +20,7 @@ The product in three steps: **collect** (Google Search Console history, a crawl 
 | `src/ui/` | The dashboard UI: plain TypeScript + ECharts, type-checked by `tsc -p tsconfig.ui.json` (the `build` runs it) and built by Vite into single-file HTML under `dist/src/ui/`. It reads the server's own `DashboardData` type from `src/core`, so the two can't disagree. |
 | `scripts/probe-*.mjs` | Probes: scripts that exercise the compiled code (`dist/`) against fixtures. |
 | `tests/` | Unit, MCP, browser and install tests; `tests/README.md` says what each covers. |
-| `scripts/fixtures/` | Saved API responses (DataForSEO, portfolio) the probes replay. No probe calls a paid API. |
+| `scripts/fixtures/` | API responses the probes replay: the shape of real ones, with invented sites, names and figures. No probe calls a paid API. |
 
 Compiled layout: `dist/core/…`, `dist/audit/…` from `tsc`; `dist/src/ui/*.html` from Vite.
 

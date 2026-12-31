@@ -1,0 +1,56 @@
+{
+  "endpoint": "/v3/backlinks/bulk_referring_domains/live",
+  "request": [
+    {
+      "targets": [
+        "fellwalkingjacket.example",
+        "example.com.au"
+      ]
+    }
+  ],
+  "tasks": [
+    {
+      "id": "task-20",
+      "status_code": 20000,
+      "status_message": "Ok.",
+      "time": "0.0461 sec.",
+      "cost": 0.024072,
+      "result_count": 1,
+      "path": [
+        "v3",
+        "backlinks",
+        "bulk_referring_domains",
+        "live"
+      ],
+      "data": {
+        "api": "backlinks",
+        "function": "bulk_referring_domains",
+        "targets": [
+          "fellwalkingjacket.example",
+          "example.com.au"
+        ]
+      },
+      "result": [
+        {
+          "items_count": 2,
+          "items": [
+            {
+              "target": "fellwalkingjacket.example",
+              "referring_domains": 546,
+              "referring_domains_nofollow": 542,
+              "referring_main_domains": 469,
+              "referring_main_domains_nofollow": 575
+            },
+            {
+              "target": "example.com.au",
+              "referring_domains": 402,
+              "referring_domains_nofollow": 97,
+              "referring_main_domains": 219,
+              "referring_main_domains_nofollow": 109
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

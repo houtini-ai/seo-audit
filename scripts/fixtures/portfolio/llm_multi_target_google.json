@@ -1,0 +1,252 @@
+{
+  "endpoint": "/v3/ai_optimization/llm_mentions/multi_target_metrics/live",
+  "request": [
+    {
+      "location_code": 2840,
+      "language_code": "en",
+      "platform": "google",
+      "targets": [
+        {
+          "key": "fellwalkingjacket.example",
+          "target": [
+            {
+              "domain": "fellwalkingjacket.example"
+            }
+          ]
+        },
+        {
+          "key": "example.com.au",
+          "target": [
+            {
+              "domain": "example.com.au"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "tasks": [
+    {
+      "id": "task-28",
+      "status_code": 20000,
+      "status_message": "Ok.",
+      "time": "0.7456 sec.",
+      "cost": 0.102,
+      "result_count": 1,
+      "path": [
+        "v3",
+        "ai_optimization",
+        "llm_mentions",
+        "multi_target_metrics",
+        "live"
+      ],
+      "data": {
+        "api": "ai_optimization",
+        "function": "multi_target_metrics",
+        "location_code": 2840,
+        "language_code": "en",
+        "platform": "google",
+        "targets": [
+          {
+            "key": "fellwalkingjacket.example",
+            "target": [
+              {
+                "domain": "fellwalkingjacket.example"
+              }
+            ]
+          },
+          {
+            "key": "example.com.au",
+            "target": [
+              {
+                "domain": "example.com.au"
+              }
+            ]
+          }
+        ]
+      },
+      "result": [
+        {
+          "total_count": 2,
+          "offset": 0,
+          "items_count": 2,
+          "aggregated_metrics": {
+            "location": [
+              {
+                "key": 2405,
+                "mentions": 1059,
+                "ai_search_volume": 263562
+              }
+            ],
+            "language": [
+              {
+                "key": "en",
+                "mentions": 1059,
+                "ai_search_volume": 263562
+              }
+            ],
+            "platform": [
+              {
+                "key": "google",
+                "mentions": 1059,
+                "ai_search_volume": 263562
+              }
+            ],
+            "sources_domain": [
+              {
+                "key": "www.youtube.com",
+                "mentions": 878,
+                "ai_search_volume": 226801
+              },
+              {
+                "key": "www.reddit.com",
+                "mentions": 604,
+                "ai_search_volume": 151009
+              },
+              {
+                "key": "www.google.com",
+                "mentions": 505,
+                "ai_search_volume": 100103
+              },
+              {
+                "key": "www.amazon.com",
+                "mentions": 56,
+                "ai_search_volume": 9560
+              },
+              {
+                "key": "en.wikipedia.org",
+                "mentions": 28,
+                "ai_search_volume": 24353
+              }
+            ],
+            "search_results_domain": [],
+            "brand_entities_title": [],
+            "brand_entities_category": [],
+            "total": {
+              "mentions": 1059,
+              "ai_search_volume": 263562
+            }
+          },
+          "items": [
+            {
+              "key": "fellwalkingjacket.example",
+              "location": [
+                {
+                  "key": 2405,
+                  "mentions": 1004,
+                  "ai_search_volume": 260099
+                }
+              ],
+              "language": [
+                {
+                  "key": "en",
+                  "mentions": 1004,
+                  "ai_search_volume": 260099
+                }
+              ],
+              "platform": [
+                {
+                  "key": "google",
+                  "mentions": 1004,
+                  "ai_search_volume": 260099
+                }
+              ],
+              "sources_domain": [
+                {
+                  "key": "www.youtube.com",
+                  "mentions": 846,
+                  "ai_search_volume": 230893
+                },
+                {
+                  "key": "www.reddit.com",
+                  "mentions": 584,
+                  "ai_search_volume": 150482
+                },
+                {
+                  "key": "www.google.com",
+                  "mentions": 494,
+                  "ai_search_volume": 96862
+                },
+                {
+                  "key": "www.amazon.com",
+                  "mentions": 54,
+                  "ai_search_volume": 9773
+                },
+                {
+                  "key": "en.wikipedia.org",
+                  "mentions": 28,
+                  "ai_search_volume": 24272
+                }
+              ],
+              "search_results_domain": [],
+              "brand_entities_title": [],
+              "brand_entities_category": [],
+              "total": {
+                "mentions": 1004,
+                "ai_search_volume": 260099
+              }
+            },
+            {
+              "key": "example.com.au",
+              "location": [
+                {
+                  "key": 2405,
+                  "mentions": 11,
+                  "ai_search_volume": 1929
+                }
+              ],
+              "language": [
+                {
+                  "key": "en",
+                  "mentions": 11,
+                  "ai_search_volume": 1929
+                }
+              ],
+              "platform": [
+                {
+                  "key": "google",
+                  "mentions": 11,
+                  "ai_search_volume": 1929
+                }
+              ],
+              "sources_domain": [
+                {
+                  "key": "www.youtube.com",
+                  "mentions": 8,
+                  "ai_search_volume": 1531
+                },
+                {
+                  "key": "www.reddit.com",
+                  "mentions": 5,
+                  "ai_search_volume": 1186
+                },
+                {
+                  "key": "www.google.com",
+                  "mentions": 2,
+                  "ai_search_volume": 204
+                },
+                {
+                  "key": "www.amazon.com",
+                  "mentions": 2,
+                  "ai_search_volume": 136
+                },
+                {
+                  "key": "en.wikipedia.org",
+                  "mentions": 1,
+                  "ai_search_volume": 21
+                }
+              ],
+              "search_results_domain": [],
+              "brand_entities_title": [],
+              "brand_entities_category": [],
+              "total": {
+                "mentions": 11,
+                "ai_search_volume": 1929
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

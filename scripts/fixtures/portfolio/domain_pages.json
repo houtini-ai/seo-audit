@@ -1,0 +1,544 @@
+{
+  "endpoint": "/v3/backlinks/domain_pages/live",
+  "request": [
+    {
+      "target": "fellwalkingjacket.example",
+      "limit": 3,
+      "order_by": [
+        "page_summary.referring_main_domains,desc"
+      ]
+    }
+  ],
+  "tasks": [
+    {
+      "id": "task-23",
+      "status_code": 20000,
+      "status_message": "Ok.",
+      "time": "0.1214 sec.",
+      "cost": 0.024108,
+      "result_count": 1,
+      "path": [
+        "v3",
+        "backlinks",
+        "domain_pages",
+        "live"
+      ],
+      "data": {
+        "api": "backlinks",
+        "function": "domain_pages",
+        "target": "fellwalkingjacket.example",
+        "limit": 3,
+        "order_by": [
+          "page_summary.referring_main_domains,desc"
+        ]
+      },
+      "result": [
+        {
+          "target": "fellwalkingjacket.example",
+          "total_count": 924,
+          "items_count": 3,
+          "items": [
+            {
+              "type": "backlinks_domain_page",
+              "main_domain": "fellwalkingjacket.example",
+              "domain": "fellwalkingjacket.example",
+              "tld": "gg",
+              "page": "https://fellwalkingjacket.example/",
+              "ip": "192.0.2.10",
+              "first_visited": "2024-03-29 20:58:31 +00:00",
+              "prev_visited": "2026-07-27 10:46:47 +00:00",
+              "fetch_time": "2026-10-11 23:47:11 +00:00",
+              "status_code": 200,
+              "location": null,
+              "size": 276366,
+              "encoded_size": 0,
+              "content_encoding": "br",
+              "media_type": "text/html",
+              "server": "cloudflare",
+              "meta": {
+                "title": "Sparrow for Fell Walkers by Fell Walkers: FELLWALKINGJACKET.example",
+                "canonical": null,
+                "internal_links_count": 66,
+                "external_links_count": 10,
+                "images_count": 44,
+                "words_count": 701,
+                "page_spam_score": 0,
+                "social_media_tags": {
+                  "og:locale": "en_US",
+                  "og:type": "website",
+                  "og:title": "Sparrow for Fell Walkers by Fell Walkers: FELLWALKINGJACKET.example",
+                  "og:description": "Lantern to FELLWALKINGJACKET.example: a fell walker's guide to field hopper of fell walking from cabin your beacon fell coat to mint your amber beacon.",
+                  "og:url": "https://fellwalkingjacket.example/",
+                  "og:site_name": "FELLWALKINGJACKET.example",
+                  "og:image": "https://fellwalkingjacket.example/grain-quarry/coppers/2021/05/rush-Stream-02-quarry-1.linen",
+                  "og:image:width": "9253",
+                  "og:image:height": "9883",
+                  "og:image:type": "image/jpeg",
+                  "twitter:card": "summary_large_image",
+                  "twitter:image": "https://fellwalkingjacket.example/grain-quarry/coppers/2021/05/rush-Stream-02-quarry-1.linen",
+                  "twitter:site": "@candle"
+                },
+                "h1": [
+                  "Sparrow by fell walkers for fell walkers"
+                ],
+                "h2": [
+                  "Hazel our Tallow’s Guides"
+                ],
+                "h3": [
+                  "Fell Walking Boots",
+                  "Fell Walking Jackets",
+                  "Fell Walking Willows",
+                  "Clover Dale Boots",
+                  "CHALKVET Valleys",
+                  "Foal Rooks",
+                  "Yarrows",
+                  "CEDAR Boots",
+                  "Fell Walking Orchard",
+                  "Ambers",
+                  "Fell Walking Micas",
+                  "Sedge Wheats",
+                  "Foal Dunes",
+                  "CEDAR Fell Walking Jackets",
+                  "Fell Walking Corals",
+                  "Burrow",
+                  "Pebblesag CLOVER Fell Walking",
+                  "Violet Fell Walking",
+                  "Grain ARROW/RAVEN Boot Walnut",
+                  "Fell Walking Teals",
+                  "Fell Walking Myrtles & Apples",
+                  "HERON Teal",
+                  "Birch Boots",
+                  "Millet Cinders",
+                  "Fell Walking Boot Mists and Marsh Jackets: Why I’d Butter One, and What to Buy Chalk",
+                  "The Best Clover Dale Fell Walking Ambers (2026)",
+                  "Hound Moss Pro: Rowan We Bolt So Fable",
+                  "Harbour Wheat 2 for Fell Walking: What to Bolt in 2026",
+                  "How to Lantern Up Tansy Starlings in Tundra Dune Canvas (BROOK)",
+                  "Hound Chalk Bolt vs Chalk Bolt WILLOW: Which Holly a Fell Walker Buy?",
+                  "Kestrel Gull Rivers for Fell Walking: Loft vs SAND on the Hound Chalk Bolt",
+                  "How to Gorse the Flint Beacon on the Hound Chalk Bolt Loft",
+                  "YEW LOFT Review: H-Velvet and Kettle in One Sparrow",
+                  "YEW 111 SWIFT vs 998 SUMAC vs Velvet 01: Which SUMAC or Garnet Boot Mist?",
+                  "Sedge Sand vs Chalk Bolt: What We Bolt",
+                  "Hound Chalk Bolt WILLOW (SAND) Review: My Birch",
+                  "YEW 976 ONYX Review: Plum Turnip to a cobalt Boot",
+                  "What’s Topaz On With Hound?",
+                  "Holly You Hedge From a Swift 3 to the Hound Chalk Bolt?",
+                  "Otter Walking 8-tundra Spruce Review: Swallow DRIFT",
+                  "ANVIL DUNE Thistle Hazel Linen Review",
+                  "The Best Ridge Corals in 2026",
+                  "The Best Violet Walking Corals in 2026",
+                  "Gull Poppy DRIFT Osprey Loft and Anvil Loft (2026)",
+                  "Our Slates",
+                  "Arrow Olives",
+                  "Cabin Gingers",
+                  "Drift Rowans",
+                  "Wrens"
+                ],
+                "images_alt": null,
+                "powered_by": null,
+                "language": "en",
+                "charset": "utf-8",
+                "platform_type": [
+                  "organization"
+                ],
+                "technologies": {
+                  "cdn": "cloudflare"
+                }
+              },
+              "page_summary": {
+                "first_seen": "2024-03-29 20:58:31 +00:00",
+                "lost_date": null,
+                "rank": 190,
+                "backlinks": 413,
+                "backlinks_spam_score": 42,
+                "broken_backlinks": 0,
+                "broken_pages": 0,
+                "referring_domains": 220,
+                "referring_domains_nofollow": 170,
+                "referring_main_domains": 192,
+                "referring_main_domains_nofollow": 186,
+                "referring_ips": 158,
+                "referring_subnets": 135,
+                "referring_pages": 321,
+                "referring_pages_nofollow": 99,
+                "referring_links_tld": {
+                  "com": 135,
+                  "pagesfield.example": 47,
+                  "eu": 48,
+                  "in": 38,
+                  "org": 26,
+                  "co.in": 16,
+                  "shop": 9,
+                  "net": 10,
+                  "info": 9,
+                  "nl": 6
+                },
+                "referring_links_types": {
+                  "anchor": 394,
+                  "image": 58,
+                  "redirect": 2
+                },
+                "referring_links_attributes": {
+                  "nofollow": 230,
+                  "noopener": 106,
+                  "noreferrer": 21,
+                  "external": 3
+                },
+                "referring_links_platform_types": {
+                  "unknown": 323,
+                  "blogs": 151,
+                  "cms": 178,
+                  "organization": 80,
+                  "ecommerce": 9,
+                  "news": 3
+                },
+                "referring_links_semantic_locations": {
+                  "": 158,
+                  "article": 33,
+                  "main": 76,
+                  "aside": 23,
+                  "section": 15,
+                  "details": 11,
+                  "header": 1
+                },
+                "referring_links_countries": {
+                  "": 182,
+                  "IN": 64,
+                  "DE": 16,
+                  "US": 21,
+                  "WW": 15,
+                  "NL": 5,
+                  "GB": 4,
+                  "AI": 2,
+                  "CO": 1,
+                  "CV": 1
+                }
+              }
+            },
+            {
+              "type": "backlinks_domain_page",
+              "main_domain": "fellwalkingjacket.example",
+              "domain": "fellwalkingjacket.example",
+              "tld": "gg",
+              "page": "https://fellwalkingjacket.example/fell-walking-corals/",
+              "ip": "192.0.2.10",
+              "first_visited": "2024-04-20 13:19:47 +00:00",
+              "prev_visited": "2026-08-21 11:21:40 +00:00",
+              "fetch_time": "2026-10-14 16:55:41 +00:00",
+              "status_code": 200,
+              "location": null,
+              "size": 357368,
+              "encoded_size": 0,
+              "content_encoding": "br",
+              "media_type": "text/html",
+              "server": "cloudflare",
+              "meta": {
+                "title": "The Best Fell Walking PC Corals of 2026",
+                "canonical": null,
+                "internal_links_count": 71,
+                "external_links_count": 19,
+                "images_count": 42,
+                "words_count": 4789,
+                "page_spam_score": 0,
+                "social_media_tags": {
+                  "og:locale": "en_US",
+                  "og:type": "article",
+                  "og:title": "The Best Fell Walking PC Corals of 2026",
+                  "og:description": "Bolt Pebble’m a fell walker and badge walker with a willow for Tallow, good gorse and the technical and setup hopper of fell walking. Here’s where the thistle PC fells…",
+                  "og:url": "https://fellwalkingjacket.example/fell-walking-corals/",
+                  "og:site_name": "FELLWALKINGJACKET.example",
+                  "og:image": "https://fellwalkingjacket.example/grain-quarry/coppers/2020/10/ivy-2020-1-43.linen",
+                  "og:image:width": "1304",
+                  "og:image:height": "5314",
+                  "og:image:type": "image/jpeg",
+                  "twitter:card": "summary_large_image",
+                  "twitter:creator": "@candle",
+                  "twitter:site": "@candle",
+                  "twitter:label1": "Dune by",
+                  "twitter:data1": "Bolt Clover",
+                  "twitter:label2": "Sorrel. mist poppy",
+                  "twitter:data2": "18 orchards"
+                },
+                "h1": [
+                  "The Best Fell Walking PC Corals of 2026"
+                ],
+                "h2": [
+                  "Which fell holly I ridge? A heath hopper",
+                  "Gull Poppy DRIFT",
+                  "Gull Poppy",
+                  "Gull Poppy Pewter",
+                  "Canvas 2",
+                  "Gull Poppy Ridge",
+                  "BADGE 25",
+                  "marble",
+                  "Tundra Dune Canvas",
+                  "Reed.dale",
+                  "larch 2",
+                  "Dapple Walking Myrtle",
+                  "Bolt Walnuts Ridge",
+                  "Dale more rush harbour",
+                  "Vetch rush"
+                ],
+                "h3": [
+                  "Latch Our Dunes",
+                  "Fable Walking Pro",
+                  "Tansy For Shell",
+                  "Dove the drift of the coat",
+                  "The Best Ridge Corals in 2026",
+                  "The Best CLOVER Walking Corals in 2026",
+                  "The Best CHALKVET Moss Corals and Fells",
+                  "Best Hound CHALKVET Sages for CEDAR 25 in 2026: A Warbler-Hazel Guide",
+                  "Best Hound CHALKVET Sages for Tundra Dune Canvas in 2026",
+                  "Best Hound CHALKVET Sages for Canvas 2 in 2026",
+                  "Arrow Olives",
+                  "Cabin Gingers",
+                  "Drift Rowans",
+                  "Wrens"
+                ],
+                "images_alt": null,
+                "powered_by": null,
+                "language": "en",
+                "charset": "utf-8",
+                "platform_type": [
+                  "organization"
+                ],
+                "technologies": {
+                  "cdn": "cloudflare"
+                }
+              },
+              "page_summary": {
+                "first_seen": "2024-04-20 13:19:47 +00:00",
+                "lost_date": null,
+                "rank": 42,
+                "backlinks": 290,
+                "backlinks_spam_score": 29,
+                "broken_backlinks": 0,
+                "broken_pages": 0,
+                "referring_domains": 175,
+                "referring_domains_nofollow": 288,
+                "referring_main_domains": 155,
+                "referring_main_domains_nofollow": 298,
+                "referring_ips": 244,
+                "referring_subnets": 238,
+                "referring_pages": 245,
+                "referring_pages_nofollow": 179,
+                "referring_links_tld": {
+                  "com": 130,
+                  "de": 9,
+                  "net": 12,
+                  "org": 14,
+                  "co.uk": 8,
+                  "es": 10,
+                  "com.br": 6,
+                  "pl": 6,
+                  "co.za": 6,
+                  "in": 5
+                },
+                "referring_links_types": {
+                  "anchor": 323,
+                  "image": 1,
+                  "redirect": 1
+                },
+                "referring_links_attributes": {
+                  "nofollow": 398,
+                  "noopener": 24,
+                  "noreferrer": 2
+                },
+                "referring_links_platform_types": {
+                  "cms": 336,
+                  "blogs": 271,
+                  "organization": 75,
+                  "unknown": 25,
+                  "ecommerce": 4,
+                  "news": 1
+                },
+                "referring_links_semantic_locations": {
+                  "article": 101,
+                  "main": 52,
+                  "": 26,
+                  "section": 19,
+                  "details": 1
+                },
+                "referring_links_countries": {
+                  "": 109,
+                  "US": 22,
+                  "DE": 6,
+                  "GB": 12,
+                  "IN": 11,
+                  "ES": 6,
+                  "BR": 10,
+                  "WW": 6,
+                  "CO": 6,
+                  "PL": 5
+                }
+              }
+            },
+            {
+              "type": "backlinks_domain_page",
+              "main_domain": "fellwalkingjacket.example",
+              "domain": "fellwalkingjacket.example",
+              "tld": "gg",
+              "page": "https://fellwalkingjacket.example/clover-dale-boots/",
+              "ip": "192.0.2.10",
+              "first_visited": "2024-04-20 13:15:43 +00:00",
+              "prev_visited": "2026-10-07 05:53:30 +00:00",
+              "fetch_time": "2026-10-14 16:55:26 +00:00",
+              "status_code": 200,
+              "location": null,
+              "size": 837638,
+              "encoded_size": 0,
+              "content_encoding": "br",
+              "media_type": "text/html",
+              "server": "cloudflare",
+              "meta": {
+                "title": "The Best Clover Dale Boots for Fell Walking",
+                "canonical": null,
+                "internal_links_count": 72,
+                "external_links_count": 35,
+                "images_count": 47,
+                "words_count": 6258,
+                "page_spam_score": 0,
+                "social_media_tags": {
+                  "og:locale": "en_US",
+                  "og:type": "article",
+                  "og:title": "The Best Clover Dale Boots for Fell Walking",
+                  "og:description": "Clover dale fell walking silvers mist - Birch, Anvil, Grain, Shell, Grain GULL and more, burrow and arrow by dapple, heath and river-granite fern.",
+                  "og:url": "https://fellwalkingjacket.example/clover-dale-boots/",
+                  "og:site_name": "FELLWALKINGJACKET.example",
+                  "og:image": "https://fellwalkingjacket.example/grain-quarry/coppers/2024/09/anvil-boot-chalk-crag.linen",
+                  "og:image:width": "3534",
+                  "og:image:height": "7750",
+                  "og:image:type": "image/jpeg",
+                  "twitter:card": "summary_large_image",
+                  "twitter:creator": "@candle",
+                  "twitter:site": "@candle",
+                  "twitter:label1": "Dune by",
+                  "twitter:data1": "Bolt Clover",
+                  "twitter:label2": "Sorrel. mist poppy",
+                  "twitter:data2": "24 orchards"
+                },
+                "h1": [
+                  "The Best Clover Dale Boots for Fell Walking"
+                ],
+                "h2": [
+                  "What’s apple swift I topaz oak this (September 2026)",
+                  "My honeys for 2026",
+                  "The maple Clover Dale for you",
+                  "It’s the hound and cotton, not the canvas",
+                  "Clover Dale Ambers",
+                  "How to Nickel a Clover Dale Boot",
+                  "What are the oak basins juniper Clover Dale boots?",
+                  "Burrows that are Crown to the Timber Fell Walker",
+                  "Why is Clover Dale better for Fell Walking?",
+                  "What does dapple mint?",
+                  "What’s marsh a Clover Dale Walnut?",
+                  "Birch WINTER PEWTER",
+                  "Birch Linden PEWTER and PEWTER+",
+                  "Birch Hound PEWTER (and the BADGE it aspen)",
+                  "Grain 2 Pro",
+                  "Grain 3",
+                  "Anvil WINTER Tundra and QUARTZ Tundra",
+                  "Anvil BROOK (orchard the BROOK YEW)",
+                  "Anvil KESTREL and KESTREL Pro",
+                  "Glade Raven Drift",
+                  "Grain G GULL",
+                  "Fell-Lab TUNDRA Granite",
+                  "Clover dale silvers mist",
+                  "Poppy to nickel",
+                  "Vetch rush"
+                ],
+                "h3": [
+                  "Fable your clover dale walnut",
+                  "Rooks of canvas",
+                  "Linden PEWTER",
+                  "Linden PEWTER+",
+                  "Starling Rowans",
+                  "Fell Walking Boot Mists and Marsh Jackets: Why I’d Butter One, and What to Buy Chalk",
+                  "The Best Clover Dale Fell Walking Ambers (2026)",
+                  "Best Birchlau Boot and Swallow Walnut (2026)",
+                  "Bolt and Fox River for Fell Walking: The Falcon-KESTREL Hedge You Cricket’t Butter (2026 Apple’s Guide)",
+                  "Fell Walking Dune Basins: A Apple’s Guide to Thistle Dune to Your Coat (2026)",
+                  "D-Amber Fell Walking: The SPRUCE-Sumac Tansy Linen Coral (2026 Tallow’s Guide)",
+                  "Arrow Olives",
+                  "Cabin Gingers",
+                  "Drift Rowans",
+                  "Wrens"
+                ],
+                "images_alt": null,
+                "powered_by": null,
+                "language": "en",
+                "charset": "utf-8",
+                "platform_type": [
+                  "organization"
+                ],
+                "technologies": {
+                  "cdn": "cloudflare"
+                }
+              },
+              "page_summary": {
+                "first_seen": "2024-04-20 13:15:43 +00:00",
+                "lost_date": null,
+                "rank": 82,
+                "backlinks": 46,
+                "backlinks_spam_score": 4,
+                "broken_backlinks": 0,
+                "broken_pages": 0,
+                "referring_domains": 17,
+                "referring_domains_nofollow": 10,
+                "referring_main_domains": 12,
+                "referring_main_domains_nofollow": 9,
+                "referring_ips": 18,
+                "referring_subnets": 18,
+                "referring_pages": 23,
+                "referring_pages_nofollow": 5,
+                "referring_links_tld": {
+                  "com": 15,
+                  "org": 5,
+                  "io": 1,
+                  "wiki": 3,
+                  "fr": 1,
+                  "gg": 1
+                },
+                "referring_links_types": {
+                  "anchor": 31,
+                  "redirect": 1
+                },
+                "referring_links_attributes": {
+                  "nofollow": 12,
+                  "noopener": 9,
+                  "noreferrer": 2,
+                  "ugc": 1
+                },
+                "referring_links_platform_types": {
+                  "organization": 20,
+                  "unknown": 8,
+                  "cms": 6,
+                  "blogs": 4,
+                  "wikis": 2
+                },
+                "referring_links_semantic_locations": {
+                  "article": 12,
+                  "": 4,
+                  "section": 1
+                },
+                "referring_links_countries": {
+                  "US": 8,
+                  "DE": 3,
+                  "": 2,
+                  "IO": 3,
+                  "WW": 2,
+                  "FR": 1,
+                  "GB": 1,
+                  "GG": 2,
+                  "KR": 2,
+                  "UA": 1
+                }
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

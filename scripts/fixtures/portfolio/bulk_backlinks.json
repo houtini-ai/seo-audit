@@ -1,0 +1,50 @@
+{
+  "endpoint": "/v3/backlinks/bulk_backlinks/live",
+  "request": [
+    {
+      "targets": [
+        "fellwalkingjacket.example",
+        "example.com.au"
+      ]
+    }
+  ],
+  "tasks": [
+    {
+      "id": "task-17",
+      "status_code": 20000,
+      "status_message": "Ok.",
+      "time": "0.0057 sec.",
+      "cost": 0.024072,
+      "result_count": 1,
+      "path": [
+        "v3",
+        "backlinks",
+        "bulk_backlinks",
+        "live"
+      ],
+      "data": {
+        "api": "backlinks",
+        "function": "bulk_backlinks",
+        "targets": [
+          "fellwalkingjacket.example",
+          "example.com.au"
+        ]
+      },
+      "result": [
+        {
+          "items_count": 2,
+          "items": [
+            {
+              "target": "fellwalkingjacket.example",
+              "backlinks": 3456
+            },
+            {
+              "target": "example.com.au",
+              "backlinks": 85609
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

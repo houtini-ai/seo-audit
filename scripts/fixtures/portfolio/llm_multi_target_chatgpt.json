@@ -1,0 +1,486 @@
+{
+  "endpoint": "/v3/ai_optimization/llm_mentions/multi_target_metrics/live",
+  "request": [
+    {
+      "location_code": 2840,
+      "language_code": "en",
+      "platform": "chat_gpt",
+      "targets": [
+        {
+          "key": "fellwalkingjacket.example",
+          "target": [
+            {
+              "domain": "fellwalkingjacket.example"
+            }
+          ]
+        },
+        {
+          "key": "example.com.au",
+          "target": [
+            {
+              "domain": "example.com.au"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "tasks": [
+    {
+      "id": "task-27",
+      "status_code": 20000,
+      "status_message": "Ok.",
+      "time": "0.4522 sec.",
+      "cost": 0.102,
+      "result_count": 1,
+      "path": [
+        "v3",
+        "ai_optimization",
+        "llm_mentions",
+        "multi_target_metrics",
+        "live"
+      ],
+      "data": {
+        "api": "ai_optimization",
+        "function": "multi_target_metrics",
+        "location_code": 2840,
+        "language_code": "en",
+        "platform": "chat_gpt",
+        "targets": [
+          {
+            "key": "fellwalkingjacket.example",
+            "target": [
+              {
+                "domain": "fellwalkingjacket.example"
+              }
+            ]
+          },
+          {
+            "key": "example.com.au",
+            "target": [
+              {
+                "domain": "example.com.au"
+              }
+            ]
+          }
+        ]
+      },
+      "result": [
+        {
+          "total_count": 2,
+          "offset": 0,
+          "items_count": 2,
+          "aggregated_metrics": {
+            "location": [
+              {
+                "key": 2405,
+                "mentions": 130,
+                "ai_search_volume": 3431
+              }
+            ],
+            "language": [
+              {
+                "key": "en",
+                "mentions": 130,
+                "ai_search_volume": 3431
+              }
+            ],
+            "platform": [
+              {
+                "key": "robin_tulip",
+                "mentions": 130,
+                "ai_search_volume": 3431
+              }
+            ],
+            "sources_domain": [
+              {
+                "key": "en.wikipedia.org",
+                "mentions": 9,
+                "ai_search_volume": 155
+              },
+              {
+                "key": "www.clover.example",
+                "mentions": 2,
+                "ai_search_volume": 55
+              },
+              {
+                "key": "www.granite.example",
+                "mentions": 1,
+                "ai_search_volume": 46
+              },
+              {
+                "key": "fellwalkingjacket.example",
+                "mentions": 39,
+                "ai_search_volume": 871
+              },
+              {
+                "key": "www.reddit.com",
+                "mentions": 29,
+                "ai_search_volume": 293
+              }
+            ],
+            "search_results_domain": [
+              {
+                "key": "www.clover.example",
+                "mentions": 3,
+                "ai_search_volume": 155
+              },
+              {
+                "key": "ferry.silver.example",
+                "mentions": 2,
+                "ai_search_volume": 95
+              },
+              {
+                "key": "www.topaz.example",
+                "mentions": 1,
+                "ai_search_volume": 82
+              },
+              {
+                "key": "kestrel.example",
+                "mentions": 1,
+                "ai_search_volume": 82
+              },
+              {
+                "key": "rowan.coral.forge",
+                "mentions": 1,
+                "ai_search_volume": 76
+              }
+            ],
+            "brand_entities_title": [
+              {
+                "key": "Gull Poppy Pewter",
+                "mentions": 10,
+                "ai_search_volume": 212
+              },
+              {
+                "key": "Alder Clover 7",
+                "mentions": 8,
+                "ai_search_volume": 219
+              },
+              {
+                "key": "Gull Poppy",
+                "mentions": 7,
+                "ai_search_volume": 118
+              },
+              {
+                "key": "marble",
+                "mentions": 5,
+                "ai_search_volume": 102
+              },
+              {
+                "key": "Starling Ferry 5",
+                "mentions": 5,
+                "ai_search_volume": 120
+              }
+            ],
+            "brand_entities_category": [
+              {
+                "key": "product",
+                "mentions": 25,
+                "ai_search_volume": 366
+              },
+              {
+                "key": "mist",
+                "mentions": 3,
+                "ai_search_volume": 102
+              },
+              {
+                "key": "video_coral",
+                "mentions": 34,
+                "ai_search_volume": 1242
+              },
+              {
+                "key": "sumac",
+                "mentions": 4,
+                "ai_search_volume": 206
+              },
+              {
+                "key": "laurel",
+                "mentions": 2,
+                "ai_search_volume": 31
+              }
+            ],
+            "total": {
+              "mentions": 130,
+              "ai_search_volume": 3431
+            }
+          },
+          "items": [
+            {
+              "key": "fellwalkingjacket.example",
+              "location": [
+                {
+                  "key": 2405,
+                  "mentions": 131,
+                  "ai_search_volume": 3349
+                }
+              ],
+              "language": [
+                {
+                  "key": "en",
+                  "mentions": 131,
+                  "ai_search_volume": 3349
+                }
+              ],
+              "platform": [
+                {
+                  "key": "robin_tulip",
+                  "mentions": 131,
+                  "ai_search_volume": 3349
+                }
+              ],
+              "sources_domain": [
+                {
+                  "key": "en.wikipedia.org",
+                  "mentions": 8,
+                  "ai_search_volume": 78
+                },
+                {
+                  "key": "www.clover.example",
+                  "mentions": 1,
+                  "ai_search_volume": 13
+                },
+                {
+                  "key": "www.granite.example",
+                  "mentions": 1,
+                  "ai_search_volume": 15
+                },
+                {
+                  "key": "fellwalkingjacket.example",
+                  "mentions": 39,
+                  "ai_search_volume": 871
+                },
+                {
+                  "key": "www.reddit.com",
+                  "mentions": 29,
+                  "ai_search_volume": 293
+                }
+              ],
+              "search_results_domain": [
+                {
+                  "key": "www.clover.example",
+                  "mentions": 1,
+                  "ai_search_volume": 47
+                },
+                {
+                  "key": "ferry.silver.example",
+                  "mentions": 2,
+                  "ai_search_volume": 13
+                },
+                {
+                  "key": "www.topaz.example",
+                  "mentions": 1,
+                  "ai_search_volume": 64
+                },
+                {
+                  "key": "kestrel.example",
+                  "mentions": 1,
+                  "ai_search_volume": 4
+                },
+                {
+                  "key": "rowan.coral.forge",
+                  "mentions": 1,
+                  "ai_search_volume": 2
+                }
+              ],
+              "brand_entities_title": [
+                {
+                  "key": "Gull Poppy Pewter",
+                  "mentions": 10,
+                  "ai_search_volume": 212
+                },
+                {
+                  "key": "Alder Clover 7",
+                  "mentions": 8,
+                  "ai_search_volume": 219
+                },
+                {
+                  "key": "Gull Poppy",
+                  "mentions": 7,
+                  "ai_search_volume": 118
+                },
+                {
+                  "key": "marble",
+                  "mentions": 5,
+                  "ai_search_volume": 102
+                },
+                {
+                  "key": "Starling Ferry 5",
+                  "mentions": 5,
+                  "ai_search_volume": 120
+                }
+              ],
+              "brand_entities_category": [
+                {
+                  "key": "product",
+                  "mentions": 24,
+                  "ai_search_volume": 322
+                },
+                {
+                  "key": "mist",
+                  "mentions": 2,
+                  "ai_search_volume": 29
+                },
+                {
+                  "key": "video_coral",
+                  "mentions": 34,
+                  "ai_search_volume": 1242
+                },
+                {
+                  "key": "sumac",
+                  "mentions": 4,
+                  "ai_search_volume": 206
+                },
+                {
+                  "key": "laurel",
+                  "mentions": 2,
+                  "ai_search_volume": 31
+                }
+              ],
+              "total": {
+                "mentions": 131,
+                "ai_search_volume": 3349
+              }
+            },
+            {
+              "key": "example.com.au",
+              "location": [
+                {
+                  "key": 2405,
+                  "mentions": 6,
+                  "ai_search_volume": 274
+                }
+              ],
+              "language": [
+                {
+                  "key": "en",
+                  "mentions": 6,
+                  "ai_search_volume": 274
+                }
+              ],
+              "platform": [
+                {
+                  "key": "robin_tulip",
+                  "mentions": 6,
+                  "ai_search_volume": 274
+                }
+              ],
+              "sources_domain": [
+                {
+                  "key": "en.wikipedia.org",
+                  "mentions": 1,
+                  "ai_search_volume": 74
+                },
+                {
+                  "key": "www.clover.example",
+                  "mentions": 1,
+                  "ai_search_volume": 44
+                },
+                {
+                  "key": "www.granite.example",
+                  "mentions": 1,
+                  "ai_search_volume": 29
+                },
+                {
+                  "key": "fellwalkingjacket.example",
+                  "mentions": 0,
+                  "ai_search_volume": 0
+                },
+                {
+                  "key": "www.reddit.com",
+                  "mentions": 0,
+                  "ai_search_volume": 0
+                }
+              ],
+              "search_results_domain": [
+                {
+                  "key": "www.clover.example",
+                  "mentions": 2,
+                  "ai_search_volume": 109
+                },
+                {
+                  "key": "ferry.silver.example",
+                  "mentions": 1,
+                  "ai_search_volume": 81
+                },
+                {
+                  "key": "www.topaz.example",
+                  "mentions": 1,
+                  "ai_search_volume": 13
+                },
+                {
+                  "key": "kestrel.example",
+                  "mentions": 1,
+                  "ai_search_volume": 74
+                },
+                {
+                  "key": "rowan.coral.forge",
+                  "mentions": 1,
+                  "ai_search_volume": 74
+                }
+              ],
+              "brand_entities_title": [
+                {
+                  "key": "Gull Poppy Pewter",
+                  "mentions": 0,
+                  "ai_search_volume": 0
+                },
+                {
+                  "key": "Alder Clover 7",
+                  "mentions": 0,
+                  "ai_search_volume": 0
+                },
+                {
+                  "key": "Gull Poppy",
+                  "mentions": 0,
+                  "ai_search_volume": 0
+                },
+                {
+                  "key": "marble",
+                  "mentions": 0,
+                  "ai_search_volume": 0
+                },
+                {
+                  "key": "Starling Ferry 5",
+                  "mentions": 0,
+                  "ai_search_volume": 0
+                }
+              ],
+              "brand_entities_category": [
+                {
+                  "key": "product",
+                  "mentions": 1,
+                  "ai_search_volume": 44
+                },
+                {
+                  "key": "mist",
+                  "mentions": 1,
+                  "ai_search_volume": 74
+                },
+                {
+                  "key": "video_coral",
+                  "mentions": 0,
+                  "ai_search_volume": 0
+                },
+                {
+                  "key": "sumac",
+                  "mentions": 0,
+                  "ai_search_volume": 0
+                },
+                {
+                  "key": "laurel",
+                  "mentions": 0,
+                  "ai_search_volume": 0
+                }
+              ],
+              "total": {
+                "mentions": 6,
+                "ai_search_volume": 274
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

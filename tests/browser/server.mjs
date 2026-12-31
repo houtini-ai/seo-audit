@@ -1,6 +1,6 @@
 // The dashboard's own server on a copy of the demo property. DataForSEO is a stand-in with made-up answers, so a paid
 // report can be priced and run at no cost; its calls are counted at /asked on a second port.
-//   node tests/browser/server.mjs [port]      (also what tests/chrome-mcp.md opens in Chrome)
+//   node tests/browser/server.mjs [port]
 import http from 'node:http';
 import path from 'node:path';
 import { readFileSync } from 'node:fs';

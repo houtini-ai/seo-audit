@@ -1,0 +1,52 @@
+{
+  "endpoint": "/v3/backlinks/bulk_ranks/live",
+  "request": [
+    {
+      "targets": [
+        "fellwalkingjacket.example",
+        "example.com.au"
+      ],
+      "rank_scale": "one_hundred"
+    }
+  ],
+  "tasks": [
+    {
+      "id": "task-19",
+      "status_code": 20000,
+      "status_message": "Ok.",
+      "time": "0.0069 sec.",
+      "cost": 0.024072,
+      "result_count": 1,
+      "path": [
+        "v3",
+        "backlinks",
+        "bulk_ranks",
+        "live"
+      ],
+      "data": {
+        "api": "backlinks",
+        "function": "bulk_ranks",
+        "targets": [
+          "fellwalkingjacket.example",
+          "example.com.au"
+        ],
+        "rank_scale": "one_hundred"
+      },
+      "result": [
+        {
+          "items_count": 2,
+          "items": [
+            {
+              "target": "fellwalkingjacket.example",
+              "rank": 51
+            },
+            {
+              "target": "example.com.au",
+              "rank": 65
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

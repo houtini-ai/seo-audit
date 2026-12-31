@@ -1,0 +1,1258 @@
+{
+  "endpoint": "/v3/backlinks/history/live",
+  "request": [
+    {
+      "target": "fellwalkingjacket.example",
+      "date_from": "2025-09-01",
+      "rank_scale": "one_hundred"
+    }
+  ],
+  "tasks": [
+    {
+      "id": "task-16",
+      "status_code": 20000,
+      "status_message": "Ok.",
+      "time": "0.1065 sec.",
+      "cost": 0.024468,
+      "result_count": 1,
+      "path": [
+        "v3",
+        "backlinks",
+        "history",
+        "live"
+      ],
+      "data": {
+        "api": "backlinks",
+        "function": "history",
+        "target": "fellwalkingjacket.example",
+        "date_from": "2025-09-01",
+        "rank_scale": "one_hundred"
+      },
+      "result": [
+        {
+          "target": "fellwalkingjacket.example",
+          "date_from": "2025-09-01",
+          "date_to": null,
+          "items_count": 13,
+          "items": [
+            {
+              "type": "backlinks_history",
+              "date": "2025-09-30 00:00:00 +00:00",
+              "rank": 45,
+              "backlinks": 3828,
+              "new_backlinks": 53,
+              "lost_backlinks": 2148,
+              "new_referring_domains": 15,
+              "lost_referring_domains": 4,
+              "crawled_pages": 629,
+              "info": {
+                "server": "cloudflare",
+                "cms": "wordpress",
+                "platform_type": [
+                  "organization"
+                ],
+                "ip_address": "192.0.2.10",
+                "country": null,
+                "is_ip": false,
+                "target_spam_score": 0
+              },
+              "internal_links_count": 33892,
+              "external_links_count": 8055,
+              "broken_backlinks": 6,
+              "broken_pages": 2,
+              "referring_domains": 595,
+              "referring_domains_nofollow": 357,
+              "referring_main_domains": 473,
+              "referring_main_domains_nofollow": 355,
+              "referring_ips": 549,
+              "referring_subnets": 510,
+              "referring_pages": 2635,
+              "referring_pages_nofollow": 597,
+              "referring_links_tld": {
+                "com": 1354,
+                "eu": 812,
+                "org": 191,
+                "net": 100,
+                "dev": 70,
+                "in": 90,
+                "pagesfield.example": 44,
+                "coffee": 37,
+                "gg": 28,
+                "me": 32
+              },
+              "referring_links_types": {
+                "anchor": 2659,
+                "image": 976,
+                "redirect": 63
+              },
+              "referring_links_attributes": {
+                "nofollow": 1367,
+                "noopener": 672,
+                "ugc": 164,
+                "external": 250,
+                "bookmark": 64,
+                "noreferrer": 51,
+                "sponsored": 15,
+                "tag": 15
+              },
+              "referring_links_platform_types": {
+                "organization": 1558,
+                "blogs": 1303,
+                "cms": 1647,
+                "unknown": 1574,
+                "message-boards": 86,
+                "ecommerce": 86,
+                "news": 13,
+                "wikis": 27
+              },
+              "referring_links_semantic_locations": {
+                "": 877,
+                "article": 573,
+                "main": 405,
+                "section": 188,
+                "aside": 139,
+                "details": 148,
+                "footer": 156,
+                "figcaption": 23,
+                "header": 2,
+                "figure": 1
+              },
+              "referring_links_countries": {
+                "": 1059,
+                "US": 931,
+                "WW": 298,
+                "IN": 114,
+                "DE": 26,
+                "GB": 51,
+                "GG": 35,
+                "ME": 12,
+                "NL": 15,
+                "IT": 23
+              }
+            },
+            {
+              "type": "backlinks_history",
+              "date": "2025-10-31 00:00:00 +00:00",
+              "rank": 45,
+              "backlinks": 4230,
+              "new_backlinks": 759,
+              "lost_backlinks": 274,
+              "new_referring_domains": 5,
+              "lost_referring_domains": 14,
+              "crawled_pages": 647,
+              "info": {
+                "server": "cloudflare",
+                "cms": "wordpress",
+                "platform_type": [
+                  "organization"
+                ],
+                "ip_address": "192.0.2.10",
+                "country": null,
+                "is_ip": false,
+                "target_spam_score": 0
+              },
+              "internal_links_count": 37384,
+              "external_links_count": 7916,
+              "broken_backlinks": 6,
+              "broken_pages": 4,
+              "referring_domains": 591,
+              "referring_domains_nofollow": 330,
+              "referring_main_domains": 469,
+              "referring_main_domains_nofollow": 351,
+              "referring_ips": 560,
+              "referring_subnets": 489,
+              "referring_pages": 2876,
+              "referring_pages_nofollow": 848,
+              "referring_links_tld": {
+                "com": 1802,
+                "eu": 614,
+                "org": 175,
+                "net": 97,
+                "dev": 70,
+                "in": 73,
+                "pagesfield.example": 44,
+                "coffee": 37,
+                "gg": 28,
+                "co.in": 21
+              },
+              "referring_links_types": {
+                "anchor": 3006,
+                "image": 963,
+                "redirect": 61
+              },
+              "referring_links_attributes": {
+                "nofollow": 1965,
+                "ugc": 376,
+                "external": 564,
+                "noopener": 658,
+                "bookmark": 64,
+                "noreferrer": 58,
+                "sponsored": 15,
+                "tag": 15
+              },
+              "referring_links_platform_types": {
+                "organization": 1895,
+                "blogs": 1612,
+                "cms": 1870,
+                "unknown": 1518,
+                "message-boards": 84,
+                "ecommerce": 86,
+                "news": 14,
+                "wikis": 21
+              },
+              "referring_links_semantic_locations": {
+                "": 1167,
+                "article": 599,
+                "main": 353,
+                "section": 187,
+                "details": 125,
+                "footer": 154,
+                "aside": 23,
+                "figcaption": 21,
+                "header": 2,
+                "figure": 2
+              },
+              "referring_links_countries": {
+                "": 1002,
+                "US": 1028,
+                "WW": 280,
+                "DE": 148,
+                "IN": 93,
+                "GB": 60,
+                "GG": 35,
+                "ME": 12,
+                "RU": 30,
+                "NL": 15
+              }
+            },
+            {
+              "type": "backlinks_history",
+              "date": "2025-11-30 00:00:00 +00:00",
+              "rank": 44,
+              "backlinks": 4178,
+              "new_backlinks": 62,
+              "lost_backlinks": 56,
+              "new_referring_domains": 8,
+              "lost_referring_domains": 8,
+              "crawled_pages": 643,
+              "info": {
+                "server": "cloudflare",
+                "cms": "wordpress",
+                "platform_type": [
+                  "organization"
+                ],
+                "ip_address": "192.0.2.10",
+                "country": null,
+                "is_ip": false,
+                "target_spam_score": 0
+              },
+              "internal_links_count": 37258,
+              "external_links_count": 7990,
+              "broken_backlinks": 6,
+              "broken_pages": 2,
+              "referring_domains": 570,
+              "referring_domains_nofollow": 337,
+              "referring_main_domains": 485,
+              "referring_main_domains_nofollow": 330,
+              "referring_ips": 545,
+              "referring_subnets": 473,
+              "referring_pages": 2978,
+              "referring_pages_nofollow": 856,
+              "referring_links_tld": {
+                "com": 1739,
+                "eu": 659,
+                "org": 167,
+                "net": 91,
+                "dev": 70,
+                "in": 73,
+                "pagesfield.example": 44,
+                "coffee": 37,
+                "gg": 23,
+                "co.in": 21
+              },
+              "referring_links_types": {
+                "anchor": 3013,
+                "image": 925,
+                "redirect": 55
+              },
+              "referring_links_attributes": {
+                "nofollow": 1999,
+                "ugc": 381,
+                "external": 586,
+                "noopener": 689,
+                "bookmark": 64,
+                "noreferrer": 52,
+                "sponsored": 15,
+                "tag": 15
+              },
+              "referring_links_platform_types": {
+                "organization": 1969,
+                "blogs": 1562,
+                "cms": 1870,
+                "unknown": 1477,
+                "message-boards": 70,
+                "ecommerce": 86,
+                "news": 9,
+                "wikis": 21
+              },
+              "referring_links_semantic_locations": {
+                "": 1209,
+                "article": 621,
+                "main": 340,
+                "section": 179,
+                "details": 99,
+                "footer": 154,
+                "aside": 19,
+                "figcaption": 21,
+                "header": 2,
+                "figure": 2
+              },
+              "referring_links_countries": {
+                "": 962,
+                "US": 1042,
+                "DE": 224,
+                "WW": 195,
+                "IN": 93,
+                "GB": 55,
+                "GG": 30,
+                "ME": 12,
+                "RU": 30,
+                "NL": 15
+              }
+            },
+            {
+              "type": "backlinks_history",
+              "date": "2025-12-31 00:00:00 +00:00",
+              "rank": 42,
+              "backlinks": 3246,
+              "new_backlinks": 37,
+              "lost_backlinks": 286,
+              "new_referring_domains": 7,
+              "lost_referring_domains": 19,
+              "crawled_pages": 1121,
+              "info": {
+                "server": "cloudflare",
+                "cms": "wordpress",
+                "platform_type": [
+                  "organization"
+                ],
+                "ip_address": "192.0.2.10",
+                "country": null,
+                "is_ip": false,
+                "target_spam_score": 0
+              },
+              "internal_links_count": 57663,
+              "external_links_count": 17643,
+              "broken_backlinks": 6,
+              "broken_pages": 5,
+              "referring_domains": 516,
+              "referring_domains_nofollow": 294,
+              "referring_main_domains": 430,
+              "referring_main_domains_nofollow": 289,
+              "referring_ips": 506,
+              "referring_subnets": 466,
+              "referring_pages": 2319,
+              "referring_pages_nofollow": 710,
+              "referring_links_tld": {
+                "com": 1248,
+                "eu": 569,
+                "org": 158,
+                "net": 91,
+                "dev": 70,
+                "in": 67,
+                "pagesfield.example": 40,
+                "coffee": 37,
+                "gg": 28,
+                "ru": 11
+              },
+              "referring_links_types": {
+                "anchor": 2460,
+                "image": 792,
+                "redirect": 35
+              },
+              "referring_links_attributes": {
+                "nofollow": 1577,
+                "ugc": 300,
+                "external": 453,
+                "noopener": 654,
+                "noreferrer": 47,
+                "sponsored": 2
+              },
+              "referring_links_platform_types": {
+                "organization": 1425,
+                "unknown": 1416,
+                "blogs": 955,
+                "cms": 1135,
+                "message-boards": 70,
+                "ecommerce": 107,
+                "news": 9,
+                "wikis": 21
+              },
+              "referring_links_semantic_locations": {
+                "": 974,
+                "article": 421,
+                "main": 305,
+                "section": 160,
+                "details": 105,
+                "footer": 155,
+                "aside": 19,
+                "figcaption": 5,
+                "header": 2,
+                "figure": 1
+              },
+              "referring_links_countries": {
+                "US": 876,
+                "": 615,
+                "DE": 224,
+                "WW": 163,
+                "IN": 94,
+                "GB": 55,
+                "GG": 35,
+                "RU": 33,
+                "ME": 12,
+                "NL": 15
+              }
+            },
+            {
+              "type": "backlinks_history",
+              "date": "2026-01-31 00:00:00 +00:00",
+              "rank": 43,
+              "backlinks": 3256,
+              "new_backlinks": 72,
+              "lost_backlinks": 62,
+              "new_referring_domains": 14,
+              "lost_referring_domains": 6,
+              "crawled_pages": 1065,
+              "info": {
+                "server": "cloudflare",
+                "cms": "wordpress",
+                "platform_type": [
+                  "organization"
+                ],
+                "ip_address": "192.0.2.10",
+                "country": null,
+                "is_ip": false,
+                "target_spam_score": 0
+              },
+              "internal_links_count": 57259,
+              "external_links_count": 17356,
+              "broken_backlinks": 22,
+              "broken_pages": 11,
+              "referring_domains": 554,
+              "referring_domains_nofollow": 277,
+              "referring_main_domains": 451,
+              "referring_main_domains_nofollow": 289,
+              "referring_ips": 537,
+              "referring_subnets": 449,
+              "referring_pages": 2337,
+              "referring_pages_nofollow": 675,
+              "referring_links_tld": {
+                "com": 1252,
+                "eu": 657,
+                "org": 155,
+                "net": 84,
+                "dev": 56,
+                "in": 66,
+                "pagesfield.example": 44,
+                "coffee": 37,
+                "gg": 28,
+                "ru": 11
+              },
+              "referring_links_types": {
+                "anchor": 2465,
+                "image": 813,
+                "redirect": 38
+              },
+              "referring_links_attributes": {
+                "nofollow": 1633,
+                "noopener": 727,
+                "ugc": 288,
+                "external": 447,
+                "noreferrer": 52,
+                "sponsored": 2
+              },
+              "referring_links_platform_types": {
+                "organization": 1495,
+                "unknown": 1380,
+                "blogs": 966,
+                "cms": 1096,
+                "ecommerce": 132,
+                "message-boards": 56,
+                "news": 10,
+                "wikis": 21
+              },
+              "referring_links_semantic_locations": {
+                "": 1001,
+                "article": 438,
+                "section": 183,
+                "main": 286,
+                "details": 99,
+                "footer": 155,
+                "aside": 22,
+                "figcaption": 5,
+                "header": 2,
+                "figure": 1
+              },
+              "referring_links_countries": {
+                "US": 909,
+                "": 606,
+                "DE": 273,
+                "WW": 142,
+                "IN": 83,
+                "GB": 55,
+                "GG": 35,
+                "RU": 33,
+                "ME": 12,
+                "NL": 15
+              }
+            },
+            {
+              "type": "backlinks_history",
+              "date": "2026-02-28 00:00:00 +00:00",
+              "rank": 44,
+              "backlinks": 3474,
+              "new_backlinks": 178,
+              "lost_backlinks": 81,
+              "new_referring_domains": 19,
+              "lost_referring_domains": 13,
+              "crawled_pages": 1099,
+              "info": {
+                "server": "cloudflare",
+                "cms": "wordpress",
+                "platform_type": [
+                  "organization"
+                ],
+                "ip_address": "192.0.2.10",
+                "country": null,
+                "is_ip": false,
+                "target_spam_score": 0
+              },
+              "internal_links_count": 60376,
+              "external_links_count": 17879,
+              "broken_backlinks": 20,
+              "broken_pages": 16,
+              "referring_domains": 554,
+              "referring_domains_nofollow": 294,
+              "referring_main_domains": 444,
+              "referring_main_domains_nofollow": 314,
+              "referring_ips": 510,
+              "referring_subnets": 445,
+              "referring_pages": 2399,
+              "referring_pages_nofollow": 643,
+              "referring_links_tld": {
+                "com": 1289,
+                "eu": 778,
+                "org": 137,
+                "net": 59,
+                "dev": 56,
+                "in": 67,
+                "pagesfield.example": 44,
+                "coffee": 37,
+                "gg": 26,
+                "": 18
+              },
+              "referring_links_types": {
+                "anchor": 2656,
+                "image": 719,
+                "redirect": 50
+              },
+              "referring_links_attributes": {
+                "nofollow": 1481,
+                "noopener": 755,
+                "ugc": 288,
+                "external": 460,
+                "noreferrer": 74,
+                "sponsored": 2
+              },
+              "referring_links_platform_types": {
+                "organization": 1674,
+                "unknown": 1296,
+                "blogs": 961,
+                "cms": 1212,
+                "ecommerce": 130,
+                "message-boards": 53,
+                "news": 10,
+                "wikis": 21
+              },
+              "referring_links_semantic_locations": {
+                "": 1020,
+                "article": 475,
+                "section": 169,
+                "main": 256,
+                "footer": 155,
+                "details": 91,
+                "aside": 22,
+                "figure": 5,
+                "figcaption": 5,
+                "header": 2
+              },
+              "referring_links_countries": {
+                "US": 890,
+                "": 548,
+                "DE": 350,
+                "WW": 101,
+                "IN": 94,
+                "GB": 51,
+                "GG": 31,
+                "ME": 12,
+                "RU": 25,
+                "NL": 13
+              }
+            },
+            {
+              "type": "backlinks_history",
+              "date": "2026-03-31 00:00:00 +00:00",
+              "rank": 43,
+              "backlinks": 3253,
+              "new_backlinks": 66,
+              "lost_backlinks": 160,
+              "new_referring_domains": 11,
+              "lost_referring_domains": 19,
+              "crawled_pages": 1092,
+              "info": {
+                "server": "cloudflare",
+                "cms": "wordpress",
+                "platform_type": [
+                  "organization"
+                ],
+                "ip_address": "192.0.2.10",
+                "country": null,
+                "is_ip": false,
+                "target_spam_score": 0
+              },
+              "internal_links_count": 59283,
+              "external_links_count": 19237,
+              "broken_backlinks": 17,
+              "broken_pages": 20,
+              "referring_domains": 490,
+              "referring_domains_nofollow": 286,
+              "referring_main_domains": 433,
+              "referring_main_domains_nofollow": 295,
+              "referring_ips": 482,
+              "referring_subnets": 425,
+              "referring_pages": 2183,
+              "referring_pages_nofollow": 559,
+              "referring_links_tld": {
+                "com": 1164,
+                "eu": 775,
+                "org": 114,
+                "in": 64,
+                "net": 47,
+                "pagesfield.example": 47,
+                "coffee": 37,
+                "": 16,
+                "de": 18,
+                "gg": 22
+              },
+              "referring_links_types": {
+                "anchor": 2372,
+                "image": 584,
+                "redirect": 51
+              },
+              "referring_links_attributes": {
+                "nofollow": 1271,
+                "noopener": 744,
+                "ugc": 247,
+                "external": 370,
+                "noreferrer": 74,
+                "sponsored": 2
+              },
+              "referring_links_platform_types": {
+                "organization": 1576,
+                "blogs": 908,
+                "cms": 1029,
+                "unknown": 1040,
+                "ecommerce": 112,
+                "message-boards": 52,
+                "wikis": 21,
+                "news": 9
+              },
+              "referring_links_semantic_locations": {
+                "": 920,
+                "article": 501,
+                "section": 178,
+                "main": 177,
+                "footer": 152,
+                "details": 61,
+                "aside": 23,
+                "figcaption": 5,
+                "figure": 5,
+                "header": 2
+              },
+              "referring_links_countries": {
+                "US": 759,
+                "": 519,
+                "DE": 331,
+                "WW": 107,
+                "IN": 88,
+                "GB": 51,
+                "GG": 29,
+                "ME": 11,
+                "RU": 23,
+                "AU": 16
+              }
+            },
+            {
+              "type": "backlinks_history",
+              "date": "2026-04-30 00:00:00 +00:00",
+              "rank": 43,
+              "backlinks": 2831,
+              "new_backlinks": 168,
+              "lost_backlinks": 361,
+              "new_referring_domains": 10,
+              "lost_referring_domains": 24,
+              "crawled_pages": 1122,
+              "info": {
+                "server": "cloudflare",
+                "cms": "wordpress",
+                "platform_type": [
+                  "organization"
+                ],
+                "ip_address": "192.0.2.10",
+                "country": null,
+                "is_ip": false,
+                "target_spam_score": 0
+              },
+              "internal_links_count": 61585,
+              "external_links_count": 19954,
+              "broken_backlinks": 4,
+              "broken_pages": 19,
+              "referring_domains": 471,
+              "referring_domains_nofollow": 290,
+              "referring_main_domains": 382,
+              "referring_main_domains_nofollow": 298,
+              "referring_ips": 431,
+              "referring_subnets": 361,
+              "referring_pages": 1842,
+              "referring_pages_nofollow": 312,
+              "referring_links_tld": {
+                "com": 892,
+                "eu": 751,
+                "org": 101,
+                "pagesfield.example": 47,
+                "in": 60,
+                "net": 41,
+                "coffee": 37,
+                "": 16,
+                "de": 18,
+                "gg": 22
+              },
+              "referring_links_types": {
+                "anchor": 1938,
+                "image": 520,
+                "redirect": 53
+              },
+              "referring_links_attributes": {
+                "noopener": 795,
+                "nofollow": 760,
+                "noreferrer": 82,
+                "ugc": 53,
+                "external": 67,
+                "sponsored": 2
+              },
+              "referring_links_platform_types": {
+                "organization": 1210,
+                "unknown": 969,
+                "blogs": 440,
+                "cms": 541,
+                "ecommerce": 112,
+                "message-boards": 20,
+                "wikis": 21,
+                "news": 9
+              },
+              "referring_links_semantic_locations": {
+                "article": 492,
+                "": 570,
+                "section": 209,
+                "footer": 152,
+                "main": 145,
+                "details": 49,
+                "aside": 23,
+                "figcaption": 29,
+                "figure": 5,
+                "header": 2
+              },
+              "referring_links_countries": {
+                "": 498,
+                "DE": 353,
+                "US": 392,
+                "WW": 101,
+                "IN": 82,
+                "GB": 49,
+                "GG": 29,
+                "RU": 25,
+                "ME": 10,
+                "AU": 16
+              }
+            },
+            {
+              "type": "backlinks_history",
+              "date": "2026-05-31 00:00:00 +00:00",
+              "rank": 43,
+              "backlinks": 2562,
+              "new_backlinks": 223,
+              "lost_backlinks": 200,
+              "new_referring_domains": 179,
+              "lost_referring_domains": 27,
+              "crawled_pages": 1139,
+              "info": {
+                "server": "cloudflare",
+                "cms": "wordpress",
+                "platform_type": [
+                  "organization"
+                ],
+                "ip_address": "192.0.2.10",
+                "country": null,
+                "is_ip": false,
+                "target_spam_score": 0
+              },
+              "internal_links_count": 62642,
+              "external_links_count": 20311,
+              "broken_backlinks": 4,
+              "broken_pages": 53,
+              "referring_domains": 521,
+              "referring_domains_nofollow": 417,
+              "referring_main_domains": 425,
+              "referring_main_domains_nofollow": 428,
+              "referring_ips": 530,
+              "referring_subnets": 455,
+              "referring_pages": 1776,
+              "referring_pages_nofollow": 351,
+              "referring_links_tld": {
+                "com": 889,
+                "eu": 773,
+                "org": 89,
+                "pagesfield.example": 47,
+                "in": 53,
+                "de": 27,
+                "net": 33,
+                "": 16,
+                "gg": 22,
+                "co.in": 19
+              },
+              "referring_links_types": {
+                "anchor": 2005,
+                "image": 407,
+                "redirect": 51
+              },
+              "referring_links_attributes": {
+                "noopener": 859,
+                "nofollow": 807,
+                "noreferrer": 97,
+                "ugc": 23,
+                "external": 21,
+                "sponsored": 2
+              },
+              "referring_links_platform_types": {
+                "organization": 1222,
+                "blogs": 554,
+                "cms": 621,
+                "unknown": 680,
+                "ecommerce": 120,
+                "message-boards": 17,
+                "wikis": 21,
+                "news": 6
+              },
+              "referring_links_semantic_locations": {
+                "article": 553,
+                "": 440,
+                "section": 220,
+                "footer": 156,
+                "main": 132,
+                "aside": 23,
+                "details": 26,
+                "figcaption": 31,
+                "figure": 5,
+                "header": 2
+              },
+              "referring_links_countries": {
+                "DE": 358,
+                "": 454,
+                "US": 424,
+                "WW": 65,
+                "IN": 82,
+                "GB": 52,
+                "GG": 27,
+                "ME": 10,
+                "RU": 23,
+                "AU": 14
+              }
+            },
+            {
+              "type": "backlinks_history",
+              "date": "2026-06-30 00:00:00 +00:00",
+              "rank": 43,
+              "backlinks": 2657,
+              "new_backlinks": 93,
+              "lost_backlinks": 48,
+              "new_referring_domains": 75,
+              "lost_referring_domains": 13,
+              "crawled_pages": 1124,
+              "info": {
+                "server": "cloudflare",
+                "cms": "wordpress",
+                "platform_type": [
+                  "organization"
+                ],
+                "ip_address": "192.0.2.10",
+                "country": null,
+                "is_ip": false,
+                "target_spam_score": 0
+              },
+              "internal_links_count": 62733,
+              "external_links_count": 21351,
+              "broken_backlinks": 6,
+              "broken_pages": 53,
+              "referring_domains": 529,
+              "referring_domains_nofollow": 465,
+              "referring_main_domains": 430,
+              "referring_main_domains_nofollow": 494,
+              "referring_ips": 524,
+              "referring_subnets": 441,
+              "referring_pages": 1796,
+              "referring_pages_nofollow": 377,
+              "referring_links_tld": {
+                "com": 897,
+                "eu": 733,
+                "org": 65,
+                "pagesfield.example": 47,
+                "in": 48,
+                "net": 33,
+                "de": 24,
+                "": 16,
+                "gg": 22,
+                "co.in": 19
+              },
+              "referring_links_types": {
+                "anchor": 2107,
+                "image": 326,
+                "redirect": 48
+              },
+              "referring_links_attributes": {
+                "noopener": 856,
+                "nofollow": 898,
+                "noreferrer": 97,
+                "ugc": 18,
+                "external": 8,
+                "sponsored": 2
+              },
+              "referring_links_platform_types": {
+                "organization": 1325,
+                "blogs": 577,
+                "cms": 705,
+                "unknown": 607,
+                "ecommerce": 104,
+                "news": 9,
+                "message-boards": 11,
+                "wikis": 13
+              },
+              "referring_links_semantic_locations": {
+                "article": 579,
+                "": 376,
+                "section": 226,
+                "footer": 155,
+                "main": 107,
+                "aside": 23,
+                "figcaption": 31,
+                "details": 19,
+                "figure": 5,
+                "header": 2
+              },
+              "referring_links_countries": {
+                "DE": 373,
+                "": 456,
+                "US": 397,
+                "WW": 54,
+                "IN": 78,
+                "GB": 52,
+                "GG": 27,
+                "FR": 11,
+                "AU": 14,
+                "RU": 18
+              }
+            },
+            {
+              "type": "backlinks_history",
+              "date": "2026-07-31 00:00:00 +00:00",
+              "rank": 43,
+              "backlinks": 2680,
+              "new_backlinks": 182,
+              "lost_backlinks": 33,
+              "new_referring_domains": 44,
+              "lost_referring_domains": 13,
+              "crawled_pages": 1126,
+              "info": {
+                "server": "cloudflare",
+                "cms": "wordpress",
+                "platform_type": [
+                  "organization"
+                ],
+                "ip_address": "192.0.2.10",
+                "country": null,
+                "is_ip": false,
+                "target_spam_score": 0
+              },
+              "internal_links_count": 62756,
+              "external_links_count": 21071,
+              "broken_backlinks": 3,
+              "broken_pages": 47,
+              "referring_domains": 529,
+              "referring_domains_nofollow": 517,
+              "referring_main_domains": 441,
+              "referring_main_domains_nofollow": 541,
+              "referring_ips": 510,
+              "referring_subnets": 445,
+              "referring_pages": 1803,
+              "referring_pages_nofollow": 393,
+              "referring_links_tld": {
+                "com": 928,
+                "eu": 778,
+                "org": 61,
+                "pagesfield.example": 48,
+                "net": 34,
+                "in": 46,
+                "de": 24,
+                "": 16,
+                "gg": 21,
+                "co.in": 18
+              },
+              "referring_links_types": {
+                "anchor": 2100,
+                "image": 292,
+                "redirect": 50
+              },
+              "referring_links_attributes": {
+                "noopener": 933,
+                "nofollow": 946,
+                "noreferrer": 121,
+                "ugc": 16,
+                "external": 8,
+                "sponsored": 2
+              },
+              "referring_links_platform_types": {
+                "organization": 1277,
+                "blogs": 596,
+                "cms": 716,
+                "unknown": 613,
+                "ecommerce": 142,
+                "news": 10,
+                "message-boards": 6,
+                "wikis": 9
+              },
+              "referring_links_semantic_locations": {
+                "article": 580,
+                "": 356,
+                "section": 255,
+                "footer": 150,
+                "main": 109,
+                "aside": 23,
+                "figcaption": 34,
+                "details": 19,
+                "figure": 5,
+                "header": 2
+              },
+              "referring_links_countries": {
+                "DE": 354,
+                "": 468,
+                "US": 417,
+                "WW": 57,
+                "IN": 80,
+                "GB": 52,
+                "GG": 27,
+                "RU": 23,
+                "FR": 11,
+                "AU": 14
+              }
+            },
+            {
+              "type": "backlinks_history",
+              "date": "2026-08-31 00:00:00 +00:00",
+              "rank": 51,
+              "backlinks": 4485,
+              "new_backlinks": 2028,
+              "lost_backlinks": 73,
+              "new_referring_domains": 44,
+              "lost_referring_domains": 17,
+              "crawled_pages": 890,
+              "info": {
+                "server": "cloudflare",
+                "cms": null,
+                "platform_type": [
+                  "organization"
+                ],
+                "ip_address": "192.0.2.10",
+                "country": null,
+                "is_ip": false,
+                "target_spam_score": 0
+              },
+              "internal_links_count": 51344,
+              "external_links_count": 19329,
+              "broken_backlinks": 2,
+              "broken_pages": 49,
+              "referring_domains": 529,
+              "referring_domains_nofollow": 543,
+              "referring_main_domains": 425,
+              "referring_main_domains_nofollow": 558,
+              "referring_ips": 500,
+              "referring_subnets": 455,
+              "referring_pages": 2785,
+              "referring_pages_nofollow": 396,
+              "referring_links_tld": {
+                "com": 1928,
+                "eu": 720,
+                "pagesfield.example": 48,
+                "org": 62,
+                "de": 24,
+                "in": 45,
+                "net": 33,
+                "": 16,
+                "gg": 21,
+                "co.in": 18
+              },
+              "referring_links_types": {
+                "anchor": 3575,
+                "image": 302,
+                "redirect": 50
+              },
+              "referring_links_attributes": {
+                "noreferrer": 1022,
+                "noopener": 922,
+                "nofollow": 975,
+                "ugc": 13,
+                "sponsored": 8,
+                "external": 7
+              },
+              "referring_links_platform_types": {
+                "unknown": 2244,
+                "organization": 1385,
+                "blogs": 640,
+                "cms": 776,
+                "ecommerce": 142,
+                "news": 16,
+                "wikis": 9,
+                "message-boards": 3
+              },
+              "referring_links_semantic_locations": {
+                "section": 943,
+                "article": 644,
+                "": 367,
+                "figcaption": 447,
+                "footer": 158,
+                "main": 132,
+                "aside": 23,
+                "details": 18,
+                "header": 3,
+                "figure": 5
+              },
+              "referring_links_countries": {
+                "": 1328,
+                "DE": 359,
+                "US": 501,
+                "WW": 57,
+                "IN": 79,
+                "GB": 49,
+                "GG": 27,
+                "RU": 23,
+                "FR": 11,
+                "TR": 11
+              }
+            },
+            {
+              "type": "backlinks_history",
+              "date": "2026-09-30 00:00:00 +00:00",
+              "rank": 51,
+              "backlinks": 4988,
+              "new_backlinks": 169,
+              "lost_backlinks": 50,
+              "new_referring_domains": 70,
+              "lost_referring_domains": 5,
+              "crawled_pages": 968,
+              "info": {
+                "server": "cloudflare",
+                "cms": null,
+                "platform_type": [
+                  "organization"
+                ],
+                "ip_address": "192.0.2.10",
+                "country": null,
+                "is_ip": false,
+                "target_spam_score": 0
+              },
+              "internal_links_count": 53962,
+              "external_links_count": 19986,
+              "broken_backlinks": 3,
+              "broken_pages": 20,
+              "referring_domains": 561,
+              "referring_domains_nofollow": 542,
+              "referring_main_domains": 474,
+              "referring_main_domains_nofollow": 575,
+              "referring_ips": 664,
+              "referring_subnets": 508,
+              "referring_pages": 3037,
+              "referring_pages_nofollow": 427,
+              "referring_links_tld": {
+                "com": 2002,
+                "eu": 769,
+                "org": 62,
+                "pagesfield.example": 47,
+                "de": 26,
+                "in": 43,
+                "net": 32,
+                "": 16,
+                "gg": 21,
+                "co.in": 16
+              },
+              "referring_links_types": {
+                "anchor": 3799,
+                "image": 292,
+                "redirect": 55
+              },
+              "referring_links_attributes": {
+                "noreferrer": 1065,
+                "noopener": 1016,
+                "nofollow": 998,
+                "ugc": 14,
+                "sponsored": 12,
+                "external": 7
+              },
+              "referring_links_platform_types": {
+                "organization": 1585,
+                "unknown": 2209,
+                "blogs": 660,
+                "cms": 818,
+                "ecommerce": 151,
+                "news": 20,
+                "wikis": 8,
+                "message-boards": 3
+              },
+              "referring_links_semantic_locations": {
+                "article": 748,
+                "section": 934,
+                "": 354,
+                "figcaption": 486,
+                "footer": 159,
+                "main": 131,
+                "aside": 23,
+                "figure": 25,
+                "details": 13,
+                "header": 3
+              },
+              "referring_links_countries": {
+                "": 1397,
+                "DE": 387,
+                "US": 573,
+                "WW": 63,
+                "IN": 78,
+                "GB": 69,
+                "GG": 27,
+                "RU": 20,
+                "FR": 11,
+                "IO": 19
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

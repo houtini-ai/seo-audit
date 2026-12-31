@@ -1,0 +1,171 @@
+{
+  "endpoint": "/v3/ai_optimization/llm_mentions/historical/live",
+  "request": [
+    {
+      "location_code": 2840,
+      "language_code": "en",
+      "platform": "google",
+      "target": [
+        {
+          "domain": "fellwalkingjacket.example"
+        }
+      ]
+    }
+  ],
+  "tasks": [
+    {
+      "id": "task-26",
+      "status_code": 20000,
+      "status_message": "Ok.",
+      "time": "0.1516 sec.",
+      "cost": 0.101,
+      "result_count": 1,
+      "path": [
+        "v3",
+        "ai_optimization",
+        "llm_mentions",
+        "historical",
+        "live"
+      ],
+      "data": {
+        "api": "ai_optimization",
+        "function": "historical",
+        "location_code": 2840,
+        "language_code": "en",
+        "platform": "google",
+        "target": [
+          {
+            "domain": "fellwalkingjacket.example"
+          }
+        ]
+      },
+      "result": [
+        {
+          "items_count": 15,
+          "items": [
+            {
+              "year": 2026,
+              "month": 10,
+              "metrics": {
+                "mentions": 172,
+                "ai_search_volume": 7509
+              }
+            },
+            {
+              "year": 2026,
+              "month": 9,
+              "metrics": {
+                "mentions": 511,
+                "ai_search_volume": 107611
+              }
+            },
+            {
+              "year": 2026,
+              "month": 8,
+              "metrics": {
+                "mentions": 257,
+                "ai_search_volume": 32407
+              }
+            },
+            {
+              "year": 2026,
+              "month": 7,
+              "metrics": {
+                "mentions": 325,
+                "ai_search_volume": 64978
+              }
+            },
+            {
+              "year": 2026,
+              "month": 6,
+              "metrics": {
+                "mentions": 98,
+                "ai_search_volume": 37591
+              }
+            },
+            {
+              "year": 2026,
+              "month": 5,
+              "metrics": {
+                "mentions": 165,
+                "ai_search_volume": 27198
+              }
+            },
+            {
+              "year": 2026,
+              "month": 4,
+              "metrics": {
+                "mentions": 96,
+                "ai_search_volume": 11617
+              }
+            },
+            {
+              "year": 2026,
+              "month": 3,
+              "metrics": {
+                "mentions": 144,
+                "ai_search_volume": 88134
+              }
+            },
+            {
+              "year": 2026,
+              "month": 2,
+              "metrics": {
+                "mentions": 65,
+                "ai_search_volume": 9599
+              }
+            },
+            {
+              "year": 2026,
+              "month": 1,
+              "metrics": {
+                "mentions": 89,
+                "ai_search_volume": 24877
+              }
+            },
+            {
+              "year": 2025,
+              "month": 12,
+              "metrics": {
+                "mentions": 92,
+                "ai_search_volume": 42147
+              }
+            },
+            {
+              "year": 2025,
+              "month": 11,
+              "metrics": {
+                "mentions": 129,
+                "ai_search_volume": 28034
+              }
+            },
+            {
+              "year": 2025,
+              "month": 10,
+              "metrics": {
+                "mentions": 105,
+                "ai_search_volume": 73331
+              }
+            },
+            {
+              "year": 2025,
+              "month": 9,
+              "metrics": {
+                "mentions": 48,
+                "ai_search_volume": 12386
+              }
+            },
+            {
+              "year": 2025,
+              "month": 8,
+              "metrics": {
+                "mentions": 101,
+                "ai_search_volume": 23260
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

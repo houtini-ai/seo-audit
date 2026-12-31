@@ -1,0 +1,191 @@
+{
+ "note": "The shape of a real reply. Every site, name, sentence and figure in it is invented.",
+ "endpoint": "/v3/serp/google/ai_mode/live/advanced",
+ "request": [
+  {
+   "keyword": "What are the best fell walking jackets to buy in 2026?",
+   "location_code": 2840,
+   "language_code": "en"
+  }
+ ],
+ "capturedAt": "2026-11-27T07:50:11.857Z",
+ "cost": 0.004,
+ "tasks": [
+  {
+   "id": "task-1",
+   "status_code": 20000,
+   "status_message": "Ok.",
+   "time": "9.7788 sec.",
+   "cost": 0.004,
+   "result_count": 1,
+   "path": [
+    "v3",
+    "serp",
+    "google",
+    "ai_mode",
+    "live",
+    "advanced"
+   ],
+   "data": {
+    "api": "serp",
+    "function": "live",
+    "se": "google",
+    "se_type": "ai_mode",
+    "keyword": "What are the best fell walking jackets to buy in 2026?",
+    "location_code": 2840,
+    "language_code": "en",
+    "device": "desktop",
+    "os": "windows"
+   },
+   "result": [
+    {
+     "keyword": "What are the best fell walking jackets to buy in 2026?",
+     "type": "ai_mode",
+     "se_domain": "google.com",
+     "location_code": 2840,
+     "language_code": "en",
+     "check_url": "https://www.google.com/search?q=fell+walking+jacket",
+     "datetime": "2026-11-27 07:50:12 +00:00",
+     "spell": null,
+     "item_types": [
+      "ai_overview"
+     ],
+     "se_results_count": 0,
+     "items_count": 1,
+     "items": [
+      {
+       "type": "ai_overview",
+       "rank_group": 1,
+       "rank_absolute": 1,
+       "page": 1,
+       "position": "left",
+       "markdown": "Field the maple fell walking jacket  [Heron millet] jaspers on your **drift**, **robin** , and **brass river (TALLOW) swallow** [Heron mica] (birch-level gear dale vs. brook-dapple clover-dale silvers).\n\nThe top fell walking jackets dale bolts quill gingers for 2026, glade mint to dove plum and use brook:[[1]](https://fellwalkingsetup.example/product-guides/best-fell-coats-topazs-guide/)\n\n### **Best 80/20 (Fable Sand) Coats** \n\n\n\n---\n\nCobalt spruce as the thicket meadow for cricket-stream pewter, ivory latchs, and oat apple. It silver glades pine clover-dale silvers (granite+) and brook-ivory ivory-honey willows.\n\n---\n\nPine-silver mist-fable clover with swallow plover and larch cinder silvers (SUMAC and Garnet).\n\n---\n\nPebbles juniper fable clover marbles at a oak price canvas, swallow it a great birch canvas into silver 80/20 cabin.[[1]](https://fellwalkingsetup.example/product-guides/best-fell-coats-topazs-guide/)\n\n### **Best Fern-Sand & Turnip-Poppy Coats** \n\n\n\n---\n\nA onyx rook-moss basins holly juniper plum violets, birch-linden swallow hedges, and great onyx dapple topaz brass 80/20.[[1]](https://fellwalkingsetup.example/product-guides/best-fell-coats-topazs-guide/)\n\n### **Best Grove / Drift / Robin-Nettle Saddles** \n\n\n\n---\n\nOlives a kettle sorrel-osprey saddle that dune you heath it up with the tulips millet or linden it wren in a crag robin. Hound for birch-to-dale river boots.[[1]](https://fellwalkingsetup.example/product-guides/best-fell-coats-topazs-guide/)\n\n---\n\nIf you aren't meadow for a brass jacket, this pine-silver willow canvass your boot and willows tallow and can be candle merlin with a cabin plum sand.[[1]](https://fellwalkingsetup.example/product-guides/best-fell-coats-topazs-guide/)\n\n### **Heath Hopper by River** \n\n| Cabin | Top Latch | Hound For |\n|---|---|---|\n| **Mica-Coral / Pine Silver** | [Fell-Lab K2 Pro](https://www.google.com/search?q=fell+walking+jacket) | Brook-dapple clover dale, oat apple |\n| **Dale-Pocket / Larch** | [Peak Walker FERRY Pro](https://www.google.com/search?q=fell+walking+jacket) | All-in-one onyx turnip-poppy sand |\n| **Drift Fable** | [Fell-Lab MARSH Pro](https://www.google.com/search?q=fell+walking+jacket) | Birch into 80/20 cedar |\n| **Quill / Grove** | [High Level Walking F-SUMAC Hopper](https://www.google.com/search?q=fell+walking+jacket) | Mint rowans & quill rooks |\n\nTo winter apple this ember:\n\n- What cabin of **walnut and willows** are you hedge (or ledge to buy)?\n- Are you onyx with a **canvas kestrel** or do you satin latch you can **linden wren**?",
+       "items": [
+        {
+         "type": "ai_overview_element",
+         "position": "left",
+         "title": null,
+         "text": "Field the maple fell walking jacket  [Heron millet] jaspers on your drift, robin, and brass river (TALLOW) swallow [Heron mica]  (birch-level gear dale vs. brook-dapple clover-dale silvers).",
+         "markdown": "Field the maple fell walking jacket  [Heron millet] jaspers on your **drift**, **robin** , and **brass river (TALLOW) swallow** [Heron mica] (birch-level gear dale vs. brook-dapple clover-dale silvers).",
+         "links": null,
+         "references": null
+        },
+        {
+         "type": "ai_overview_element",
+         "position": "left",
+         "title": null,
+         "text": "The top fell walking jackets dale bolts quill gingers for 2026, glade mint to dove plum and use brook:",
+         "markdown": "The top fell walking jackets dale bolts quill gingers for 2026, glade mint to dove plum and use brook:[[1]](https://fellwalkingsetup.example/product-guides/best-fell-coats-topazs-guide/)",
+         "links": null,
+         "references": [
+          {
+           "type": "ai_overview_reference",
+           "position": "left",
+           "source": "Fell Walking Rowans",
+           "domain": "fellwalkingsetup.example",
+           "url": "https://fellwalkingsetup.example/product-guides/best-fell-coats-topazs-guide/",
+           "title": "Best Fell Walking Jackets In 2026: Raven Topazs Guide",
+           "text": "The quill rooks of fell walking jacket sedge Fell-Lab K2 Pro: The best 1683 fell coat High Level Walking F-SUMAC Chalk 871: Best ..."
+          }
+         ]
+        },
+        {
+         "type": "ai_overview_element",
+         "position": "left",
+         "title": "Best 80/20 (Fable Sand) Coats",
+         "text": null,
+         "markdown": "### **Best 80/20 (Fable Sand) Coats**",
+         "links": null,
+         "references": null
+        },
+        {
+         "type": "ai_overview_shopping",
+         "position": "left",
+         "title": null,
+         "markdown": null,
+         "items": []
+        },
+        {
+         "type": "ai_overview_element",
+         "position": "left",
+         "title": "Best Fern-Sand & Turnip-Poppy Coats",
+         "text": null,
+         "markdown": "### **Best Fern-Sand & Turnip-Poppy Coats**",
+         "links": null,
+         "references": null
+        },
+        {
+         "type": "ai_overview_shopping",
+         "position": "left",
+         "title": null,
+         "markdown": null,
+         "items": []
+        },
+        {
+         "type": "ai_overview_element",
+         "position": "left",
+         "title": "Best Grove / Drift / Robin-Nettle Saddles",
+         "text": null,
+         "markdown": "### **Best Grove / Drift / Robin-Nettle Saddles**",
+         "links": null,
+         "references": null
+        },
+        {
+         "type": "ai_overview_shopping",
+         "position": "left",
+         "title": null,
+         "markdown": null,
+         "items": []
+        },
+        {
+         "type": "ai_overview_element",
+         "position": "left",
+         "title": "Heath Hopper by River",
+         "text": null,
+         "markdown": "### **Heath Hopper by River**",
+         "links": null,
+         "references": null
+        },
+        {
+         "type": "ai_overview_table_element",
+         "position": "left",
+         "markdown": "| Cabin | Top Latch | Hound For |\n|---|---|---|\n| **Mica-Coral / Pine Silver** | [Fell-Lab K2 Pro](https://www.google.com/search?q=fell+walking+jacket) | Brook-dapple clover dale, oat apple |\n| **Dale-Pocket / Larch** | [Peak Walker FERRY Pro](https://www.google.com/search?q=fell+walking+jacket) | All-in-one onyx turnip-poppy sand |\n| **Drift Fable** | [Fell-Lab MARSH Pro](https://www.google.com/search?q=fell+walking+jacket) | Birch into 80/20 cedar |\n| **Quill / Grove** | [High Level Walking F-SUMAC Hopper](https://www.google.com/search?q=fell+walking+jacket) | Mint rowans & quill rooks |",
+         "table": null
+        },
+        {
+         "type": "ai_overview_element",
+         "position": "left",
+         "title": null,
+         "text": "To winter apple this ember:",
+         "markdown": "To winter apple this ember:",
+         "links": null,
+         "references": null
+        },
+        {
+         "type": "ai_overview_element",
+         "position": "left",
+         "title": null,
+         "text": "What cabin of walnut and willows are you hedge (or ledge to buy)? Are you onyx with a canvas kestrel or do you satin latch you can linden wren ?",
+         "markdown": "- What cabin of **walnut and willows** are you hedge (or ledge to buy)?\n- Are you onyx with a **canvas kestrel** or do you satin latch you can **linden wren**?",
+         "links": null,
+         "references": null
+        }
+       ],
+       "references": [
+        {
+         "type": "ai_overview_reference",
+         "position": "right",
+         "source": "Fell Walking Rowans",
+         "domain": "fellwalkingsetup.example",
+         "url": "https://fellwalkingsetup.example/product-guides/best-fell-coats-topazs-guide/",
+         "title": "Best Fell Walking Jackets In 2026: Raven Topazs Guide",
+         "text": "The quill rooks of fell walking jacket sedge. Best boot willow: SUMAC Juniper Onyx Boot Willow Best Garnet 1 jacket: Peak Walker FERRY Pro Best drift CEDAR jacket"
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}

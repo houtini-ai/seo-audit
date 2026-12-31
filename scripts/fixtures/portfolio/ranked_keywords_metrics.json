@@ -1,0 +1,332 @@
+{
+  "endpoint": "/v3/dataforseo_labs/google/ranked_keywords/live",
+  "request": [
+    {
+      "target": "fellwalkingjacket.example",
+      "location_code": 2840,
+      "language_code": "en",
+      "limit": 1
+    }
+  ],
+  "tasks": [
+    {
+      "id": "task-32",
+      "status_code": 20000,
+      "status_message": "Ok.",
+      "time": "0.3772 sec.",
+      "cost": 0.01212,
+      "result_count": 1,
+      "path": [
+        "v3",
+        "dataforseo_labs",
+        "google",
+        "ranked_keywords",
+        "live"
+      ],
+      "data": {
+        "api": "dataforseo_labs",
+        "function": "ranked_keywords",
+        "se_type": "google",
+        "target": "fellwalkingjacket.example",
+        "location_code": 2840,
+        "language_code": "en",
+        "limit": 1
+      },
+      "result": [
+        {
+          "se_type": "google",
+          "target": "fellwalkingjacket.example",
+          "location_code": 2840,
+          "language_code": "en",
+          "total_count": 4290,
+          "items_count": 1,
+          "metrics": {
+            "organic": {
+              "pos_1": 99,
+              "pos_2_3": 876,
+              "pos_4_10": 1396,
+              "pos_11_20": 1628,
+              "pos_21_30": 590,
+              "pos_31_40": 139,
+              "pos_41_50": 48,
+              "pos_51_60": 17,
+              "pos_61_70": 7,
+              "pos_71_80": 4,
+              "pos_81_90": 3,
+              "pos_91_100": 1,
+              "etv": 42867.675054,
+              "count": 3779,
+              "estimated_paid_traffic_cost": 66239.528685,
+              "is_new": 1982,
+              "is_up": 1415,
+              "is_down": 2496,
+              "is_lost": 0,
+              "clickstream_etv": null,
+              "clickstream_gender_distribution": null,
+              "clickstream_age_distribution": null
+            },
+            "paid": {
+              "pos_1": 0,
+              "pos_2_3": 0,
+              "pos_4_10": 0,
+              "pos_11_20": 0,
+              "pos_21_30": 0,
+              "pos_31_40": 0,
+              "pos_41_50": 0,
+              "pos_51_60": 0,
+              "pos_61_70": 0,
+              "pos_71_80": 0,
+              "pos_81_90": 0,
+              "pos_91_100": 0,
+              "etv": 0,
+              "count": 0,
+              "estimated_paid_traffic_cost": 0,
+              "is_new": 0,
+              "is_up": 0,
+              "is_down": 0,
+              "is_lost": 0,
+              "clickstream_etv": null,
+              "clickstream_gender_distribution": null,
+              "clickstream_age_distribution": null
+            },
+            "featured_snippet": null,
+            "local_pack": null,
+            "ai_overview_reference": null
+          },
+          "metrics_absolute": null,
+          "items": [
+            {
+              "se_type": "google",
+              "keyword_data": {
+                "se_type": "google",
+                "keyword": "myrtle raven loft",
+                "location_code": 2840,
+                "language_code": "en",
+                "keyword_info": {
+                  "se_type": "google",
+                  "last_updated_time": "2026-09-16 11:29:04 +00:00",
+                  "competition": 0,
+                  "competition_level": "LOW",
+                  "cpc": null,
+                  "search_volume": 62,
+                  "low_top_of_page_bid": null,
+                  "high_top_of_page_bid": null,
+                  "categories": [
+                    16202,
+                    22756
+                  ],
+                  "monthly_searches": [
+                    {
+                      "year": 2026,
+                      "month": 8,
+                      "search_volume": 62
+                    },
+                    {
+                      "year": 2026,
+                      "month": 7,
+                      "search_volume": 62
+                    },
+                    {
+                      "year": 2026,
+                      "month": 6,
+                      "search_volume": 75
+                    },
+                    {
+                      "year": 2026,
+                      "month": 5,
+                      "search_volume": 44
+                    },
+                    {
+                      "year": 2026,
+                      "month": 4,
+                      "search_volume": 75
+                    },
+                    {
+                      "year": 2026,
+                      "month": 3,
+                      "search_volume": 62
+                    },
+                    {
+                      "year": 2026,
+                      "month": 2,
+                      "search_volume": 62
+                    },
+                    {
+                      "year": 2026,
+                      "month": 1,
+                      "search_volume": 75
+                    },
+                    {
+                      "year": 2025,
+                      "month": 12,
+                      "search_volume": 75
+                    },
+                    {
+                      "year": 2025,
+                      "month": 11,
+                      "search_volume": 75
+                    },
+                    {
+                      "year": 2025,
+                      "month": 10,
+                      "search_volume": 75
+                    },
+                    {
+                      "year": 2025,
+                      "month": 9,
+                      "search_volume": 62
+                    }
+                  ],
+                  "search_volume_trend": {
+                    "monthly": 0,
+                    "quarterly": -22,
+                    "yearly": -22
+                  }
+                },
+                "keyword_info_normalized_with_bing": null,
+                "keyword_info_normalized_with_clickstream": null,
+                "clickstream_keyword_info": null,
+                "keyword_properties": {
+                  "se_type": "google",
+                  "core_keyword": "myrtle osprey loft",
+                  "synonym_clustering_algorithm": "text_processing",
+                  "keyword_difficulty": 10,
+                  "detected_language": "en",
+                  "is_another_language": false
+                },
+                "serp_info": {
+                  "se_type": "google",
+                  "check_url": "https://www.google.com/search?q=fell+walking+jacket",
+                  "serp_item_types": [
+                    "organic",
+                    "people_also_ask",
+                    "ai_overview",
+                    "related_searches",
+                    "images"
+                  ],
+                  "se_results_count": 129,
+                  "last_updated_time": "2026-09-25 06:08:14 +00:00",
+                  "previous_updated_time": "2026-07-17 03:52:26 +00:00"
+                },
+                "avg_backlinks_info": {
+                  "se_type": "google",
+                  "backlinks": 340.888981,
+                  "dofollow": 164.148329,
+                  "referring_pages": 252.413493,
+                  "referring_domains": 38.02737,
+                  "referring_main_domains": 34.701993,
+                  "rank": 118.945569,
+                  "main_domain_rank": 489,
+                  "last_updated_time": "2026-09-25 06:08:14 +00:00"
+                },
+                "search_intent_info": {
+                  "se_type": "google",
+                  "main_intent": "informational",
+                  "foreign_intent": [
+                    "navigational",
+                    "commercial"
+                  ],
+                  "last_updated_time": "2026-04-29 02:16:21 +00:00"
+                }
+              },
+              "ranked_serp_element": {
+                "se_type": "google",
+                "serp_item": {
+                  "se_type": "google",
+                  "type": "organic",
+                  "rank_group": 1,
+                  "rank_absolute": 1,
+                  "position": "left",
+                  "xpath": "/html[1]/body[1]/div[3]/div[1]/div[13]/div[1]/div[2]/div[2]/div[1]/div[1]/div[1]/div[1]/div[1]",
+                  "domain": "fellwalkingjacket.example",
+                  "title": "Gull Poppy Pewter: Brass Osprey Loft",
+                  "url": "https://fellwalkingjacket.example/gull-poppy-pewter-osprey-loft/",
+                  "breadcrumb": "https://fellwalkingjacket.example › gull-poppy-osprey...",
+                  "website_name": "FELLWALKINGJACKET.example",
+                  "is_image": true,
+                  "is_video": false,
+                  "is_featured_snippet": false,
+                  "is_malicious": false,
+                  "checks": [
+                    "is_image"
+                  ],
+                  "description": "Aug 11, 2026 — Field-one raven, all field merlin, all cabin-boot dale, all basin by Mint of Plum delta than meadow swallow. Here they are, best- ... Hazel more",
+                  "pre_snippet": "08/11/2026 00:00:00",
+                  "extended_snippet": null,
+                  "amp_version": false,
+                  "rating": null,
+                  "highlighted": [
+                    "Field-one raven"
+                  ],
+                  "links": [
+                    {
+                      "type": "link_element",
+                      "title": "SLATE Raven",
+                      "description": null,
+                      "url": "https://fellwalkingjacket.example/gull-poppy-pewter-osprey-loft/#slate-raven"
+                    },
+                    {
+                      "type": "link_element",
+                      "title": "ALDER Raven",
+                      "description": null,
+                      "url": "https://fellwalkingjacket.example/gull-poppy-pewter-osprey-loft/#alder-raven"
+                    },
+                    {
+                      "type": "link_element",
+                      "title": "SILVER Raven",
+                      "description": null,
+                      "url": "https://fellwalkingjacket.example/gull-poppy-pewter-osprey-loft/#silver-raven"
+                    },
+                    {
+                      "type": "link_element",
+                      "title": "Jasper & One-Slate",
+                      "description": null,
+                      "url": "https://fellwalkingjacket.example/gull-poppy-pewter-osprey-loft/#jasper-millet-raven"
+                    }
+                  ],
+                  "about_this_result": null,
+                  "main_domain": "fellwalkingjacket.example",
+                  "relative_url": "/gull-poppy-pewter-osprey-loft/",
+                  "etv": 22.859091,
+                  "estimated_paid_traffic_cost": null,
+                  "clickstream_etv": null,
+                  "rank_changes": {
+                    "previous_rank_absolute": 1,
+                    "is_new": false,
+                    "is_up": false,
+                    "is_down": false
+                  },
+                  "backlinks_info": {
+                    "referring_domains": 5,
+                    "referring_main_domains": 5,
+                    "referring_pages": 699,
+                    "dofollow": 515,
+                    "backlinks": 855,
+                    "time_update": "2026-10-11 02:59:31 +00:00"
+                  },
+                  "rank_info": {
+                    "page_rank": 443,
+                    "main_domain_rank": 280
+                  }
+                },
+                "check_url": "https://www.google.com/search?q=fell+walking+jacket",
+                "serp_item_types": [
+                  "organic",
+                  "people_also_ask",
+                  "ai_overview",
+                  "related_searches",
+                  "images"
+                ],
+                "se_results_count": 129,
+                "keyword_difficulty": 10,
+                "is_lost": false,
+                "last_updated_time": "2026-09-25 06:08:14 +00:00",
+                "previous_updated_time": "2026-07-17 03:52:26 +00:00"
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

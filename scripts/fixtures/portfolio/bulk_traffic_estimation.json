@@ -1,0 +1,84 @@
+{
+  "endpoint": "/v3/dataforseo_labs/google/bulk_traffic_estimation/live",
+  "request": [
+    {
+      "targets": [
+        "fellwalkingjacket.example",
+        "example.com.au"
+      ],
+      "location_code": 2840,
+      "language_code": "en"
+    }
+  ],
+  "tasks": [
+    {
+      "id": "task-21",
+      "status_code": 20000,
+      "status_message": "Ok.",
+      "time": "0.0817 sec.",
+      "cost": 0.01224,
+      "result_count": 1,
+      "path": [
+        "v3",
+        "dataforseo_labs",
+        "google",
+        "bulk_traffic_estimation",
+        "live"
+      ],
+      "data": {
+        "api": "dataforseo_labs",
+        "function": "bulk_traffic_estimation",
+        "se_type": "google",
+        "targets": [
+          "fellwalkingjacket.example",
+          "example.com.au"
+        ],
+        "location_code": 2840,
+        "language_code": "en"
+      },
+      "result": [
+        {
+          "se_type": "google",
+          "location_code": 2840,
+          "language_code": "en",
+          "total_count": 2,
+          "items_count": 2,
+          "items": [
+            {
+              "se_type": "google",
+              "target": "example.com.au",
+              "metrics": {
+                "organic": {
+                  "etv": 276.678776,
+                  "count": 53
+                },
+                "paid": {
+                  "etv": 0,
+                  "count": 0
+                },
+                "local_pack": null,
+                "featured_snippet": null
+              }
+            },
+            {
+              "se_type": "google",
+              "target": "fellwalkingjacket.example",
+              "metrics": {
+                "organic": {
+                  "etv": 42867.675054,
+                  "count": 3779
+                },
+                "paid": {
+                  "etv": 0,
+                  "count": 0
+                },
+                "local_pack": null,
+                "featured_snippet": null
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

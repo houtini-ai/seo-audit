@@ -18,7 +18,6 @@ Everything but the truth checks runs on invented data. Nothing here spends money
 - **A new tab or Research screen** is tested without adding anything: the lists are read from the dashboard and from `VIEWS`.
 - **A new page check** goes in `shared/page-checks.js`, with a planted fault in `browser/checks.spec.ts` that proves it can fail.
 - **The demo shop** is made once by `scripts/demo-property.mjs` and kept in `node_modules/.cache/sac-demo` until the program changes. Each run works on a copy.
-- **With your own eyes:** [chrome-mcp.md](chrome-mcp.md) is the pass Claude makes in Chrome.
 
 ## Truth checks: are the numbers right?
 

@@ -186,3 +186,6 @@ proposals/
 # Code-review artefacts - kept in PR history, not in the published repo.
 REVIEW-NOTES.md
 review-screenshots/
+
+# A by-hand checklist for Claude before a release.
+tests/chrome-mcp.md

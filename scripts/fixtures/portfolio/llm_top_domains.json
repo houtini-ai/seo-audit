@@ -1,0 +1,286 @@
+{
+  "endpoint": "/v3/ai_optimization/llm_mentions/top_mentioned_domains/live",
+  "request": [
+    {
+      "location_code": 2840,
+      "language_code": "en",
+      "platform": "google",
+      "target": [
+        {
+          "domain": "fellwalkingjacket.example"
+        }
+      ],
+      "limit": 3
+    }
+  ],
+  "tasks": [
+    {
+      "id": "task-29",
+      "status_code": 20000,
+      "status_message": "Ok.",
+      "time": "0.2779 sec.",
+      "cost": 0.103,
+      "result_count": 1,
+      "path": [
+        "v3",
+        "ai_optimization",
+        "llm_mentions",
+        "top_mentioned_domains",
+        "live"
+      ],
+      "data": {
+        "api": "ai_optimization",
+        "function": "top_mentioned_domains",
+        "location_code": 2840,
+        "language_code": "en",
+        "platform": "google",
+        "target": [
+          {
+            "domain": "fellwalkingjacket.example"
+          }
+        ],
+        "limit": 3
+      },
+      "result": [
+        {
+          "total_count": 621,
+          "offset": 0,
+          "items_count": 3,
+          "aggregated_metrics": {
+            "location": [
+              {
+                "key": 2405,
+                "mentions": 5907,
+                "ai_search_volume": 1586140
+              }
+            ],
+            "language": [
+              {
+                "key": "en",
+                "mentions": 5907,
+                "ai_search_volume": 1586140
+              }
+            ],
+            "platform": [
+              {
+                "key": "google",
+                "mentions": 5907,
+                "ai_search_volume": 1586140
+              }
+            ],
+            "sources_domain": [
+              {
+                "key": "fellwalkingjacket.example",
+                "mentions": 5451,
+                "ai_search_volume": 1519075
+              },
+              {
+                "key": "www.youtube.com",
+                "mentions": 5216,
+                "ai_search_volume": 1452632
+              },
+              {
+                "key": "www.reddit.com",
+                "mentions": 3286,
+                "ai_search_volume": 952318
+              },
+              {
+                "key": "www.google.com",
+                "mentions": 2604,
+                "ai_search_volume": 522978
+              },
+              {
+                "key": "fellwalkingsetup.example",
+                "mentions": 802,
+                "ai_search_volume": 156772
+              }
+            ],
+            "search_results_domain": [],
+            "brand_entities_title": [],
+            "brand_entities_category": [],
+            "total": {
+              "mentions": 5907,
+              "ai_search_volume": 1586140
+            }
+          },
+          "items": [
+            {
+              "domain": "fellwalkingjacket.example",
+              "location": [
+                {
+                  "key": 2405,
+                  "mentions": 1004,
+                  "ai_search_volume": 260099
+                }
+              ],
+              "language": [
+                {
+                  "key": "en",
+                  "mentions": 1004,
+                  "ai_search_volume": 260099
+                }
+              ],
+              "platform": [
+                {
+                  "key": "google",
+                  "mentions": 1004,
+                  "ai_search_volume": 260099
+                }
+              ],
+              "sources_domain": [
+                {
+                  "key": "fellwalkingjacket.example",
+                  "mentions": 1004,
+                  "ai_search_volume": 260099
+                },
+                {
+                  "key": "www.youtube.com",
+                  "mentions": 846,
+                  "ai_search_volume": 230893
+                },
+                {
+                  "key": "www.reddit.com",
+                  "mentions": 584,
+                  "ai_search_volume": 150482
+                },
+                {
+                  "key": "www.google.com",
+                  "mentions": 494,
+                  "ai_search_volume": 96862
+                },
+                {
+                  "key": "fellwalkingsetup.example",
+                  "mentions": 188,
+                  "ai_search_volume": 36371
+                }
+              ],
+              "search_results_domain": [],
+              "brand_entities_title": [],
+              "brand_entities_category": [],
+              "total": {
+                "mentions": 1004,
+                "ai_search_volume": 260099
+              }
+            },
+            {
+              "domain": "www.youtube.com",
+              "location": [
+                {
+                  "key": 2405,
+                  "mentions": 846,
+                  "ai_search_volume": 230893
+                }
+              ],
+              "language": [
+                {
+                  "key": "en",
+                  "mentions": 846,
+                  "ai_search_volume": 230893
+                }
+              ],
+              "platform": [
+                {
+                  "key": "google",
+                  "mentions": 846,
+                  "ai_search_volume": 230893
+                }
+              ],
+              "sources_domain": [
+                {
+                  "key": "www.youtube.com",
+                  "mentions": 846,
+                  "ai_search_volume": 230893
+                },
+                {
+                  "key": "fellwalkingjacket.example",
+                  "mentions": 846,
+                  "ai_search_volume": 230893
+                },
+                {
+                  "key": "www.reddit.com",
+                  "mentions": 511,
+                  "ai_search_volume": 129460
+                },
+                {
+                  "key": "www.google.com",
+                  "mentions": 427,
+                  "ai_search_volume": 80393
+                },
+                {
+                  "key": "fellwalkingsetup.example",
+                  "mentions": 157,
+                  "ai_search_volume": 34683
+                }
+              ],
+              "search_results_domain": [],
+              "brand_entities_title": [],
+              "brand_entities_category": [],
+              "total": {
+                "mentions": 846,
+                "ai_search_volume": 230893
+              }
+            },
+            {
+              "domain": "www.reddit.com",
+              "location": [
+                {
+                  "key": 2405,
+                  "mentions": 584,
+                  "ai_search_volume": 150482
+                }
+              ],
+              "language": [
+                {
+                  "key": "en",
+                  "mentions": 584,
+                  "ai_search_volume": 150482
+                }
+              ],
+              "platform": [
+                {
+                  "key": "google",
+                  "mentions": 584,
+                  "ai_search_volume": 150482
+                }
+              ],
+              "sources_domain": [
+                {
+                  "key": "www.reddit.com",
+                  "mentions": 584,
+                  "ai_search_volume": 150482
+                },
+                {
+                  "key": "fellwalkingjacket.example",
+                  "mentions": 584,
+                  "ai_search_volume": 150482
+                },
+                {
+                  "key": "www.youtube.com",
+                  "mentions": 511,
+                  "ai_search_volume": 129460
+                },
+                {
+                  "key": "www.google.com",
+                  "mentions": 237,
+                  "ai_search_volume": 48177
+                },
+                {
+                  "key": "fellwalkingsetup.example",
+                  "mentions": 95,
+                  "ai_search_volume": 20354
+                }
+              ],
+              "search_results_domain": [],
+              "brand_entities_title": [],
+              "brand_entities_category": [],
+              "total": {
+                "mentions": 584,
+                "ai_search_volume": 150482
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
