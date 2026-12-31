@@ -18,6 +18,8 @@ import { startAlerts } from './core/research/alerts.js';
 import { startSchedules } from './core/siteSchedule.js';
 import { DataForSeoClient, dfsCacheDaysFromEnv } from './core/DataForSeoClient.js';
 import { resolveDataDir } from './core/paths.js';
+import { GscClient } from './core/GscClient.js';
+import { readable } from './core/firstRun.js';
 import { dataForSeoCredentials, optionalSecret } from './core/secrets.js';
 
 /**
@@ -62,6 +64,9 @@ const uiHtml = (): string => readFileSync(path.join(__dirname, 'src', 'ui', 'das
 // Console credentials, so a job is queued for the job runner whenever one is alive (or
 // SAC_JOB_RUNNER=external says so); with no runner, the job runs here, where a crawl still works.
 const jobDeps = buildJobDeps(DATA_DIR);
+// To name the sites the key can read, for a first audit.
+const gscKey = process.env.GOOGLE_APPLICATION_CREDENTIALS;
+let gsc: GscClient | null = null;
 const queue = new JobManager({ dbPath: jobsDbPath(DATA_DIR), runner: 'external' });
 const local = new JobManager({ dbPath: jobsDbPath(DATA_DIR) });
 const pickJobs = (): JobManager => (jobRunnerModeFromEnv() === 'external' || runnerAlive(DATA_DIR) ? queue : local);
@@ -71,7 +76,7 @@ async function main(): Promise<void> {
     dataDir,
     uiHtml,
     report: siteUrl => writeA4Report(DATA_DIR, siteUrl, apiKeys(), PACKAGE_VERSION ?? '0.0.0'),
-    call: buildWebCallHandlers({ dataDir, apiKeys, dfs: () => dfs, jobs: { pick: pickJobs, all: () => [local, queue], deps: jobDeps, gsc: () => !!jobDeps.sync } }),
+    call: buildWebCallHandlers({ dataDir, apiKeys, dfs: () => dfs, jobs: { pick: pickJobs, all: () => [local, queue], deps: jobDeps, gsc: () => !!jobDeps.sync, ...(gscKey ? { sites: async () => readable(await (gsc ??= new GscClient(gscKey)).listProperties()) } : {}) } }),
     ...(process.env.SAC_DASHBOARD_PORT ? { port: Number(process.env.SAC_DASHBOARD_PORT) } : {}),
   });
   // Never stdout — parity with the MCP's stdio rule (and harmless here). Log the reachable URL.

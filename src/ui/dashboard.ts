@@ -24,6 +24,8 @@ import { setupCrawl, openCrawlFromAddress } from './crawl.js';
 import { renderJobs } from './issues.js';
 import { rememberSection, sectionPicker } from './sectionPicker.js';
 import type { SectionIssues } from '../core/findingsQuery.js';
+import { paintNoData } from './first-run.js';
+import { NO_DATA } from '../core/firstRunText.js';
 import { buildDomainPicker, showDomainsView, showWatchedDomain, showSettingsView, showResearchView, setupAppNav, setupOverviewTabs, setupActions, repaintDomainViews, type WebBoot } from './shell.js';
 import { explain, wireExplain } from './explain.js';
 import { AI_TEXT, gainText, usualRateText, WIKI_TEXT } from '../core/estimates.js';
@@ -187,12 +189,20 @@ async function loadDashboard(siteUrl: string): Promise<void> {
     const why = e instanceof Error ? ` (${e.message})` : '';
     // A refresh or a window change that failed: keep what is on screen and say so.
     if (currentData) { toast(`Couldn’t reload the dashboard data${why}`, 'warn'); return; }
+    // A site nobody has audited yet is where a new user starts, not a fault.
+    if (__sacWeb && e instanceof Error && e.message.startsWith(NO_DATA)) { noData(siteUrl); return; }
     $('loading').style.display = 'none';
     const empty = $('empty');
     empty.style.display = 'flex';
     empty.textContent = `Couldn’t load dashboard data${why}. ` + (getCtaMode() === 'actions' ? 'Reload, or run a crawl and sync from the Actions panel.'
       : __embedded ? 'Use Refresh to try again, or ask Claude to refresh this property.' : 'Reload to try again.');
   }
+}
+
+/** The browser's page for a site with nothing stored: its first audit, or how far that is. */
+function noData(siteUrl: string): void {
+  $('loading').style.display = 'none'; const el = $('empty'); el.style.display = 'block'; el.textContent = '';
+  void paintNoData(el, callServer, siteUrl);
 }
 
 app.ontoolresult = (result) => {
@@ -677,7 +687,7 @@ function render(data: DashboardData): void {
     // issues, changes, AI readiness, coverage) and Issues & fixes works; the GSC-driven tabs are
     // disabled with the reason, instead of rendering zeros.
     const crawlSide = !!(data as any).coverage?.crawlPages || !!data.findings;
-    if (!crawlSide) { $('empty').style.display = 'flex'; return; }
+    if (!crawlSide) { if (__sacWeb) { noData(data.siteUrl); return; } $('empty').style.display = 'flex'; return; }
     renderCrawlOnly(data);
     return;
   }

@@ -134,9 +134,9 @@ try {
   {
     const before = readdirSync(dataDir).filter(f => f.endsWith('.db')).length;
     const ghost = await call(port, 'start_job', { siteUrl: 'sc-domain:ghost.test', kind: 'crawl' });
-    ok(ghost.status === 500 && /unknown property/.test(ghost.json?.error ?? ''), 'start_job refuses a property with no local database');
+    ok(ghost.status === 500 && /^No data for .+ yet/.test(ghost.json?.error ?? ''), 'start_job refuses a property with no local database');
     const audit = await call(port, 'run_audit', { siteUrl: 'sc-domain:ghost.test' });
-    ok(audit.status === 500 && /unknown property/.test(audit.json?.error ?? ''), 'run_audit refuses an unknown property');
+    ok(audit.status === 500 && /^No data for .+ yet/.test(audit.json?.error ?? ''), 'run_audit refuses an unknown property');
     ok(readdirSync(dataDir).filter(f => f.endsWith('.db')).length === before && !existsSync(dbPathFor(dataDir, 'sc-domain:ghost.test')), 'no empty database was created for the unknown property');
     const paid = await call(port, 'start_job', { siteUrl: OWNED, kind: 'ranks' });
     ok(paid.status === 500 && /crawl, sync, inspect/.test(paid.json?.error ?? ''), 'start_job refuses a kind that is not free (ranks)');

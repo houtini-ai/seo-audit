@@ -25,7 +25,7 @@ To install it you need [Node.js](https://nodejs.org) 22.19 or newer, and a Googl
 claude mcp add seo-audit-console --env GOOGLE_APPLICATION_CREDENTIALS=C:/path/to/service-account.json -- npx -y @houtini/seo-audit-console
 ```
 
-[Installation](#installation) below covers Claude Desktop and the key file. If this is your first MCP server, the **[Getting started guide](manual/getting-started.md)** goes from a fresh machine to your first audit in about ten minutes, with screenshots.
+[Installation](#installation) below covers Claude Desktop and the key file. **New to Claude? [Install SEO Audit Console step by step](https://houtini.com/articles/seo-audit-in-claude/)** has a picture for each screen. If this is your first MCP server, the **[Getting started guide](manual/getting-started.md)** goes from a fresh machine to your first audit in about ten minutes, with screenshots.
 
 The audit needs only Search Console, which is free. **DataForSEO** and **Majestic** are optional paid services for competitor, keyword and link research. The databases stay on your machine.
 

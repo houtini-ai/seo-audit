@@ -104,7 +104,7 @@ ok('an inner page that is a plumber: not local', suggest([['/', null], ['/contac
   const s = await h.save_site_profile({ siteUrl: 'sc-domain:mine.com.au', profile: { topics: ['a'] } });
   ok('and saves', s.profile.topics[0] === 'a');
   let e = null; try { await h.save_site_profile({ siteUrl: 'sc-domain:nobody.test', profile: {} }); } catch (x) { e = x; }
-  ok('a site the console does not hold is refused', /unknown property/.test(e?.message ?? ''));
+  ok('a site the console does not hold is refused', /^No data for .+ yet/.test(e?.message ?? ''));
   ok('and no database is made for it', siteProfileView(dir, 'sc-domain:nobody.test') === null);
 }
 rmSync(dir, { recursive: true, force: true });

@@ -10,6 +10,12 @@ Each release is tagged `vX.Y.Z` on the release commit (tagging lapsed between 0.
 
 ## [Unreleased]
 
+- **A new user is shown what to do first.**
+  - After Claude lists your Search Console sites, it offers a first audit, or the dashboard once there is something to see.
+  - The dashboard's first page lists the sites you can audit, each with a **Run first audit** button. The page follows the audit and opens by itself when your figures arrive.
+  - A site with nothing stored says "No data yet" with the same button. It used to say "unknown property".
+  - Only sites your own Search Console key can read can be started this way, and it buys nothing.
+- **The install guide covers the plugin in the Claude app**, with a picture for each step, and says what to do about "Connection closed".
 - **An older Node.js is told apart from a fault.** We said Node 22.12 was enough, but anything below 22.15 stopped at once on "Cannot read properties of undefined". The minimum is now stated as 22.19, and an older one gets a message that says what to install.
 
 ## [1.8.2] — 2026-12-31
