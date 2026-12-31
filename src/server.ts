@@ -1260,7 +1260,7 @@ Ask the user in chat whether to ${action} ${prune.siteUrl}, and only if they say
         const mine = jobs.possiblyRunning().filter(j => j.scope === jobScope(siteUrl)), name = (j: Job): string => `${j.type} (job ${j.id})`;
         const stopped = mine.filter(j => jobs.cancel(j.id)), left = mine.filter(j => !stopped.includes(j));
         return {
-          content: [{ type: 'text' as const, text: [mine.length ? '' : `Nothing is running for ${siteUrl}.`, stopped.length ? `Stopping ${stopped.map(name).join(', ')} for ${siteUrl}. What it has stored so far may be incomplete.` : '', left.length ? `${left.map(name).join(', ')} was started by another program, such as a second Claude window or the dashboard, so it can only be stopped there.` : ''].filter(Boolean).join(' ') }],
+          content: [{ type: 'text' as const, text: [mine.length ? '' : `Nothing is running for ${siteUrl}.`, stopped.length ? `Stopping ${stopped.map(name).join(', ')} for ${siteUrl}. Your last finished crawl is kept; a sync that was stopped may have stored only part.` : '', left.length ? `${left.map(name).join(', ')} was started by another program, such as a second Claude window or the dashboard, so it can only be stopped there.` : ''].filter(Boolean).join(' ') }],
           structuredContent: { siteUrl, stopping: stopped.map(j => j.id), notStopped: left.map(j => j.id) },
         };
       }
